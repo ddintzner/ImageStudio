@@ -737,7 +737,7 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
                             KAboutLicense::GPL,
                             i18nc("@info:credit", "© 1999–2026 The Krita Developers"));
     aboutData.setHomepage(QStringLiteral("https://github.com/ddintzner/ImageStudio"));
-    aboutData.setOrganizationDomain(QStringLiteral("imagestudio.invalid"));
+    aboutData.setOrganizationDomain(QByteArrayLiteral("imagestudio.invalid"));
 
     // this call sets corresponding fields of QApplication as well
     KAboutData::setApplicationData(aboutData);
