@@ -1,3 +1,25 @@
+# ImageStudio
+
+ImageStudio is a free and open source image editor that aims to offer a
+familiar workflow for photo editing and retouching. It is a fork of
+[Krita](https://krita.org) (upstream source: https://invent.kde.org/graphics/krita),
+and is distributed under the same license, the GNU General Public License
+version 3 or later (see `COPYING` and `LICENSES/`). All credit for the
+underlying engine goes to the Krita developers and the KDE community.
+
+ImageStudio is not affiliated with or endorsed by the Krita Foundation or KDE.
+
+* Base: Krita `krita/6.0` branch at commit `998174d4d8` (imported without history).
+* First target platform: Windows (x64). Builds run on GitHub Actions, see
+  `.github/workflows/windows-build.yml`, and produce a portable zip and an
+  installer as workflow artifacts.
+* Internal names (`krita.exe`, the `krita` settings folder) are unchanged
+  for now and will be renamed in a later step.
+
+The original Krita README follows.
+
+---
+
 ![Picture](https://krita.org/images/krita-logo-light.svg)
 
 | CI Name     | Master | Stable | Release |

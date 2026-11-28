@@ -36,13 +36,13 @@ ManifestDPIAware false
 !else
 	!define KRITA_INSTALLER_OUTPUT "${KRITA_INSTALLER_OUTPUT_DIR}\${KRITA_INSTALLER_OUTPUT_NAME}"
 !endif
-!define KRTIA_PUBLISHER "Krita Foundation"
+!define KRTIA_PUBLISHER "ImageStudio contributors (based on Krita by the Krita Foundation)"
 !ifdef KRITA_INSTALLER_64
-	!define KRITA_PRODUCTNAME "Krita (x64)"
-	!define KRITA_UNINSTALL_REGKEY "Krita_x64"
+	!define KRITA_PRODUCTNAME "ImageStudio (x64)"
+	!define KRITA_UNINSTALL_REGKEY "ImageStudio_x64"
 !else
-	!define KRITA_PRODUCTNAME "Krita (x86)"
-	!define KRITA_UNINSTALL_REGKEY "Krita_x86"
+	!define KRITA_PRODUCTNAME "ImageStudio (x86)"
+	!define KRITA_UNINSTALL_REGKEY "ImageStudio_x86"
 !endif
 
 VIProductVersion "${KRITA_VERSION}"
@@ -60,9 +60,9 @@ BrandingText "[NSIS ${NSIS_VERSION}]  ${KRITA_PRODUCTNAME} ${KRITA_VERSION}"
 Name "${KRITA_PRODUCTNAME} ${KRITA_VERSION_DISPLAY}"
 OutFile ${KRITA_INSTALLER_OUTPUT}
 !ifdef KRITA_INSTALLER_64
-	InstallDir "$PROGRAMFILES64\Krita (x64)"
+	InstallDir "$PROGRAMFILES64\ImageStudio (x64)"
 !else
-	InstallDir "$PROGRAMFILES32\Krita (x86)"
+	InstallDir "$PROGRAMFILES32\ImageStudio (x86)"
 !endif
 XPstyle on
 
@@ -85,9 +85,9 @@ Var CreateDesktopIcon
 !define MUI_PAGE_CUSTOMFUNCTION_PRE  func_ShellExLicensePage_Init
 !define MUI_PAGE_HEADER_TEXT "$(ShellExLicensePageHeader)"
 !insertmacro MUI_PAGE_LICENSE "license.rtf"
-!define MUI_STARTMENUPAGE_DEFAULTFOLDER "Krita"
+!define MUI_STARTMENUPAGE_DEFAULTFOLDER "ImageStudio"
 !define MUI_STARTMENUPAGE_REGISTRY_ROOT HKLM
-!define MUI_STARTMENUPAGE_REGISTRY_KEY "Software\Krita"
+!define MUI_STARTMENUPAGE_REGISTRY_KEY "Software\ImageStudio"
 !define MUI_STARTMENUPAGE_REGISTRY_VALUENAME "StartMenuFolder"
 !define MUI_STARTMENUPAGE_NODISABLE
 !insertmacro MUI_PAGE_STARTMENU Krita $KritaStartMenuFolder
@@ -193,7 +193,7 @@ Section "-Thing"
 	WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KRITA_UNINSTALL_REGKEY}" \
 	                 "DisplayIcon" "$\"$INSTDIR\shellex\krita.ico$\",0"
 	WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KRITA_UNINSTALL_REGKEY}" \
-	                 "URLInfoAbout" "https://krita.org/"
+	                 "URLInfoAbout" "https://github.com/ddintzner/ImageStudio"
 	WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KRITA_UNINSTALL_REGKEY}" \
 	                 "InstallLocation" "$INSTDIR"
 	WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KRITA_UNINSTALL_REGKEY}" \
@@ -207,23 +207,23 @@ Section "-Thing"
 	# Registry entries for version recognition
 	#   InstallLocation:
 	#     Where krita is installed
-	WriteRegStr HKLM "Software\Krita" \
+	WriteRegStr HKLM "Software\ImageStudio" \
 	                 "InstallLocation" "$INSTDIR"
 	#   Version:
 	#     Version of Krita
-	WriteRegStr HKLM "Software\Krita" \
+	WriteRegStr HKLM "Software\ImageStudio" \
 	                 "Version" "${KRITA_VERSION}"
 	#   x64:
 	#     Set to 1 for 64-bit Krita, can be missing for 32-bit Krita
 !ifdef KRITA_INSTALLER_64
-	WriteRegDWORD HKLM "Software\Krita" \
+	WriteRegDWORD HKLM "Software\ImageStudio" \
 	                   "x64" 1
 !else
-	DeleteRegValue HKLM "Software\Krita" "x64"
+	DeleteRegValue HKLM "Software\ImageStudio" "x64"
 !endif
 	#   InstallerLanguage:
 	#     Language used by the installer (to be re-used for the uninstaller)
-	WriteRegStr HKLM "Software\Krita" \
+	WriteRegStr HKLM "Software\ImageStudio" \
 	                 "InstallerLanguage" "$LANGUAGE"
 	#   StartMenuFolder:
 	#     Start Menu Folder
@@ -251,7 +251,7 @@ Section "-Main_Shortcuts"
 	!insertmacro MUI_STARTMENU_WRITE_END
 	${If} $CreateDesktopIcon == 1
 		# For the desktop icon, keep the name short and omit version info
-		CreateShortcut "$DESKTOP\Krita.lnk" "$INSTDIR\bin\krita.exe" "" "$INSTDIR\shellex\krita.ico" 0
+		CreateShortcut "$DESKTOP\ImageStudio.lnk" "$INSTDIR\bin\krita.exe" "" "$INSTDIR\shellex\krita.ico" 0
 	${EndIf}
 SectionEnd
 
@@ -266,21 +266,21 @@ Section "$(SectionShellEx)" SEC_shellex
 	#   ShellExtension\InstallLocation:
 	#     Where the shell extension is installed
 	#     If installed by Krita installer, this must point to shellex sub-dir
-	WriteRegStr HKLM "Software\Krita\ShellExtension" \
+	WriteRegStr HKLM "Software\ImageStudio\ShellExtension" \
 	                 "InstallLocation" "$INSTDIR\shellex"
 	#   ShellExtension\Version:
 	#     Version of the shell extension
-	WriteRegStr HKLM "Software\Krita\ShellExtension" \
+	WriteRegStr HKLM "Software\ImageStudio\ShellExtension" \
 	                 "Version" "${KRITASHELLEX_VERSION}"
 	#   ShellExtension\Standalone:
 	#     0 = Installed by Krita installer
 	#     1 = Standalone installer
-	WriteRegDWORD HKLM "Software\Krita\ShellExtension" \
+	WriteRegDWORD HKLM "Software\ImageStudio\ShellExtension" \
 	                   "Standalone" 0
 	#   ShellExtension\KritaExePath:
 	#     Path to krita.exe as specified by user or by Krita installer
 	#     Empty if not specified
-	WriteRegStr HKLM "Software\Krita\ShellExtension" \
+	WriteRegStr HKLM "Software\ImageStudio\ShellExtension" \
 	                 "KritaExePath" "$INSTDIR\bin\krita.exe"
 SectionEnd
 
@@ -346,7 +346,7 @@ Section "un.Main_associate"
 SectionEnd
 
 Section "un.Main_Shortcuts"
-	Delete "$DESKTOP\Krita.lnk"
+	Delete "$DESKTOP\ImageStudio.lnk"
 	!insertmacro MUI_STARTMENU_GETFOLDER Krita $KritaStartMenuFolder
 	Delete "$SMPROGRAMS\$KritaStartMenuFolder\${KRITA_PRODUCTNAME}.lnk"
 	RMDir "$SMPROGRAMS\$KritaStartMenuFolder"
@@ -362,7 +362,7 @@ SectionEnd
 
 Section "un.Thing"
 	RMDir /REBOOTOK $INSTDIR\shellex
-	DeleteRegKey HKLM "Software\Krita"
+	DeleteRegKey HKLM "Software\ImageStudio"
 	DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KRITA_UNINSTALL_REGKEY}"
 	Delete $INSTDIR\uninstall.exe
 	RMDir /REBOOTOK $INSTDIR
@@ -536,10 +536,10 @@ Function .onInit
 	# Detect standalone shell extension
 	# TODO: Would it be possible to update Krita without replacing the standalone shellex?
 	ClearErrors
-	ReadRegStr $PrevShellExInstallLocation HKLM "Software\Krita\ShellExtension" "InstallLocation"
-	#ReadRegStr $PrevShellExVersion HKLM "Software\Krita\ShellExtension" "Version"
-	ReadRegDWORD $PrevShellExStandalone HKLM "Software\Krita\ShellExtension" "Standalone"
-	#ReadRegStr $PrevShellExKritaExePath HKLM "Software\Krita\ShellExtension" "KritaExePath"
+	ReadRegStr $PrevShellExInstallLocation HKLM "Software\ImageStudio\ShellExtension" "InstallLocation"
+	#ReadRegStr $PrevShellExVersion HKLM "Software\ImageStudio\ShellExtension" "Version"
+	ReadRegDWORD $PrevShellExStandalone HKLM "Software\ImageStudio\ShellExtension" "Standalone"
+	#ReadRegStr $PrevShellExKritaExePath HKLM "Software\ImageStudio\ShellExtension" "KritaExePath"
 	${If} ${Errors}
 		# TODO: Assume no previous version installed or what?
 	${EndIf}
@@ -567,13 +567,13 @@ Function un.onInit
 
 	# Get and use installer language:
 	Push $0
-	ReadRegStr $0 HKLM "Software\Krita" "InstallerLanguage"
+	ReadRegStr $0 HKLM "Software\ImageStudio" "InstallerLanguage"
 	${If} $0 != ""
 		StrCpy $LANGUAGE $0
 	${EndIf}
 	Pop $0
 
-	ReadRegDWORD $UninstallShellExStandalone HKLM "Software\Krita\ShellExtension" "Standalone"
+	ReadRegDWORD $UninstallShellExStandalone HKLM "Software\ImageStudio\ShellExtension" "Standalone"
 	${If} ${Silent}
 		# Only check here if running in silent mode. It's otherwise checked in
 		# un.func_UnintallFirstpage_Init in order to display a prompt in the

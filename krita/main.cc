@@ -720,13 +720,15 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
 
     /// Initialize application info, it will be used by both, Qt and
     /// DrKonqi of the host system
+    // ImageStudio: keep the internal component name "krita" for now so that
+    // resource, config and translation lookups keep working unchanged.
     KAboutData aboutData("krita",
-                            "Krita",
+                            "ImageStudio",
                             KritaVersionWrapper::versionString(true),
                             "", // TODO: "short description" needs new string exception
                             KAboutLicense::GPL,
                             i18nc("@info:credit", "© 1999–2026 The Krita Developers"));
-    aboutData.setHomepage(QStringLiteral("https://krita.org"));
+    aboutData.setHomepage(QStringLiteral("https://github.com/ddintzner/ImageStudio"));
     aboutData.setOrganizationDomain("krita.org");
 
     // this call sets corresponding fields of QApplication as well
