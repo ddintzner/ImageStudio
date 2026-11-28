@@ -309,13 +309,16 @@ def arc(cx, cy, r, a0, a1):
 
 @icon("tool_burn", "Burn  (new)")
 def _():
-    # profile of a cupped hand, fingers curled round towards the thumb
-    # without touching, leaving an opening that lets light through; wrist trails off lower right.
-    hand = ("M3.4 13.6C4.4 10.3 6.9 8.2 10 7.6c1.6-1.4 4-1.6 5.8-.6 1.8-1 4.4-.8 6 .8"
-            "3.2.8 5.7 3.7 6.8 6.8l1.4 7.9c-3-1.9-6.5-2.7-9.5-2.1-2.5 2.6-5.5 4-9 4"
-            "C7 24.4 4.1 22.2 3.2 18.8 4.2 17.9 5.9 17.7 7.6 17.7"
-            "A3.45 3.45 0 1 0 7.4 14.1C5.8 13.6 4.5 13.4 3.4 13.6Z")
-    return f'<path fill="C" fill-rule="evenodd" d="{hand}"/>'
+    # side view of a hand cupped into a "C": the index finger curls over the
+    # top with the middle finger just behind it, the shorter thumb sits
+    # underneath, and the gap between them lets light through.
+    finger = 'fill="none" stroke="C" stroke-linecap="round" stroke-linejoin="round"'
+    middle = f'<path d="M20 6.2 12 4.4 5.6 7.4 3 12" {finger} stroke-width="3.4"/>'
+    index = f'<path d="M21 11.4 12.6 10.6 8.4 13.2 7.6 17.4" {finger} stroke-width="4.2"/>'
+    thumb = f'<path d="M22 24.4 15.4 24.2 11.6 22.6" {finger} stroke-width="4.4"/>'
+    back = ('<path fill="C" d="M18.6 8.6c.8-2.6 3-4 5.6-3.6 3.6.6 5.8 3.6 6.2 7.2L31 21'
+            'l-.6 5.2c-2.2-1.4-4.8-1.8-7.4-1.4l-4 .4c-.6-2.4-.8-5-.8-8Z"/>')
+    return back + middle + index + thumb
 
 
 @icon("tool_sponge", "Sponge  (new)")
@@ -391,11 +394,11 @@ def _():
 
 @icon("tool_pan", "Hand")
 def _():
-    # four slim fingers to the right, thumb set apart on the lower left
+    # four slim fingers to the right; the thumb grows out of the palm
     fingers = "".join(f'<rect x="{x}" y="{y}" width="3.8" height="{h}" rx="1.9" fill="C"/>'
                       for x, y, h in [(11.5, 4.5, 15), (16.1, 2, 17), (20.7, 3, 16), (25.3, 6.5, 13)])
-    palm = ('<path fill="C" d="M11.5 15h17.6v5.5c0 5.4-4 9.5-9.3 9.5h-1.6c-3 0-5-1.2-6.7-3.6Z"/>'
-            '<path d="M5.6 15.2 11.4 23" fill="none" stroke="C" stroke-width="3.8" stroke-linecap="round"/>')
+    palm = ('<path fill="C" d="M11.5 16.5 7.6 12.9c-1.1-1-2.7-1-3.6.1-.8 1-.7 2.4.1 3.4l6 9'
+            'c1.8 2.9 4.4 4.6 7.9 4.6h1.8c5.3 0 9.3-4.1 9.3-9.5V15h-17.6Z"/>')
     return fingers + palm
 
 
