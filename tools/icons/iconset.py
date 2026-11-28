@@ -391,9 +391,11 @@ def _():
 
 @icon("tool_pan", "Hand")
 def _():
-    fingers = "".join(f'<rect x="{x}" y="{y}" width="4.6" height="{h}" rx="2.3" fill="C"/>'
-                      for x, y, h in [(8, 4, 15), (13.2, 1.5, 17), (18.4, 3, 16), (23.6, 7, 13)])
-    palm = '<path fill="C" d="M8 15h20.2v5.8C28.2 26.5 24 30.5 18 30.5h-1.5c-3.5 0-5.6-1.4-7.6-4L3.4 19.6c-1-1.4-.6-3 .8-3.6 1.2-.5 2.4 0 3.2 1L8 18Z"/>'
+    # four slim fingers to the right, thumb set apart on the lower left
+    fingers = "".join(f'<rect x="{x}" y="{y}" width="3.8" height="{h}" rx="1.9" fill="C"/>'
+                      for x, y, h in [(11.5, 4.5, 15), (16.1, 2, 17), (20.7, 3, 16), (25.3, 6.5, 13)])
+    palm = ('<path fill="C" d="M11.5 15h17.6v5.5c0 5.4-4 9.5-9.3 9.5h-1.6c-3 0-5-1.2-6.7-3.6Z"/>'
+            '<path d="M5.6 15.2 11.4 23" fill="none" stroke="C" stroke-width="3.8" stroke-linecap="round"/>')
     return fingers + palm
 
 
