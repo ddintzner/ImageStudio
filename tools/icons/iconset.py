@@ -278,12 +278,18 @@ def _():
 
 @icon("tool_smudge", "Smudge  (new)")
 def _():
-    hand = ('<rect x="9" y="1" width="16" height="10.5" rx="4" fill="C"/>'
-            '<rect x="9" y="9" width="6.5" height="22" rx="3.25" fill="C"/>'
-            '<rect x="16.5" y="12.5" width="8.5" height="4.5" rx="2.25" fill="C"/>'
-            '<rect x="16.5" y="18" width="7" height="4" rx="2" fill="C"/>')
-    smear = '<path d="M1.5 30.5c4-1 6-3.5 9-3" fill="none" stroke="C" stroke-width="2" stroke-linecap="round" opacity=".55"/>'
-    return rot(35, hand, 16, 15) + smear
+    # pointing hand: extended index finger, three curled fingers, thumb, cuff.
+    # Drawn pointing up, then turned so the fingertip points down-left.
+    hand = ('<rect x="8.5" y="0" width="5" height="17" rx="2.5" fill="C"/>'
+            '<rect x="14.5" y="9.5" width="4.5" height="8" rx="2.25" fill="C"/>'
+            '<rect x="20" y="10.5" width="4.5" height="7" rx="2.25" fill="C"/>'
+            '<rect x="25.5" y="12" width="4" height="6" rx="2" fill="C"/>'
+            '<path fill="C" d="M8.5 15.5h21V20c0 4.4-3.6 7-8 7h-6c-2.4 0-4.3-1-5.6-2.8L3.4 16.6'
+            'c-.8-1.2-.4-2.6.8-3.1 1.1-.5 2.3-.1 3 .9L8.5 16Z"/>'
+            '<rect x="11.5" y="28" width="15" height="4" rx="1" fill="C" opacity=".55"/>')
+    hand = f'<g transform="translate(16 16) rotate(-145) scale(.9) translate(-16.5 -16)">{hand}</g>'
+    return hand + ('<path d="M1.5 23.5c1.5 2.5 3 4 6.5 5" fill="none" stroke="C" stroke-width="1.8" '
+                   'stroke-linecap="round" opacity=".55"/>')
 
 
 @icon("tool_dodge", "Dodge  (new)")
