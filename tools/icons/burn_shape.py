@@ -1,4 +1,4 @@
-# Design helper for the Burn icon outline (needs shapely, svgpathtools): writes A.txt/B.txt path data; B is pasted into BURN_D in iconset.py
+# Design helper for the Burn icon outline (needs shapely, svgpathtools): writes A.txt/B.txt path data; A is pasted into BURN_D in iconset.py
 import math
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
@@ -18,7 +18,9 @@ def poly(dstr):
 v6=("M3 16c0-4.5 3-7.8 7-8.4 1.6-1.4 4-1.6 5.8-.6 1.8-1 4.4-.8 6 .8"
     "3.2.8 5.7 3.7 6.8 6.8l1.4 7.9c-3-1.9-6.5-2.7-9.5-2.1-2.5 2.6-5.5 4-9 4-5 0-8.5-3.4-8.5-8.4Z")
 A=poly(v6).difference(unary_union([Point(10.5,15.8).buffer(3.3,quad_segs=Q),
-    LineString([(10.5,16.4),(2,17.6)]).buffer(.65)])).simplify(.02)
+    LineString([(10.5,16.4),(1,17.8)]).buffer(.85)]))
+# round the fingertip and thumb tip where they come together (and every other corner)
+A=A.buffer(-1.1,quad_segs=Q).buffer(1.1,quad_segs=Q).simplify(.02)
 # B: same idea, rounder front and a visible thumb lobe under the hole
 front=Point(11,15).buffer(8.2,quad_segs=Q)
 back=Polygon([(11,6.8),(19,6.4),(25,8.6),(29,12),(30.6,24.6),(26,22.6),(20,22.4),(15,24.6),(11,23)])
