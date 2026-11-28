@@ -84,10 +84,10 @@ LASSO_LOOP = ("M11.5 19.6C6.4 18.6 3 15.6 3 12 3 7.6 8.8 4 16 4s13 3.6 13 8-5.8 
 
 
 def brush_upright():
-    # handle, ferrule, bristles; drawn pointing down, rotated by callers
-    return ('<rect x="14" y="0" width="4" height="13" rx="2" fill="C"/>'
-            '<rect x="12.5" y="14" width="7" height="5" rx="1" fill="C"/>'
-            '<path fill="C" d="M12.5 20h7c0 4.5-1.4 7.6-3.5 11.5-2.1-3.9-3.5-7-3.5-11.5Z"/>')
+    # artist's round brush, drawn pointing down (long axis -4..36), rotated by callers
+    return ('<path fill="C" d="M15.3-4h1.4l1.6 15.5-.4 6.5h-3.8l-.4-6.5Z"/>'
+            '<path fill="C" d="M14.1 19h3.8l-.3 5h-3.2Z"/>'
+            '<path fill="C" d="M13.9 25h4.2c1.3 2.5 1.3 5.5 0 7.5L16 36l-2.1-3.5c-1.3-2-1.3-5 0-7.5Z"/>')
 
 
 def nib_upright():
@@ -144,10 +144,10 @@ def _():
 
 @icon("tool_polygonal_selection", "Polygonal Lasso")
 def _():
-    loop = "M11.5 20 3 12.5 9 4l16-1 4 11-12 6.4Z"
-    tail = "M11.5 20 9 25l4 4.5"
+    loop = "M11.5 19.6 3.5 14.5V8.5L10.5 4h12l6.5 4.5v6L19.5 20Z"
+    tail = "M11.5 19.6 9 25l4 4.5"
     return (f'<path {S} d="{loop}"/><path {S} d="{tail}"/>'
-            '<circle cx="11.5" cy="20" r="2" fill="C"/>')
+            '<circle cx="11.5" cy="19.8" r="2" fill="C"/>')
 
 
 @icon("tool_magnetic_selection", "Magnetic Lasso")
