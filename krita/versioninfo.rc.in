@@ -66,9 +66,9 @@ BEGIN
             VALUE "CompanyName", KRITA_FOUNDATION_STR
             VALUE "FileDescription", KRITA_DESCRIPTION_STR
             VALUE "FileVersion", KRITA_FILE_VERSION_STR
-            VALUE "InternalName", "krita"
+            VALUE "InternalName", "imagestudio"
             VALUE "LegalCopyright", KRITA_FOUNDATION_STR
-            VALUE "OriginalFilename", "krita.exe"
+            VALUE "OriginalFilename", "imagestudio.exe"
             VALUE "ProductName", "ImageStudio"
             VALUE "ProductVersion", KRITA_PRODUCT_VERSION_STR
         END

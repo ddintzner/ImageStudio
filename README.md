@@ -13,8 +13,9 @@ ImageStudio is not affiliated with or endorsed by the Krita Foundation or KDE.
 * First target platform: Windows (x64). Builds run on GitHub Actions, see
   `.github/workflows/windows-build.yml`, and produce a portable zip and an
   installer as workflow artifacts.
-* Internal names (`krita.exe`, the `krita` settings folder) are unchanged
-  for now and will be renamed in a later step.
+* On Windows the program is `imagestudio.exe` (a small launcher that loads
+  `krita.dll`). Other internal names, such as the `krita` settings and
+  resources folder, are unchanged for now and will be renamed later.
 
 The original Krita README follows.
 

@@ -146,8 +146,8 @@ if environ.get('KRITA_SHELLEX'):
     print("=== Step 0 done. ===")
 
 # Sanity checks:
-if not os.path.isfile(fr"{environ['KRITA_DIR']}\bin\krita.exe"):
-    warnings.warn(fr'ERROR: KRITA_DIR is set to "{environ["KRITA_DIR"]}" but {environ["KRITA_DIR"]}\bin\krita.exe" does not exist!')
+if not os.path.isfile(fr"{environ['KRITA_DIR']}\bin\imagestudio.exe"):
+    warnings.warn(fr'ERROR: KRITA_DIR is set to "{environ["KRITA_DIR"]}" but {environ["KRITA_DIR"]}\bin\imagestudio.exe" does not exist!')
     sys.exit(1)
 if not os.path.isfile(fr"{environ['KRITA_DIR']}\shellex\kritashellex64.dll"):
     warnings.warn(fr'ERROR: "{environ["KRITA_DIR"]}\shellex\kritashellex64.dll" does not exist!')

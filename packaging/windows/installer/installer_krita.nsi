@@ -240,18 +240,18 @@ SectionEnd
 
 Section "-Main_associate"
 	CreateDirectory ${KRITA_SHELLEX_DIR}
-	${Krita_RegisterFileAssociation} "$INSTDIR\bin\krita.exe"
+	${Krita_RegisterFileAssociation} "$INSTDIR\bin\imagestudio.exe"
 SectionEnd
 
 Section "-Main_Shortcuts"
 	# Placing this after Krita_RegisterFileAssociation to get the icon
 	!insertmacro MUI_STARTMENU_WRITE_BEGIN Krita
 		CreateDirectory "$SMPROGRAMS\$KritaStartMenuFolder"
-		CreateShortcut "$SMPROGRAMS\$KritaStartMenuFolder\${KRITA_PRODUCTNAME}.lnk" "$INSTDIR\bin\krita.exe" "" "$INSTDIR\shellex\krita.ico" 0
+		CreateShortcut "$SMPROGRAMS\$KritaStartMenuFolder\${KRITA_PRODUCTNAME}.lnk" "$INSTDIR\bin\imagestudio.exe" "" "$INSTDIR\shellex\krita.ico" 0
 	!insertmacro MUI_STARTMENU_WRITE_END
 	${If} $CreateDesktopIcon == 1
 		# For the desktop icon, keep the name short and omit version info
-		CreateShortcut "$DESKTOP\ImageStudio.lnk" "$INSTDIR\bin\krita.exe" "" "$INSTDIR\shellex\krita.ico" 0
+		CreateShortcut "$DESKTOP\ImageStudio.lnk" "$INSTDIR\bin\imagestudio.exe" "" "$INSTDIR\shellex\krita.ico" 0
 	${EndIf}
 SectionEnd
 
@@ -278,10 +278,10 @@ Section "$(SectionShellEx)" SEC_shellex
 	WriteRegDWORD HKLM "Software\ImageStudio\ShellExtension" \
 	                   "Standalone" 0
 	#   ShellExtension\KritaExePath:
-	#     Path to krita.exe as specified by user or by Krita installer
+	#     Path to imagestudio.exe as specified by user or by Krita installer
 	#     Empty if not specified
 	WriteRegStr HKLM "Software\ImageStudio\ShellExtension" \
-	                 "KritaExePath" "$INSTDIR\bin\krita.exe"
+	                 "KritaExePath" "$INSTDIR\bin\imagestudio.exe"
 SectionEnd
 
 Section "-Main_refreshShell"
@@ -520,7 +520,7 @@ Function .onInit
 		${EndIf}
 		!insertmacro SetSectionFlag ${SEC_remove_old_version} ${SF_SELECTED}
 		# Detect if Krita is running...
-		${If} ${IsFileinUse} "$KritaNsisInstallLocation\bin\krita.exe"
+		${If} ${IsFileinUse} "$KritaNsisInstallLocation\bin\imagestudio.exe"
 			${IfNot} ${Silent}
 				MessageBox MB_OK|MB_ICONEXCLAMATION "$(MsgKritaRunning)"
 			${EndIf}
@@ -578,7 +578,7 @@ Function un.onInit
 		# Only check here if running in silent mode. It's otherwise checked in
 		# un.func_UnintallFirstpage_Init in order to display a prompt in the
 		# correct language.
-		${If} ${IsFileinUse} "$INSTDIR\bin\krita.exe"
+		${If} ${IsFileinUse} "$INSTDIR\bin\imagestudio.exe"
 			SetErrorLevel 10
 			Abort
 		${EndIf}
@@ -586,7 +586,7 @@ Function un.onInit
 FunctionEnd
 
 Function un.func_UnintallFirstpage_Init
-	${If} ${IsFileinUse} "$INSTDIR\bin\krita.exe"
+	${If} ${IsFileinUse} "$INSTDIR\bin\imagestudio.exe"
 		${IfNot} ${Silent}
 			MessageBox MB_OK|MB_ICONEXCLAMATION "$(MsgUninstallKritaRunning)"
 		${EndIf}
