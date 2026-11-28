@@ -299,12 +299,28 @@ def _():
             '<path d="M18 21v10" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round"/>')
 
 
+def arc(cx, cy, r, a0, a1):
+    """Arc path from angle a0 to a1 (degrees, SVG y-down), going counter-clockwise."""
+    p = lambda a: (cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a)))
+    (x0, y0), (x1, y1) = p(a0), p(a1)
+    large = 1 if abs(a1 - a0) > 180 else 0
+    return f"M{x0:.2f} {y0:.2f}A{r:g} {r:g} 0 {large} 0 {x1:.2f} {y1:.2f}"
+
+
 @icon("tool_burn", "Burn  (new)")
 def _():
-    card = ('<path fill="C" fill-rule="evenodd" d="M4 6a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v12'
-            'a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3Z' + circle_path(16, 12, 3.5) + '"/>'
-            '<path d="M16 21v9" fill="none" stroke="C" stroke-width="3.2" stroke-linecap="round"/>')
-    return rot(-20, card)
+    # hand seen from the back with the index finger and thumb pinched into
+    # a ring that lets light through; same finger shapes as Smudge.
+    ring = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(11, 7.5, 6.6)
+            + circle_path(11, 7.5, 2.8) + '"/>')
+    hand = (ring
+            + '<rect x="17" y="8.5" width="4.5" height="9" rx="2.25" fill="C"/>'
+            + '<rect x="22.5" y="9.5" width="4.5" height="8" rx="2.25" fill="C"/>'
+            + '<rect x="28" y="11" width="4" height="7" rx="2" fill="C"/>'
+            + '<path fill="C" d="M8 15.5h24V20c0 4.4-3.6 7-8 7h-8.5c-2.4 0-4.3-1-5.6-2.8L4.4 17'
+              'c-.8-1.2-.4-2.6.8-3.1 1.1-.5 2.3-.1 3 .9Z"/>'
+            + '<rect x="13" y="28" width="15" height="4" rx="1" fill="C" opacity=".55"/>')
+    return f'<g transform="translate(16 16) rotate(-80) scale(.88) translate(-17.5 -16.5)">{hand}</g>'
 
 
 @icon("tool_sponge", "Sponge  (new)")
