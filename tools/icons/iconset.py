@@ -309,18 +309,13 @@ def arc(cx, cy, r, a0, a1):
 
 @icon("tool_burn", "Burn  (new)")
 def _():
-    # hand seen from the back with the index finger and thumb pinched into
-    # a ring that lets light through; same finger shapes as Smudge.
-    ring = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(11, 7.5, 6.6)
-            + circle_path(11, 7.5, 2.8) + '"/>')
-    hand = (ring
-            + '<rect x="17" y="8.5" width="4.5" height="9" rx="2.25" fill="C"/>'
-            + '<rect x="22.5" y="9.5" width="4.5" height="8" rx="2.25" fill="C"/>'
-            + '<rect x="28" y="11" width="4" height="7" rx="2" fill="C"/>'
-            + '<path fill="C" d="M8 15.5h24V20c0 4.4-3.6 7-8 7h-8.5c-2.4 0-4.3-1-5.6-2.8L4.4 17'
-              'c-.8-1.2-.4-2.6.8-3.1 1.1-.5 2.3-.1 3 .9Z"/>'
-            + '<rect x="13" y="28" width="15" height="4" rx="1" fill="C" opacity=".55"/>')
-    return f'<g transform="translate(16 16) rotate(-80) scale(.88) translate(-17.5 -16.5)">{hand}</g>'
+    # profile of a cupped hand, fingers curled round to meet the thumb,
+    # leaving a hole that lets light through; wrist trails off lower right.
+    hand = ("M3 16c0-4.5 3-7.8 7-8.4 1.6-1.4 4-1.6 5.8-.6 1.8-1 4.4-.8 6 .8"
+            "3.2.8 5.7 3.7 6.8 6.8l1.4 7.9c-3-1.9-6.5-2.7-9.5-2.1-2.5 2.6-5.5 4-9 4"
+            "-5 0-8.5-3.4-8.5-8.4Z"
+            + circle_path(10.5, 15.8, 3.3))
+    return f'<path fill="C" fill-rule="evenodd" d="{hand}"/>'
 
 
 @icon("tool_sponge", "Sponge  (new)")
