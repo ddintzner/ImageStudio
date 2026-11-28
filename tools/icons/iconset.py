@@ -309,12 +309,12 @@ def arc(cx, cy, r, a0, a1):
 
 @icon("tool_burn", "Burn  (new)")
 def _():
-    # profile of a cupped hand, fingers curled round to meet the thumb,
-    # leaving a hole that lets light through; wrist trails off lower right.
-    hand = ("M3 16c0-4.5 3-7.8 7-8.4 1.6-1.4 4-1.6 5.8-.6 1.8-1 4.4-.8 6 .8"
+    # profile of a cupped hand, fingers curled round towards the thumb
+    # without touching, leaving an opening that lets light through; wrist trails off lower right.
+    hand = ("M3.4 13.6C4.4 10.3 6.9 8.2 10 7.6c1.6-1.4 4-1.6 5.8-.6 1.8-1 4.4-.8 6 .8"
             "3.2.8 5.7 3.7 6.8 6.8l1.4 7.9c-3-1.9-6.5-2.7-9.5-2.1-2.5 2.6-5.5 4-9 4"
-            "-5 0-8.5-3.4-8.5-8.4Z"
-            + circle_path(10.5, 15.8, 3.3))
+            "C7 24.4 4.1 22.2 3.2 18.8 4.2 17.9 5.9 17.7 7.6 17.7"
+            "A3.45 3.45 0 1 0 7.4 14.1C5.8 13.6 4.5 13.4 3.4 13.6Z")
     return f'<path fill="C" fill-rule="evenodd" d="{hand}"/>'
 
 
