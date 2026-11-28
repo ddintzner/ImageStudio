@@ -62,12 +62,12 @@ jobs:
 
     steps:
       - name: Check out ImageStudio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
       - name: Set up Python 3.13
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.13'
 
@@ -125,14 +125,14 @@ jobs:
           Get-ChildItem imagestudio-*
 
       - name: Upload portable zip
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: imagestudio-windows-x64-portable
           path: imagestudio-x64-*.zip
           if-no-files-found: warn
 
       - name: Upload installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: imagestudio-windows-x64-setup
           path: imagestudio-x64-*-setup.exe
@@ -140,7 +140,7 @@ jobs:
 
       - name: Upload logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: build-logs
           path: |
