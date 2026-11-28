@@ -144,7 +144,7 @@ def _():
 
 @icon("tool_polygonal_selection", "Polygonal Lasso")
 def _():
-    loop = "M11.5 19.6 3.5 14.5V8.5L10.5 4h12l6.5 4.5v6L19.5 20Z"
+    loop = "M11.5 19.6 3.5 12.5 8 4.5 19 3l9.5 4.5-1.5 10-8-4.5Z"
     tail = "M11.5 19.6 9 25l4 4.5"
     return (f'<path {S} d="{loop}"/><path {S} d="{tail}"/>'
             '<circle cx="11.5" cy="19.8" r="2" fill="C"/>')
