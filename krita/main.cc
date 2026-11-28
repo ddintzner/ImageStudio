@@ -34,6 +34,7 @@
 #include <QImageReader>
 
 #include <kaboutdata.h>
+#include <kconfig.h>
 
 #include <KisApplication.h>
 #include <KisMainWindow.h>
@@ -120,8 +121,8 @@ void tryInitDrMingw()
         return;
     }
 
-    // Set the log file path to %LocalAppData%\kritacrash.log
-    const QString logFile = QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)).absoluteFilePath("kritacrash.log");
+    // Set the log file path to %LocalAppData%\imagestudiocrash.log
+    const QString logFile = QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)).absoluteFilePath("imagestudiocrash.log");
     const QByteArray logFilePath = QDir::toNativeSeparators(logFile).toLocal8Bit();
     myExcHndlSetLogFileNameA(logFilePath.data());
 }
@@ -174,7 +175,7 @@ Java_org_krita_android_JNIWrappers_saveState(JNIEnv* /*env*/,
     }
 
     const QString configPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-    QSettings kritarc(configPath + QStringLiteral("/kritadisplayrc"), QSettings::IniFormat);
+    QSettings kritarc(configPath + QStringLiteral("/imagestudiodisplayrc"), QSettings::IniFormat);
     kritarc.setValue("canvasState", "OPENGL_SUCCESS");
 }
 
@@ -216,6 +217,12 @@ Java_org_krita_android_JNIWrappers_openFileFromIntent(JNIEnv* /*env*/,
 
 extern "C" MAIN_EXPORT int MAIN_FN(int argc, char **argv)
 {
+    // ImageStudio: use our own main config file (imagestudiorc instead of
+    // kritarc), so that settings never mix with an installed copy of Krita.
+    KConfig::setMainConfigName(QStringLiteral("imagestudiorc"));
+    // Per-user data goes under an "ImageStudio" folder, see below.
+    QCoreApplication::setOrganizationName(QStringLiteral("ImageStudio"));
+
 #ifdef Q_OS_ANDROID
     KisAndroidUtils::performInitialSetup();
 #endif
@@ -243,7 +250,8 @@ extern "C" MAIN_EXPORT int MAIN_FN(int argc, char **argv)
     qputenv("QT_BEARER_POLL_TIMEOUT", QByteArray::number(-1));
 
     // A per-user unique string, without /, because QLocalServer cannot use names with a / in it
-    QString key = "Krita5" + QStandardPaths::writableLocation(QStandardPaths::HomeLocation).replace("/", "_");
+    // ImageStudio: own single-instance key, so files never get handed to a running Krita
+    QString key = "ImageStudio1" + QStandardPaths::writableLocation(QStandardPaths::HomeLocation).replace("/", "_");
     key = key.replace(":", "_").replace("\\","_");
 
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts, true);
@@ -360,7 +368,7 @@ extern "C" MAIN_EXPORT int MAIN_FN(int argc, char **argv)
 #endif
 
     const QDir configPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
-    QSettings kritarc(configPath.absoluteFilePath("kritadisplayrc"), QSettings::IniFormat);
+    QSettings kritarc(configPath.absoluteFilePath("imagestudiodisplayrc"), QSettings::IniFormat);
 
     // KFI18N is broken on Android. See kswitchlanguagedialog_p.cpp for details.
     // If/when removing this, also remove the matching logic from there!
@@ -377,7 +385,7 @@ extern "C" MAIN_EXPORT int MAIN_FN(int argc, char **argv)
         QCoreApplication app(argc, argv);
         Q_UNUSED(app);
         root = KoResourcePaths::getApplicationRoot();
-        QSettings languageoverride(configPath.absoluteFilePath("klanguageoverridesrc"), QSettings::IniFormat);
+        QSettings languageoverride(configPath.absoluteFilePath("imagestudiolanguageoverridesrc"), QSettings::IniFormat);
         languageoverride.beginGroup("Language");
         language = languageoverride.value(qAppName(), "").toString();
     }
@@ -478,7 +486,7 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
      */
     if (!qEnvironmentVariableIsSet("QT_DISABLE_ACCESSIBILITY")) {
         if (kritarc.value("DisableAccessibilityInQt", false).toBool()) {
-            qInfo() << "INFO: activating QT_DISABLE_ACCESSIBILITY via kritadisplayrc...";
+            qInfo() << "INFO: activating QT_DISABLE_ACCESSIBILITY via imagestudiodisplayrc...";
             qputenv("QT_DISABLE_ACCESSIBILITY", "1");
         }
     } else {
@@ -729,15 +737,19 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
                             KAboutLicense::GPL,
                             i18nc("@info:credit", "© 1999–2026 The Krita Developers"));
     aboutData.setHomepage(QStringLiteral("https://github.com/ddintzner/ImageStudio"));
-    aboutData.setOrganizationDomain("krita.org");
+    aboutData.setOrganizationDomain(QStringLiteral("imagestudio.invalid"));
 
     // this call sets corresponding fields of QApplication as well
     KAboutData::setApplicationData(aboutData);
 
-    // Note: Qt docs suggest we set organization name, but if we do, we get resource
-    // paths of the form of krita/krita, which is weird.
-    KIS_SAFE_ASSERT_RECOVER(app.organizationName().isEmpty()) {
-        app.setOrganizationName("");
+    // ImageStudio: the organization name puts all per-user data (resources,
+    // brushes, caches, swap) under an "ImageStudio" folder, e.g.
+    // %APPDATA%\ImageStudio\krita, so that it never mixes with the data of an
+    // installed copy of Krita (%APPDATA%\krita). The application name stays
+    // "krita" because parts of the code base rely on it.
+    // (set at the top of main(), checked here)
+    KIS_SAFE_ASSERT_RECOVER(app.organizationName() == QStringLiteral("ImageStudio")) {
+        app.setOrganizationName(QStringLiteral("ImageStudio"));
     }
 
 #ifdef Q_OS_WIN
@@ -824,7 +836,7 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
         if (osVersion.majorVersion() < QOperatingSystemVersion::Windows7.majorVersion()) {
             if (cfg.readEntry("WarnedAboutUnsupportedWindows", false)) {
                 QMessageBox::information(nullptr,
-                                         i18nc("@title:window", "Krita: Warning"),
+                                         i18nc("@title:window", "ImageStudio: Warning"),
                                          i18n("You are running an unsupported version of Windows: %1.\n"
                                               "This is not recommended. Do not report any bugs.\n"
                                               "Please update to a supported version of Windows: Windows 7, 8, 8.1 or 10.", osVersion.name()));
@@ -885,7 +897,7 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
     int state = KisApplication::exec();
 
     {
-        QSettings kritarc(configPath.absoluteFilePath("kritadisplayrc"), QSettings::IniFormat);
+        QSettings kritarc(configPath.absoluteFilePath("imagestudiodisplayrc"), QSettings::IniFormat);
         kritarc.setValue("canvasState", "OPENGL_SUCCESS");
     }
 

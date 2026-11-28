@@ -20,7 +20,7 @@ QString DlgCrashLog::originalFileName()
 {
 #ifdef Q_OS_WIN
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation).replace(L'/', L'\\')
-         + QStringLiteral("\\kritacrash.log");
+         + QStringLiteral("\\imagestudiocrash.log");
 #elif defined(Q_OS_ANDROID)
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/kritacrashlog.txt";
 #else
@@ -32,7 +32,7 @@ QString DlgCrashLog::originalFileName()
 QString DlgCrashLog::captionText()
 {
     return i18nc("Caption of the dialog with crash log for bug reports",
-                 "Krita Crash Log: please paste this information to the bug report");
+                 "ImageStudio Crash Log: please paste this information to the bug report");
 }
 
 QString DlgCrashLog::replacementWarningText() { return "No Crashes!\n"; }

@@ -106,7 +106,7 @@ if arguments.build_installers:
         print("## Failed to build the installer")
         sys.exit(1)
 
-    shutil.move(os.path.join(installerFolder, 'krita-nsis', installerFileName), os.getcwd())
+    shutil.move(os.path.join(installerFolder, 'imagestudio-nsis', installerFileName), os.getcwd())
 
     if signPackages:
         commandToRun = ' '.join([sys.executable, '-u',

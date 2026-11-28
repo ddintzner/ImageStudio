@@ -14,8 +14,16 @@ ImageStudio is not affiliated with or endorsed by the Krita Foundation or KDE.
   `.github/workflows/windows-build.yml`, and produce a portable zip and an
   installer as workflow artifacts.
 * On Windows the program is `imagestudio.exe` (a small launcher that loads
-  `krita.dll`). Other internal names, such as the `krita` settings and
-  resources folder, are unchanged for now and will be renamed later.
+  `krita.dll`).
+* ImageStudio installs and runs side by side with Krita. It uses its own
+  install folder, registry keys, uninstall entry, file type IDs
+  (`ImageStudio.*`, added to "Open with" only), settings files
+  (`imagestudiorc`, `imagestudiodisplayrc`, ...), per-user data folder
+  (`%APPDATA%\ImageStudio`), log files and single-instance lock. It does not
+  install Krita's Explorer shell extension. Internal library and plugin names
+  (`krita.dll`, `kritaui.dll`, the `krita` Python module) are kept, since they
+  live in ImageStudio's own folder and cannot clash.
+* The app icon, file icon and splash screen are simple placeholders.
 
 The original Krita README follows.
 
