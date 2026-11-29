@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ActionCollection version="2" name="Krita">
+  <Actions category="Filters">
+    <text context="Filter as an effect">Filters</text>
+    <Action name="krita_filter_is_brightness_contrast">
+      <icon/>
+      <text>Brightness/Contrast...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Brightness/Contrast</toolTip>
+      <iconText>Brightness/Contrast</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_exposure">
+      <icon/>
+      <text>Exposure...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Exposure</toolTip>
+      <iconText>Exposure</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_vibrance">
+      <icon/>
+      <text>Vibrance...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Vibrance</toolTip>
+      <iconText>Vibrance</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_black_white">
+      <icon/>
+      <text>Black &amp; White...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Black &amp; White</toolTip>
+      <iconText>Black &amp; White</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Alt+Shift+Ctrl+B</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_photo_filter">
+      <icon/>
+      <text>Photo Filter...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Photo Filter</toolTip>
+      <iconText>Photo Filter</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_channel_mixer">
+      <icon/>
+      <text>Channel Mixer...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Channel Mixer</toolTip>
+      <iconText>Channel Mixer</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_color_lookup">
+      <icon/>
+      <text>Color Lookup...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Color Lookup</toolTip>
+      <iconText>Color Lookup</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_selective_color">
+      <icon/>
+      <text>Selective Color...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Selective Color</toolTip>
+      <iconText>Selective Color</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+  </Actions>
+</ActionCollection>
