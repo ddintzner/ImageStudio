@@ -466,3 +466,4 @@ paste_as_reference=none
 mutate=none
 show_brush_editor=none
 toggle_brush_settings=F5
+krita_filter_is_black_white=Ctrl+Alt+Shift+B

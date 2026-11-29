@@ -214,24 +214,24 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="image_adjustments">
         <text>&amp;Adjustments</text>
-        <Action name="is_planned_brightness_contrast"/>
+        <Action name="krita_filter_is_brightness_contrast"/>
         <Action name="krita_filter_levels"/>
         <Action name="krita_filter_perchannel"/>
-        <Action name="is_planned_exposure"/>
+        <Action name="krita_filter_is_exposure"/>
         <Separator/>
-        <Action name="is_planned_vibrance"/>
+        <Action name="krita_filter_is_vibrance"/>
         <Action name="krita_filter_hsvadjustment"/>
         <Action name="krita_filter_colorbalance"/>
-        <Action name="is_planned_black_white"/>
-        <Action name="is_planned_photo_filter"/>
-        <Action name="is_planned_channel_mixer"/>
-        <Action name="is_planned_color_lookup"/>
+        <Action name="krita_filter_is_black_white"/>
+        <Action name="krita_filter_is_photo_filter"/>
+        <Action name="krita_filter_is_channel_mixer"/>
+        <Action name="krita_filter_is_color_lookup"/>
         <Separator/>
         <Action name="krita_filter_invert"/>
         <Action name="krita_filter_posterize"/>
         <Action name="krita_filter_threshold"/>
         <Action name="krita_filter_gradientmap"/>
-        <Action name="is_planned_selective_color"/>
+        <Action name="krita_filter_is_selective_color"/>
         <Separator/>
         <Action name="is_planned_shadows_highlights"/>
         <Action name="is_planned_hdr_toning"/>
