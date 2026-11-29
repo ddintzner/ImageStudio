@@ -356,6 +356,8 @@ LayerBox::LayerBox()
         fillPhotoshopLayerMenu(m_panelMenu, true, m_wdgLayerBox->listLayers->currentIndex());
     });
     m_wdgLayerBox->configureLayerDockerToolbar->setMenu(m_panelMenu);
+    // the dock's tab strip can show this menu at its right end
+    setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(m_panelMenu));
     m_wdgLayerBox->configureLayerDockerToolbar->setIconSize(QSize(16, 16));
     m_wdgLayerBox->configureLayerDockerToolbar->setPopupMode(QToolButton::InstantPopup);
     m_wdgLayerBox->configureLayerDockerToolbar->setAutoRaise(true);

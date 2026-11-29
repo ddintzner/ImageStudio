@@ -882,6 +882,28 @@ def _():
     return '<rect x="6" y="6" width="20" height="20" fill="none" stroke="C" stroke-width="1.8"/>'
 
 
+@icon("channel_load_selection", "Load Channel or Path as Selection")
+def _():
+    return dashed_circle(16, 16, 11, n=12, w=2.2)
+
+
+@icon("path_fill", "Fill Path with Foreground Color")
+def _():
+    return '<circle cx="16" cy="16" r="11.5" fill="C"/>'
+
+
+@icon("path_stroke", "Stroke Path with Brush")
+def _():
+    return '<circle cx="16" cy="16" r="11" fill="none" stroke="C" stroke-width="2.4"/>'
+
+
+@icon("path_from_selection", "Make Work Path from Selection")
+def _():
+    knots = "".join(f'<rect x="{x - 3}" y="{y - 3}" width="6" height="6" fill="C"/>'
+                    for x, y in ((16, 4), (28, 16), (16, 28), (4, 16)))
+    return '<circle cx="16" cy="16" r="12" fill="none" stroke="C" stroke-width="2"/>' + knots
+
+
 @icon("layer_filter_switch", "Turn Layer Filtering On or Off")
 def _():
     return ('<rect x="10" y="3" width="12" height="26" rx="6" fill="none" stroke="C" stroke-width="2"/>'

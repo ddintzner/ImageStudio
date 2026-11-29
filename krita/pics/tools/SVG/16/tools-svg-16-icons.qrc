@@ -194,6 +194,10 @@
         <file>dark_layer_filter_embedded.svg</file>
         <file>dark_layer_filter_pixel.svg</file>
         <file>dark_layer_filter_search.svg</file>
+        <file>dark_channel_load_selection.svg</file>
+        <file>dark_path_fill.svg</file>
+        <file>dark_path_stroke.svg</file>
+        <file>dark_path_from_selection.svg</file>
         <file>dark_layer_visible.svg</file>
         <file>dark_layer_hidden.svg</file>
         <file>dark_layer_filter_shape.svg</file>
@@ -214,6 +218,10 @@
         <file>light_layer_filter_embedded.svg</file>
         <file>light_layer_filter_pixel.svg</file>
         <file>light_layer_filter_search.svg</file>
+        <file>light_channel_load_selection.svg</file>
+        <file>light_path_fill.svg</file>
+        <file>light_path_stroke.svg</file>
+        <file>light_path_from_selection.svg</file>
         <file>light_layer_visible.svg</file>
         <file>light_layer_hidden.svg</file>
         <file>light_layer_filter_shape.svg</file>
