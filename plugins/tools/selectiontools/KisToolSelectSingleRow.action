@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ActionCollection version="2" name="Tools">
+    <Actions category="Single Row Selection Tool">
+        <text>Tool Shortcuts</text>
+    <Action name="KisToolSelectSingleRow">
+      <icon>tool_single_row_selection</icon>
+      <text>Single Row Selection Tool</text>
+      <whatsThis></whatsThis>
+      <toolTip>Single Row Selection Tool</toolTip>
+      <iconText>Single Row Selection Tool</iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+  </Actions>
+</ActionCollection>

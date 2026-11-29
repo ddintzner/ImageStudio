@@ -188,5 +188,39 @@
         <file>light_toolbox_quick_mask.svg</file>
         <file>light_toolbox_screen_mode.svg</file>
         <file>light_toolbox_swap_colors.svg</file>
+        <file>dark_layer_adjustment.svg</file>
+        <file>dark_layer_delete.svg</file>
+        <file>dark_layer_filter_adjustment.svg</file>
+        <file>dark_layer_filter_embedded.svg</file>
+        <file>dark_layer_filter_pixel.svg</file>
+        <file>dark_layer_filter_shape.svg</file>
+        <file>dark_layer_filter_switch.svg</file>
+        <file>dark_layer_filter_type.svg</file>
+        <file>dark_layer_fx.svg</file>
+        <file>dark_layer_group.svg</file>
+        <file>dark_layer_link.svg</file>
+        <file>dark_layer_lock_all.svg</file>
+        <file>dark_layer_lock_pixels.svg</file>
+        <file>dark_layer_lock_position.svg</file>
+        <file>dark_layer_lock_transparent.svg</file>
+        <file>dark_layer_mask.svg</file>
+        <file>dark_layer_new.svg</file>
+        <file>light_layer_adjustment.svg</file>
+        <file>light_layer_delete.svg</file>
+        <file>light_layer_filter_adjustment.svg</file>
+        <file>light_layer_filter_embedded.svg</file>
+        <file>light_layer_filter_pixel.svg</file>
+        <file>light_layer_filter_shape.svg</file>
+        <file>light_layer_filter_switch.svg</file>
+        <file>light_layer_filter_type.svg</file>
+        <file>light_layer_fx.svg</file>
+        <file>light_layer_group.svg</file>
+        <file>light_layer_link.svg</file>
+        <file>light_layer_lock_all.svg</file>
+        <file>light_layer_lock_pixels.svg</file>
+        <file>light_layer_lock_position.svg</file>
+        <file>light_layer_lock_transparent.svg</file>
+        <file>light_layer_mask.svg</file>
+        <file>light_layer_new.svg</file>
     </qresource>
 </RCC>

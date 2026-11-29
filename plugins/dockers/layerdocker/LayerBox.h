@@ -53,6 +53,9 @@ class QWidgetAction;
 class KisKeyframeChannel;
 class KisSelectionActionsAdapter;
 class KisScreenMigrationTracker;
+class QLabel;
+class QLineEdit;
+class QToolButton;
 
 /**
  * A widget that shows a visualization of the layer structure.
@@ -140,6 +143,10 @@ private Q_SLOTS:
     void slotImageTimeChanged(int time);
     void slotForgetAboutSavedNodeBeforeEditSelectionMode();
 
+    // ImageStudio: the Kind filter row and the Lock row
+    void slotKindFilterChanged();
+    void slotLockButtonClicked();
+
 Q_SIGNALS:
     void imageChanged();
 
@@ -150,6 +157,13 @@ private:
     qint32 convertOpacityToInt(qreal opacity);
 
     KisNodeSP findNonHidableNode(KisNodeSP startNode);
+
+    /// ImageStudio: arranges the panel like the classic desktop editor:
+    /// Kind filter row, blending mode and Opacity, Lock row and Fill, the
+    /// layer list, and the bottom button bar.
+    void setupPhotoshopLayout();
+    void updateLockRow();
+    QToolButton *makeBarButton(const QString &icon, const QString &toolTip);
 private:
 
     QPointer<KisCanvas2> m_canvas;
@@ -177,7 +191,7 @@ private:
     KisSignalCompressor m_infoTextOpacityCompressor;
     KisSignalCompressor m_nodeOpacityCompressor;
 
-    KisLayerFilterWidget* layerFilterWidget;
+    KisLayerFilterWidget* layerFilterWidget {nullptr};
     QSlider *thumbnailSizeSlider;
     QSlider *indentationSlider;
     QComboBox *infoTextCombobox;
@@ -189,6 +203,24 @@ private:
     KisNodeWSP m_savedNodeBeforeEditSelectionMode;
     KisSignalAutoConnectionsStore m_activeNodeConnections;
     QScopedPointer<KisScreenMigrationTracker> m_screenMigrationTracker;
+
+    // ImageStudio rows
+    QComboBox *m_filterTypeCombo {nullptr};
+    QLineEdit *m_nameFilterEdit {nullptr};
+    QWidget *m_kindButtonsBox {nullptr};
+    QList<QToolButton *> m_kindButtons;
+    QToolButton *m_filterSwitch {nullptr};
+    QToolButton *m_lockTransparent {nullptr};
+    QToolButton *m_lockPixels {nullptr};
+    QToolButton *m_lockPosition {nullptr};
+    QToolButton *m_lockAll {nullptr};
+    KisDoubleSliderSpinBox *m_fillOpacity {nullptr};
+    QToolButton *m_bnLink {nullptr};
+    QToolButton *m_bnStyle {nullptr};
+    QToolButton *m_bnMask {nullptr};
+    QToolButton *m_bnAdjustment {nullptr};
+    QToolButton *m_bnGroup {nullptr};
+    QMenu *m_adjustmentMenu {nullptr};
 };
 
 class KRITALAYERDOCKER_EXPORT LayerBoxFactory : public KoDockFactoryBase

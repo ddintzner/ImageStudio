@@ -779,6 +779,118 @@ def _():
             '<path d="M12 4v24M20 4v24M4 12h24M4 20h24" fill="none" stroke="C" stroke-width="1.6"/>')
 
 
+# ---- Layers panel ----------------------------------------------------------
+# bottom bar, Kind filter and Lock row
+
+@icon("layer_link", "Link Layers")
+def _():
+    link = ('<path d="M13 11h-4a5 5 0 0 0 0 10h4M19 11h4a5 5 0 0 1 0 10h-4M11 16h10" '
+            'fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round"/>')
+    return link
+
+
+@icon("layer_fx", "Add a Layer Style")
+def _():
+    f = ('<path d="M15 6.5c-2.6-1-4.6 0-5.2 3L7.4 26c-.5 2.6-2.2 3.4-4.4 2.6M6 13.5h7.5" '
+         'fill="none" stroke="C" stroke-width="2.2" stroke-linecap="round"/>')
+    x = ('<path d="M15.5 14.5l9.5 11M25.5 14.5l-10 11" fill="none" stroke="C" stroke-width="2.2" '
+         'stroke-linecap="round"/>')
+    return f + x
+
+
+@icon("layer_mask", "Add Layer Mask")
+def _():
+    return ('<path fill="C" fill-rule="evenodd" d="M5 6h22a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z'
+            + circle_path(16, 16, 6) + '"/>')
+
+
+@icon("layer_adjustment", "Create New Fill or Adjustment Layer")
+def _():
+    return ('<circle cx="16" cy="16" r="11" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M16 5a11 11 0 0 0 0 22Z" transform="rotate(45 16 16)"/>')
+
+
+@icon("layer_group", "Create a New Group")
+def _():
+    return ('<path fill="C" d="M3 8a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>')
+
+
+@icon("layer_new", "Create a New Layer")
+def _():
+    return ('<rect x="5" y="5" width="22" height="22" rx="1" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path d="M16 10.5v11M10.5 16h11" fill="none" stroke="C" stroke-width="2.2"/>')
+
+
+@icon("layer_delete", "Delete Layer")
+def _():
+    return ('<path d="M5 8h22M12.5 8V5h7v3" fill="none" stroke="C" stroke-width="2.2" stroke-linejoin="round"/>'
+            '<path d="M8 11h16l-1.4 16a2 2 0 0 1-2 1.8h-9.2a2 2 0 0 1-2-1.8Z" fill="none" stroke="C" '
+            'stroke-width="2.2" stroke-linejoin="round"/>'
+            '<path d="M13 15v9M16 15v9M19 15v9" fill="none" stroke="C" stroke-width="1.8"/>')
+
+
+@icon("layer_filter_pixel", "Filter for Pixel Layers")
+def _():
+    return ('<rect x="4" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M7 23l6-8 4 5 3-3.5 5 6.5Z"/><circle cx="21.5" cy="11.5" r="2.2" fill="C"/>')
+
+
+@icon("layer_filter_adjustment", "Filter for Adjustment Layers")
+def _():
+    return ('<circle cx="16" cy="16" r="10.5" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M16 5.5a10.5 10.5 0 0 0 0 21Z"/>')
+
+
+@icon("layer_filter_type", "Filter for Type Layers")
+def _():
+    return '<path fill="C" d="M5 5h22v6h-2.6l-.8-3.2H18v17.4l3 .8V28H11v-2l3-.8V7.8H8.4L7.6 11H5Z"/>'
+
+
+@icon("layer_filter_shape", "Filter for Shape Layers")
+def _():
+    handles = "".join(f'<rect x="{x}" y="{y}" width="6" height="6" fill="C"/>'
+                      for x, y in ((3, 3), (23, 3), (3, 23), (23, 23)))
+    return ('<path d="M6 9v14M26 9v14M9 6h14M9 26h14" fill="none" stroke="C" stroke-width="2"/>' + handles)
+
+
+@icon("layer_filter_embedded", "Filter for Embedded Objects")
+def _():
+    return ('<path d="M7 3h12l7 7v19H7Z" fill="none" stroke="C" stroke-width="2.2" stroke-linejoin="round"/>'
+            '<path d="M18.5 3.5V10.5H25.5" fill="none" stroke="C" stroke-width="2"/>'
+            '<rect x="11" y="15" width="11" height="10" fill="C"/>')
+
+
+@icon("layer_filter_switch", "Turn Layer Filtering On or Off")
+def _():
+    return ('<rect x="10" y="3" width="12" height="26" rx="6" fill="none" stroke="C" stroke-width="2"/>'
+            '<circle cx="16" cy="10" r="4" fill="C"/>')
+
+
+@icon("layer_lock_transparent", "Lock Transparent Pixels")
+def _():
+    cells = "".join(f'<rect x="{x}" y="{y}" width="6" height="6" fill="C"/>'
+                    for x, y in ((5, 5), (17, 5), (11, 11), (23, 11), (5, 17), (17, 17), (11, 23), (23, 23)))
+    return '<rect x="5" y="5" width="24" height="24" fill="none" stroke="C" stroke-width="1.6"/>' + cells
+
+
+@icon("layer_lock_pixels", "Lock Image Pixels")
+def _():
+    return ('<path fill="C" d="M27.5 3.2c1 .8 1 2 .2 3L18 18.5l-3.4-3.2L25 3.6c.8-.9 1.8-1.1 2.5-.4Z"/>'
+            '<path fill="C" d="M13.2 16.7l3.1 2.9c-.3 4.8-3.5 8.4-11.3 9.2 2.4-2.1 2-5.1 3.4-8 1-2 2.7-3.5 4.8-4.1Z"/>')
+
+
+@icon("layer_lock_position", "Lock Position")
+def _():
+    return ('<path d="M16 6v20M6 16h20" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M16 2l4.4 5h-8.8ZM16 30l4.4-5h-8.8ZM2 16l5-4.4v8.8ZM30 16l-5-4.4v8.8Z"/>')
+
+
+@icon("layer_lock_all", "Lock All")
+def _():
+    return ('<path d="M10.5 14v-3.5a5.5 5.5 0 0 1 11 0V14" fill="none" stroke="C" stroke-width="2.4"/>'
+            '<path fill="C" fill-rule="evenodd" d="M7 14h18v14H7Z' + circle_path(16, 20, 2) + 'M15 21h2v4h-2Z"/>')
+
+
 # --------------------------------------------------------------------------
 
 def render(body, color):

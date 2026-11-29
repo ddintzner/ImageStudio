@@ -32,6 +32,10 @@
 #include <QWidgetAction>
 #include <QProxyStyle>
 #include <QStyleFactory>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <tuple>
 
 #include <kis_debug.h>
 #include <klocalizedstring.h>
@@ -86,6 +90,8 @@
 #include "KisIdleTasksManager.h"
 
 #include "kis_layer_utils.h"
+#include "kis_layer_properties_icons.h"
+#include "kis_paint_layer.h"
 
 #include "ui_WdgLayerBox.h"
 #include "NodeView.h"
@@ -191,10 +197,11 @@ LayerBox::LayerBox()
     connect(m_wdgLayerBox->listLayers,
             SIGNAL(selectionChanged(QModelIndexList)), SLOT(selectionChanged(QModelIndexList)));
 
+    setupPhotoshopLayout();
     slotUpdateIcons();
 
-    m_wdgLayerBox->bnAdd->setIconSize(QSize(22, 22));
-    m_wdgLayerBox->bnDelete->setIconSize(QSize(22, 22));
+    m_wdgLayerBox->bnAdd->setIconSize(QSize(16, 16));
+    m_wdgLayerBox->bnDelete->setIconSize(QSize(16, 16));
     m_wdgLayerBox->bnRaise->setIconSize(QSize(22, 22));
     m_wdgLayerBox->bnLower->setIconSize(QSize(22, 22));
     m_wdgLayerBox->bnProperties->setIconSize(QSize(22, 22));
@@ -220,7 +227,9 @@ LayerBox::LayerBox()
 
     m_newLayerMenu = new QMenu(this);
     m_wdgLayerBox->bnAdd->setMenu(m_newLayerMenu);
-    m_wdgLayerBox->bnAdd->setPopupMode(QToolButton::MenuButtonPopup);
+    // ImageStudio: a click makes a new layer; the menu of layer types opens
+    // on click-and-hold, so the button is a plain square like its neighbours
+    m_wdgLayerBox->bnAdd->setPopupMode(QToolButton::DelayedPopup);
 
     m_opLayerMenu = new QMenu(this);
     m_wdgLayerBox->bnProperties->setMenu(m_opLayerMenu);
@@ -540,6 +549,17 @@ void LayerBox::setViewManager(KisViewManager* kisview)
 
     m_layerToggleSolo = actionManager->createAction("toggle_layer_soloing");
     connect(m_layerToggleSolo, SIGNAL(triggered(bool)), this, SLOT(toggleActiveLayerSolo()));
+
+    // ImageStudio bottom bar
+    connectActionToButton(kisview, m_bnStyle, "layer_style");
+    connectActionToButton(kisview, m_bnMask, "add_new_transparency_mask");
+    connectActionToButton(kisview, m_bnGroup, "add_new_group_layer");
+    m_adjustmentMenu->clear();
+    Q_FOREACH (const QString &id, QStringList({"add_new_fill_layer", "add_new_adjustment_layer"})) {
+        if (KisAction *a = actionManager->actionByName(id)) {
+            m_adjustmentMenu->addAction(a);
+        }
+    }
 }
 
 void LayerBox::setCanvas(KoCanvasBase *canvas)
@@ -736,6 +756,8 @@ void LayerBox::updateUI()
             m_wdgLayerBox->doubleOpacity->setEnabled(false);
         }
     }
+
+    updateLockRow();
 }
 
 
@@ -1170,8 +1192,227 @@ void LayerBox::updateAvailableLabels()
 
 void LayerBox::updateLayerFiltering()
 {
-    m_filteringModel->setAcceptedLabels(layerFilterWidget->getActiveColors());
-    m_filteringModel->setTextFilter(layerFilterWidget->getTextFilter());
+    if (!layerFilterWidget || !m_filteringModel) return;
+    const bool filtering = !m_filterSwitch || m_filterSwitch->isChecked();
+    m_filteringModel->setAcceptedLabels(filtering ? layerFilterWidget->getActiveColors() : QSet<int>());
+
+    QString text = layerFilterWidget->getTextFilter();
+    int kinds = 0;
+    if (filtering && m_filterTypeCombo) {
+        if (m_filterTypeCombo->currentIndex() == 1 && m_nameFilterEdit && !m_nameFilterEdit->text().isEmpty()) {
+            text = m_nameFilterEdit->text();
+        } else if (m_filterTypeCombo->currentIndex() == 0) {
+            for (int i = 0; i < m_kindButtons.size(); ++i) {
+                if (m_kindButtons[i]->isChecked()) {
+                    kinds |= m_kindButtons[i]->property("nodeKind").toInt();
+                }
+            }
+        }
+    }
+    m_filteringModel->setTextFilter(filtering ? text : QString());
+    m_filteringModel->setAcceptedKinds(kinds);
+}
+
+void LayerBox::slotKindFilterChanged()
+{
+    const bool byName = m_filterTypeCombo->currentIndex() == 1;
+    m_kindButtonsBox->setVisible(!byName);
+    m_nameFilterEdit->setVisible(byName);
+    // picking a kind turns filtering on, as in the classic editor
+    if (sender() != m_filterSwitch && sender() != m_filterTypeCombo) {
+        m_filterSwitch->setChecked(true);
+    }
+    updateLayerFiltering();
+}
+
+QToolButton *LayerBox::makeBarButton(const QString &icon, const QString &toolTip)
+{
+    QToolButton *b = new QToolButton(this);
+    b->setAutoRaise(true);
+    b->setIconSize(QSize(16, 16));
+    b->setFixedSize(26, 24);
+    b->setToolTip(toolTip);
+    b->setProperty("imagestudioIcon", icon);
+    b->setIcon(KisIconUtils::loadIcon(icon));
+    return b;
+}
+
+void LayerBox::setupPhotoshopLayout()
+{
+    Ui_WdgLayerBox *ui = m_wdgLayerBox;
+    QWidget *main = ui->listLayers->parentWidget();
+    // drop the designer layout first; its widgets are placed again below
+    delete main->layout();
+
+    // ---- Kind filter row -------------------------------------------------
+    m_filterTypeCombo = new QComboBox(this);
+    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("view-filter"), i18nc("layer filter type", "Kind"));
+    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("view-filter"), i18nc("layer filter type", "Name"));
+    m_filterTypeCombo->setToolTip(i18n("Filter layers by kind or by name"));
+    m_filterTypeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+
+    m_kindButtonsBox = new QWidget(this);
+    QHBoxLayout *kindLayout = new QHBoxLayout(m_kindButtonsBox);
+    kindLayout->setContentsMargins(0, 0, 0, 0);
+    kindLayout->setSpacing(0);
+    const QList<std::tuple<QString, QString, int>> kinds = {
+        {"layer_filter_pixel", i18n("Filter for pixel layers"), KisNodeFilterProxyModel::PixelKind},
+        {"layer_filter_adjustment", i18n("Filter for adjustment and fill layers"), KisNodeFilterProxyModel::AdjustmentKind},
+        {"layer_filter_type", i18n("Filter for type layers"), KisNodeFilterProxyModel::TypeKind},
+        {"layer_filter_shape", i18n("Filter for shape layers"), KisNodeFilterProxyModel::ShapeKind},
+        {"layer_filter_embedded", i18n("Filter for embedded objects"), KisNodeFilterProxyModel::EmbeddedKind},
+    };
+    for (const auto &k : kinds) {
+        QToolButton *b = makeBarButton(std::get<0>(k), std::get<1>(k));
+        b->setCheckable(true);
+        b->setProperty("nodeKind", std::get<2>(k));
+        connect(b, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
+        kindLayout->addWidget(b);
+        m_kindButtons << b;
+    }
+
+    m_nameFilterEdit = new QLineEdit(this);
+    m_nameFilterEdit->setPlaceholderText(i18n("Layer name"));
+    m_nameFilterEdit->setClearButtonEnabled(true);
+    m_nameFilterEdit->hide();
+    connect(m_nameFilterEdit, SIGNAL(textChanged(QString)), SLOT(slotKindFilterChanged()));
+
+    m_filterSwitch = makeBarButton("layer_filter_switch", i18n("Turn layer filtering on or off"));
+    m_filterSwitch->setCheckable(true);
+    m_filterSwitch->setChecked(true);
+    connect(m_filterSwitch, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
+    connect(m_filterTypeCombo, SIGNAL(currentIndexChanged(int)), SLOT(slotKindFilterChanged()));
+
+    QHBoxLayout *filterRow = new QHBoxLayout();
+    filterRow->setContentsMargins(2, 2, 2, 0);
+    filterRow->setSpacing(2);
+    filterRow->addWidget(m_filterTypeCombo);
+    filterRow->addWidget(m_kindButtonsBox);
+    filterRow->addWidget(m_nameFilterEdit, 4);
+    filterRow->addStretch(1);
+    // Krita's color label filter and the panel options stay at the end
+    ui->bnLayerFilters->setFixedSize(26, 24);
+    ui->bnLayerFilters->setIconSize(QSize(16, 16));
+    ui->bnLayerFilters->setToolTip(i18n("Filter by color label"));
+    filterRow->addWidget(ui->bnLayerFilters);
+    filterRow->addWidget(m_filterSwitch);
+    ui->configureLayerDockerToolbar->setFixedSize(26, 24);
+    ui->configureLayerDockerToolbar->setIconSize(QSize(16, 16));
+    ui->configureLayerDockerToolbar->setToolTip(i18n("Layers panel options"));
+    filterRow->addWidget(ui->configureLayerDockerToolbar);
+
+    // ---- blending mode and Opacity ---------------------------------------
+    QHBoxLayout *blendRow = new QHBoxLayout();
+    blendRow->setContentsMargins(2, 2, 2, 0);
+    blendRow->setSpacing(4);
+    blendRow->addWidget(ui->cmbComposite, 3);
+    ui->opacityLabel->setText(i18n("Opacity:"));
+    blendRow->addWidget(ui->opacityLabel);
+    blendRow->addWidget(ui->doubleOpacity, 2);
+
+    // ---- Lock row and Fill -------------------------------------------------
+    QHBoxLayout *lockRow = new QHBoxLayout();
+    lockRow->setContentsMargins(2, 2, 2, 2);
+    lockRow->setSpacing(0);
+    lockRow->addWidget(new QLabel(i18n("Lock:"), this));
+    lockRow->addSpacing(4);
+    m_lockTransparent = makeBarButton("layer_lock_transparent", i18n("Lock transparent pixels"));
+    m_lockPixels = makeBarButton("layer_lock_pixels", i18n("Lock image pixels (not available yet)"));
+    m_lockPosition = makeBarButton("layer_lock_position", i18n("Lock position (not available yet)"));
+    m_lockAll = makeBarButton("layer_lock_all", i18n("Lock all"));
+    Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_lockTransparent, m_lockPixels, m_lockPosition, m_lockAll})) {
+        b->setCheckable(true);
+        connect(b, SIGNAL(clicked()), SLOT(slotLockButtonClicked()));
+        lockRow->addWidget(b);
+    }
+    // image pixel and position locks need engine support; they stay greyed
+    // out until it is built (see updateLockRow)
+    lockRow->addStretch(1);
+    QLabel *fillLabel = new QLabel(i18n("Fill:"), this);
+    lockRow->addWidget(fillLabel);
+    lockRow->addSpacing(4);
+    m_fillOpacity = new KisDoubleSliderSpinBox(this);
+    m_fillOpacity->setRange(0, 100, 0);
+    m_fillOpacity->setValue(100);
+    KisSpinBoxI18nHelper::setText(m_fillOpacity, i18nc("{n} is the number value, % is the percent sign", "{n}%"));
+    m_fillOpacity->setToolTip(i18n("Fill opacity (not available yet)"));
+    m_fillOpacity->setEnabled(false);
+    fillLabel->setEnabled(false);
+    lockRow->addWidget(m_fillOpacity, 2);
+
+    // ---- bottom bar ------------------------------------------------------
+    m_bnLink = makeBarButton("layer_link", i18n("Link layers (not available yet)"));
+    m_bnLink->setEnabled(false);
+    m_bnStyle = makeBarButton("layer_fx", i18n("Add a layer style"));
+    m_bnMask = makeBarButton("layer_mask", i18n("Add a mask"));
+    m_bnAdjustment = makeBarButton("layer_adjustment", i18n("Create new fill or adjustment layer"));
+    m_adjustmentMenu = new QMenu(this);
+    m_bnAdjustment->setMenu(m_adjustmentMenu);
+    m_bnAdjustment->setPopupMode(QToolButton::InstantPopup);
+    m_bnGroup = makeBarButton("layer_group", i18n("Create a new group"));
+    ui->bnAdd->setToolTip(i18n("Create a new layer (hold for more layer types)"));
+    ui->bnDelete->setToolTip(i18n("Delete layer"));
+
+    QHBoxLayout *bottomBar = new QHBoxLayout();
+    bottomBar->setContentsMargins(2, 0, 2, 0);
+    bottomBar->setSpacing(0);
+    bottomBar->addStretch(1);
+    Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_bnLink, m_bnStyle, m_bnMask, m_bnAdjustment, m_bnGroup,
+                                                    ui->bnAdd, ui->bnDelete})) {
+        if (b == ui->bnAdd || b == ui->bnDelete) {
+            b->setMinimumSize(26, 24);
+            b->setMaximumSize(26, 24);
+            b->setAutoRaise(true);
+        }
+        bottomBar->addWidget(b);
+    }
+    // Krita's duplicate, raise, lower and properties buttons are not part of
+    // this layout; their commands stay in the menus, the right-click menu
+    // and on their shortcuts (Ctrl+J, Ctrl+[ and Ctrl+], double-click).
+    Q_FOREACH (QToolButton *b, QList<QToolButton *>({ui->bnDuplicate, ui->bnRaise, ui->bnLower, ui->bnProperties})) {
+        b->hide();
+    }
+
+    // ---- assemble ----------------------------------------------------------
+    QVBoxLayout *v = new QVBoxLayout(main);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(1);
+    v->addLayout(filterRow);
+    v->addLayout(blendRow);
+    v->addLayout(lockRow);
+    v->addWidget(ui->listLayers, 1);
+    v->addLayout(bottomBar);
+}
+
+void LayerBox::updateLockRow()
+{
+    if (!m_lockAll) return;
+    KisNodeSP node = m_activeNode;
+    const bool isPaintLayer = node && node->inherits("KisPaintLayer");
+    const bool locked = node && node->userLocked();
+    const bool alphaLocked = isPaintLayer && KisLayerPropertiesIcons::nodeProperty(node, KisLayerPropertiesIcons::alphaLocked, false).toBool();
+
+    KisSignalsBlocker b(m_lockTransparent, m_lockAll);
+    m_lockTransparent->setEnabled(isPaintLayer && !locked);
+    m_lockTransparent->setChecked(alphaLocked || locked);
+    m_lockAll->setEnabled(bool(node));
+    m_lockAll->setChecked(locked);
+    m_lockPixels->setEnabled(false);
+    m_lockPosition->setEnabled(false);
+}
+
+void LayerBox::slotLockButtonClicked()
+{
+    QToolButton *b = qobject_cast<QToolButton *>(sender());
+    KisNodeSP node = m_activeNode;
+    if (!b || !node || !m_image) return;
+
+    if (b == m_lockAll) {
+        KisLayerPropertiesIcons::setNodePropertyAutoUndo(node, KisLayerPropertiesIcons::locked, b->isChecked(), m_image);
+    } else if (b == m_lockTransparent && node->inherits("KisPaintLayer")) {
+        KisLayerPropertiesIcons::setNodePropertyAutoUndo(node, KisLayerPropertiesIcons::alphaLocked, b->isChecked(), m_image);
+    }
+    updateLockRow();
 }
 
 void LayerBox::slotImageTimeChanged(int time)
@@ -1302,13 +1543,20 @@ void LayerBox::slotForgetAboutSavedNodeBeforeEditSelectionMode()
 }
 
 void LayerBox::slotUpdateIcons() {
-    m_wdgLayerBox->bnAdd->setIcon(KisIconUtils::loadIcon("addlayer"));
+    m_wdgLayerBox->bnAdd->setIcon(KisIconUtils::loadIcon("layer_new"));
     m_wdgLayerBox->bnRaise->setIcon(KisIconUtils::loadIcon("arrowup"));
-    m_wdgLayerBox->bnDelete->setIcon(KisIconUtils::loadIcon("deletelayer"));
+    m_wdgLayerBox->bnDelete->setIcon(KisIconUtils::loadIcon("layer_delete"));
     m_wdgLayerBox->bnLower->setIcon(KisIconUtils::loadIcon("arrowdown"));
     m_wdgLayerBox->bnProperties->setIcon(KisIconUtils::loadIcon("properties"));
     m_wdgLayerBox->bnDuplicate->setIcon(KisIconUtils::loadIcon("duplicatelayer"));
     m_wdgLayerBox->configureLayerDockerToolbar->setIcon(KisIconUtils::loadIcon("view-choose"));
+    // ImageStudio rows: icons follow the theme too
+    Q_FOREACH (QToolButton *b, findChildren<QToolButton *>()) {
+        const QString icon = b->property("imagestudioIcon").toString();
+        if (!icon.isEmpty()) {
+            b->setIcon(KisIconUtils::loadIcon(icon));
+        }
+    }
 
     // call child function about needing to update icons
     m_wdgLayerBox->listLayers->slotUpdateIcons();

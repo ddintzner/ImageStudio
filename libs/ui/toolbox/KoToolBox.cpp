@@ -175,6 +175,8 @@ public:
 
     QString toolName(const KoToolAction *tool) const
     {
+        const QString name = displayName(tool->id());
+        if (!name.isEmpty()) return name;
         // some tool actions have no <text>, only a tooltip
         if (QAction *a = collectionAction(tool->id())) {
             const QString text = stripAccelerator(a->text());
@@ -262,6 +264,7 @@ KoToolBox::KoToolBox()
 
     d->screenModeButton = new KoToolBoxGlyphButton(KoToolBoxGlyphButton::ScreenStandard, this);
     d->screenModeMenu = new QMenu(this);
+    KoToolBoxButton::applyFlyoutStyle(d->screenModeMenu);
     QActionGroup *screenGroup = new QActionGroup(d->screenModeMenu);
     const QList<QPair<QString, KoToolBoxGlyphButton::Glyph>> modes = {
         {i18n("Standard Screen Mode"), KoToolBoxGlyphButton::ScreenStandard},
@@ -273,6 +276,7 @@ KoToolBox::KoToolBox()
             KoToolBoxGlyphButton::glyphIcon(modes[i].second, palette().color(QPalette::WindowText), 16),
             modes[i].first);
         a->setCheckable(true);
+        a->setIconVisibleInMenu(true);
         a->setActionGroup(screenGroup);
         a->setData(i);
         connect(a, &QAction::triggered, this, [this, i]() {
@@ -475,9 +479,12 @@ void KoToolBox::doLayout()
     if (d->swatch && d->layout.showColorSwatches) {
         separate();
         const int side = lanes == 1 ? cell : qRound(cell * 1.45);
+        // vertical toolbox: the default/swap icons get their own row above
+        // the squares, so the slot is taller than it is wide
+        const int length = d->orientation == Qt::Vertical ? d->swatch->heightForWidth(side) : side;
         along += 2;
-        place(d->swatch, along, (d->breadth - side) / 2, side, side);
-        along += side + 2;
+        place(d->swatch, along, (d->breadth - side) / 2, length, side);
+        along += length + 2;
     }
 
     QList<QWidget *> modeButtons;

@@ -132,6 +132,11 @@
 #include "kis_mainwindow_observer.h"
 #include "kis_node.h"
 #include "KisOpenPane.h"
+#include "dialogs/KisNewDocumentDialog.h"
+#include <KoColorSpaceRegistry.h>
+#include <KoColorModelStandardIds.h>
+#include <KoColorProfile.h>
+#include <QTimer>
 #include "kis_paintop_box.h"
 #include "KisPart.h"
 #include "KisResourceServerProvider.h"
@@ -1897,9 +1902,48 @@ void KisMainWindow::showWelcomeScreen(bool show)
 
 void KisMainWindow::slotFileNew()
 {
-    KisDlgCreateNewDocument* dlg = new KisDlgCreateNewDocument(this);
-    dlg->exec();
-    dlg->deleteLater();
+    // ImageStudio: the New Document dialog with presets and Preset Details.
+    // Krita's template and clipboard pages stay one click away.
+    KisNewDocumentDialog dlg(this);
+    KisConfig cfg(true);
+    {
+        KisNewDocumentDialog::Preset defaults;
+        defaults.name = i18n("Default Size");
+        defaults.width = cfg.defImageWidth();
+        defaults.height = cfg.defImageHeight();
+        defaults.unit = KisNewDocumentDialog::Pixels;
+        defaults.resolution = cfg.defImageResolution() * 72.0;
+        dlg.setDefaults(defaults);
+    }
+    dlg.setProfileProvider([](KisNewDocumentDialog::ColorMode mode, KisNewDocumentDialog::BitDepth depth) {
+        static const QList<KoID> models = {GrayAColorModelID, RGBAColorModelID, CMYKAColorModelID, LABAColorModelID};
+        static const QList<KoID> depths = {Integer8BitsColorDepthID, Integer16BitsColorDepthID, Float32BitsColorDepthID};
+        KoColorSpaceRegistry *registry = KoColorSpaceRegistry::instance();
+        const QString csId = registry->colorSpaceId(models.value(int(mode)), depths.value(int(depth)));
+        QStringList names;
+        Q_FOREACH (const KoColorProfile *profile, registry->profilesFor(csId)) {
+            names << profile->name();
+        }
+        names.sort(Qt::CaseInsensitive);
+        return qMakePair(names, registry->defaultProfileForColorSpace(csId));
+    });
+    if (d->viewManager && d->viewManager->canvasResourceProvider()) {
+        dlg.setCurrentBackgroundColor(d->viewManager->canvasResourceProvider()->bgColor().toQColor());
+    }
+    connect(&dlg, &KisNewDocumentDialog::moreTemplatesRequested, this, [this]() {
+        QTimer::singleShot(0, this, [this]() {
+            KisDlgCreateNewDocument *legacy = new KisDlgCreateNewDocument(this);
+            legacy->exec();
+            legacy->deleteLater();
+        });
+    });
+    if (dlg.exec() != QDialog::Accepted) {
+        return;
+    }
+    KisDocument *doc = KisNewDocumentDialog::createDocument(dlg.spec());
+    if (doc) {
+        KisPart::instance()->startCustomDocument(doc);
+    }
 }
 
 void KisMainWindow::slotImportFile()
