@@ -464,3 +464,5 @@ view_lock_guides=Ctrl+Alt+;
 spen_circle_ccw=none
 paste_as_reference=none
 mutate=none
+show_brush_editor=none
+toggle_brush_settings=F5
