@@ -40,7 +40,7 @@
  ["Image","Curves","Ctrl+M","krita_filter_perchannel"],
  ["Image","Hue/Saturation","Ctrl+U","krita_filter_hsvadjustment"],
  ["Image","Color Balance","Ctrl+B","krita_filter_colorbalance"],
- ["Image","Black & White","Ctrl+Alt+Shift+B","is_planned_black_white"],
+ ["Image","Black & White","Ctrl+Alt+Shift+B","krita_filter_is_black_white"],
  ["Image","Invert","Ctrl+I","krita_filter_invert"],
  ["Image","Desaturate","Ctrl+Shift+U","krita_filter_desaturate"],
  ["Image","Auto Tone","Ctrl+Shift+L","is_planned_auto_tone"],

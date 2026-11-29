@@ -30,6 +30,12 @@ import menus_spec  # noqa: E402
 
 # Actions that upstream Krita creates in code (standard KDE actions, dynamic
 # menus) and that therefore have no .action entry. Taken from Krita 6.0's menus.
+# Adjustment filters from plugins/filters/imagestudioadjustments (PR #6);
+# listed here so the check passes on branches without that plugin.
+IS_ADJUSTMENTS = {"krita_filter_is_" + n for n in (
+    "brightness_contrast", "exposure", "vibrance", "black_white",
+    "photo_filter", "channel_mixer", "color_lookup", "selective_color")}
+
 CODE_ACTIONS = set("""
 adjust_filters artistic_filters blur_filters buginfo canvassize change_interface_scale
 clones_array color_filters colorrange convert_group_to_animated copy_layer_clipboard
@@ -47,6 +53,7 @@ view_palette_action_menu view_toggle_assistant_previews view_toggle_painting_ass
 view_toggle_reference_images waveletdecompose window wrap_around_h_axis wrap_around_hv_axis
 wrap_around_mode wrap_around_v_axis zoom_to_fit
 """.split())
+CODE_ACTIONS |= IS_ADJUSTMENTS
 
 # Categories whose shortcuts only apply inside one tool or panel, so they may
 # reuse global keys.

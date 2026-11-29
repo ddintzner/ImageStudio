@@ -161,30 +161,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_black_white">
-      <icon/>
-      <text>Black &amp;&amp; White...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Black &amp; White...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Alt+Shift+B</shortcut>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_brightness_contrast">
-      <icon/>
-      <text>&amp;Brightness/Contrast...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Brightness/Contrast...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_bring_to_front">
       <icon/>
       <text>Bring to &amp;Front</text>
@@ -215,18 +191,6 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Calculations...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_channel_mixer">
-      <icon/>
-      <text>Channel Mi&amp;xer...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Channel Mixer...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -278,18 +242,6 @@
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>Ctrl+Alt+P</shortcut>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_color_lookup">
-      <icon/>
-      <text>Color Lookup...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Color Lookup...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -506,18 +458,6 @@
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>Ctrl+Alt+Shift+S</shortcut>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_exposure">
-      <icon/>
-      <text>E&amp;xposure...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Exposure...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -1025,18 +965,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_photo_filter">
-      <icon/>
-      <text>&amp;Photo Filter...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Photo Filter...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_place_linked">
       <icon/>
       <text>Place &amp;Linked...</text>
@@ -1205,18 +1133,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_selective_color">
-      <icon/>
-      <text>Selective Co&amp;lor...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Selective Color...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_send_to_back">
       <icon/>
       <text>Send to &amp;Back</text>
@@ -1331,18 +1247,6 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Vector Mask</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_vibrance">
-      <icon/>
-      <text>Vibrance...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Vibrance...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
