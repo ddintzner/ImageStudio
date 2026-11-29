@@ -73,7 +73,7 @@ KisLayerPropertiesIcons *KisLayerPropertiesIcons::instance()
 void KisLayerPropertiesIcons::updateIcons()
 {
     m_d->icons.clear();
-    m_d->icons.insert(locked.id(), IconsPair(KisIconUtils::loadIcon("layer-locked"), KisIconUtils::loadIcon("layer-unlocked")));
+    m_d->icons.insert(locked.id(), IconsPair(KisIconUtils::loadIcon("layer_row_locked"), KisIconUtils::loadIcon("layer_row_unlocked")));
     m_d->icons.insert(visible.id(), IconsPair(KisIconUtils::loadIcon("layer_visible"), KisIconUtils::loadIcon("layer_hidden")));
     m_d->icons.insert(layerStyle.id(), IconsPair(KisIconUtils::loadIcon("layer-style-enabled"), KisIconUtils::loadIcon("layer-style-disabled")));
     m_d->icons.insert(inheritAlpha.id(), IconsPair(KisIconUtils::loadIcon("transparency-disabled"), KisIconUtils::loadIcon("transparency-enabled")));

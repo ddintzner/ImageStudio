@@ -194,6 +194,8 @@
         <file>dark_layer_filter_embedded.svg</file>
         <file>dark_layer_filter_pixel.svg</file>
         <file>dark_layer_filter_search.svg</file>
+        <file>dark_layer_row_locked.svg</file>
+        <file>dark_layer_row_unlocked.svg</file>
         <file>dark_channel_load_selection.svg</file>
         <file>dark_path_fill.svg</file>
         <file>dark_path_stroke.svg</file>
@@ -218,6 +220,8 @@
         <file>light_layer_filter_embedded.svg</file>
         <file>light_layer_filter_pixel.svg</file>
         <file>light_layer_filter_search.svg</file>
+        <file>light_layer_row_locked.svg</file>
+        <file>light_layer_row_unlocked.svg</file>
         <file>light_channel_load_selection.svg</file>
         <file>light_path_fill.svg</file>
         <file>light_path_stroke.svg</file>

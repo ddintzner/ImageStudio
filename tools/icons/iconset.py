@@ -904,6 +904,21 @@ def _():
     return '<circle cx="16" cy="16" r="12" fill="none" stroke="C" stroke-width="2"/>' + knots
 
 
+@icon("layer_row_locked", "Layer Locked (row badge)")
+def _():
+    # outlined padlock with a keyhole dot, as shown at the end of a layer row
+    return ('<path d="M9.5 13.5V9a6.5 6.5 0 0 1 13 0v4.5" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<rect x="4.3" y="13.8" width="23.4" height="16.4" rx="2.4" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<circle cx="16" cy="22" r="2.6" fill="C"/>')
+
+
+@icon("layer_row_unlocked", "Layer Unlocked (row badge)")
+def _():
+    return ('<path d="M9.5 13.5V9a6.5 6.5 0 0 1 12.6-2.3" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<rect x="4.3" y="13.8" width="23.4" height="16.4" rx="2.4" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<circle cx="16" cy="22" r="2.6" fill="C"/>')
+
+
 @icon("layer_filter_switch", "Turn Layer Filtering On or Off")
 def _():
     return ('<rect x="10" y="3" width="12" height="26" rx="6" fill="none" stroke="C" stroke-width="2"/>'
