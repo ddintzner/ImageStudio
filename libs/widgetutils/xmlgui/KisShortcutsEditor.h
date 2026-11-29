@@ -164,7 +164,7 @@ public:
     /**
      * Write the current custom shortcut settings to the \p config object.
      *
-     * @param config Config object to save to. Default is kritashortcutsrc.
+     * @param config Config object to save to. Default is imagestudioshortcutsrc.
      *
      */
     void saveShortcuts(KConfigGroup *config = 0) const;

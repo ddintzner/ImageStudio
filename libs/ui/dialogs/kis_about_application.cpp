@@ -32,7 +32,7 @@ public:
 KisAboutApplication::KisAboutApplication(QWidget *parent)
     : KoDialog(parent)
 {
-    setWindowTitle(i18n("About Krita"));
+    setWindowTitle(i18n("About ImageStudio"));
     setButtons(KoDialog::Close);
 
     WdgAboutApplication *wdgTab = new WdgAboutApplication(this);
@@ -47,6 +47,7 @@ KisAboutApplication::KisAboutApplication(QWidget *parent)
                           "<head/>"
                           "<body>"
                           "<h1 align=\"center\">Created By</h1></p>"
+                          "<p>ImageStudio is based on Krita. Krita is created by:</p>"
                           "<p>");
 
     QFile fileDevelopers(":/developers.txt");
@@ -133,19 +134,19 @@ KisAboutApplication::KisAboutApplication(QWidget *parent)
                            "<head/>"
                            "<body>"
                            "<h1 align=\"center\"><b>Your Rights</b></h1>"
-                           "<p>Krita is released under the GNU General Public License (version 3 or any later version).</p>"
+                           "<p>ImageStudio is released under the GNU General Public License (version 3 or any later version). It is based on Krita, which is released under the same license.</p>"
                            "<p>This license grants people a number of freedoms:</p>"
                            "<ul>"
-                           "<li>You are free to use Krita, for any purpose</li>"
-                           "<li>You are free to distribute Krita</li>"
-                           "<li>You can study how Krita works and change it</li>"
-                           "<li>You can distribute changed versions of Krita</li>"
+                           "<li>You are free to use ImageStudio, for any purpose</li>"
+                           "<li>You are free to distribute ImageStudio</li>"
+                           "<li>You can study how ImageStudio works and change it</li>"
+                           "<li>You can distribute changed versions of ImageStudio</li>"
                            "</ul>"
-                           "<p>The Krita Foundation and its projects on krita.org are <b>committed</b> to preserving Krita as free software.</p>"
+                           "<p>ImageStudio is not affiliated with or endorsed by the Krita Foundation or KDE.</p>"
                            "<h1 align=\"center\">Your artwork</h1>"
-                           "<p>What you create with Krita is your sole property. All your artwork is free for you to use as you like.</p>"
-                           "<p>That means that Krita can be used commercially, for any purpose. There are no restrictions whatsoever.</p>"
-                           "<p>Krita’s GNU GPL license guarantees you this freedom. Nobody is ever permitted to take it away, in contrast "
+                           "<p>What you create with ImageStudio is your sole property. All your artwork is free for you to use as you like.</p>"
+                           "<p>That means that ImageStudio can be used commercially, for any purpose. There are no restrictions whatsoever.</p>"
+                           "<p>ImageStudio’s GNU GPL license guarantees you this freedom. Nobody is ever permitted to take it away, in contrast "
                            "to trial or educational versions of commercial software that will forbid your work in commercial situations.</p>"
                            "<br/><hr/><pre>");
 
@@ -167,8 +168,8 @@ KisAboutApplication::KisAboutApplication(QWidget *parent)
         QString thirdPartyHtml = i18n("<html>"
                                       "<head/>"
                                       "<body>"
-                                      "<h1 align=\"center\"><b>Third-party Libraries used by Krita</b></h1>"
-                                      "<p>Krita is built on the following free software libraries:</p><p><ul>");
+                                      "<h1 align=\"center\"><b>Third-party Libraries used by ImageStudio</b></h1>"
+                                      "<p>ImageStudio and Krita are built on the following free software libraries:</p><p><ul>");
 
         Q_FOREACH (const QString &lib, thirdPartyText.readAll().split('\n', Qt::SkipEmptyParts)) {
 

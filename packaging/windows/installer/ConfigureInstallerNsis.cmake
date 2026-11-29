@@ -8,7 +8,9 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/MakeinstallerNsis.cmake
     DESTINATION ${CMAKE_INSTALL_PREFIX}
 )
 
-install(FILES ${CMAKE_CURRENT_LIST_DIR}/installer_krita.nsi
+install(FILES ${CMAKE_CURRENT_LIST_DIR}/installer_imagestudio.nsi
+              ${CMAKE_CURRENT_LIST_DIR}/imagestudio_versions_detect.nsh
+              ${CMAKE_CURRENT_LIST_DIR}/imagestudio_file_associations.nsh
               ${CMAKE_CURRENT_LIST_DIR}/license_gpl-3.0.rtf
     DESTINATION ${CMAKE_INSTALL_PREFIX}/installer
 )
@@ -21,7 +23,5 @@ install(FILES ${CMAKE_CURRENT_LIST_DIR}/include/FileExists2.nsh
 install(
     FILES
         ${CMAKE_CURRENT_LIST_DIR}/translations/English.nsh
-        ${CMAKE_CURRENT_LIST_DIR}/translations/TradChinese.nsh
-        ${CMAKE_CURRENT_LIST_DIR}/translations/SimpChinese.nsh
     DESTINATION ${CMAKE_INSTALL_PREFIX}/installer/translations
 )

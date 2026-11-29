@@ -203,7 +203,8 @@ if (ANDROID AND QT_MAJOR_VERSION STREQUAL "5")
     kis_add_library(krita SHARED ${krita_SRCS})
     target_link_libraries(krita PRIVATE Qt5::AndroidExtras)
 elseif (WIN32)
-    # Build the main implementation into a DLL to be called by a stub EXE.
+    # Build the main implementation into a DLL (krita.dll) to be called by a
+    # stub EXE. ImageStudio: the stub is named imagestudio.exe / imagestudio.com.
     kis_add_library(krita SHARED ${krita_SRCS})
     set_target_properties(krita PROPERTIES PREFIX "")
 else()
@@ -323,7 +324,7 @@ if (WIN32)
     endif()
     set_target_properties(krita_windows_stub_exe
         PROPERTIES
-            OUTPUT_NAME "krita"
+            OUTPUT_NAME "imagestudio"
     )
     if (MSVC)
         target_link_options(krita_windows_stub_exe PRIVATE "/DEBUG:NONE")
@@ -339,13 +340,13 @@ if (WIN32)
     set_target_properties(krita_windows_stub_com
         PROPERTIES
             WIN32_EXECUTABLE false
-            OUTPUT_NAME "krita"
+            OUTPUT_NAME "imagestudio"
             SUFFIX ".com"
     )
     if (MSVC)
         target_link_options(krita_windows_stub_com PRIVATE "/DEBUG:NONE")
         # If MSVC uses incremental linking, it will race the database
-        # for krita.exe with the one for krita.com.
+        # for imagestudio.exe with the one for imagestudio.com.
         add_dependencies(krita_windows_stub_com krita_windows_stub_exe)
     endif()
     install(TARGETS krita_windows_stub_com ${INSTALL_TARGETS_DEFAULT_ARGS})

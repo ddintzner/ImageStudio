@@ -26,7 +26,7 @@ class KisShortcutsDialog;
  * for Krita. The data come from four sources:
  * - .action files, containing static action configuration data in XML format,
  * - .rc configuration files, originally from XMLGUI and now in WidgetUtils,
- * - kritashortcutsrc, containing temporary shortcut configuration, and
+ * - imagestudioshortcutsrc, containing temporary shortcut configuration, and
  * - .shortcuts scheme files providing sets of default shortcuts, also from XMLGUI
  *
  * This class can be used as a factory by calling makeQAction. It can be used to
@@ -82,7 +82,7 @@ public:
     void settingsPageSaved();
 
     /**
-     * Reload custom shortcuts from kritashortcutsrc
+     * Reload custom shortcuts from imagestudioshortcutsrc
      */
     void loadCustomShortcuts();
 

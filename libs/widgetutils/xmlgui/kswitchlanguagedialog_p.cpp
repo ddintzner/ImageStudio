@@ -50,7 +50,7 @@ static QSettingsPtr localeOverridesSettings()
     if (!configDir.exists()) {
         configDir.mkpath(QStringLiteral("."));
     }
-    return QSettingsPtr(new QSettings(configPath + QStringLiteral("/klanguageoverridesrc"), QSettings::IniFormat));
+    return QSettingsPtr(new QSettings(configPath + QStringLiteral("/imagestudiolanguageoverridesrc"), QSettings::IniFormat));
 }
 
 static QByteArray getApplicationSpecificLanguage(const QByteArray &defaultCode = QByteArray())

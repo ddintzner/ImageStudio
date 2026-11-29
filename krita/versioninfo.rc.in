@@ -38,8 +38,8 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 #define KRITA_PRODUCT_VERSION KRITA_FILE_VERSION
 #define KRITA_PRODUCT_VERSION_STR KRITA_FILE_VERSION_STR
 
-#define KRITA_DESCRIPTION_STR "Krita digital painting application"
-#define KRITA_FOUNDATION_STR "Krita Foundation"
+#define KRITA_DESCRIPTION_STR "ImageStudio image editor (based on Krita)"
+#define KRITA_FOUNDATION_STR "ImageStudio contributors, based on Krita by the Krita Foundation"
 
 
 VS_VERSION_INFO VERSIONINFO
@@ -66,10 +66,10 @@ BEGIN
             VALUE "CompanyName", KRITA_FOUNDATION_STR
             VALUE "FileDescription", KRITA_DESCRIPTION_STR
             VALUE "FileVersion", KRITA_FILE_VERSION_STR
-            VALUE "InternalName", "krita"
+            VALUE "InternalName", "imagestudio"
             VALUE "LegalCopyright", KRITA_FOUNDATION_STR
-            VALUE "OriginalFilename", "krita.exe"
-            VALUE "ProductName", "Krita"
+            VALUE "OriginalFilename", "imagestudio.exe"
+            VALUE "ProductName", "ImageStudio"
             VALUE "ProductVersion", KRITA_PRODUCT_VERSION_STR
         END
     END

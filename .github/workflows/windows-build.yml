@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: CC0-1.0
+#
+# Windows (x64) build of ImageStudio on GitHub Actions.
+#
+# This mirrors Krita's own Windows CI job (build-tools/ci-scripts/windows.yml):
+#   * the toolchain is llvm-mingw (clang 21, UCRT), like Krita's
+#     "krita-windows-clang21" CI image;
+#   * the third-party dependencies (Qt 6, KDE Frameworks, image libraries, ...)
+#     are NOT built here; prebuilt packages are downloaded from KDE's public
+#     package registry (invent.kde.org/teams/ci-artifacts/krita-windows) by
+#     krita-ci-utilities, exactly as Krita's CI does;
+#   * only ImageStudio itself is compiled, then packaged into a portable zip
+#     and an NSIS installer, uploaded as workflow artifacts.
+
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    name: Windows x64 (Qt 6)
+    runs-on: windows-2025
+    timeout-minutes: 360
+
+    env:
+      # Toolchain: llvm-mingw release that ships LLVM 21.1.8
+      LLVM_MINGW_VERSION: '20251216'
+      # Branch of krita-deps-management whose prebuilt packages we consume
+      DEPS_BRANCH: 'transition.now/qt6'
+
+      KDECI_BUILD_TYPE: Release
+      KDECI_GITLAB_SERVER: https://invent.kde.org/
+      KDECI_PACKAGE_PROJECT: teams/ci-artifacts/krita-windows
+      KDECI_COMPRESS_PACKAGES_ON_DOWNLOAD: 'False'
+      KDECI_EXTRA_CMAKE_ARGS: >-
+        -DHIDE_SAFE_ASSERTS=ON
+        -DBUILD_TESTING=OFF
+        -DBUILD_WITH_QT6=ON
+        -DALLOW_UNSTABLE=QT6
+      CI_COMMIT_REF_PROTECTED: 'true'
+      KRITACI_SKIP_DEBUG_PACKAGE: 'True'
+      KRITACI_BUILD_INSTALLERS: 'True'
+      KRITACI_SKIP_MSIX: 'True'
+      KRITACI_PACKAGE_BASENAME: imagestudio
+      CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+      PYTHONUTF8: '1'
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out ImageStudio
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install llvm-mingw toolchain
+        run: |
+          $ver = $env:LLVM_MINGW_VERSION
+          $name = "llvm-mingw-$ver-ucrt-x86_64"
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$ver/$name.zip"
+          Write-Host "Downloading $url"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\llvm-mingw.zip"
+          7z x "$env:RUNNER_TEMP\llvm-mingw.zip" -o"C:\" -y | Out-Null
+          Rename-Item "C:\$name" "C:\llvm-mingw"
+          $bin = "C:\llvm-mingw\bin"
+          # Put llvm-mingw first so the runner's own gcc/mingw copies are not picked up
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "MINGW_BIN_DIR=$bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CC=clang" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CXX=clang++" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & "$bin\clang++.exe" --version
+
+      - name: Set up CI paths
+        run: |
+          $ws = "${{ github.workspace }}"
+          "KDECI_CACHE_PATH=$env:RUNNER_TEMP\kdeci-cache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "KDECI_REPO_METADATA_PATH=$ws\krita-deps-management\repo-metadata" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $short = "${{ github.sha }}".Substring(0, 8)
+          "CI_COMMIT_SHORT_SHA=$short" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CI_COMMIT_SHA=${{ github.sha }}" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+
+      - name: Fetch Krita CI tooling
+        run: |
+          git clone --depth=1 -b $env:DEPS_BRANCH https://invent.kde.org/packaging/krita-deps-management.git krita-deps-management
+          git clone --depth=1 https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities
+          python -m pip install --upgrade pip
+          python -m pip install ninja
+          python -m pip install -r krita-deps-management/requirements.txt
+          python -m pip install -r build-tools/ci-scripts/requirements-windows.txt
+
+      - name: Generate dependency list
+        run: |
+          python -u krita-deps-management/tools/replace-branch-in-seed-file.py krita-deps-management/latest/krita-deps.yml -p -o branch-corrected-deps.yml -d $env:DEPS_BRANCH
+          python -u krita-deps-management/tools/generate-deps-file.py -s branch-corrected-deps.yml -o .kde-ci.yml
+          Get-Content .kde-ci.yml
+
+      - name: Download dependencies and build
+        run: |
+          python -u krita-deps-management/ci-utilities/run-ci-build.py --project krita --branch master --platform Windows/Qt6/Shared --skip-publishing 2>&1 | Tee-Object -FilePath build-krita.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package (zip and installer)
+        run: |
+          python -u build-tools/ci-scripts/build-windows-package.py 2>&1 | Tee-Object -FilePath build-installers.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem imagestudio-*
+
+      - name: Upload portable zip
+        uses: actions/upload-artifact@v6
+        with:
+          name: imagestudio-windows-x64-portable
+          path: imagestudio-x64-*.zip
+          if-no-files-found: warn
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: imagestudio-windows-x64-setup
+          path: imagestudio-x64-*-setup.exe
+          if-no-files-found: warn
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-logs
+          path: |
+            *.log
+            _build/CMakeCache.txt
+            _build/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore

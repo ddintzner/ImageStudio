@@ -200,9 +200,9 @@ except:
     exit(1)
 
 print("\nCopying files...")
-# krita.exe
-shutil.copy(f"{KRITA_INSTALL_DIR}\\bin\\krita.exe", f"{pkg_root}\\bin\\")
-shutil.copy(f"{KRITA_INSTALL_DIR}\\bin\\krita.com", f"{pkg_root}\\bin\\")
+# imagestudio.exe
+shutil.copy(f"{KRITA_INSTALL_DIR}\\bin\\imagestudio.exe", f"{pkg_root}\\bin\\")
+shutil.copy(f"{KRITA_INSTALL_DIR}\\bin\\imagestudio.com", f"{pkg_root}\\bin\\")
 if os.path.isfile(f"{KRITA_INSTALL_DIR}\\bin\\krita.pdb"):
     shutil.copy(f"{KRITA_INSTALL_DIR}\\bin\\krita.pdb", f"{pkg_root}\\bin\\")
 # kritarunner.exe
@@ -301,12 +301,12 @@ subprocess.run(["xcopy", "/S", "/Y", "/I", "{}\\share\\locale".format(
 subprocess.run(["xcopy", "/S", "/Y", "/I", "{}\\share\\locale".format(
     DEPS_INSTALL_DIR), f"{pkg_root}\\bin\\locale"], check=True)
 
-# Copy shortcut link from source (can't create it dynamically)
-shutil.copy(f"{KRITA_SRC_DIR}\\packaging\\windows\\krita.lnk", pkg_root)
-shutil.copy(
-    f"{KRITA_SRC_DIR}\\packaging\\windows\\krita-minimal.lnk", pkg_root)
-shutil.copy(
-    f"{KRITA_SRC_DIR}\\packaging\\windows\\krita-animation.lnk", pkg_root)
+# Launchers for the portable package
+for launcherName, launcherArgs in (("ImageStudio", ""),
+                                   ("ImageStudio (minimal workspace)", " --workspace Minimal"),
+                                   ("ImageStudio (animation workspace)", " --workspace Animation")):
+    with open(f"{pkg_root}\\{launcherName}.cmd", "w", newline="\r\n") as launcher:
+        launcher.write(f'@start "" "%~dp0bin\\imagestudio.exe"{launcherArgs} %*\n')
 
 QMLDIR_ARGS = ["--qmldir", f"{DEPS_INSTALL_DIR}\\qml"]
 if os.path.isdir(f"{KRITA_INSTALL_DIR}\\lib\\qml"):
@@ -317,7 +317,7 @@ if os.path.isdir(f"{KRITA_INSTALL_DIR}\\lib\\qml"):
 
 # windeployqt
 subprocess.run(["windeployqt.exe", *QMLDIR_ARGS, "--release", "-gui", "-core", "-concurrent", "-network", "-printsupport", "-svg",
-               "-xml", "-sql", "-qml", "-quick", "-quickwidgets", f"{pkg_root}\\bin\\krita.exe", f"{pkg_root}\\bin\\krita.dll"], check=True)
+               "-xml", "-sql", "-qml", "-quick", "-quickwidgets", f"{pkg_root}\\bin\\imagestudio.exe", f"{pkg_root}\\bin\\krita.dll"], check=True)
 
 # ffmpeg
 if os.path.exists(f"{DEPS_INSTALL_DIR}\\bin\\ffmpeg.exe"):

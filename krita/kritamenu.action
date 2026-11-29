@@ -1772,10 +1772,10 @@
     <text>Settings</text>
     <Action name="options_configure">
       <icon>configure</icon>
-      <text>&amp;Configure Krita...</text>
+      <text>&amp;Configure ImageStudio...</text>
       <whatsThis></whatsThis>
-      <toolTip>Configure Krita</toolTip>
-      <iconText>Configure Krita</iconText>
+      <toolTip>Configure ImageStudio</toolTip>
+      <iconText>Configure ImageStudio</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -1950,10 +1950,10 @@
     </Action>
     <Action name="help_about_app">
       <icon>krita</icon>
-      <text>&amp;About Krita</text>
+      <text>&amp;About ImageStudio</text>
       <whatsThis></whatsThis>
-      <toolTip>About Krita</toolTip>
-      <iconText>About Krita</iconText>
+      <toolTip>About ImageStudio</toolTip>
+      <iconText>About ImageStudio</iconText>
       <shortcut></shortcut>
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>

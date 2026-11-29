@@ -57,7 +57,11 @@ with open(os.path.join(buildPath, "libs/version/kritaversion.h"), "r") as fp:
 unstablePackageSuffix = '-{}'.format(os.environ['CI_COMMIT_SHORT_SHA']) \
     if not arguments.release_package_naming else ''
 
-packageName = 'krita-x64-{}{}'.format(kritaVersionString, unstablePackageSuffix)
+# ImageStudio: allow overriding the package base name and skipping MSIX
+packageBaseName = os.environ.get('KRITACI_PACKAGE_BASENAME', 'krita')
+skipMsix = os.environ.get('KRITACI_SKIP_MSIX', '0').lower() in ['true', '1', 't', 'y', 'yes']
+
+packageName = '{}-x64-{}{}'.format(packageBaseName, kritaVersionString, unstablePackageSuffix)
 hookFile = os.path.join(srcPath, 'build-tools', 'ci-scripts', 'sign-windows-package-at-notary-service.py')
 
 commandToRun = ' '.join([sys.executable,
@@ -102,7 +106,7 @@ if arguments.build_installers:
         print("## Failed to build the installer")
         sys.exit(1)
 
-    shutil.move(os.path.join(installerFolder, 'krita-nsis', installerFileName), os.getcwd())
+    shutil.move(os.path.join(installerFolder, 'imagestudio-nsis', installerFileName), os.getcwd())
 
     if signPackages:
         commandToRun = ' '.join([sys.executable, '-u',
@@ -130,6 +134,10 @@ if arguments.build_installers:
             except Exception:
                 print("## Failed to verify the installer signature")
                 sys.exit(1)
+
+    if skipMsix:
+        print('## Skipping MSIX package (KRITACI_SKIP_MSIX is set)')
+        sys.exit(0)
 
     msixFolder = os.path.join(os.getcwd(), '_msix')
     os.makedirs(msixFolder)
