@@ -129,7 +129,7 @@ void KoToolBoxButton::setToolHidden(const QString &id, bool hidden)
 void KoToolBoxButton::setMoreButton(bool value)
 {
     m_moreButton = value;
-    setIcon(QIcon());
+    setIcon(value ? kisIcon("toolbox_edit_toolbar") : QIcon());
     updateToolTip();
 }
 
@@ -203,8 +203,8 @@ void KoToolBoxButton::paintEvent(QPaintEvent *event)
     p.setRenderHint(QPainter::Antialiasing, true);
     QColor c = palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::ButtonText);
 
-    if (m_moreButton) {
-        // three dots
+    if (m_moreButton && icon().isNull()) {
+        // three dots, if the icon set is missing
         const qreal r = qMax<qreal>(1.0, iconSize().width() / 12.0);
         const qreal gap = r * 3.2;
         const QPointF center = QRectF(rect()).center();
@@ -213,6 +213,9 @@ void KoToolBoxButton::paintEvent(QPaintEvent *event)
         for (int i = -1; i <= 1; ++i) {
             p.drawEllipse(QPointF(center.x() + i * gap, center.y()), r, r);
         }
+        return;
+    }
+    if (m_moreButton) {
         return;
     }
 

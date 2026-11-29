@@ -914,6 +914,7 @@ void KoToolBox::changeEvent(QEvent *event)
             button->setHighlightColor();
         }
         d->moreButton->setHighlightColor();
+        d->moreButton->setMoreButton(true); // reload the icon for the new theme
         for (int i = 0; i < d->screenModeMenuActions.size(); ++i) {
             static const KoToolBoxGlyphButton::Glyph glyphs[] = {
                 KoToolBoxGlyphButton::ScreenStandard,

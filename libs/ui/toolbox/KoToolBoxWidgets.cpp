@@ -18,6 +18,7 @@
 #include <QToolTip>
 
 #include <klocalizedstring.h>
+#include <KoIcon.h>
 
 namespace
 {
@@ -86,6 +87,17 @@ void KoToolBoxColorSwatch::paintEvent(QPaintEvent *)
 
     p.setRenderHint(QPainter::Antialiasing, true);
     const QColor ink = pal.color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::WindowText);
+
+    const QIcon swapIcon = kisIcon("toolbox_swap_colors");
+    const QIcon defaultIcon = kisIcon("toolbox_default_colors");
+    if (!swapIcon.isNull() && !defaultIcon.isNull()) {
+        const QRect swapZone(fgRect.right() + 1, 0, width() - fgRect.right() - 1, bgRect.top());
+        const QRect resetZone(0, fgRect.bottom() + 1, bgRect.left(), height() - fgRect.bottom() - 1);
+        const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
+        swapIcon.paint(&p, swapZone, Qt::AlignCenter, mode);
+        defaultIcon.paint(&p, resetZone, Qt::AlignCenter, mode);
+        return;
+    }
 
     // swap arrow: a quarter circle with a head on each end, top-right corner
     {
@@ -281,6 +293,12 @@ void KoToolBoxGlyphButton::paintEvent(QPaintEvent *)
     const QRectF r(QPointF((width() - is.width()) / 2.0, (height() - is.height()) / 2.0), QSizeF(is));
     const QColor color = palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::ButtonText);
 
+    // prefer the icon set's control icons; the painted glyphs are a fallback
+    const QIcon icon = kisIcon(m_glyph == QuickMask ? QLatin1String("toolbox_quick_mask")
+                                                    : QLatin1String("toolbox_screen_mode"));
+    if (!icon.isNull()) {
+        icon.paint(&p, r.toRect(), Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+    } else {
     // draw into a layer so the quick mask "cut out" circle stays transparent
     QPixmap layer(is * devicePixelRatioF());
     layer.setDevicePixelRatio(devicePixelRatioF());
@@ -290,6 +308,7 @@ void KoToolBoxGlyphButton::paintEvent(QPaintEvent *)
         paintGlyph(lp, m_glyph, QRectF(QPointF(0, 0), QSizeF(is)), color, isChecked());
     }
     p.drawPixmap(r.topLeft(), layer);
+    }
 
     if (m_flyout) {
         // same corner triangle as the tool groups
