@@ -88,10 +88,10 @@ private Q_SLOTS:
 
     KisNodeSP addShapeLayer(KisNodeSP activeNode);
 
-    KisNodeSP addAdjustmentLayer(KisNodeSP activeNode);
+    KisNodeSP addAdjustmentLayer(KisNodeSP activeNode, const QString &filterId = QString());
     KisAdjustmentLayerSP addAdjustmentLayer(KisNodeSP activeNode, const QString & name, KisFilterConfigurationSP  filter, KisSelectionSP selection, KisProcessingApplicator *applicator);
 
-    KisNodeSP addGeneratorLayer(KisNodeSP activeNode);
+    KisNodeSP addGeneratorLayer(KisNodeSP activeNode, const QString &generatorId = QString());
     KisGeneratorLayerSP addGeneratorLayer(KisNodeSP activeNode, const QString &name, KisFilterConfigurationSP filter, KisSelectionSP selection, KisProcessingApplicator *applicator);
 
     KisNodeSP addFileLayer(KisNodeSP activeNode);

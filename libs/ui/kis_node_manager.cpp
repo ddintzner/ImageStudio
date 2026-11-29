@@ -634,6 +634,32 @@ void KisNodeManager::reinitializeIsolationActionGroup()
     m_d->view->actionManager()->actionByName("isolate_active_group")->setChecked(false);
 }
 
+KisNodeSP KisNodeManager::createAdjustmentLayer(const QString &filterId)
+{
+    if (!m_d->view->blockUntilOperationsFinished(m_d->view->image())) {
+        return 0;
+    }
+    KisNodeSP activeNode = this->activeNode();
+    if (!activeNode) {
+        activeNode = m_d->view->image()->root();
+    }
+    KIS_ASSERT_RECOVER_RETURN_VALUE(activeNode, 0);
+    return m_d->layerManager.addAdjustmentLayer(activeNode, filterId);
+}
+
+KisNodeSP KisNodeManager::createFillLayer(const QString &generatorId)
+{
+    if (!m_d->view->blockUntilOperationsFinished(m_d->view->image())) {
+        return 0;
+    }
+    KisNodeSP activeNode = this->activeNode();
+    if (!activeNode) {
+        activeNode = m_d->view->image()->root();
+    }
+    KIS_ASSERT_RECOVER_RETURN_VALUE(activeNode, 0);
+    return m_d->layerManager.addGeneratorLayer(activeNode, generatorId);
+}
+
 KisNodeSP  KisNodeManager::createNode(const QString & nodeType, bool quiet, KisPaintDeviceSP copyFrom)
 {
     if (!m_d->view->blockUntilOperationsFinished(m_d->view->image())) {

@@ -11,6 +11,8 @@
  */
 
 #include "LayerBox.h"
+#include <generator/kis_generator_registry.h>
+#include <filter/kis_filter_registry.h>
 
 #include <QApplication>
 #include <QToolButton>
@@ -551,14 +553,95 @@ void LayerBox::setViewManager(KisViewManager* kisview)
     connect(m_layerToggleSolo, SIGNAL(triggered(bool)), this, SLOT(toggleActiveLayerSolo()));
 
     // ImageStudio bottom bar
-    connectActionToButton(kisview, m_bnStyle, "layer_style");
     connectActionToButton(kisview, m_bnMask, "add_new_transparency_mask");
     connectActionToButton(kisview, m_bnGroup, "add_new_group_layer");
-    m_adjustmentMenu->clear();
-    Q_FOREACH (const QString &id, QStringList({"add_new_fill_layer", "add_new_adjustment_layer"})) {
-        if (KisAction *a = actionManager->actionByName(id)) {
-            m_adjustmentMenu->addAction(a);
+
+    // fx: each entry opens Layer Style on that effect and switches it on.
+    // The numbers are the rows of the Layer Style dialog's effect list.
+    m_styleMenu->clear();
+    KisAction *styleAction = actionManager->actionByName("layer_style");
+    if (styleAction) {
+        connect(styleAction, SIGNAL(sigEnableSlaves(bool)), m_bnStyle, SLOT(setEnabled(bool)));
+    }
+    const QList<QPair<QString, int>> effects = {
+        {i18n("Blending Options..."), 0},
+        {QString(), -1},
+        {i18n("Bevel && Emboss..."), 6},
+        {i18n("Stroke..."), 13},
+        {i18n("Inner Shadow..."), 3},
+        {i18n("Inner Glow..."), 5},
+        {i18n("Satin..."), 9},
+        {i18n("Color Overlay..."), 10},
+        {i18n("Gradient Overlay..."), 11},
+        {i18n("Pattern Overlay..."), 12},
+        {i18n("Outer Glow..."), 4},
+        {i18n("Drop Shadow..."), 2},
+    };
+    for (const auto &e : effects) {
+        if (e.second < 0) {
+            m_styleMenu->addSeparator();
+            continue;
         }
+        const int row = e.second;
+        QAction *a = m_styleMenu->addAction(e.first);
+        connect(a, &QAction::triggered, this, [styleAction, row]() {
+            if (!styleAction) return;
+            KisConfig cfg(false);
+            cfg.writeEntry("KisDlgLayerStyle::current", row);
+            cfg.writeEntry("KisDlgLayerStyle::enableOnOpen", row > 0);
+            styleAction->trigger();
+        });
+    }
+
+    // fill and adjustment layers, grouped like the classic desktop editor.
+    // Entries Krita has no engine for yet stay greyed out.
+    m_adjustmentMenu->clear();
+    struct Entry { QString text; QString id; bool fill; };
+    const QList<QList<Entry>> groups = {
+        {{i18n("Color and Vibrance..."), QString(), false}},
+        {{i18n("Brightness/Contrast..."), QString(), false},
+         {i18n("Levels..."), "levels", false},
+         {i18n("Curves..."), "perchannel", false},
+         {i18n("Exposure..."), QString(), false}},
+        {{i18n("Hue/Saturation..."), "hsvadjustment", false},
+         {i18n("Color Balance..."), "colorbalance", false},
+         {i18n("Black && White..."), "desaturate", false},
+         {i18n("Photo Filter..."), QString(), false},
+         {i18n("Channel Mixer..."), QString(), false},
+         {i18n("Color Lookup..."), QString(), false},
+         {i18n("Selective Color..."), QString(), false}},
+        {{i18n("Invert"), "invert", false},
+         {i18n("Posterize..."), "posterize", false},
+         {i18n("Threshold..."), "threshold", false},
+         {i18n("Gradient Map..."), "gradientmap", false}},
+        {{i18n("Solid Color..."), "color", true},
+         {i18n("Gradient..."), "gradient", true},
+         {i18n("Pattern..."), "pattern", true}},
+    };
+    QPointer<KisNodeManager> nodeManager = m_nodeManager;
+    for (int g = 0; g < groups.size(); ++g) {
+        if (g > 0) m_adjustmentMenu->addSeparator();
+        for (const Entry &e : groups[g]) {
+            QAction *a = m_adjustmentMenu->addAction(e.text);
+            const bool available = !e.id.isEmpty()
+                && (e.fill ? bool(KisGeneratorRegistry::instance()->value(e.id))
+                           : bool(KisFilterRegistry::instance()->value(e.id)));
+            if (!available) {
+                a->setEnabled(false);
+                a->setToolTip(i18n("Not available yet"));
+                continue;
+            }
+            const QString id = e.id;
+            const bool fill = e.fill;
+            connect(a, &QAction::triggered, this, [nodeManager, id, fill]() {
+                if (!nodeManager) return;
+                if (fill) nodeManager->createFillLayer(id);
+                else nodeManager->createAdjustmentLayer(id);
+            });
+        }
+    }
+    if (KisAction *a = actionManager->actionByName("add_new_adjustment_layer")) {
+        connect(a, SIGNAL(sigEnableSlaves(bool)), m_bnAdjustment, SLOT(setEnabled(bool)));
     }
 }
 
@@ -1246,8 +1329,8 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- Kind filter row -------------------------------------------------
     m_filterTypeCombo = new QComboBox(this);
-    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("view-filter"), i18nc("layer filter type", "Kind"));
-    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("view-filter"), i18nc("layer filter type", "Name"));
+    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Kind"));
+    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Name"));
     m_filterTypeCombo->setToolTip(i18n("Filter layers by kind or by name"));
     m_filterTypeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
@@ -1305,10 +1388,14 @@ void LayerBox::setupPhotoshopLayout()
     QHBoxLayout *blendRow = new QHBoxLayout();
     blendRow->setContentsMargins(2, 2, 2, 0);
     blendRow->setSpacing(4);
+    // compact fields like the classic editor; they don't grow with the panel
+    ui->cmbComposite->setMaximumWidth(200);
     blendRow->addWidget(ui->cmbComposite, 3);
     ui->opacityLabel->setText(i18n("Opacity:"));
     blendRow->addWidget(ui->opacityLabel);
+    ui->doubleOpacity->setMaximumWidth(90);
     blendRow->addWidget(ui->doubleOpacity, 2);
+    blendRow->addStretch(1);
 
     // ---- Lock row and Fill -------------------------------------------------
     QHBoxLayout *lockRow = new QHBoxLayout();
@@ -1327,7 +1414,7 @@ void LayerBox::setupPhotoshopLayout()
     }
     // image pixel and position locks need engine support; they stay greyed
     // out until it is built (see updateLockRow)
-    lockRow->addStretch(1);
+    lockRow->addSpacing(12);
     QLabel *fillLabel = new QLabel(i18n("Fill:"), this);
     lockRow->addWidget(fillLabel);
     lockRow->addSpacing(4);
@@ -1338,12 +1425,17 @@ void LayerBox::setupPhotoshopLayout()
     m_fillOpacity->setToolTip(i18n("Fill opacity (not available yet)"));
     m_fillOpacity->setEnabled(false);
     fillLabel->setEnabled(false);
+    m_fillOpacity->setMaximumWidth(90);
     lockRow->addWidget(m_fillOpacity, 2);
+    lockRow->addStretch(1);
 
     // ---- bottom bar ------------------------------------------------------
     m_bnLink = makeBarButton("layer_link", i18n("Link layers (not available yet)"));
     m_bnLink->setEnabled(false);
     m_bnStyle = makeBarButton("layer_fx", i18n("Add a layer style"));
+    m_styleMenu = new QMenu(this);
+    m_bnStyle->setMenu(m_styleMenu);
+    m_bnStyle->setPopupMode(QToolButton::InstantPopup);
     m_bnMask = makeBarButton("layer_mask", i18n("Add a mask"));
     m_bnAdjustment = makeBarButton("layer_adjustment", i18n("Create new fill or adjustment layer"));
     m_adjustmentMenu = new QMenu(this);
@@ -1555,6 +1647,11 @@ void LayerBox::slotUpdateIcons() {
         const QString icon = b->property("imagestudioIcon").toString();
         if (!icon.isEmpty()) {
             b->setIcon(KisIconUtils::loadIcon(icon));
+        }
+    }
+    if (m_filterTypeCombo) {
+        for (int i = 0; i < m_filterTypeCombo->count(); ++i) {
+            m_filterTypeCombo->setItemIcon(i, KisIconUtils::loadIcon("layer_filter_search"));
         }
     }
 

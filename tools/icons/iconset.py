@@ -734,8 +734,10 @@ def _():
 
 @icon("toolbox_swap_colors", "Swap Colors (X)")
 def _():
-    return ('<path d="M7 25V13a6 6 0 0 1 6-6h12" fill="none" stroke="C" stroke-width="2.2"/>'
-            '<path fill="C" d="M24 2.5 30 7l-6 4.5ZM2.5 24 7 30l4.5-6Z"/>')
+    # the bend sits top-right; one head points left at the foreground
+    # square, the other points down at the background square
+    return ('<path d="M8 7h11a6 6 0 0 1 6 6v11" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M2.5 7 8.5 2.5v9ZM25 29.5 20.5 23.5h9Z"/>')
 
 
 @icon("toolbox_quick_mask", "Quick Mask (Q)")
@@ -858,6 +860,12 @@ def _():
     return ('<path d="M7 3h12l7 7v19H7Z" fill="none" stroke="C" stroke-width="2.2" stroke-linejoin="round"/>'
             '<path d="M18.5 3.5V10.5H25.5" fill="none" stroke="C" stroke-width="2"/>'
             '<rect x="11" y="15" width="11" height="10" fill="C"/>')
+
+
+@icon("layer_filter_search", "Search Layers")
+def _():
+    return ('<circle cx="13" cy="13" r="8.5" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<path d="M19.5 19.5 28 28" fill="none" stroke="C" stroke-width="3.6" stroke-linecap="round"/>')
 
 
 @icon("layer_filter_switch", "Turn Layer Filtering On or Off")

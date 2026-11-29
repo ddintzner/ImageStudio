@@ -110,6 +110,8 @@ QSize NodeDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelInd
     return QSize(option.rect.width(), d->rowHeight);
 }
 
+static constexpr int ROW_GAP = 2;
+
 void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &index) const
 {
     p->save();
@@ -117,7 +119,22 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
     {
         QStyleOptionViewItem option = getOptions(o, index);
         QStyle *style = option.widget ? option.widget->style() : QApplication::style();
-        style->drawPrimitive(QStyle::PE_PanelItemViewItem, &option, p, option.widget);
+
+        // ImageStudio: each layer row is a light gray tile with a small dark
+        // gap under it, like the classic desktop editor's Layers panel.
+        {
+            const QPalette &pal = option.palette;
+            const QColor gap = pal.color(QPalette::Window).darker(135);
+            const QColor tile = KisPaintingTweaks::blendColors(pal.color(QPalette::Text),
+                                                               pal.color(QPalette::Window), 0.10);
+            p->fillRect(option.rect, gap);
+            p->fillRect(option.rect.adjusted(0, 0, 0, -ROW_GAP), tile);
+        }
+        {
+            QStyleOptionViewItem highlight = option;
+            highlight.rect.adjust(0, 0, 0, -ROW_GAP);
+            style->drawPrimitive(QStyle::PE_PanelItemViewItem, &highlight, p, option.widget);
+        }
 
         bool shouldGrayOut = index.data(KisNodeModel::ShouldGrayOutRole).toBool();
         if (shouldGrayOut) {
@@ -244,9 +261,9 @@ void NodeDelegate::drawFrame(QPainter *p, const QStyleOptionViewItem &option, co
         bottomRightPoint = iconsRectR.bottomRight();
     }
 
-    // bottom running horizontal line
-    p->drawLine(bottomLeftPoint.x(), bottomY,
-                bottomRightPoint.x(), bottomY);
+    // ImageStudio: the gap painted in paint() separates rows, so the
+    // running grid line is no longer drawn.
+    Q_UNUSED(bottomY);
 
     // icons' lines are drawn by drawIcons
 
@@ -374,6 +391,14 @@ void NodeDelegate::drawText(QPainter *p, const QStyleOptionViewItem &option, con
     }
 
     const QString text = index.data(Qt::DisplayRole).toString();
+    // ImageStudio: the bottom "Background" layer is shown in italic.
+    if (!index.parent().isValid()
+        && index.row() == index.model()->rowCount() - 1
+        && text == i18n("Background")) {
+        QFont italic = p->font();
+        italic.setItalic(true);
+        p->setFont(italic);
+    }
     const QString elided = p->fontMetrics().elidedText(text, Qt::ElideRight, rc.width());
     KisConfig cfg(true);
     if (cfg.layerInfoTextStyle() == KisConfig::LayerInfoTextStyle::INFOTEXT_NONE) {

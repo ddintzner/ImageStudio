@@ -221,6 +221,7 @@ private:
     QToolButton *m_bnAdjustment {nullptr};
     QToolButton *m_bnGroup {nullptr};
     QMenu *m_adjustmentMenu {nullptr};
+    QMenu *m_styleMenu {nullptr};
 };
 
 class KRITALAYERDOCKER_EXPORT LayerBoxFactory : public KoDockFactoryBase
