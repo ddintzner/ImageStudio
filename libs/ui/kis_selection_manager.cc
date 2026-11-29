@@ -571,6 +571,13 @@ void KisSelectionManager::fillPatternOpacity()
 
 void KisSelectionManager::copySelectionToNewLayer()
 {
+    // Photoshop's Layer via Copy (Ctrl+J) duplicates the whole layer when
+    // nothing is selected.
+    if (!haveAnySelectionWithPixels() && !haveShapesSelected()) {
+        m_view->nodeManager()->duplicateActiveNode();
+        return;
+    }
+
     copy();
     KisPasteActionFactory factory;
     factory.run(KisPasteActionFactory::ForceNewLayer, m_view);

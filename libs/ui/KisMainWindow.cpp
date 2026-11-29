@@ -8,6 +8,7 @@
 */
 
 #include "KisMainWindow.h"
+#include "kis_action_registry.h"
 
 #include <KoConfig.h>
 
@@ -30,6 +31,10 @@
 #include <QPointer>
 #include <KisSignalMapper.h>
 #include <QTabBar>
+#include <QChildEvent>
+#include <algorithm>
+#include <QToolBar>
+#include <QToolButton>
 #include <QMoveEvent>
 #include <QUrl>
 #include <QMessageBox>
@@ -203,6 +208,7 @@ public:
         , windowMenu(new KActionMenu(i18nc("@action:inmenu", "&Window"), parent))
         , documentMenu(new KActionMenu(i18nc("@action:inmenu", "New &View"), parent))
         , workspaceMenu(new KActionMenu(i18nc("@action:inmenu", "Wor&kspace"), parent))
+        , arrangeMenu(new KActionMenu(i18nc("@action:inmenu", "&Arrange"), parent))
         , welcomePage(new KisWelcomePageWidget(parent))
         , widgetStack(new QStackedWidget(parent))
         , mdiArea(new QMdiArea(parent))
@@ -294,6 +300,7 @@ public:
     KActionMenu *windowMenu {nullptr};
     KActionMenu *documentMenu {nullptr};
     KActionMenu *workspaceMenu {nullptr};
+    KActionMenu *arrangeMenu {nullptr};
 
     KisKHelpMenu *helpMenu  {nullptr};
 
@@ -424,6 +431,353 @@ private:
     QMdiArea *mdi;
 };
 
+namespace {
+
+// ImageStudio: Photoshop-style tabs for docked panels (Layers / Channels /
+// Paths and so on). Sized to match Photoshop's tabs at 100% scaling with
+// the Medium UI font: large, easy-to-hit targets. The active tab
+// takes the panel's own gray with no border under it, so it reads as part
+// of the panel; the inactive tabs sit on a
+// darker strip. QMainWindow creates these tab bars lazily as panels are
+// tabbed together, so they are styled as they appear.
+class DockTabBarStyler : public QObject
+{
+public:
+    explicit DockTabBarStyler(QMainWindow *window)
+        : QObject(window)
+        , m_window(window)
+    {
+        window->installEventFilter(this);
+    }
+
+private:
+    // QMainWindow stores the QDockWidget pointer as the tab's data; fall
+    // back to matching the title if that ever changes.
+    QDockWidget *dockForTab(QTabBar *bar, int index) const
+    {
+        if (index < 0) return nullptr;
+        const QList<QDockWidget *> docks = m_window->findChildren<QDockWidget *>();
+        const quintptr id = bar->tabData(index).value<quintptr>();
+        Q_FOREACH (QDockWidget *dock, docks) {
+            if (id && quintptr(dock) == id) return dock;
+        }
+        Q_FOREACH (QDockWidget *dock, docks) {
+            if (dock->windowTitle() == bar->tabText(index)) return dock;
+        }
+        return nullptr;
+    }
+
+    // Panels expose their flyout menu as a QObject* property
+    // "imagestudioPanelMenu" (a QMenu) on the dock or on its widget.
+    static QMenu *panelMenu(QDockWidget *dock)
+    {
+        if (!dock) return nullptr;
+        QMenu *menu = qobject_cast<QMenu *>(dock->property("imagestudioPanelMenu").value<QObject *>());
+        if (!menu && dock->widget()) {
+            menu = qobject_cast<QMenu *>(dock->widget()->property("imagestudioPanelMenu").value<QObject *>());
+        }
+        return menu;
+    }
+
+    QToolButton *menuButton(QTabBar *bar) const
+    {
+        return bar->findChild<QToolButton *>(QStringLiteral("imagestudioPanelMenuButton"), Qt::FindDirectChildrenOnly);
+    }
+
+    void placeMenuButton(QTabBar *bar)
+    {
+        QToolButton *button = menuButton(bar);
+        if (!button) return;
+        const int w = 28;
+        button->setGeometry(bar->width() - w - 2, HeaderHeight, w, bar->height() - HeaderHeight);
+        button->setVisible(panelMenu(dockForTab(bar, bar->currentIndex())) != nullptr);
+        button->raise();
+
+        const int sw = 16;
+        if (QToolButton *close = bar->findChild<QToolButton *>(QStringLiteral("imagestudioCloseGroupButton"), Qt::FindDirectChildrenOnly)) {
+            close->setGeometry(bar->width() - sw - 4, 0, sw, HeaderHeight);
+            close->raise();
+        }
+        if (QToolButton *collapse = bar->findChild<QToolButton *>(QStringLiteral("imagestudioCollapseButton"), Qt::FindDirectChildrenOnly)) {
+            collapse->setGeometry(bar->width() - 2 * sw - 6, 0, sw, HeaderHeight);
+            // Only the group at the top of a column carries the collapse
+            // button, as in Photoshop.
+            QDockWidget *dock = dockForTab(bar, 0);
+            bool top = dock && !dock->isFloating();
+            if (top) {
+                const Qt::DockWidgetArea area = m_window->dockWidgetArea(dock);
+                const int y = dock->mapTo(m_window, QPoint(0, 0)).y();
+                Q_FOREACH (QDockWidget *other, m_window->findChildren<QDockWidget *>()) {
+                    if (other != dock && other->isVisible() && !other->isFloating()
+                        && m_window->dockWidgetArea(other) == area
+                        && other->mapTo(m_window, QPoint(0, 0)).y() < y - 4) {
+                        top = false;
+                        break;
+                    }
+                }
+            }
+            collapse->setVisible(top);
+            collapse->raise();
+        }
+    }
+
+    // Photoshop's "Collapse to Icons": the panel column shrinks to a strip
+    // of buttons at the window edge; each button opens its panel beside the
+    // strip, and the arrow at the top expands the column again. The layout
+    // is put back exactly as it was from the saved window state.
+    void collapseArea(QTabBar *bar)
+    {
+        QDockWidget *first = dockForTab(bar, 0);
+        if (!first || m_strip) return;
+        const Qt::DockWidgetArea area = m_window->dockWidgetArea(first);
+
+        QList<QDockWidget *> docks;
+        Q_FOREACH (QDockWidget *dock, m_window->findChildren<QDockWidget *>()) {
+            if (dock->isVisible() && !dock->isFloating() && m_window->dockWidgetArea(dock) == area) {
+                docks << dock;
+            }
+        }
+        if (docks.isEmpty()) return;
+        std::sort(docks.begin(), docks.end(), [this](QDockWidget *a, QDockWidget *b) {
+            return a->mapTo(m_window, QPoint(0, 0)).y() < b->mapTo(m_window, QPoint(0, 0)).y();
+        });
+
+        m_savedState = m_window->saveState();
+
+        QToolBar *strip = new QToolBar(i18nc("@title:window", "Collapsed Panels"), m_window);
+        strip->setObjectName(QStringLiteral("imagestudioCollapsedPanels"));
+        strip->setOrientation(Qt::Vertical);
+        strip->setMovable(false);
+        strip->setFloatable(false);
+        strip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+
+        QAction *expand = strip->addAction(QString(QChar(0x00BB)));
+        expand->setToolTip(i18nc("@info:tooltip", "Expand Panels"));
+        QObject::connect(expand, &QAction::triggered, this, [this]() { expandArea(); });
+        strip->addSeparator();
+
+        Q_FOREACH (QDockWidget *dock, docks) {
+            QAction *a = strip->addAction(dock->windowIcon(), dock->windowTitle());
+            a->setCheckable(true);
+            QPointer<QDockWidget> guard(dock);
+            QObject::connect(a, &QAction::toggled, this, [this, a, guard, strip](bool on) {
+                if (!guard) return;
+                if (on) {
+                    Q_FOREACH (QAction *other, strip->actions()) {
+                        if (other != a && other->isChecked()) other->setChecked(false);
+                    }
+                    guard->setFloating(true);
+                    guard->show();
+                    guard->raise();
+                    QWidget *button = strip->widgetForAction(a);
+                    const QPoint stripTopLeft = strip->mapToGlobal(QPoint(0, 0));
+                    const int y = button ? button->mapToGlobal(QPoint(0, 0)).y() : stripTopLeft.y();
+                    if (m_area == Qt::LeftDockWidgetArea) {
+                        guard->move(stripTopLeft.x() + strip->width(), y);
+                    } else {
+                        guard->move(stripTopLeft.x() - guard->width(), y);
+                    }
+                } else {
+                    guard->hide();
+                }
+            });
+            dock->hide();
+        }
+
+        m_area = area;
+        m_strip = strip;
+        m_window->addToolBar(area == Qt::LeftDockWidgetArea ? Qt::LeftToolBarArea : Qt::RightToolBarArea, strip);
+        strip->show();
+    }
+
+    void expandArea()
+    {
+        if (!m_strip) return;
+        QToolBar *strip = m_strip;
+        m_strip.clear();
+        m_window->removeToolBar(strip);
+        strip->deleteLater();
+        m_window->restoreState(m_savedState);
+        m_savedState.clear();
+    }
+
+    void style(QTabBar *bar)
+    {
+        if (!bar || bar->property("imagestudioDockTabs").toBool()) return;
+        bar->setProperty("imagestudioDockTabs", true);
+        bar->setDrawBase(false);
+        bar->setExpanding(false);
+        bar->setElideMode(Qt::ElideNone);
+
+        const QPalette pal = qApp->palette();
+        const QColor panel = pal.color(QPalette::Window);
+        const QColor strip = panel.darker(127);
+        const QColor activeText = pal.color(QPalette::WindowText);
+        const QColor inactiveText = pal.color(QPalette::Disabled, QPalette::WindowText);
+        const QColor divider = panel.darker(150);
+        const QColor header = panel.darker(150);
+
+        bar->setStyleSheet(QStringLiteral(R"(
+            QTabBar { background: %6; border: none; }
+            QTabBar::tab {
+                background: %1; color: %4;
+                border: none; margin: 0px;
+                margin-top: %7px;
+                min-height: 44px;
+                padding: 0px 22px 0px 22px;
+                font-weight: bold; font-size: 14px;
+            }
+            QTabBar::tab:!selected { border-right: 1px solid %5; }
+            QTabBar::tab:selected { background: %2; color: %3; }
+            QTabBar::tab:!selected:hover { color: %3; }
+        )").arg(strip.name(), panel.name(), activeText.name(), inactiveText.name(), divider.name(),
+                 header.name(), QString::number(HeaderHeight)));
+
+        // Panel menu button pinned to the right end of the strip, like
+        // Photoshop's. It opens the menu of the panel in the current tab.
+        QToolButton *button = new QToolButton(bar);
+        button->setObjectName(QStringLiteral("imagestudioPanelMenuButton"));
+        button->setAutoRaise(true);
+        button->setText(QString(QChar(0x2261)));
+        button->setToolTip(i18nc("@info:tooltip", "Panel menu"));
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setStyleSheet(QStringLiteral("QToolButton { border: none; background: transparent; font-size: 16px; color: %1; }"
+                                             " QToolButton:hover { color: %2; }")
+                                  .arg(inactiveText.name(), activeText.name()));
+        QObject::connect(button, &QToolButton::clicked, bar, [this, bar, button]() {
+            if (QMenu *menu = panelMenu(dockForTab(bar, bar->currentIndex()))) {
+                menu->popup(button->mapToGlobal(QPoint(0, button->height())));
+            }
+        });
+        // Collapse-to-icons and close buttons on the thin strip above the
+        // tabs, like Photoshop's panel groups.
+        const QString smallButtonSheet =
+            QStringLiteral("QToolButton { border: none; background: transparent; font-size: 11px; padding: 0px; color: %1; }"
+                           " QToolButton:hover { color: %2; }")
+                .arg(inactiveText.name(), activeText.name());
+        QToolButton *collapse = new QToolButton(bar);
+        collapse->setObjectName(QStringLiteral("imagestudioCollapseButton"));
+        collapse->setText(QString(QChar(0x00AB)));
+        collapse->setToolTip(i18nc("@info:tooltip", "Collapse to Icons"));
+        collapse->setFocusPolicy(Qt::NoFocus);
+        collapse->setStyleSheet(smallButtonSheet);
+        QObject::connect(collapse, &QToolButton::clicked, bar, [this, bar]() { collapseArea(bar); });
+
+        QToolButton *close = new QToolButton(bar);
+        close->setObjectName(QStringLiteral("imagestudioCloseGroupButton"));
+        close->setText(QString(QChar(0x00D7)));
+        close->setToolTip(i18nc("@info:tooltip", "Close Tab Group"));
+        close->setFocusPolicy(Qt::NoFocus);
+        close->setStyleSheet(smallButtonSheet);
+        QObject::connect(close, &QToolButton::clicked, bar, [this, bar]() {
+            for (int i = 0; i < bar->count(); ++i) {
+                if (QDockWidget *dock = dockForTab(bar, i)) dock->hide();
+            }
+        });
+
+        QObject::connect(bar, &QTabBar::currentChanged, bar, [this, bar]() { placeMenuButton(bar); });
+        bar->installEventFilter(this);
+        placeMenuButton(bar);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == m_window
+            && (event->type() == QEvent::ChildAdded || event->type() == QEvent::ChildPolished)) {
+            QChildEvent *ce = static_cast<QChildEvent *>(event);
+            if (QTabBar *bar = qobject_cast<QTabBar *>(ce->child())) {
+                style(bar);
+            }
+        } else if (watched == m_window && event->type() == QEvent::Close) {
+            // Never save the window state with the column collapsed.
+            expandArea();
+        } else if (QTabBar *bar = qobject_cast<QTabBar *>(watched)) {
+            if (event->type() == QEvent::Resize || event->type() == QEvent::Show
+                || event->type() == QEvent::Move) {
+                placeMenuButton(bar);
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    static constexpr int HeaderHeight = 16;
+    QMainWindow *m_window {nullptr};
+    QPointer<QToolBar> m_strip;
+    QByteArray m_savedState;
+    Qt::DockWidgetArea m_area {Qt::RightDockWidgetArea};
+};
+
+} // namespace
+
+// ImageStudio: Photoshop-style default panel layout in the right-hand
+// column, top to bottom. Each inner list is one tab group; panels that are
+// not built (or not installed) are skipped. Other right-hand panels are
+// hidden; they stay available from the Window menu.
+static void applyImageStudioPanelLayout(QMainWindow *window)
+{
+    QMap<QString, QDockWidget *> docks;
+    Q_FOREACH (QDockWidget *dock, window->findChildren<QDockWidget *>()) {
+        docks.insert(dock->objectName(), dock);
+    }
+
+    const QList<QStringList> groups = {
+        {QStringLiteral("ColorSelectorNg"), QStringLiteral("PaletteDocker")},
+        {QStringLiteral("ImageStudioPropertiesDocker"), QStringLiteral("ImageStudioAdjustmentsDocker")},
+        {QStringLiteral("KisLayerBox"), QStringLiteral("ChannelDocker"), QStringLiteral("PathsDocker")},
+    };
+    // Kept where they are: the tool options panel is needed until the
+    // options bar replaces it.
+    const QStringList keep = {QStringLiteral("sharedtooldocker"), QStringLiteral("ToolBox")};
+
+    QStringList placed = keep;
+    Q_FOREACH (const QStringList &group, groups) placed << group;
+
+    Q_FOREACH (QDockWidget *dock, docks) {
+        if (!placed.contains(dock->objectName()) && !dock->isFloating()
+            && window->dockWidgetArea(dock) == Qt::RightDockWidgetArea) {
+            dock->hide();
+        }
+    }
+
+    QDockWidget *previous = nullptr;
+    QList<QDockWidget *> firsts;
+    Q_FOREACH (const QStringList &group, groups) {
+        QList<QDockWidget *> members;
+        Q_FOREACH (const QString &id, group) {
+            if (QDockWidget *dock = docks.value(id)) members << dock;
+        }
+        if (members.isEmpty()) continue;
+
+        QDockWidget *first = members.first();
+        first->setFloating(false);
+        window->addDockWidget(Qt::RightDockWidgetArea, first);
+        if (previous) {
+            window->splitDockWidget(previous, first, Qt::Vertical);
+        }
+        first->show();
+        for (int i = 1; i < members.size(); ++i) {
+            members[i]->setFloating(false);
+            window->tabifyDockWidget(first, members[i]);
+            members[i]->show();
+        }
+        first->raise();
+        previous = first;
+        firsts << first;
+    }
+
+    // Rough Photoshop proportions: small color group, medium properties,
+    // and the rest for layers.
+    if (firsts.size() > 1) {
+        QList<int> sizes;
+        for (int i = 0; i < firsts.size(); ++i) {
+            sizes << (i == firsts.size() - 1 ? 450 : (i == 0 ? 220 : 280));
+        }
+        window->resizeDocks(firsts, sizes, Qt::Vertical);
+    }
+}
+
 KisMainWindow::KisMainWindow(QUuid uuid)
     : KXmlGuiWindow()
     , d(new Private(this, uuid))
@@ -447,6 +801,7 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     setStandardToolBarMenuEnabled(true);
     setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
     setDockNestingEnabled(true);
+    new DockTabBarStyler(this);
 #ifdef Q_OS_ANDROID
     // On Android, the animations for docks and menus are not only slow, but
     // also can cause crashes in some circumstances. Turning them off feels
@@ -657,6 +1012,18 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     // Make sure the python plugins create their actions in time
     KisPart::instance()->notifyMainWindowIsBeingCreated(this);
 
+    // Photoshop-style commands that are not built yet: they are listed in
+    // imagestudio_planned.action and show in the menus greyed out, so the
+    // menu layout stays fixed as they are implemented. A real action with
+    // the same name always wins.
+    Q_FOREACH (const QString &name, KisActionRegistry::instance()->actionNamesWithPrefix(QStringLiteral("is_planned_"))) {
+        if (!actionCollection()->action(name)) {
+            QAction *planned = KisActionRegistry::instance()->makeQAction(name, this);
+            planned->setEnabled(false);
+            actionCollection()->addAction(name, planned);
+        }
+    }
+
     // If we have customized the toolbars, load that first
     setLocalXMLFile(KoResourcePaths::locateLocal("data", "krita5.xmlgui"));
     setXMLFile(":/kxmlgui5/krita5.xmlgui");
@@ -757,6 +1124,15 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     }
 
     applyMainWindowSettings(d->windowStateConfig);
+
+    // Apply the Photoshop-style panel layout once per layout version, even
+    // over a layout saved by an earlier build. Bump the version when the
+    // default layout changes.
+    const int panelLayoutVersion = 1;
+    if (d->windowStateConfig.readEntry("ImageStudioPanelLayout", 0) < panelLayoutVersion) {
+        applyImageStudioPanelLayout(this);
+        d->windowStateConfig.writeEntry("ImageStudioPanelLayout", panelLayoutVersion);
+    }
 }
 
 KisMainWindow::~KisMainWindow()
@@ -2820,13 +3196,26 @@ void KisMainWindow::windowFocused()
 
 void KisMainWindow::updateWindowMenu()
 {
+    // Photoshop order: Arrange, Workspace, the panels (alphabetical), then
+    // the open documents.
     QMenu *menu = d->windowMenu->menu();
     menu->clear();
 
+    QMenu *arrangeMenu = d->arrangeMenu->menu();
+    arrangeMenu->clear();
+    menu->addAction(d->arrangeMenu);
+    if (d->mdiArea->viewMode() == QMdiArea::SubWindowView) {
+        arrangeMenu->addAction(d->mdiCascade);
+        arrangeMenu->addAction(d->mdiTile);
+        arrangeMenu->addSeparator();
+    }
+    arrangeMenu->addAction(d->mdiNextWindow);
+    arrangeMenu->addAction(d->mdiPreviousWindow);
+    arrangeMenu->addSeparator();
 #ifndef Q_OS_ANDROID
-    menu->addAction(d->newWindow);
+    arrangeMenu->addAction(d->newWindow);
 #endif
-    menu->addAction(d->documentMenu);
+    arrangeMenu->addAction(d->documentMenu);
 
     QMenu *docMenu = d->documentMenu->menu();
     docMenu->clear();
@@ -2911,16 +3300,13 @@ void KisMainWindow::updateWindowMenu()
     //    workspaceMenu->addAction(i18nc("@action:inmenu", "&Delete Workspace..."));
 
     menu->addSeparator();
-    menu->addAction(d->close);
-    menu->addAction(d->closeAll);
-    if (d->mdiArea->viewMode() == QMdiArea::SubWindowView) {
-        menu->addSeparator();
-        menu->addAction(d->mdiTile);
-        menu->addAction(d->mdiCascade);
+    // Panels (dockers) in alphabetical order, as in Photoshop's Window menu.
+    Q_FOREACH (QAction *panelAction, d->dockWidgetMenu->menu()->actions()) {
+        menu->addAction(panelAction);
     }
     menu->addSeparator();
-    menu->addAction(d->mdiNextWindow);
-    menu->addAction(d->mdiPreviousWindow);
+    menu->addAction(d->toggleDockers);
+    menu->addAction(d->toggleDockerTitleBars);
     menu->addSeparator();
 
     QList<QMdiSubWindow *> windows = d->mdiArea->subWindowList();

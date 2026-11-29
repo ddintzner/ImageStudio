@@ -7,6 +7,7 @@
 #include "kis_action_manager.h"
 
 #include <QList>
+#include <algorithm>
 #include <kactioncollection.h>
 
 #include <kis_icon.h>
@@ -504,7 +505,23 @@ void KisActionManager::synchronizeOneDynamicAction(QAction* action, const QList<
     QAction *found = 0;
     QList<QAction *> nextCandidates = menuBarActions;
 
-    const QStringList menuLocationComponents = menuLocation.split('/', Qt::SkipEmptyParts);
+    QStringList menuLocationComponents = menuLocation.split('/', Qt::SkipEmptyParts);
+
+    // ImageStudio has no Tools menu: scripts live under File > Scripts, as in
+    // Photoshop. Plugins written for Krita still ask for "tools/scripts", so
+    // send them there when the menu bar has no "tools" menu.
+    const bool hasToolsMenu = std::any_of(menuBarActions.begin(), menuBarActions.end(), [](QAction *a) {
+        return a->objectName().compare(QLatin1String("tools"), Qt::CaseInsensitive) == 0;
+    });
+    if (!hasToolsMenu && !menuLocationComponents.isEmpty()
+        && menuLocationComponents.first().compare(QLatin1String("tools"), Qt::CaseInsensitive) == 0) {
+        menuLocationComponents.removeFirst();
+        if (menuLocationComponents.isEmpty()
+            || menuLocationComponents.first().compare(QLatin1String("scripts"), Qt::CaseInsensitive) != 0) {
+            menuLocationComponents.prepend(QStringLiteral("scripts"));
+        }
+        menuLocationComponents.prepend(QStringLiteral("file"));
+    }
 
     for (auto it = menuLocationComponents.begin(); it != menuLocationComponents.end(); ++it) {
         const QString &name = *it;
