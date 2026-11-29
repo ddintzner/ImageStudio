@@ -706,6 +706,73 @@ private:
 
 } // namespace
 
+// ImageStudio: Photoshop-style default panel layout in the right-hand
+// column, top to bottom. Each inner list is one tab group; panels that are
+// not built (or not installed) are skipped. Other right-hand panels are
+// hidden; they stay available from the Window menu.
+static void applyImageStudioPanelLayout(QMainWindow *window)
+{
+    QMap<QString, QDockWidget *> docks;
+    Q_FOREACH (QDockWidget *dock, window->findChildren<QDockWidget *>()) {
+        docks.insert(dock->objectName(), dock);
+    }
+
+    const QList<QStringList> groups = {
+        {QStringLiteral("ColorSelectorNg"), QStringLiteral("PaletteDocker")},
+        {QStringLiteral("ImageStudioPropertiesDocker"), QStringLiteral("ImageStudioAdjustmentsDocker")},
+        {QStringLiteral("KisLayerBox"), QStringLiteral("ChannelDocker"), QStringLiteral("PathsDocker")},
+    };
+    // Kept where they are: the tool options panel is needed until the
+    // options bar replaces it.
+    const QStringList keep = {QStringLiteral("sharedtooldocker"), QStringLiteral("ToolBox")};
+
+    QStringList placed = keep;
+    Q_FOREACH (const QStringList &group, groups) placed << group;
+
+    Q_FOREACH (QDockWidget *dock, docks) {
+        if (!placed.contains(dock->objectName()) && !dock->isFloating()
+            && window->dockWidgetArea(dock) == Qt::RightDockWidgetArea) {
+            dock->hide();
+        }
+    }
+
+    QDockWidget *previous = nullptr;
+    QList<QDockWidget *> firsts;
+    Q_FOREACH (const QStringList &group, groups) {
+        QList<QDockWidget *> members;
+        Q_FOREACH (const QString &id, group) {
+            if (QDockWidget *dock = docks.value(id)) members << dock;
+        }
+        if (members.isEmpty()) continue;
+
+        QDockWidget *first = members.first();
+        first->setFloating(false);
+        window->addDockWidget(Qt::RightDockWidgetArea, first);
+        if (previous) {
+            window->splitDockWidget(previous, first, Qt::Vertical);
+        }
+        first->show();
+        for (int i = 1; i < members.size(); ++i) {
+            members[i]->setFloating(false);
+            window->tabifyDockWidget(first, members[i]);
+            members[i]->show();
+        }
+        first->raise();
+        previous = first;
+        firsts << first;
+    }
+
+    // Rough Photoshop proportions: small color group, medium properties,
+    // and the rest for layers.
+    if (firsts.size() > 1) {
+        QList<int> sizes;
+        for (int i = 0; i < firsts.size(); ++i) {
+            sizes << (i == firsts.size() - 1 ? 450 : (i == 0 ? 220 : 280));
+        }
+        window->resizeDocks(firsts, sizes, Qt::Vertical);
+    }
+}
+
 KisMainWindow::KisMainWindow(QUuid uuid)
     : KXmlGuiWindow()
     , d(new Private(this, uuid))
@@ -1052,6 +1119,15 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     }
 
     applyMainWindowSettings(d->windowStateConfig);
+
+    // Apply the Photoshop-style panel layout once per layout version, even
+    // over a layout saved by an earlier build. Bump the version when the
+    // default layout changes.
+    const int panelLayoutVersion = 1;
+    if (d->windowStateConfig.readEntry("ImageStudioPanelLayout", 0) < panelLayoutVersion) {
+        applyImageStudioPanelLayout(this);
+        d->windowStateConfig.writeEntry("ImageStudioPanelLayout", panelLayoutVersion);
+    }
 }
 
 KisMainWindow::~KisMainWindow()
