@@ -32,6 +32,10 @@
 #include <KisSignalMapper.h>
 #include <QTabBar>
 #include <QChildEvent>
+#include <QPaintEvent>
+#include <QPolygonF>
+#include <QPixmap>
+#include <QPainter>
 #include <algorithm>
 #include <QToolBar>
 #include <QToolButton>
@@ -440,6 +444,75 @@ namespace {
 // of the panel; the inactive tabs sit on a
 // darker strip. QMainWindow creates these tab bars lazily as panels are
 // tabbed together, so they are styled as they appear.
+// Photoshop's dark outline around each panel: it runs up and around the
+// active tab, along the bottom of the inactive tabs, and down the sides and
+// bottom of the panel body. Drawn by a transparent overlay so the panels'
+// own widgets and styles are left alone.
+class PanelOutline : public QWidget
+{
+public:
+    enum Mode { TabStrip, PanelBody };
+
+    PanelOutline(QWidget *target, Mode mode, int topInset = 0)
+        : QWidget(target)
+        , m_mode(mode)
+        , m_topInset(topInset)
+    {
+        setObjectName(QStringLiteral("imagestudioPanelOutline"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_NoSystemBackground);
+        setFocusPolicy(Qt::NoFocus);
+        sync();
+    }
+
+    static QColor outlineColor()
+    {
+        return qApp->palette().color(QPalette::Window).darker(230);
+    }
+
+    void sync()
+    {
+        if (!parentWidget()) return;
+        setGeometry(parentWidget()->rect());
+        raise();
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setPen(QPen(outlineColor(), 1));
+        const QRect r = rect().adjusted(0, 0, -1, -1);
+        if (m_mode == PanelBody) {
+            p.drawLine(r.topLeft(), r.bottomLeft());
+            p.drawLine(r.topRight(), r.bottomRight());
+            p.drawLine(r.bottomLeft(), r.bottomRight());
+            return;
+        }
+        QTabBar *bar = qobject_cast<QTabBar *>(parentWidget());
+        if (!bar) return;
+        const int bottom = r.bottom();
+        const QRect tab = bar->currentIndex() >= 0 ? bar->tabRect(bar->currentIndex()) : QRect();
+        if (tab.isNull()) {
+            p.drawLine(QPoint(0, bottom), QPoint(r.right(), bottom));
+            return;
+        }
+        const int top = qMax(tab.top(), m_topInset);
+        // Around the active tab...
+        p.drawLine(QPoint(tab.left(), bottom), QPoint(tab.left(), top));
+        p.drawLine(QPoint(tab.left(), top), QPoint(tab.right(), top));
+        p.drawLine(QPoint(tab.right(), top), QPoint(tab.right(), bottom));
+        // ...and under everything else in the strip.
+        if (tab.left() > 0) p.drawLine(QPoint(0, bottom), QPoint(tab.left(), bottom));
+        p.drawLine(QPoint(tab.right(), bottom), QPoint(r.right(), bottom));
+    }
+
+private:
+    Mode m_mode;
+    int m_topInset;
+};
+
 class DockTabBarStyler : public QObject
 {
 public:
@@ -491,9 +564,12 @@ private:
         const int w = 28;
         button->setGeometry(bar->width() - w - 2, HeaderHeight, w, bar->height() - HeaderHeight);
         button->setVisible(panelMenu(dockForTab(bar, bar->currentIndex())) != nullptr);
+        if (PanelOutline *outline = bar->findChild<PanelOutline *>(QString(), Qt::FindDirectChildrenOnly)) {
+            outline->sync();
+        }
         button->raise();
 
-        const int sw = 16;
+        const int sw = HeaderHeight;
         if (QToolButton *close = bar->findChild<QToolButton *>(QStringLiteral("imagestudioCloseGroupButton"), Qt::FindDirectChildrenOnly)) {
             close->setGeometry(bar->width() - sw - 4, 0, sw, HeaderHeight);
             close->raise();
@@ -551,7 +627,7 @@ private:
         strip->setFloatable(false);
         strip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
-        QAction *expand = strip->addAction(QString(QChar(0x00BB)));
+        QAction *expand = strip->addAction(chromeIcon(ChromeExpand, qApp->palette().color(QPalette::WindowText)), QString());
         expand->setToolTip(i18nc("@info:tooltip", "Expand Panels"));
         QObject::connect(expand, &QAction::triggered, this, [this]() { expandArea(); });
         strip->addSeparator();
@@ -652,12 +728,12 @@ private:
         // Collapse-to-icons and close buttons on the thin strip above the
         // tabs, like Photoshop's panel groups.
         const QString smallButtonSheet =
-            QStringLiteral("QToolButton { border: none; background: transparent; font-size: 11px; padding: 0px; color: %1; }"
-                           " QToolButton:hover { color: %2; }")
-                .arg(inactiveText.name(), activeText.name());
+            QStringLiteral("QToolButton { border: none; background: transparent; padding: 0px; }"
+                           " QToolButton:hover { background: rgba(255, 255, 255, 30); border-radius: 2px; }");
         QToolButton *collapse = new QToolButton(bar);
         collapse->setObjectName(QStringLiteral("imagestudioCollapseButton"));
-        collapse->setText(QString(QChar(0x00AB)));
+        collapse->setIcon(chromeIcon(ChromeCollapse, activeText));
+        collapse->setIconSize(QSize(IconSize, IconSize));
         collapse->setToolTip(i18nc("@info:tooltip", "Collapse to Icons"));
         collapse->setFocusPolicy(Qt::NoFocus);
         collapse->setStyleSheet(smallButtonSheet);
@@ -665,7 +741,8 @@ private:
 
         QToolButton *close = new QToolButton(bar);
         close->setObjectName(QStringLiteral("imagestudioCloseGroupButton"));
-        close->setText(QString(QChar(0x00D7)));
+        close->setIcon(chromeIcon(ChromeClose, activeText));
+        close->setIconSize(QSize(IconSize, IconSize));
         close->setToolTip(i18nc("@info:tooltip", "Close Tab Group"));
         close->setFocusPolicy(Qt::NoFocus);
         close->setStyleSheet(smallButtonSheet);
@@ -676,6 +753,7 @@ private:
         });
 
         QObject::connect(bar, &QTabBar::currentChanged, bar, [this, bar]() { placeMenuButton(bar); });
+        new PanelOutline(bar, PanelOutline::TabStrip, HeaderHeight);
         bar->installEventFilter(this);
         placeMenuButton(bar);
     }
@@ -688,6 +766,11 @@ protected:
             QChildEvent *ce = static_cast<QChildEvent *>(event);
             if (QTabBar *bar = qobject_cast<QTabBar *>(ce->child())) {
                 style(bar);
+            } else if (QDockWidget *dock = qobject_cast<QDockWidget *>(ce->child())) {
+                if (!dock->findChild<PanelOutline *>(QString(), Qt::FindDirectChildrenOnly)) {
+                    new PanelOutline(dock, PanelOutline::PanelBody);
+                    dock->installEventFilter(this);
+                }
             }
         } else if (watched == m_window && event->type() == QEvent::Close) {
             // Never save the window state with the column collapsed.
@@ -697,12 +780,54 @@ protected:
                 || event->type() == QEvent::Move) {
                 placeMenuButton(bar);
             }
+        } else if (QDockWidget *dock = qobject_cast<QDockWidget *>(watched)) {
+            // Keep the outline on top of the panel's contents and sized to it.
+            if (event->type() == QEvent::Resize || event->type() == QEvent::Show
+                || event->type() == QEvent::ChildAdded) {
+                if (PanelOutline *outline = dock->findChild<PanelOutline *>(QString(), Qt::FindDirectChildrenOnly)) {
+                    outline->sync();
+                }
+            }
         }
         return QObject::eventFilter(watched, event);
     }
 
 private:
-    static constexpr int HeaderHeight = 16;
+    static constexpr int HeaderHeight = 20;
+    static constexpr int IconSize = 12;
+
+    enum ChromeGlyph { ChromeCollapse, ChromeExpand, ChromeClose };
+
+    // Drawn rather than taken from a font, so the strokes are as heavy as
+    // Photoshop's panel-group buttons at every display scale.
+    static QIcon chromeIcon(ChromeGlyph glyph, const QColor &color)
+    {
+        const qreal dpr = qApp->devicePixelRatio();
+        QPixmap pm(QSize(IconSize, IconSize) * dpr);
+        pm.setDevicePixelRatio(dpr);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        QPen pen(color, 1.8, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
+        p.setPen(pen);
+        const qreal s = IconSize;
+        if (glyph == ChromeClose) {
+            p.drawLine(QPointF(2, 2), QPointF(s - 2, s - 2));
+            p.drawLine(QPointF(s - 2, 2), QPointF(2, s - 2));
+        } else {
+            // Two chevrons pointing left (collapse) or right (expand).
+            const qreal dir = glyph == ChromeCollapse ? -1.0 : 1.0;
+            for (int i = 0; i < 2; ++i) {
+                const qreal tip = glyph == ChromeCollapse ? 1.5 + i * 4.5 : s - 1.5 - i * 4.5;
+                const qreal back = tip - dir * 3.5;
+                QPolygonF chevron;
+                chevron << QPointF(back, 2.5) << QPointF(tip, s / 2) << QPointF(back, s - 2.5);
+                p.drawPolyline(chevron);
+            }
+        }
+        p.end();
+        return QIcon(pm);
+    }
     QMainWindow *m_window {nullptr};
     QPointer<QToolBar> m_strip;
     QByteArray m_savedState;
