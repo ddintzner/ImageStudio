@@ -32,6 +32,9 @@
 #include <KisSignalMapper.h>
 #include <QTabBar>
 #include <QChildEvent>
+#include <QPolygonF>
+#include <QPixmap>
+#include <QPainter>
 #include <algorithm>
 #include <QToolBar>
 #include <QToolButton>
@@ -488,7 +491,7 @@ private:
         button->setVisible(panelMenu(dockForTab(bar, bar->currentIndex())) != nullptr);
         button->raise();
 
-        const int sw = 16;
+        const int sw = HeaderHeight;
         if (QToolButton *close = bar->findChild<QToolButton *>(QStringLiteral("imagestudioCloseGroupButton"), Qt::FindDirectChildrenOnly)) {
             close->setGeometry(bar->width() - sw - 4, 0, sw, HeaderHeight);
             close->raise();
@@ -546,7 +549,7 @@ private:
         strip->setFloatable(false);
         strip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
-        QAction *expand = strip->addAction(QString(QChar(0x00BB)));
+        QAction *expand = strip->addAction(chromeIcon(ChromeExpand, qApp->palette().color(QPalette::WindowText)), QString());
         expand->setToolTip(i18nc("@info:tooltip", "Expand Panels"));
         QObject::connect(expand, &QAction::triggered, this, [this]() { expandArea(); });
         strip->addSeparator();
@@ -647,12 +650,12 @@ private:
         // Collapse-to-icons and close buttons on the thin strip above the
         // tabs, like Photoshop's panel groups.
         const QString smallButtonSheet =
-            QStringLiteral("QToolButton { border: none; background: transparent; font-size: 11px; padding: 0px; color: %1; }"
-                           " QToolButton:hover { color: %2; }")
-                .arg(inactiveText.name(), activeText.name());
+            QStringLiteral("QToolButton { border: none; background: transparent; padding: 0px; }"
+                           " QToolButton:hover { background: rgba(255, 255, 255, 30); border-radius: 2px; }");
         QToolButton *collapse = new QToolButton(bar);
         collapse->setObjectName(QStringLiteral("imagestudioCollapseButton"));
-        collapse->setText(QString(QChar(0x00AB)));
+        collapse->setIcon(chromeIcon(ChromeCollapse, activeText));
+        collapse->setIconSize(QSize(IconSize, IconSize));
         collapse->setToolTip(i18nc("@info:tooltip", "Collapse to Icons"));
         collapse->setFocusPolicy(Qt::NoFocus);
         collapse->setStyleSheet(smallButtonSheet);
@@ -660,7 +663,8 @@ private:
 
         QToolButton *close = new QToolButton(bar);
         close->setObjectName(QStringLiteral("imagestudioCloseGroupButton"));
-        close->setText(QString(QChar(0x00D7)));
+        close->setIcon(chromeIcon(ChromeClose, activeText));
+        close->setIconSize(QSize(IconSize, IconSize));
         close->setToolTip(i18nc("@info:tooltip", "Close Tab Group"));
         close->setFocusPolicy(Qt::NoFocus);
         close->setStyleSheet(smallButtonSheet);
@@ -697,7 +701,41 @@ protected:
     }
 
 private:
-    static constexpr int HeaderHeight = 16;
+    static constexpr int HeaderHeight = 20;
+    static constexpr int IconSize = 12;
+
+    enum ChromeGlyph { ChromeCollapse, ChromeExpand, ChromeClose };
+
+    // Drawn rather than taken from a font, so the strokes are as heavy as
+    // Photoshop's panel-group buttons at every display scale.
+    static QIcon chromeIcon(ChromeGlyph glyph, const QColor &color)
+    {
+        const qreal dpr = qApp->devicePixelRatio();
+        QPixmap pm(QSize(IconSize, IconSize) * dpr);
+        pm.setDevicePixelRatio(dpr);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        QPen pen(color, 1.8, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
+        p.setPen(pen);
+        const qreal s = IconSize;
+        if (glyph == ChromeClose) {
+            p.drawLine(QPointF(2, 2), QPointF(s - 2, s - 2));
+            p.drawLine(QPointF(s - 2, 2), QPointF(2, s - 2));
+        } else {
+            // Two chevrons pointing left (collapse) or right (expand).
+            const qreal dir = glyph == ChromeCollapse ? -1.0 : 1.0;
+            for (int i = 0; i < 2; ++i) {
+                const qreal tip = glyph == ChromeCollapse ? 1.5 + i * 4.5 : s - 1.5 - i * 4.5;
+                const qreal back = tip - dir * 3.5;
+                QPolygonF chevron;
+                chevron << QPointF(back, 2.5) << QPointF(tip, s / 2) << QPointF(back, s - 2.5);
+                p.drawPolyline(chevron);
+            }
+        }
+        p.end();
+        return QIcon(pm);
+    }
     QMainWindow *m_window {nullptr};
     QPointer<QToolBar> m_strip;
     QByteArray m_savedState;
