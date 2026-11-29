@@ -1,0 +1,9 @@
+{
+    "Id": "ImageStudio Adjustments",
+    "Type": "Service",
+    "X-KDE-Library": "kritaimagestudioadjustments",
+    "X-KDE-ServiceTypes": [
+        "Krita/Filter"
+    ],
+    "X-Krita-Version": "40"
+}
