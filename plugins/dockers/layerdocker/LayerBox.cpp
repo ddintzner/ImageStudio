@@ -11,6 +11,7 @@
  */
 
 #include "LayerBox.h"
+#include <QFrame>
 #include <generator/kis_generator_registry.h>
 #include <filter/kis_filter_registry.h>
 
@@ -99,6 +100,11 @@
 #include "NodeView.h"
 #include "SyncButtonAndAction.h"
 #include "KisMenuStyleDontCloseOnAlt.h"
+
+// ImageStudio panel metrics: 20px icons on 32x30 buttons
+static constexpr int BAR_ICON = 20;
+static constexpr int BAR_BUTTON_W = 32;
+static constexpr int BAR_BUTTON_H = 30;
 
 class LayerBoxStyle : public QProxyStyle
 {
@@ -202,8 +208,8 @@ LayerBox::LayerBox()
     setupPhotoshopLayout();
     slotUpdateIcons();
 
-    m_wdgLayerBox->bnAdd->setIconSize(QSize(16, 16));
-    m_wdgLayerBox->bnDelete->setIconSize(QSize(16, 16));
+    m_wdgLayerBox->bnAdd->setIconSize(QSize(BAR_ICON, BAR_ICON));
+    m_wdgLayerBox->bnDelete->setIconSize(QSize(BAR_ICON, BAR_ICON));
     m_wdgLayerBox->bnRaise->setIconSize(QSize(22, 22));
     m_wdgLayerBox->bnLower->setIconSize(QSize(22, 22));
     m_wdgLayerBox->bnProperties->setIconSize(QSize(22, 22));
@@ -1312,8 +1318,8 @@ QToolButton *LayerBox::makeBarButton(const QString &icon, const QString &toolTip
 {
     QToolButton *b = new QToolButton(this);
     b->setAutoRaise(true);
-    b->setIconSize(QSize(16, 16));
-    b->setFixedSize(26, 24);
+    b->setIconSize(QSize(BAR_ICON, BAR_ICON));
+    b->setFixedSize(BAR_BUTTON_W, BAR_BUTTON_H);
     b->setToolTip(toolTip);
     b->setProperty("imagestudioIcon", icon);
     b->setIcon(KisIconUtils::loadIcon(icon));
@@ -1367,26 +1373,28 @@ void LayerBox::setupPhotoshopLayout()
     connect(m_filterTypeCombo, SIGNAL(currentIndexChanged(int)), SLOT(slotKindFilterChanged()));
 
     QHBoxLayout *filterRow = new QHBoxLayout();
-    filterRow->setContentsMargins(2, 2, 2, 0);
+    filterRow->setContentsMargins(6, 6, 6, 6);
     filterRow->setSpacing(2);
     filterRow->addWidget(m_filterTypeCombo);
     filterRow->addWidget(m_kindButtonsBox);
     filterRow->addWidget(m_nameFilterEdit, 4);
     filterRow->addStretch(1);
     // Krita's color label filter and the panel options stay at the end
-    ui->bnLayerFilters->setFixedSize(26, 24);
-    ui->bnLayerFilters->setIconSize(QSize(16, 16));
+    ui->bnLayerFilters->setFixedSize(BAR_BUTTON_W, BAR_BUTTON_H);
+    ui->bnLayerFilters->setAutoRaise(true);
+    ui->bnLayerFilters->setIconSize(QSize(BAR_ICON, BAR_ICON));
     ui->bnLayerFilters->setToolTip(i18n("Filter by color label"));
     filterRow->addWidget(ui->bnLayerFilters);
     filterRow->addWidget(m_filterSwitch);
-    ui->configureLayerDockerToolbar->setFixedSize(26, 24);
-    ui->configureLayerDockerToolbar->setIconSize(QSize(16, 16));
+    ui->configureLayerDockerToolbar->setFixedSize(BAR_BUTTON_W, BAR_BUTTON_H);
+    ui->configureLayerDockerToolbar->setAutoRaise(true);
+    ui->configureLayerDockerToolbar->setIconSize(QSize(BAR_ICON, BAR_ICON));
     ui->configureLayerDockerToolbar->setToolTip(i18n("Layers panel options"));
     filterRow->addWidget(ui->configureLayerDockerToolbar);
 
     // ---- blending mode and Opacity ---------------------------------------
     QHBoxLayout *blendRow = new QHBoxLayout();
-    blendRow->setContentsMargins(2, 2, 2, 0);
+    blendRow->setContentsMargins(6, 6, 6, 6);
     blendRow->setSpacing(4);
     // compact fields like the classic editor; they don't grow with the panel
     ui->cmbComposite->setMaximumWidth(200);
@@ -1399,7 +1407,7 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- Lock row and Fill -------------------------------------------------
     QHBoxLayout *lockRow = new QHBoxLayout();
-    lockRow->setContentsMargins(2, 2, 2, 2);
+    lockRow->setContentsMargins(6, 6, 6, 6);
     lockRow->setSpacing(0);
     lockRow->addWidget(new QLabel(i18n("Lock:"), this));
     lockRow->addSpacing(4);
@@ -1446,14 +1454,14 @@ void LayerBox::setupPhotoshopLayout()
     ui->bnDelete->setToolTip(i18n("Delete layer"));
 
     QHBoxLayout *bottomBar = new QHBoxLayout();
-    bottomBar->setContentsMargins(2, 0, 2, 0);
+    bottomBar->setContentsMargins(6, 5, 8, 5);
     bottomBar->setSpacing(0);
     bottomBar->addStretch(1);
     Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_bnLink, m_bnStyle, m_bnMask, m_bnAdjustment, m_bnGroup,
                                                     ui->bnAdd, ui->bnDelete})) {
         if (b == ui->bnAdd || b == ui->bnDelete) {
-            b->setMinimumSize(26, 24);
-            b->setMaximumSize(26, 24);
+            b->setMinimumSize(BAR_BUTTON_W, BAR_BUTTON_H);
+            b->setMaximumSize(BAR_BUTTON_W, BAR_BUTTON_H);
             b->setAutoRaise(true);
         }
         bottomBar->addWidget(b);
@@ -1468,11 +1476,26 @@ void LayerBox::setupPhotoshopLayout()
     // ---- assemble ----------------------------------------------------------
     QVBoxLayout *v = new QVBoxLayout(main);
     v->setContentsMargins(0, 0, 0, 0);
-    v->setSpacing(1);
+    v->setSpacing(0);
+    // thin dark rules between the header rows and above the bottom bar,
+    // like the classic desktop editor
+    auto rule = [this]() {
+        QFrame *f = new QFrame(this);
+        f->setFixedHeight(1);
+        f->setAutoFillBackground(true);
+        QPalette pal = f->palette();
+        pal.setColor(QPalette::Window, palette().color(QPalette::Window).darker(135));
+        f->setPalette(pal);
+        return f;
+    };
     v->addLayout(filterRow);
+    v->addWidget(rule());
     v->addLayout(blendRow);
+    v->addWidget(rule());
     v->addLayout(lockRow);
+    v->addWidget(rule());
     v->addWidget(ui->listLayers, 1);
+    v->addWidget(rule());
     v->addLayout(bottomBar);
 }
 
@@ -1753,3 +1776,4 @@ void LayerBox::slotUpdateUseLayerSelectionCheckbox()
 }
 
 #include "moc_LayerBox.cpp"
+

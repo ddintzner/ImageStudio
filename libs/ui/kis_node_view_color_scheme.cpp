@@ -66,12 +66,13 @@ QColor KisNodeViewColorScheme::gridColor(const QStyleOptionViewItem &option, QTr
 
 int KisNodeViewColorScheme::visibilitySize() const
 {
-    return 16;
+    // ImageStudio: a larger eye in a wider column, like the classic editor
+    return 20;
 }
 
 int KisNodeViewColorScheme::visibilityMargin() const
 {
-    return 2;
+    return 5;
 }
 
 

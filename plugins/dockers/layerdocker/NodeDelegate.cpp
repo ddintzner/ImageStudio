@@ -876,7 +876,8 @@ void NodeDelegate::drawVisibilityIcon(QPainter *p, const QStyleOptionViewItem &o
     const qreal oldOpacity = p->opacity();
 
     if (!prop->state.toBool()) {
-        p->setOpacity(0.35);
+        // ImageStudio: the hidden state is an empty box, so keep it readable
+        p->setOpacity(0.6);
     }
 
     QPixmap pixmapIcon(icon.pixmap(scm.visibilitySize(), QIcon::Active));

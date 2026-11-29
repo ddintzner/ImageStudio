@@ -868,6 +868,20 @@ def _():
             '<path d="M19.5 19.5 28 28" fill="none" stroke="C" stroke-width="3.6" stroke-linecap="round"/>')
 
 
+@icon("layer_visible", "Layer Visible (eye)")
+def _():
+    # full almond eye, large dark iris and a bright pupil, like the
+    # classic editor's visibility eye
+    return ('<path fill="C" fill-rule="evenodd" d="M1 16C5 9.2 10.2 6 16 6s11 3.2 15 10c-4 6.8-9.2 10-15 10S5 22.8 1 16Z'
+            'M16 9.8a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 1 0 0-12.4Z"/>'
+            '<circle cx="16" cy="16" r="3" fill="C"/>')
+
+
+@icon("layer_hidden", "Layer Hidden (empty box)")
+def _():
+    return '<rect x="6" y="6" width="20" height="20" fill="none" stroke="C" stroke-width="1.8"/>'
+
+
 @icon("layer_filter_switch", "Turn Layer Filtering On or Off")
 def _():
     return ('<rect x="10" y="3" width="12" height="26" rx="6" fill="none" stroke="C" stroke-width="2"/>'
