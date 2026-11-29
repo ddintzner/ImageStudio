@@ -4,6 +4,7 @@
  * SPDX-FileCopyrightText: 2009 Peter Simonsson <peter.simonsson@gmail.com>
  * SPDX-FileCopyrightText: 2010 Cyrille Berger <cberger@cberger.net>
  * SPDX-FileCopyrightText: 2022 Alvin Wong <alvin@alvinhc.com>
+ * SPDX-FileCopyrightText: 2026 ImageStudio contributors
  *
  * SPDX-License-Identifier: LGPL-2.0-or-later
  */
@@ -17,34 +18,54 @@
 
 #include <KoToolManager.h>
 
+#include "KoToolBoxGroups_p.h"
+
 class KisViewManager;
 class KoCanvasController;
 class KoShapeLayer;
-class KoToolBoxLayout;
+class QMenu;
 
 /**
- * KoToolBox is a dock widget that can order tools according to type and
- * priority.
+ * The ImageStudio toolbox: a strip of tool group buttons in one or two
+ * columns (rows when docked at the top or bottom), followed by the "..."
+ * extra tools button, the foreground/background color swatches, the quick
+ * mask button and the screen mode button.
  *
- * The ToolBox is a container for tool buttons which are themselves
- * divided into sections.
- *
- * Adding buttons using addButton() will allow you to show those buttons.  You should connect
- * the button to your handling method yourself.
- *
- * The unique property of this toolbox is that it can be shown horizontal as well as vertical,
- * rotating in a smart way to show the buttons optimally.
- * @see KoToolManager
+ * Tools are grouped as described in KoToolBoxGroups_p.h. Each tool family
+ * gets two shortcut actions, toolfamily_<id> (the letter, picks the most
+ * recently used tool of the family) and toolfamily_<id>_cycle
+ * (Shift+letter, steps through the family). They appear in the shortcut
+ * settings under "Toolbox" and can be changed there.
  */
 class KoToolBox : public QWidget {
     Q_OBJECT
 public:
-    /// constructor
     explicit KoToolBox();
     ~KoToolBox() override;
 
     void applyIconSize();
     void setViewManager(KisViewManager *viewManager);
+
+    /// Number of button columns (rows when horizontal): 1 or 2.
+    int lanes() const;
+    void setLanes(int lanes);
+
+    /// Pressing a tool letter again cycles only when this is false.
+    bool useShiftForToolSwitch() const;
+    void setUseShiftForToolSwitch(bool value);
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+    /// Length of the toolbox along its orientation.
+    int lengthHint() const;
+    /// Thickness of the toolbox across its orientation.
+    int breadthHint() const;
+
+    Qt::Orientation orientation() const;
+
+    /// Entries for the docker context menu.
+    void setupContextMenu(QMenu *menu);
 
 public Q_SLOTS:
     /**
@@ -55,31 +76,22 @@ public Q_SLOTS:
 
     /**
      * Show only the dynamic buttons that have a code from parameter codes.
-     * The toolbox allows buttons to be optionally registered with a visibilityCode. This code
-     * can be passed here and all buttons that have that code are shown. All buttons that
-     * have another visibility code registered are hidden.
-     * @param codes a list of all the codes to show.
      */
     void setButtonsVisible(const QList<QString> &codes);
-
 
     /// Set the orientation of the layout to @p orientation
     void setOrientation(Qt::Orientation orientation);
 
     void setFloating(bool v);
 
-    KoToolBoxLayout *toolBoxLayout() const;
+    /// Opens the Edit Toolbar dialog.
+    void editToolbar();
 
-private:
-    /**
-     * Add a button to the toolbox.
-     * The buttons should all be added before the first showing since adding will not really add
-     * them to the UI until setup() is called.
-     *
-     * @param toolAction the action of the tool
-     * @see setup()
-     */
-    void addButton(KoToolAction *toolAction);
+    void toggleLanes();
+
+Q_SIGNALS:
+    /// The preferred size changed (lanes, icon size or layout edited).
+    void preferredSizeChanged();
 
 private Q_SLOTS:
     void setCurrentLayer(const KoCanvasController *canvas, const KoShapeLayer* newLayer);
@@ -90,12 +102,24 @@ private Q_SLOTS:
     /// set the icon size for all the buttons
     void slotContextIconSize();
 
+    void slotFamilyTriggered();
+    void slotFamilyCycleTriggered();
+    void slotQuickMaskTriggered();
+    void slotCycleScreenMode();
+    void slotUpdateScreenModeButton();
+    void slotUpdateShortcutTexts();
+
 protected:
     void paintEvent(QPaintEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     void setupIconSizeMenu(QMenu *menu);
+    void rebuildButtons();
+    void doLayout();
+    void activateTool(const QString &id);
+    void applyToolLayout(const KoToolBoxGroups::Layout &layout);
 
     friend class KoToolBoxDocker;
 

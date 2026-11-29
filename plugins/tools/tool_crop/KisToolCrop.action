@@ -8,7 +8,7 @@
       <whatsThis></whatsThis>
       <toolTip>Crop the image to an area</toolTip>
       <iconText>Crop the image to an area</iconText>
-      <shortcut>C</shortcut>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>

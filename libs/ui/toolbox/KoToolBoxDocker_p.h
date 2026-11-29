@@ -17,6 +17,7 @@
 class KoCanvasBase;
 class KoToolBox;
 class KoToolBoxScrollArea;
+class KoToolBoxTitleBar;
 
 class QMenu;
 
@@ -40,6 +41,7 @@ protected:
 protected Q_SLOTS:
     void updateToolBoxOrientation(Qt::DockWidgetArea area);
     void updateFloating(bool);
+    void updateSizeConstraints();
 
 private:
     void setToolBoxOrientation(Qt::Orientation orientation);
@@ -49,6 +51,7 @@ private:
 private:
     KoToolBox *m_toolBox;
     KoToolBoxScrollArea *m_scrollArea;
+    KoToolBoxTitleBar *m_titleBar;
     QMenu *m_contextMenu {nullptr};
     Qt::DockWidgetArea m_dockArea {Qt::NoDockWidgetArea};
     Qt::LayoutDirection m_layoutDir;

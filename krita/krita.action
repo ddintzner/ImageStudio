@@ -76,7 +76,7 @@
       <whatsThis/>
       <toolTip>Show color selector</toolTip>
       <iconText>Show color selector</iconText>
-      <shortcut>Shift+I</shortcut>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -86,7 +86,7 @@
       <whatsThis/>
       <toolTip>Show MyPaint shade selector</toolTip>
       <iconText>Show MyPaint shade selector</iconText>
-      <shortcut>Shift+M</shortcut>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -106,7 +106,7 @@
       <whatsThis/>
       <toolTip>Show color history</toolTip>
       <iconText>Show color history</iconText>
-      <shortcut>H</shortcut>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -116,7 +116,7 @@
       <whatsThis/>
       <toolTip>Show common colors</toolTip>
       <iconText>Show common colors</iconText>
-      <shortcut>U</shortcut>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -349,7 +349,7 @@
       <iconText>Make brush color lighter</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>L</shortcut>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -465,7 +465,7 @@
       <iconText>Decrease Opacity</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>I</shortcut>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -3768,6 +3768,339 @@
       <shortcut></shortcut>
       <isCheckable>true</isCheckable>
       <statusTip></statusTip>
+    </Action>
+  </Actions>
+  <Actions category="Toolbox">
+    <text>Toolbox</text>
+    <Action name="toolfamily_move">
+      <icon/>
+      <text>Select Move Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the move tools</toolTip>
+      <iconText>Select Move Tools</iconText>
+      <shortcut>V</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_move_cycle">
+      <icon/>
+      <text>Cycle Move Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the move tools</toolTip>
+      <iconText>Cycle Move Tools</iconText>
+      <shortcut>Shift+V</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_marquee">
+      <icon/>
+      <text>Select Marquee Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the marquee tools</toolTip>
+      <iconText>Select Marquee Tools</iconText>
+      <shortcut>M</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_marquee_cycle">
+      <icon/>
+      <text>Cycle Marquee Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the marquee tools</toolTip>
+      <iconText>Cycle Marquee Tools</iconText>
+      <shortcut>Shift+M</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_lasso">
+      <icon/>
+      <text>Select Lasso Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the lasso tools</toolTip>
+      <iconText>Select Lasso Tools</iconText>
+      <shortcut>L</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_lasso_cycle">
+      <icon/>
+      <text>Cycle Lasso Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the lasso tools</toolTip>
+      <iconText>Cycle Lasso Tools</iconText>
+      <shortcut>Shift+L</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_wand">
+      <icon/>
+      <text>Select Magic Wand Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the magic wand tools</toolTip>
+      <iconText>Select Magic Wand Tools</iconText>
+      <shortcut>W</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_wand_cycle">
+      <icon/>
+      <text>Cycle Magic Wand Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the magic wand tools</toolTip>
+      <iconText>Cycle Magic Wand Tools</iconText>
+      <shortcut>Shift+W</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_crop">
+      <icon/>
+      <text>Select Crop Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the crop tools</toolTip>
+      <iconText>Select Crop Tools</iconText>
+      <shortcut>C</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_crop_cycle">
+      <icon/>
+      <text>Cycle Crop Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the crop tools</toolTip>
+      <iconText>Cycle Crop Tools</iconText>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_eyedropper">
+      <icon/>
+      <text>Select Eyedropper Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the eyedropper tools</toolTip>
+      <iconText>Select Eyedropper Tools</iconText>
+      <shortcut>I</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_eyedropper_cycle">
+      <icon/>
+      <text>Cycle Eyedropper Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the eyedropper tools</toolTip>
+      <iconText>Cycle Eyedropper Tools</iconText>
+      <shortcut>Shift+I</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_healing">
+      <icon/>
+      <text>Select Healing Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the healing tools</toolTip>
+      <iconText>Select Healing Tools</iconText>
+      <shortcut>J</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_healing_cycle">
+      <icon/>
+      <text>Cycle Healing Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the healing tools</toolTip>
+      <iconText>Cycle Healing Tools</iconText>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_brush">
+      <icon/>
+      <text>Select Brush Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the brush tools</toolTip>
+      <iconText>Select Brush Tools</iconText>
+      <shortcut>B</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_brush_cycle">
+      <icon/>
+      <text>Cycle Brush Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the brush tools</toolTip>
+      <iconText>Cycle Brush Tools</iconText>
+      <shortcut>Shift+B</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_gradient">
+      <icon/>
+      <text>Select Gradient and Fill Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the gradient and fill tools</toolTip>
+      <iconText>Select Gradient and Fill Tools</iconText>
+      <shortcut>G</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_gradient_cycle">
+      <icon/>
+      <text>Cycle Gradient and Fill Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the gradient and fill tools</toolTip>
+      <iconText>Cycle Gradient and Fill Tools</iconText>
+      <shortcut>Shift+G</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_pen">
+      <icon/>
+      <text>Select Pen Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the pen tools</toolTip>
+      <iconText>Select Pen Tools</iconText>
+      <shortcut>P</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_pen_cycle">
+      <icon/>
+      <text>Cycle Pen Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the pen tools</toolTip>
+      <iconText>Cycle Pen Tools</iconText>
+      <shortcut>Shift+P</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_type">
+      <icon/>
+      <text>Select Type Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the type tools</toolTip>
+      <iconText>Select Type Tools</iconText>
+      <shortcut>T</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_type_cycle">
+      <icon/>
+      <text>Cycle Type Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the type tools</toolTip>
+      <iconText>Cycle Type Tools</iconText>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_pathselect">
+      <icon/>
+      <text>Select Path Selection Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the path selection tools</toolTip>
+      <iconText>Select Path Selection Tools</iconText>
+      <shortcut>A</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_pathselect_cycle">
+      <icon/>
+      <text>Cycle Path Selection Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the path selection tools</toolTip>
+      <iconText>Cycle Path Selection Tools</iconText>
+      <shortcut>Shift+A</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_shape">
+      <icon/>
+      <text>Select Shape Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the shape tools</toolTip>
+      <iconText>Select Shape Tools</iconText>
+      <shortcut>U</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_shape_cycle">
+      <icon/>
+      <text>Cycle Shape Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the shape tools</toolTip>
+      <iconText>Cycle Shape Tools</iconText>
+      <shortcut>Shift+U</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_hand">
+      <icon/>
+      <text>Select Hand Tool</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the hand tool</toolTip>
+      <iconText>Select Hand Tool</iconText>
+      <shortcut>H</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_hand_cycle">
+      <icon/>
+      <text>Cycle Hand Tool</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the hand tool</toolTip>
+      <iconText>Cycle Hand Tool</iconText>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_zoom">
+      <icon/>
+      <text>Select Zoom Tool</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the zoom tool</toolTip>
+      <iconText>Select Zoom Tool</iconText>
+      <shortcut>Z</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_zoom_cycle">
+      <icon/>
+      <text>Cycle Zoom Tool</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the zoom tool</toolTip>
+      <iconText>Cycle Zoom Tool</iconText>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toggle_quick_mask">
+      <icon/>
+      <text>Edit in Quick Mask Mode</text>
+      <whatsThis/>
+      <toolTip>Edit the selection as a paintable mask</toolTip>
+      <iconText>Edit in Quick Mask Mode</iconText>
+      <shortcut>Q</shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="cycle_screen_mode">
+      <icon/>
+      <text>Cycle Screen Mode</text>
+      <whatsThis/>
+      <toolTip>Cycle between standard, full screen with menu bar, and full screen modes</toolTip>
+      <iconText>Cycle Screen Mode</iconText>
+      <shortcut>F</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="edit_toolbar">
+      <icon/>
+      <text>Edit Toolbar...</text>
+      <whatsThis/>
+      <toolTip>Rearrange the tools in the toolbar</toolTip>
+      <iconText>Edit Toolbar...</iconText>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
     </Action>
   </Actions>
 </ActionCollection>
