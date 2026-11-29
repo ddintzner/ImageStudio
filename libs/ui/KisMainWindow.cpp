@@ -32,6 +32,7 @@
 #include <KisSignalMapper.h>
 #include <QTabBar>
 #include <QChildEvent>
+#include <QPaintEvent>
 #include <QPolygonF>
 #include <QPixmap>
 #include <QPainter>
@@ -438,6 +439,75 @@ namespace {
 // of the panel; the inactive tabs sit on a
 // darker strip. QMainWindow creates these tab bars lazily as panels are
 // tabbed together, so they are styled as they appear.
+// Photoshop's dark outline around each panel: it runs up and around the
+// active tab, along the bottom of the inactive tabs, and down the sides and
+// bottom of the panel body. Drawn by a transparent overlay so the panels'
+// own widgets and styles are left alone.
+class PanelOutline : public QWidget
+{
+public:
+    enum Mode { TabStrip, PanelBody };
+
+    PanelOutline(QWidget *target, Mode mode, int topInset = 0)
+        : QWidget(target)
+        , m_mode(mode)
+        , m_topInset(topInset)
+    {
+        setObjectName(QStringLiteral("imagestudioPanelOutline"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_NoSystemBackground);
+        setFocusPolicy(Qt::NoFocus);
+        sync();
+    }
+
+    static QColor outlineColor()
+    {
+        return qApp->palette().color(QPalette::Window).darker(230);
+    }
+
+    void sync()
+    {
+        if (!parentWidget()) return;
+        setGeometry(parentWidget()->rect());
+        raise();
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setPen(QPen(outlineColor(), 1));
+        const QRect r = rect().adjusted(0, 0, -1, -1);
+        if (m_mode == PanelBody) {
+            p.drawLine(r.topLeft(), r.bottomLeft());
+            p.drawLine(r.topRight(), r.bottomRight());
+            p.drawLine(r.bottomLeft(), r.bottomRight());
+            return;
+        }
+        QTabBar *bar = qobject_cast<QTabBar *>(parentWidget());
+        if (!bar) return;
+        const int bottom = r.bottom();
+        const QRect tab = bar->currentIndex() >= 0 ? bar->tabRect(bar->currentIndex()) : QRect();
+        if (tab.isNull()) {
+            p.drawLine(QPoint(0, bottom), QPoint(r.right(), bottom));
+            return;
+        }
+        const int top = qMax(tab.top(), m_topInset);
+        // Around the active tab...
+        p.drawLine(QPoint(tab.left(), bottom), QPoint(tab.left(), top));
+        p.drawLine(QPoint(tab.left(), top), QPoint(tab.right(), top));
+        p.drawLine(QPoint(tab.right(), top), QPoint(tab.right(), bottom));
+        // ...and under everything else in the strip.
+        if (tab.left() > 0) p.drawLine(QPoint(0, bottom), QPoint(tab.left(), bottom));
+        p.drawLine(QPoint(tab.right(), bottom), QPoint(r.right(), bottom));
+    }
+
+private:
+    Mode m_mode;
+    int m_topInset;
+};
+
 class DockTabBarStyler : public QObject
 {
 public:
@@ -489,6 +559,9 @@ private:
         const int w = 28;
         button->setGeometry(bar->width() - w - 2, HeaderHeight, w, bar->height() - HeaderHeight);
         button->setVisible(panelMenu(dockForTab(bar, bar->currentIndex())) != nullptr);
+        if (PanelOutline *outline = bar->findChild<PanelOutline *>(QString(), Qt::FindDirectChildrenOnly)) {
+            outline->sync();
+        }
         button->raise();
 
         const int sw = HeaderHeight;
@@ -675,6 +748,7 @@ private:
         });
 
         QObject::connect(bar, &QTabBar::currentChanged, bar, [this, bar]() { placeMenuButton(bar); });
+        new PanelOutline(bar, PanelOutline::TabStrip, HeaderHeight);
         bar->installEventFilter(this);
         placeMenuButton(bar);
     }
@@ -687,6 +761,11 @@ protected:
             QChildEvent *ce = static_cast<QChildEvent *>(event);
             if (QTabBar *bar = qobject_cast<QTabBar *>(ce->child())) {
                 style(bar);
+            } else if (QDockWidget *dock = qobject_cast<QDockWidget *>(ce->child())) {
+                if (!dock->findChild<PanelOutline *>(QString(), Qt::FindDirectChildrenOnly)) {
+                    new PanelOutline(dock, PanelOutline::PanelBody);
+                    dock->installEventFilter(this);
+                }
             }
         } else if (watched == m_window && event->type() == QEvent::Close) {
             // Never save the window state with the column collapsed.
@@ -695,6 +774,14 @@ protected:
             if (event->type() == QEvent::Resize || event->type() == QEvent::Show
                 || event->type() == QEvent::Move) {
                 placeMenuButton(bar);
+            }
+        } else if (QDockWidget *dock = qobject_cast<QDockWidget *>(watched)) {
+            // Keep the outline on top of the panel's contents and sized to it.
+            if (event->type() == QEvent::Resize || event->type() == QEvent::Show
+                || event->type() == QEvent::ChildAdded) {
+                if (PanelOutline *outline = dock->findChild<PanelOutline *>(QString(), Qt::FindDirectChildrenOnly)) {
+                    outline->sync();
+                }
             }
         }
         return QObject::eventFilter(watched, event);
