@@ -32,6 +32,8 @@
 #include <KisSignalMapper.h>
 #include <QTabBar>
 #include <QChildEvent>
+#include <algorithm>
+#include <QToolBar>
 #include <QToolButton>
 #include <QMoveEvent>
 #include <QUrl>
@@ -482,9 +484,116 @@ private:
         QToolButton *button = menuButton(bar);
         if (!button) return;
         const int w = 28;
-        button->setGeometry(bar->width() - w - 2, 0, w, bar->height());
+        button->setGeometry(bar->width() - w - 2, HeaderHeight, w, bar->height() - HeaderHeight);
         button->setVisible(panelMenu(dockForTab(bar, bar->currentIndex())) != nullptr);
         button->raise();
+
+        const int sw = 16;
+        if (QToolButton *close = bar->findChild<QToolButton *>(QStringLiteral("imagestudioCloseGroupButton"), Qt::FindDirectChildrenOnly)) {
+            close->setGeometry(bar->width() - sw - 4, 0, sw, HeaderHeight);
+            close->raise();
+        }
+        if (QToolButton *collapse = bar->findChild<QToolButton *>(QStringLiteral("imagestudioCollapseButton"), Qt::FindDirectChildrenOnly)) {
+            collapse->setGeometry(bar->width() - 2 * sw - 6, 0, sw, HeaderHeight);
+            // Only the group at the top of a column carries the collapse
+            // button, as in Photoshop.
+            QDockWidget *dock = dockForTab(bar, 0);
+            bool top = dock && !dock->isFloating();
+            if (top) {
+                const Qt::DockWidgetArea area = m_window->dockWidgetArea(dock);
+                const int y = dock->mapTo(m_window, QPoint(0, 0)).y();
+                Q_FOREACH (QDockWidget *other, m_window->findChildren<QDockWidget *>()) {
+                    if (other != dock && other->isVisible() && !other->isFloating()
+                        && m_window->dockWidgetArea(other) == area
+                        && other->mapTo(m_window, QPoint(0, 0)).y() < y - 4) {
+                        top = false;
+                        break;
+                    }
+                }
+            }
+            collapse->setVisible(top);
+            collapse->raise();
+        }
+    }
+
+    // Photoshop's "Collapse to Icons": the panel column shrinks to a strip
+    // of buttons at the window edge; each button opens its panel beside the
+    // strip, and the arrow at the top expands the column again. The layout
+    // is put back exactly as it was from the saved window state.
+    void collapseArea(QTabBar *bar)
+    {
+        QDockWidget *first = dockForTab(bar, 0);
+        if (!first || m_strip) return;
+        const Qt::DockWidgetArea area = m_window->dockWidgetArea(first);
+
+        QList<QDockWidget *> docks;
+        Q_FOREACH (QDockWidget *dock, m_window->findChildren<QDockWidget *>()) {
+            if (dock->isVisible() && !dock->isFloating() && m_window->dockWidgetArea(dock) == area) {
+                docks << dock;
+            }
+        }
+        if (docks.isEmpty()) return;
+        std::sort(docks.begin(), docks.end(), [this](QDockWidget *a, QDockWidget *b) {
+            return a->mapTo(m_window, QPoint(0, 0)).y() < b->mapTo(m_window, QPoint(0, 0)).y();
+        });
+
+        m_savedState = m_window->saveState();
+
+        QToolBar *strip = new QToolBar(i18nc("@title:window", "Collapsed Panels"), m_window);
+        strip->setObjectName(QStringLiteral("imagestudioCollapsedPanels"));
+        strip->setOrientation(Qt::Vertical);
+        strip->setMovable(false);
+        strip->setFloatable(false);
+        strip->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+
+        QAction *expand = strip->addAction(QString(QChar(0x00BB)));
+        expand->setToolTip(i18nc("@info:tooltip", "Expand Panels"));
+        QObject::connect(expand, &QAction::triggered, this, [this]() { expandArea(); });
+        strip->addSeparator();
+
+        Q_FOREACH (QDockWidget *dock, docks) {
+            QAction *a = strip->addAction(dock->windowIcon(), dock->windowTitle());
+            a->setCheckable(true);
+            QPointer<QDockWidget> guard(dock);
+            QObject::connect(a, &QAction::toggled, this, [this, a, guard, strip](bool on) {
+                if (!guard) return;
+                if (on) {
+                    Q_FOREACH (QAction *other, strip->actions()) {
+                        if (other != a && other->isChecked()) other->setChecked(false);
+                    }
+                    guard->setFloating(true);
+                    guard->show();
+                    guard->raise();
+                    QWidget *button = strip->widgetForAction(a);
+                    const QPoint stripTopLeft = strip->mapToGlobal(QPoint(0, 0));
+                    const int y = button ? button->mapToGlobal(QPoint(0, 0)).y() : stripTopLeft.y();
+                    if (m_area == Qt::LeftDockWidgetArea) {
+                        guard->move(stripTopLeft.x() + strip->width(), y);
+                    } else {
+                        guard->move(stripTopLeft.x() - guard->width(), y);
+                    }
+                } else {
+                    guard->hide();
+                }
+            });
+            dock->hide();
+        }
+
+        m_area = area;
+        m_strip = strip;
+        m_window->addToolBar(area == Qt::LeftDockWidgetArea ? Qt::LeftToolBarArea : Qt::RightToolBarArea, strip);
+        strip->show();
+    }
+
+    void expandArea()
+    {
+        if (!m_strip) return;
+        QToolBar *strip = m_strip;
+        m_strip.clear();
+        m_window->removeToolBar(strip);
+        strip->deleteLater();
+        m_window->restoreState(m_savedState);
+        m_savedState.clear();
     }
 
     void style(QTabBar *bar)
@@ -501,12 +610,14 @@ private:
         const QColor activeText = pal.color(QPalette::WindowText);
         const QColor inactiveText = pal.color(QPalette::Disabled, QPalette::WindowText);
         const QColor divider = panel.darker(150);
+        const QColor header = panel.darker(150);
 
         bar->setStyleSheet(QStringLiteral(R"(
-            QTabBar { background: %1; border: none; }
+            QTabBar { background: %6; border: none; }
             QTabBar::tab {
                 background: %1; color: %4;
                 border: none; margin: 0px;
+                margin-top: %7px;
                 min-height: 44px;
                 padding: 0px 22px 0px 22px;
                 font-weight: bold; font-size: 14px;
@@ -514,7 +625,8 @@ private:
             QTabBar::tab:!selected { border-right: 1px solid %5; }
             QTabBar::tab:selected { background: %2; color: %3; }
             QTabBar::tab:!selected:hover { color: %3; }
-        )").arg(strip.name(), panel.name(), activeText.name(), inactiveText.name(), divider.name()));
+        )").arg(strip.name(), panel.name(), activeText.name(), inactiveText.name(), divider.name(),
+                 header.name(), QString::number(HeaderHeight)));
 
         // Panel menu button pinned to the right end of the strip, like
         // Photoshop's. It opens the menu of the panel in the current tab.
@@ -532,6 +644,32 @@ private:
                 menu->popup(button->mapToGlobal(QPoint(0, button->height())));
             }
         });
+        // Collapse-to-icons and close buttons on the thin strip above the
+        // tabs, like Photoshop's panel groups.
+        const QString smallButtonSheet =
+            QStringLiteral("QToolButton { border: none; background: transparent; font-size: 11px; padding: 0px; color: %1; }"
+                           " QToolButton:hover { color: %2; }")
+                .arg(inactiveText.name(), activeText.name());
+        QToolButton *collapse = new QToolButton(bar);
+        collapse->setObjectName(QStringLiteral("imagestudioCollapseButton"));
+        collapse->setText(QString(QChar(0x00AB)));
+        collapse->setToolTip(i18nc("@info:tooltip", "Collapse to Icons"));
+        collapse->setFocusPolicy(Qt::NoFocus);
+        collapse->setStyleSheet(smallButtonSheet);
+        QObject::connect(collapse, &QToolButton::clicked, bar, [this, bar]() { collapseArea(bar); });
+
+        QToolButton *close = new QToolButton(bar);
+        close->setObjectName(QStringLiteral("imagestudioCloseGroupButton"));
+        close->setText(QString(QChar(0x00D7)));
+        close->setToolTip(i18nc("@info:tooltip", "Close Tab Group"));
+        close->setFocusPolicy(Qt::NoFocus);
+        close->setStyleSheet(smallButtonSheet);
+        QObject::connect(close, &QToolButton::clicked, bar, [this, bar]() {
+            for (int i = 0; i < bar->count(); ++i) {
+                if (QDockWidget *dock = dockForTab(bar, i)) dock->hide();
+            }
+        });
+
         QObject::connect(bar, &QTabBar::currentChanged, bar, [this, bar]() { placeMenuButton(bar); });
         bar->installEventFilter(this);
         placeMenuButton(bar);
@@ -546,8 +684,12 @@ protected:
             if (QTabBar *bar = qobject_cast<QTabBar *>(ce->child())) {
                 style(bar);
             }
+        } else if (watched == m_window && event->type() == QEvent::Close) {
+            // Never save the window state with the column collapsed.
+            expandArea();
         } else if (QTabBar *bar = qobject_cast<QTabBar *>(watched)) {
-            if (event->type() == QEvent::Resize || event->type() == QEvent::Show) {
+            if (event->type() == QEvent::Resize || event->type() == QEvent::Show
+                || event->type() == QEvent::Move) {
                 placeMenuButton(bar);
             }
         }
@@ -555,7 +697,11 @@ protected:
     }
 
 private:
+    static constexpr int HeaderHeight = 16;
     QMainWindow *m_window {nullptr};
+    QPointer<QToolBar> m_strip;
+    QByteArray m_savedState;
+    Qt::DockWidgetArea m_area {Qt::RightDockWidgetArea};
 };
 
 } // namespace
