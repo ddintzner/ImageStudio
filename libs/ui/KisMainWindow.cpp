@@ -426,8 +426,10 @@ private:
 namespace {
 
 // ImageStudio: Photoshop-style tabs for docked panels (Layers / Channels /
-// Paths and so on). The active tab takes the panel's own gray with no border
-// under it, so it reads as part of the panel; the inactive tabs sit on a
+// Paths and so on). Sizes are logical pixels, so Windows display scaling
+// enlarges them the same way it enlarges Photoshop's tabs. The active tab
+// takes the panel's own gray with no border under it, so it reads as part
+// of the panel; the inactive tabs sit on a
 // darker strip. QMainWindow creates these tab bars lazily as panels are
 // tabbed together, so they are styled as they appear.
 class DockTabBarStyler : public QObject
@@ -452,18 +454,21 @@ public:
         const QColor strip = panel.darker(127);
         const QColor activeText = pal.color(QPalette::WindowText);
         const QColor inactiveText = pal.color(QPalette::Disabled, QPalette::WindowText);
+        const QColor divider = panel.darker(150);
 
         bar->setStyleSheet(QStringLiteral(R"(
             QTabBar { background: %1; border: none; }
             QTabBar::tab {
                 background: %1; color: %4;
                 border: none; margin: 0px;
-                padding: 4px 10px 4px 10px;
-                font-weight: bold; font-size: 11px;
+                min-height: 26px;
+                padding: 0px 12px 0px 12px;
+                font-weight: bold; font-size: 12px;
             }
+            QTabBar::tab:!selected { border-right: 1px solid %5; }
             QTabBar::tab:selected { background: %2; color: %3; }
             QTabBar::tab:!selected:hover { color: %3; }
-        )").arg(strip.name(), panel.name(), activeText.name(), inactiveText.name()));
+        )").arg(strip.name(), panel.name(), activeText.name(), inactiveText.name(), divider.name()));
     }
 
 protected:
