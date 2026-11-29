@@ -1,0 +1,985 @@
+/*
+ * ImageStudio: Photoshop-style Properties panel.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include "IsPropertiesDock.h"
+#include "IsPanelCommon.h"
+
+#include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFrame>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSlider>
+#include <QSpinBox>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <QtMath>
+
+#include <klocalizedstring.h>
+
+#include <KoColorSpace.h>
+#include <KoColorModelStandardIds.h>
+#include <KoUnit.h>
+
+#include <KisViewManager.h>
+#include <KisDocument.h>
+#include <KisGlobalResourcesInterface.h>
+#include <kis_action.h>
+#include <kis_action_manager.h>
+#include <kis_adjustment_layer.h>
+#include <kis_canvas2.h>
+#include <kis_config.h>
+#include <kis_config_widget.h>
+#include <kis_filter_mask.h>
+#include <kis_group_layer.h>
+#include <kis_image.h>
+#include <kis_layer.h>
+#include <kis_mask.h>
+#include <kis_node.h>
+#include <kis_node_filter_interface.h>
+#include <kis_node_manager.h>
+#include <kis_paint_device.h>
+#include <kis_selection.h>
+#include <kis_undo_adapter.h>
+#include <commands/kis_change_filter_command.h>
+#include <filter/kis_filter.h>
+#include <filter/kis_filter_configuration.h>
+#include <filter/kis_filter_registry.h>
+
+namespace {
+
+QWidget *hline(QWidget *parent)
+{
+    QWidget *w = new QWidget(parent);
+    w->setFixedHeight(1);
+    w->setStyleSheet("background-color: rgba(0, 0, 0, 55);");
+    return w;
+}
+
+QSpinBox *pxField(QWidget *parent)
+{
+    QSpinBox *s = new QSpinBox(parent);
+    s->setRange(-1000000, 1000000);
+    s->setSuffix(QStringLiteral(" px"));
+    s->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    s->setKeyboardTracking(false);
+    s->setFixedSize(80, 26);
+    return s;
+}
+
+QLabel *fieldLabel(const QString &text, QWidget *parent)
+{
+    QLabel *l = new QLabel(text, parent);
+    l->setFixedSize(20, 26);
+    l->setAlignment(Qt::AlignCenter);
+    return l;
+}
+
+QToolButton *iconButton(QWidget *parent, const QString &icon, const QString &tip, int iconSize = 22)
+{
+    QToolButton *b = new QToolButton(parent);
+    b->setAutoRaise(true);
+    b->setIcon(IsPanel::icon(icon, parent));
+    b->setIconSize(QSize(iconSize, iconSize));
+    b->setToolTip(tip);
+    return b;
+}
+
+/// A section title like "Transform" with Photoshop's collapse chevron.
+class SectionHeader : public QToolButton
+{
+public:
+    SectionHeader(const QString &title, QWidget *parent) : QToolButton(parent)
+    {
+        setText(title);
+        setCheckable(true);
+        setAutoRaise(true);
+        setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        setArrowType(Qt::DownArrow);
+        QFont f = font();
+        f.setBold(true);
+        f.setPointSizeF(f.pointSizeF() + 1.0);
+        setFont(f);
+        setStyleSheet("QToolButton { border: none; padding: 2px 0; }");
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
+};
+
+} // namespace
+
+IsPropertiesDock::IsPropertiesDock()
+    : QDockWidget(i18n("Properties"))
+{
+    setObjectName("ImageStudioPropertiesDocker");
+    setWindowIcon(IsPanel::icon("a-hs", this));
+
+    QWidget *page = new QWidget(this);
+    m_pageLayout = new QVBoxLayout(page);
+    m_pageLayout->setContentsMargins(0, 0, 0, 0);
+    m_pageLayout->setSpacing(0);
+
+    m_header = new QWidget(page);
+    QHBoxLayout *hh = new QHBoxLayout(m_header);
+    hh->setContentsMargins(13, 8, 13, 8);
+    hh->setSpacing(10);
+    m_headerIcon = new QLabel(m_header);
+    m_headerIcon->setFixedSize(32, 32);
+    m_headerIcon->setAlignment(Qt::AlignCenter);
+    m_headerIcon->setStyleSheet("QLabel { border: 1px solid rgba(255,255,255,40); border-radius: 2px; background: rgba(0,0,0,30); }");
+    m_headerTitle = new QLabel(m_header);
+    QFont tf = m_headerTitle->font();
+    tf.setPointSizeF(tf.pointSizeF() + 1.0);
+    m_headerTitle->setFont(tf);
+    hh->addWidget(m_headerIcon);
+    hh->addWidget(m_headerTitle, 1);
+    m_pageLayout->addWidget(m_header);
+    m_pageLayout->addWidget(hline(page));
+
+    m_scroll = new QScrollArea(page);
+    m_scroll->setWidgetResizable(true);
+    m_scroll->setFrameShape(QFrame::NoFrame);
+    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_pageLayout->addWidget(m_scroll, 1);
+    setWidget(page);
+
+    m_panelMenu = new QMenu(this);
+    m_panelMenu->addAction(i18n("Close"), this, SLOT(close()));
+    setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(m_panelMenu));
+
+    m_commitTimer.setSingleShot(true);
+    m_commitTimer.setInterval(700);
+    connect(&m_commitTimer, SIGNAL(timeout()), SLOT(slotCommitFilterChange()));
+
+    m_refreshTimer.setSingleShot(true);
+    m_refreshTimer.setInterval(150);
+    connect(&m_refreshTimer, SIGNAL(timeout()), SLOT(slotRefreshValues()));
+
+    rebuild();
+}
+
+IsPropertiesDock::~IsPropertiesDock()
+{
+}
+
+KisViewManager *IsPropertiesDock::view() const
+{
+    return m_canvas ? m_canvas->viewManager() : m_viewManager;
+}
+
+void IsPropertiesDock::setViewManager(KisViewManager *kisview)
+{
+    m_viewManager = kisview;
+    if (kisview && kisview->nodeManager()) {
+        connect(kisview->nodeManager(), SIGNAL(sigNodeActivated(KisNodeSP)), this, SLOT(slotNodeActivated(KisNodeSP)));
+    }
+}
+
+void IsPropertiesDock::setCanvas(KoCanvasBase *canvas)
+{
+    if (m_canvas == canvas) return;
+    unsetCanvas();
+    m_canvas = dynamic_cast<KisCanvas2 *>(canvas);
+    if (m_canvas) {
+        KisImageSP image = m_canvas->image().toStrongRef();
+        if (image) {
+            m_imageConnections << connect(image.data(), SIGNAL(sigImageModified()), this, SLOT(slotRequestRefresh()));
+            m_imageConnections << connect(image.data(), SIGNAL(sigSizeChanged(QPointF,QPointF)), this, SLOT(slotRequestRefresh()));
+            m_imageConnections << connect(image.data(), SIGNAL(sigColorSpaceChanged(const KoColorSpace*)), this, SLOT(slotRequestRefresh()));
+            m_imageConnections << connect(image.data(), SIGNAL(sigResolutionChanged(double,double)), this, SLOT(slotRequestRefresh()));
+            if (image->undoAdapter()) {
+                m_imageConnections << connect(image->undoAdapter(), SIGNAL(selectionChanged()), this, SLOT(slotRequestRefresh()));
+            }
+        }
+        KisViewManager *v = view();
+        m_node = v && v->nodeManager() ? v->nodeManager()->activeNode() : KisNodeSP();
+    }
+    rebuild();
+}
+
+void IsPropertiesDock::unsetCanvas()
+{
+    slotCommitFilterChange();
+    for (const QMetaObject::Connection &c : qAsConst(m_imageConnections)) disconnect(c);
+    m_imageConnections.clear();
+    m_canvas = nullptr;
+    m_node = nullptr;
+    rebuild();
+}
+
+void IsPropertiesDock::slotNodeActivated(KisNodeSP node)
+{
+    if (node == m_node && m_content) {
+        slotRequestRefresh();
+        return;
+    }
+    slotCommitFilterChange();
+    m_node = node;
+    rebuild();
+}
+
+void IsPropertiesDock::slotRequestRefresh()
+{
+    m_refreshTimer.start();
+}
+
+void IsPropertiesDock::triggerAction(const QString &name)
+{
+    KisViewManager *v = view();
+    if (!v || !v->actionManager()) return;
+    if (KisAction *a = v->actionManager()->actionByName(name)) a->trigger();
+}
+
+void IsPropertiesDock::setHeader(const QString &icon, const QString &title)
+{
+    m_headerIcon->setPixmap(IsPanel::icon(icon, this).pixmap(22, 22));
+    m_headerTitle->setText(title);
+}
+
+// --------------------------------------------------------------- build
+
+void IsPropertiesDock::rebuild()
+{
+    m_updating = true;
+    m_filterWidget = nullptr;
+    m_w = m_h = m_x = m_y = nullptr;
+    m_canvasW = m_canvasH = nullptr;
+    m_link = nullptr;
+    m_angle = nullptr;
+    m_mode = m_depth = nullptr;
+    m_resolution = nullptr;
+    m_alignButtons.clear();
+
+    if (m_bottom) {
+        m_bottom->deleteLater();
+        m_bottom = nullptr;
+    }
+
+    KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
+    if (!image) m_context = NoImage;
+    else if (!m_node || m_node == image->root()) m_context = Document;
+    else if (dynamic_cast<KisAdjustmentLayer *>(m_node.data()) || dynamic_cast<KisFilterMask *>(m_node.data())) m_context = Adjustment;
+    else if (dynamic_cast<KisMask *>(m_node.data())) m_context = Mask;
+    else m_context = Layer;
+
+    QWidget *content = new QWidget();
+    QVBoxLayout *v = new QVBoxLayout(content);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(0);
+
+    switch (m_context) {
+    case NoImage:
+        setHeader("doc", i18n("No Properties"));
+        break;
+    case Document:
+        setHeader("doc", i18n("Document"));
+        v->addWidget(buildDocument(content));
+        break;
+    case Layer: {
+        QString title = i18n("Pixel Layer");
+        if (dynamic_cast<KisGroupLayer *>(m_node.data())) title = i18n("Group");
+        else if (m_node->inherits("KisShapeLayer")) title = i18n("Shape Layer");
+        else if (m_node->inherits("KisGeneratorLayer")) title = i18n("Fill Layer");
+        else if (m_node->inherits("KisFileLayer")) title = i18n("Linked Embedded Object");
+        setHeader("pix", title);
+        v->addWidget(buildLayer(content));
+        break;
+    }
+    case Adjustment:
+        v->addWidget(buildAdjustment(content));
+        break;
+    case Mask:
+        setHeader("mask", i18n("Masks"));
+        v->addWidget(buildMask(content));
+        break;
+    }
+    v->addStretch(1);
+
+    m_scroll->setWidget(content); // deletes the previous content
+    m_content = content;
+    m_header->setVisible(m_context != NoImage);
+    m_updating = false;
+    slotRefreshValues();
+}
+
+QWidget *IsPropertiesDock::section(QWidget *parent, const QString &key, const QString &title, QWidget *body)
+{
+    QWidget *w = new QWidget(parent);
+    QVBoxLayout *v = new QVBoxLayout(w);
+    v->setContentsMargins(10, 12, 10, 14);
+    v->setSpacing(12);
+    SectionHeader *h = new SectionHeader(title, w);
+    const QString cfgKey = QStringLiteral("ImageStudioProperties/Collapsed_") + key;
+    const bool collapsed = KisConfig(true).readEntry<bool>(cfgKey, false);
+    h->setChecked(collapsed);
+    h->setArrowType(collapsed ? Qt::RightArrow : Qt::DownArrow);
+    body->setParent(w);
+    body->setVisible(!collapsed);
+    v->addWidget(h);
+    v->addWidget(body);
+    connect(h, &QToolButton::toggled, w, [h, body, cfgKey](bool c) {
+        body->setVisible(!c);
+        h->setArrowType(c ? Qt::RightArrow : Qt::DownArrow);
+        KisConfig(false).writeEntry<bool>(cfgKey, c);
+    });
+
+    QWidget *wrap = new QWidget(parent);
+    QVBoxLayout *wv = new QVBoxLayout(wrap);
+    wv->setContentsMargins(0, 0, 0, 0);
+    wv->setSpacing(0);
+    wv->addWidget(w);
+    wv->addWidget(hline(wrap));
+    return wrap;
+}
+
+QToolButton *IsPropertiesDock::barButton(QWidget *parent, const QString &icon, const QString &tip)
+{
+    return iconButton(parent, icon, tip, 20);
+}
+
+QWidget *IsPropertiesDock::bottomBar(QWidget *parent, const QList<QToolButton *> &buttons)
+{
+    QWidget *bar = new QWidget(parent);
+    QVBoxLayout *v = new QVBoxLayout(bar);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(0);
+    v->addWidget(hline(bar));
+    QHBoxLayout *h = new QHBoxLayout();
+    h->setContentsMargins(14, 6, 14, 6);
+    h->setSpacing(12);
+    h->addStretch(1);
+    for (QToolButton *b : buttons) {
+        b->setParent(bar);
+        h->addWidget(b);
+    }
+    v->addLayout(h);
+    return bar;
+}
+
+// ------------------------------------------------------------ document
+
+QWidget *IsPropertiesDock::buildDocument(QWidget *parent)
+{
+    QWidget *box = new QWidget(parent);
+    QVBoxLayout *v = new QVBoxLayout(box);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(0);
+
+    // Canvas
+    {
+        QWidget *body = new QWidget();
+        QGridLayout *g = new QGridLayout(body);
+        g->setContentsMargins(0, 0, 0, 0);
+        g->setHorizontalSpacing(6);
+        g->setVerticalSpacing(12);
+        QToolButton *link = iconButton(body, "link", i18n("Canvas size is not linked"), 24);
+        link->setEnabled(false);
+        m_canvasW = pxField(body);
+        m_canvasH = pxField(body);
+        m_canvasW->setMinimum(1);
+        m_canvasH->setMinimum(1);
+        QSpinBox *x = pxField(body), *y = pxField(body);
+        x->setEnabled(false);
+        y->setEnabled(false);
+        g->addWidget(link, 0, 0, 2, 1, Qt::AlignVCenter);
+        g->addWidget(fieldLabel("W", body), 0, 1);
+        g->addWidget(m_canvasW, 0, 2);
+        g->addWidget(fieldLabel("X", body), 0, 3);
+        g->addWidget(x, 0, 4);
+        g->addWidget(fieldLabel("H", body), 1, 1);
+        g->addWidget(m_canvasH, 1, 2);
+        g->addWidget(fieldLabel("Y", body), 1, 3);
+        g->addWidget(y, 1, 4);
+        g->setColumnStretch(5, 1);
+
+        m_resolution = new QLabel(body);
+        g->addWidget(m_resolution, 2, 1, 1, 5);
+
+        m_mode = new QComboBox(body);
+        m_mode->addItems({i18n("Bitmap"), i18n("Grayscale"), i18n("RGB Color"), i18n("CMYK Color"), i18n("Lab Color")});
+        m_depth = new QComboBox(body);
+        m_depth->addItems({i18n("8 Bits/Channel"), i18n("16 Bits/Channel"), i18n("32 Bits/Channel")});
+        g->addWidget(new QLabel(i18n("Mode:"), body), 3, 1, 1, 1);
+        g->addWidget(m_mode, 3, 2, 1, 3);
+        g->addWidget(m_depth, 4, 2, 1, 3);
+
+        connect(m_canvasW, SIGNAL(valueChanged(int)), SLOT(slotCanvasSizeEdited()));
+        connect(m_canvasH, SIGNAL(valueChanged(int)), SLOT(slotCanvasSizeEdited()));
+        // Changing the mode or depth opens the colour space conversion
+        // dialog, which does the conversion with undo.
+        connect(m_mode, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+            if (!m_updating) triggerAction("imagecolorspaceconversion");
+            slotRequestRefresh();
+        });
+        connect(m_depth, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+            if (!m_updating) triggerAction("imagecolorspaceconversion");
+            slotRequestRefresh();
+        });
+        v->addWidget(section(box, "canvas", i18n("Canvas"), body));
+    }
+
+    // Rulers & Grids
+    {
+        QWidget *body = new QWidget();
+        QGridLayout *g = new QGridLayout(body);
+        g->setContentsMargins(0, 0, 0, 0);
+        g->setVerticalSpacing(8);
+        QComboBox *units = new QComboBox(body);
+        const QStringList names = {i18n("Pixels"), i18n("Inches"), i18n("Centimeters"), i18n("Millimeters"),
+                                   i18n("Points"), i18n("Picas")};
+        const KoUnit::Type types[] = {KoUnit::Pixel, KoUnit::Inch, KoUnit::Centimeter, KoUnit::Millimeter,
+                                      KoUnit::Point, KoUnit::Pica};
+        units->addItems(names);
+        KisViewManager *vm = view();
+        if (vm && vm->document()) {
+            const KoUnit::Type cur = vm->document()->unit().type();
+            for (int i = 0; i < 6; i++) if (types[i] == cur) units->setCurrentIndex(i);
+        }
+        connect(units, QOverload<int>::of(&QComboBox::activated), this, [this](int i) {
+            const KoUnit::Type t[] = {KoUnit::Pixel, KoUnit::Inch, KoUnit::Centimeter, KoUnit::Millimeter,
+                                      KoUnit::Point, KoUnit::Pica};
+            KisViewManager *vm = view();
+            if (vm && vm->document() && i >= 0 && i < 6) vm->document()->setUnit(KoUnit(t[i]));
+        });
+        QCheckBox *rulers = new QCheckBox(i18n("Rulers"), body);
+        QCheckBox *grid = new QCheckBox(i18n("Grid"), body);
+        KisViewManager *v2 = view();
+        if (v2 && v2->actionManager()) {
+            if (KisAction *a = v2->actionManager()->actionByName("view_ruler")) rulers->setChecked(a->isChecked());
+            if (KisAction *a = v2->actionManager()->actionByName("view_grid")) grid->setChecked(a->isChecked());
+        }
+        connect(rulers, &QCheckBox::clicked, this, [this]() { triggerAction("view_ruler"); });
+        connect(grid, &QCheckBox::clicked, this, [this]() { triggerAction("view_grid"); });
+        g->addWidget(units, 0, 0);
+        g->addWidget(rulers, 0, 1);
+        g->addWidget(grid, 1, 1);
+        g->setColumnStretch(2, 1);
+        v->addWidget(section(box, "rulers", i18n("Rulers & Grids"), body));
+    }
+
+    // Guides
+    {
+        QWidget *body = new QWidget();
+        QHBoxLayout *h = new QHBoxLayout(body);
+        h->setContentsMargins(0, 0, 0, 0);
+        QCheckBox *show = new QCheckBox(i18n("Show Guides"), body);
+        KisViewManager *v2 = view();
+        if (v2 && v2->actionManager()) {
+            if (KisAction *a = v2->actionManager()->actionByName("view_show_guides")) show->setChecked(a->isChecked());
+        }
+        connect(show, &QCheckBox::clicked, this, [this]() { triggerAction("view_show_guides"); });
+        h->addWidget(show);
+        h->addStretch(1);
+        v->addWidget(section(box, "guides", i18n("Guides"), body));
+    }
+
+    // Quick Actions
+    {
+        QWidget *body = new QWidget();
+        QVBoxLayout *q = new QVBoxLayout(body);
+        q->setContentsMargins(0, 0, 0, 0);
+        q->setSpacing(10);
+        QPushButton *trim = new QPushButton(i18n("Trim..."), body);
+        trim->setEnabled(false);
+        QPushButton *rot = new QPushButton(i18n("Image Rotation..."), body);
+        connect(rot, &QPushButton::clicked, this, [this]() { triggerAction("rotateimage"); });
+        for (QPushButton *b : {trim, rot}) {
+            b->setFixedSize(280, 33);
+            q->addWidget(b, 0, Qt::AlignLeft);
+        }
+        v->addWidget(section(box, "docquick", i18n("Quick Actions"), body));
+    }
+    return box;
+}
+
+void IsPropertiesDock::slotCanvasSizeEdited()
+{
+    if (m_updating || !m_canvasW || !m_canvasH) return;
+    KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
+    if (!image) return;
+    const QRect r(0, 0, m_canvasW->value(), m_canvasH->value());
+    if (r.size() == image->bounds().size()) return;
+    // Photoshop's Properties canvas fields change the canvas size,
+    // anchored at the top left.
+    image->resizeImage(r);
+}
+
+// --------------------------------------------------------------- layer
+
+KisNodeList IsPropertiesDock::targetNodes() const
+{
+    KisViewManager *v = view();
+    KisNodeList nodes;
+    if (v && v->nodeManager()) nodes = v->nodeManager()->selectedNodes();
+    if (nodes.isEmpty() && m_node) nodes << m_node;
+    return nodes;
+}
+
+QWidget *IsPropertiesDock::buildLayer(QWidget *parent)
+{
+    QWidget *box = new QWidget(parent);
+    QVBoxLayout *v = new QVBoxLayout(box);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(0);
+
+    // Transform: positions measured from Photoshop's panel (pixels from
+    // the panel's left edge; the section body starts 10px in).
+    {
+        QWidget *body = new QWidget();
+        body->setFixedHeight(110);
+        body->setMinimumWidth(290);
+        const int ox = -10;
+        m_link = iconButton(body, "link", i18n("Link width and height"), 24);
+        m_link->setCheckable(true);
+        m_link->setChecked(KisConfig(true).readEntry<bool>("ImageStudioProperties/LinkWH", false));
+        m_link->setGeometry(ox + 14, 19, 30, 30);
+        connect(m_link, &QToolButton::toggled, this, [](bool on) {
+            KisConfig(false).writeEntry<bool>("ImageStudioProperties/LinkWH", on);
+        });
+
+        QLabel *lw = fieldLabel("W", body); lw->move(ox + 58, 0);
+        QLabel *lh = fieldLabel("H", body); lh->move(ox + 58, 38);
+        QLabel *lx = fieldLabel("X", body); lx->move(ox + 184, 0);
+        QLabel *ly = fieldLabel("Y", body); ly->move(ox + 184, 38);
+        m_w = pxField(body); m_w->move(ox + 85, 0);
+        m_h = pxField(body); m_h->move(ox + 85, 38);
+        m_x = pxField(body); m_x->move(ox + 210, 0);
+        m_y = pxField(body); m_y->move(ox + 210, 38);
+        m_w->setMinimum(1);
+        m_h->setMinimum(1);
+
+        QLabel *angIcon = new QLabel(body);
+        angIcon->setPixmap(IsPanel::icon("ang", this).pixmap(20, 20));
+        angIcon->setGeometry(ox + 55, 86, 20, 20);
+        angIcon->setToolTip(i18n("Angle of rotation"));
+
+        m_angle = new QComboBox(body);
+        m_angle->setEditable(true);
+        m_angle->addItems({QString::fromUtf8("0.00°"), QString::fromUtf8("90.00°"), QString::fromUtf8("-90.00°"), QString::fromUtf8("180.00°")});
+        m_angle->setGeometry(ox + 85, 83, 81, 26);
+        m_angle->setInsertPolicy(QComboBox::NoInsert);
+
+        QToolButton *fh = iconButton(body, "fliph", i18n("Flip Horizontal"), 24);
+        QToolButton *fv = iconButton(body, "flipv", i18n("Flip Vertical"), 24);
+        fh->setGeometry(ox + 213, 82, 30, 30);
+        fv->setGeometry(ox + 256, 82, 30, 30);
+        connect(fh, &QToolButton::clicked, this, [this]() { triggerAction("mirrorNodeX"); });
+        connect(fv, &QToolButton::clicked, this, [this]() { triggerAction("mirrorNodeY"); });
+
+        connect(m_w, SIGNAL(valueChanged(int)), SLOT(slotTransformEdited()));
+        connect(m_h, SIGNAL(valueChanged(int)), SLOT(slotTransformEdited()));
+        connect(m_x, SIGNAL(valueChanged(int)), SLOT(slotTransformEdited()));
+        connect(m_y, SIGNAL(valueChanged(int)), SLOT(slotTransformEdited()));
+        connect(m_angle->lineEdit(), SIGNAL(editingFinished()), SLOT(slotAngleEdited()));
+        connect(m_angle, QOverload<int>::of(&QComboBox::activated), this, [this]() { slotAngleEdited(); });
+
+        v->addWidget(section(box, "transform", i18n("Transform"), body));
+    }
+
+    // Align and Distribute
+    {
+        QWidget *body = new QWidget();
+        body->setFixedHeight(96);
+        const int ox = -10;
+        QLabel *al = new QLabel(i18n("Align:"), body);
+        al->move(0, 0);
+        const char *icons[6] = {"al1", "al2", "al3", "al4", "al5", "al6"};
+        const QString tips[6] = {i18n("Align left edges"), i18n("Align horizontal centers"), i18n("Align right edges"),
+                                 i18n("Align top edges"), i18n("Align vertical centers"), i18n("Align bottom edges")};
+        const int xs[6] = {17, 61, 104, 175, 217, 260};
+        for (int i = 0; i < 6; i++) {
+            QToolButton *b = iconButton(body, icons[i], tips[i], 22);
+            b->setGeometry(ox + xs[i] - 4, 28, 30, 30);
+            connect(b, &QToolButton::clicked, this, [this, i]() { align(i); });
+            m_alignButtons << b;
+        }
+        QToolButton *more = iconButton(body, "dots", i18n("Distribute"), 20);
+        more->setGeometry(ox + 255, 66, 30, 26);
+        more->setPopupMode(QToolButton::InstantPopup);
+        more->setStyleSheet("QToolButton::menu-indicator { image: none; width: 0; }");
+        QMenu *dm = new QMenu(more);
+        const QString dtips[6] = {i18n("Distribute left edges"), i18n("Distribute horizontal centers"), i18n("Distribute right edges"),
+                                  i18n("Distribute top edges"), i18n("Distribute vertical centers"), i18n("Distribute bottom edges")};
+        for (int i = 0; i < 6; i++) {
+            QAction *a = dm->addAction(IsPanel::icon(icons[i], this), dtips[i]);
+            connect(a, &QAction::triggered, this, [this, i]() { distribute(i); });
+        }
+        more->setMenu(dm);
+        m_alignButtons << more;
+        v->addWidget(section(box, "align", i18n("Align and Distribute"), body));
+    }
+
+    // Quick Actions: these need subject detection, which the engine
+    // does not have yet, so they are shown but disabled.
+    {
+        QWidget *body = new QWidget();
+        QVBoxLayout *q = new QVBoxLayout(body);
+        q->setContentsMargins(0, 0, 0, 0);
+        q->setSpacing(10);
+        QPushButton *rb = new QPushButton(i18n("Remove Background"), body);
+        QPushButton *ss = new QPushButton(i18n("Select Subject"), body);
+        for (QPushButton *b : {rb, ss}) {
+            b->setFixedSize(280, 33);
+            b->setEnabled(false);
+            q->addWidget(b, 0, Qt::AlignLeft);
+        }
+        QLabel *more = new QLabel(QStringLiteral("<u>%1</u>").arg(i18n("View More")), body);
+        more->setEnabled(false);
+        more->setFixedWidth(280);
+        more->setAlignment(Qt::AlignCenter);
+        q->addWidget(more, 0, Qt::AlignLeft);
+        v->addWidget(section(box, "quick", i18n("Quick Actions"), body));
+    }
+    return box;
+}
+
+void IsPropertiesDock::slotTransformEdited()
+{
+    if (m_updating || !m_w) return;
+    QSpinBox *src = qobject_cast<QSpinBox *>(sender());
+    const KisNodeList nodes = targetNodes();
+    const QRect old = IsPanel::nodesBounds(nodes);
+    if (old.isEmpty()) {
+        slotRequestRefresh();
+        return;
+    }
+    int w = m_w->value(), h = m_h->value();
+    if (m_link && m_link->isChecked()) {
+        m_updating = true;
+        if (src == m_w) {
+            h = qMax(1, qRound(qreal(w) * old.height() / old.width()));
+            m_h->setValue(h);
+        } else if (src == m_h) {
+            w = qMax(1, qRound(qreal(h) * old.width() / old.height()));
+            m_w->setValue(w);
+        }
+        m_updating = false;
+    }
+    const QRect target(m_x->value(), m_y->value(), w, h);
+    IsPanel::setNodesBounds(view(), nodes, old, target);
+    slotRequestRefresh();
+}
+
+void IsPropertiesDock::slotAngleEdited()
+{
+    if (m_updating || !m_angle) return;
+    QString t = m_angle->currentText();
+    t.remove(QString::fromUtf8("°"));
+    bool ok = false;
+    const qreal deg = t.trimmed().toDouble(&ok);
+    m_updating = true;
+    m_angle->setEditText(QString::fromUtf8("0.00°"));
+    m_updating = false;
+    // Like Photoshop, a pixel layer does not remember its angle: the
+    // value rotates the layer and the field returns to 0.
+    if (ok && !qFuzzyIsNull(deg)) IsPanel::rotateNodes(view(), targetNodes(), deg);
+    slotRequestRefresh();
+}
+
+static QRect alignReference(KisViewManager *v, const KisNodeList &nodes, bool *enabled)
+{
+    KisImageSP image = v ? v->image().toStrongRef() : KisImageSP();
+    *enabled = false;
+    if (!image) return QRect();
+    if (image->globalSelection()) {
+        const QRect r = image->globalSelection()->selectedExactRect();
+        if (!r.isEmpty()) {
+            *enabled = true;
+            return r;
+        }
+    }
+    if (nodes.size() > 1) {
+        *enabled = true;
+        return IsPanel::nodesBounds(nodes);
+    }
+    return QRect();
+}
+
+void IsPropertiesDock::align(int mode)
+{
+    const KisNodeList nodes = targetNodes();
+    bool enabled = false;
+    const QRect ref = alignReference(view(), nodes, &enabled);
+    if (!enabled) return;
+    for (const KisNodeSP &n : nodes) {
+        const QRect b = n->exactBounds();
+        if (b.isEmpty()) continue;
+        int dx = 0, dy = 0;
+        switch (mode) {
+        case 0: dx = ref.left() - b.left(); break;
+        case 1: dx = ref.center().x() - b.center().x(); break;
+        case 2: dx = ref.right() - b.right(); break;
+        case 3: dy = ref.top() - b.top(); break;
+        case 4: dy = ref.center().y() - b.center().y(); break;
+        case 5: dy = ref.bottom() - b.bottom(); break;
+        }
+        IsPanel::translateNodes(view(), KisNodeList() << n, dx, dy, i18n("Align"));
+    }
+    slotRequestRefresh();
+}
+
+void IsPropertiesDock::distribute(int mode)
+{
+    KisNodeList nodes = targetNodes();
+    if (nodes.size() < 3) return;
+    auto key = [mode](const KisNodeSP &n) -> qreal {
+        const QRect b = n->exactBounds();
+        switch (mode) {
+        case 0: return b.left();
+        case 1: return b.center().x();
+        case 2: return b.right();
+        case 3: return b.top();
+        case 4: return b.center().y();
+        default: return b.bottom();
+        }
+    };
+    std::sort(nodes.begin(), nodes.end(), [&key](const KisNodeSP &a, const KisNodeSP &b) { return key(a) < key(b); });
+    const qreal first = key(nodes.first());
+    const qreal last = key(nodes.last());
+    const qreal step = (last - first) / (nodes.size() - 1);
+    for (int i = 1; i < nodes.size() - 1; i++) {
+        const int d = qRound(first + step * i - key(nodes[i]));
+        if (mode < 3) IsPanel::translateNodes(view(), KisNodeList() << nodes[i], d, 0, i18n("Distribute"));
+        else IsPanel::translateNodes(view(), KisNodeList() << nodes[i], 0, d, i18n("Distribute"));
+    }
+    slotRequestRefresh();
+}
+
+// ---------------------------------------------------------- adjustment
+
+QWidget *IsPropertiesDock::buildAdjustment(QWidget *parent)
+{
+    QWidget *box = new QWidget(parent);
+    QVBoxLayout *v = new QVBoxLayout(box);
+    v->setContentsMargins(12, 10, 12, 10);
+    v->setSpacing(9);
+
+    KisNodeFilterInterface *fi = dynamic_cast<KisNodeFilterInterface *>(m_node.data());
+    KisFilterConfigurationSP config = fi ? fi->filter() : KisFilterConfigurationSP();
+    KisFilterSP filter = config ? KisFilterRegistry::instance()->get(config->name()) : KisFilterSP();
+
+    const QString id = filter ? filter->id() : QString();
+    setHeader(IsPanel::adjustmentIconName(id), filter ? IsPanel::adjustmentTitle(id) : i18n("Adjustment"));
+
+    if (filter && config) {
+        KisPaintDeviceSP dev = m_node->original();
+        if (!dev && m_node->parent()) dev = m_node->parent()->original();
+        KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
+        if (!dev && image) dev = image->projection();
+        if (dev) {
+            m_filterWidget = filter->createConfigurationWidget(box, dev, dynamic_cast<KisMask *>(m_node.data()) != nullptr);
+        }
+        if (m_filterWidget) {
+            m_filterWidget->setView(view());
+            m_filterWidget->blockSignals(true);
+            m_filterWidget->setConfiguration(config);
+            m_filterWidget->blockSignals(false);
+            connect(m_filterWidget, SIGNAL(sigConfigurationUpdated()), SLOT(slotFilterConfigChanged()));
+            v->addWidget(m_filterWidget);
+        } else {
+            QLabel *l = new QLabel(i18n("This adjustment has no settings."), box);
+            v->addWidget(l);
+        }
+        m_configAtEditStart = config->cloneWithResourcesSnapshot();
+        m_previousConfig = config->cloneWithResourcesSnapshot();
+    }
+
+    // Bottom bar: clip to layer, view previous, reset, visibility, delete
+    QToolButton *clip = barButton(nullptr, "clip", i18n("This adjustment affects all layers below (click to clip to layer)"));
+    connect(clip, &QToolButton::clicked, this, [this]() { triggerAction("toggle_layer_inherit_alpha"); });
+
+    QToolButton *prev = barButton(nullptr, "prev", i18n("Press to view previous state"));
+    connect(prev, &QToolButton::pressed, this, [this]() {
+        KisNodeFilterInterface *fi = dynamic_cast<KisNodeFilterInterface *>(m_node.data());
+        if (!fi || !m_previousConfig) return;
+        fi->setFilter(m_previousConfig->cloneWithResourcesSnapshot());
+        m_node->setDirty();
+    });
+    connect(prev, &QToolButton::released, this, [this]() {
+        KisNodeFilterInterface *fi = dynamic_cast<KisNodeFilterInterface *>(m_node.data());
+        if (!fi || !m_filterWidget) return;
+        KisFilterConfigurationSP cur = dynamic_cast<KisFilterConfiguration *>(m_filterWidget->configuration().data());
+        if (cur) {
+            fi->setFilter(cur->cloneWithResourcesSnapshot());
+            m_node->setDirty();
+        }
+    });
+
+    QToolButton *reset = barButton(nullptr, "reset", i18n("Reset to adjustment defaults"));
+    connect(reset, &QToolButton::clicked, this, [this, filter]() {
+        if (!filter || !m_filterWidget) return;
+        KisFilterConfigurationSP def = filter->defaultConfiguration(KisGlobalResourcesInterface::instance());
+        m_filterWidget->setConfiguration(def);
+        slotFilterConfigChanged();
+        slotCommitFilterChange();
+    });
+
+    QToolButton *eye = barButton(nullptr, "eye", i18n("Toggle layer visibility"));
+    connect(eye, &QToolButton::clicked, this, [this]() { triggerAction("toggle_layer_visibility"); });
+
+    QToolButton *del = barButton(nullptr, "trash", i18n("Delete this adjustment layer"));
+    connect(del, &QToolButton::clicked, this, [this]() { triggerAction("remove_layer"); });
+
+    m_bottom = bottomBar(widget(), {clip, prev, reset, eye, del});
+    m_pageLayout->addWidget(m_bottom);
+    return box;
+}
+
+void IsPropertiesDock::slotFilterConfigChanged()
+{
+    if (!m_filterWidget || !m_node) return;
+    KisNodeFilterInterface *fi = dynamic_cast<KisNodeFilterInterface *>(m_node.data());
+    if (!fi) return;
+    KisFilterConfigurationSP cur = dynamic_cast<KisFilterConfiguration *>(m_filterWidget->configuration().data());
+    if (!cur) return;
+    // live preview; the undo step is recorded once editing pauses
+    fi->setFilter(cur->cloneWithResourcesSnapshot());
+    m_node->setDirty();
+    m_commitTimer.start();
+}
+
+void IsPropertiesDock::slotCommitFilterChange()
+{
+    if (!m_commitTimer.isActive() && sender() != &m_commitTimer) {
+        // called directly: only commit if an edit is pending
+        if (!m_filterWidget) return;
+    }
+    m_commitTimer.stop();
+    if (!m_filterWidget || !m_node || !m_configAtEditStart) return;
+    KisNodeFilterInterface *fi = dynamic_cast<KisNodeFilterInterface *>(m_node.data());
+    if (!fi) return;
+    KisFilterConfigurationSP cur = fi->filter();
+    if (!cur || cur->toXML() == m_configAtEditStart->toXML()) return;
+
+    KisViewManager *v = view();
+    if (!v || !v->undoAdapter()) return;
+    // already applied live, so the command is only recorded
+    KisChangeFilterCmd *cmd = new KisChangeFilterCmd(m_node, m_configAtEditStart->cloneWithResourcesSnapshot(), cur->cloneWithResourcesSnapshot());
+    v->undoAdapter()->addCommand(cmd);
+    if (v->document()) v->document()->setModified(true);
+    m_configAtEditStart = cur->cloneWithResourcesSnapshot();
+}
+
+// ---------------------------------------------------------------- mask
+
+QWidget *IsPropertiesDock::buildMask(QWidget *parent)
+{
+    QWidget *box = new QWidget(parent);
+    QVBoxLayout *v = new QVBoxLayout(box);
+    v->setContentsMargins(12, 12, 12, 12);
+    v->setSpacing(12);
+
+    QHBoxLayout *top = new QHBoxLayout();
+    top->addWidget(new QLabel(m_node->inherits("KisSelectionMask") ? i18n("Selection Mask") : i18n("Layer Mask"), box));
+    top->addStretch(1);
+    QLabel *mi = new QLabel(box);
+    mi->setPixmap(IsPanel::icon("mask", this).pixmap(22, 22));
+    QLabel *vi = new QLabel(box);
+    vi->setPixmap(IsPanel::icon("vmask", this).pixmap(22, 22));
+    vi->setEnabled(false);
+    top->addWidget(mi);
+    top->addWidget(vi);
+    v->addLayout(top);
+
+    // Density and Feather need non-destructive mask settings the engine
+    // does not have yet: shown, disabled.
+    QGridLayout *g = new QGridLayout();
+    g->setHorizontalSpacing(8);
+    QSlider *density = new QSlider(Qt::Horizontal, box);
+    density->setRange(0, 100);
+    density->setValue(100);
+    density->setEnabled(false);
+    QLineEdit *dv = new QLineEdit(QStringLiteral("100%"), box);
+    dv->setFixedWidth(70);
+    dv->setEnabled(false);
+    QSlider *feather = new QSlider(Qt::Horizontal, box);
+    feather->setEnabled(false);
+    QLineEdit *fv = new QLineEdit(QStringLiteral("0.0 px"), box);
+    fv->setFixedWidth(70);
+    fv->setEnabled(false);
+    g->addWidget(new QLabel(i18n("Density:"), box), 0, 0);
+    g->addWidget(density, 0, 1);
+    g->addWidget(dv, 0, 2);
+    g->addWidget(new QLabel(i18n("Feather:"), box), 1, 0);
+    g->addWidget(feather, 1, 1);
+    g->addWidget(fv, 1, 2);
+    v->addLayout(g);
+
+    v->addWidget(new QLabel(i18n("Refine:"), box));
+    QPushButton *sam = new QPushButton(i18n("Select and Mask..."), box);
+    sam->setEnabled(false);
+    QPushButton *cr = new QPushButton(i18n("Color Range..."), box);
+    QPushButton *inv = new QPushButton(i18n("Invert"), box);
+    connect(cr, &QPushButton::clicked, this, [this]() { triggerAction("colorrange"); });
+    connect(inv, &QPushButton::clicked, this, [this]() { triggerAction("krita_filter_invert"); });
+    for (QPushButton *b : {sam, cr, inv}) {
+        b->setFixedSize(220, 33);
+        v->addWidget(b, 0, Qt::AlignHCenter);
+    }
+
+    QToolButton *load = barButton(nullptr, "a-sc", i18n("Load selection from mask"));
+    connect(load, &QToolButton::clicked, this, [this]() { triggerAction("selectopaque"); });
+    QToolButton *apply = barButton(nullptr, "a-bw", i18n("Apply mask"));
+    apply->setEnabled(false);
+    QToolButton *eye = barButton(nullptr, "eye", i18n("Disable/Enable mask"));
+    connect(eye, &QToolButton::clicked, this, [this]() { triggerAction("toggle_layer_visibility"); });
+    QToolButton *del = barButton(nullptr, "trash", i18n("Delete mask"));
+    connect(del, &QToolButton::clicked, this, [this]() { triggerAction("remove_layer"); });
+    m_bottom = bottomBar(widget(), {load, apply, eye, del});
+    m_pageLayout->addWidget(m_bottom);
+    return box;
+}
+
+// -------------------------------------------------------------- values
+
+void IsPropertiesDock::slotRefreshValues()
+{
+    KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
+    if (!image) return;
+    m_updating = true;
+
+    if (m_context == Document && m_canvasW) {
+        m_canvasW->setValue(image->width());
+        m_canvasH->setValue(image->height());
+        m_resolution->setText(i18n("Resolution: %1 pixels/inch", qRound(image->xRes() * 72.0)));
+        const KoColorSpace *cs = image->colorSpace();
+        const QString model = cs->colorModelId().id();
+        int mi = 2;
+        if (model == GrayAColorModelID.id() || model == GrayColorModelID.id()) mi = 1;
+        else if (model == CMYKAColorModelID.id()) mi = 3;
+        else if (model == LABAColorModelID.id()) mi = 4;
+        m_mode->setCurrentIndex(mi);
+        const QString depth = cs->colorDepthId().id();
+        int di = 0;
+        if (depth == Integer16BitsColorDepthID.id() || depth == Float16BitsColorDepthID.id()) di = 1;
+        else if (depth == Float32BitsColorDepthID.id()) di = 2;
+        m_depth->setCurrentIndex(di);
+    }
+
+    if (m_context == Layer && m_w) {
+        const KisNodeList nodes = targetNodes();
+        m_bounds = IsPanel::nodesBounds(nodes);
+        const bool has = !m_bounds.isEmpty();
+        for (QSpinBox *s : {m_w, m_h, m_x, m_y}) s->setEnabled(has);
+        if (has) {
+            m_w->setValue(m_bounds.width());
+            m_h->setValue(m_bounds.height());
+            m_x->setValue(m_bounds.x());
+            m_y->setValue(m_bounds.y());
+        }
+        bool alignEnabled = false;
+        alignReference(view(), nodes, &alignEnabled);
+        for (int i = 0; i < m_alignButtons.size(); i++) {
+            // the "..." distribute menu needs three or more layers
+            const bool last = i == m_alignButtons.size() - 1;
+            m_alignButtons[i]->setEnabled(last ? nodes.size() >= 3 : alignEnabled);
+        }
+    }
+    m_updating = false;
+}
