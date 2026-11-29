@@ -105,6 +105,7 @@
 static constexpr int BAR_ICON = 20;
 static constexpr int BAR_BUTTON_W = 32;
 static constexpr int BAR_BUTTON_H = 30;
+static constexpr int FIELD_HEIGHT = 30;
 
 class LayerBoxStyle : public QProxyStyle
 {
@@ -1373,7 +1374,7 @@ void LayerBox::setupPhotoshopLayout()
     connect(m_filterTypeCombo, SIGNAL(currentIndexChanged(int)), SLOT(slotKindFilterChanged()));
 
     QHBoxLayout *filterRow = new QHBoxLayout();
-    filterRow->setContentsMargins(6, 6, 6, 6);
+    filterRow->setContentsMargins(8, 8, 8, 8);
     filterRow->setSpacing(2);
     filterRow->addWidget(m_filterTypeCombo);
     filterRow->addWidget(m_kindButtonsBox);
@@ -1394,7 +1395,7 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- blending mode and Opacity ---------------------------------------
     QHBoxLayout *blendRow = new QHBoxLayout();
-    blendRow->setContentsMargins(6, 6, 6, 6);
+    blendRow->setContentsMargins(8, 8, 8, 8);
     blendRow->setSpacing(4);
     // compact fields like the classic editor; they don't grow with the panel
     ui->cmbComposite->setMaximumWidth(200);
@@ -1407,7 +1408,7 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- Lock row and Fill -------------------------------------------------
     QHBoxLayout *lockRow = new QHBoxLayout();
-    lockRow->setContentsMargins(6, 6, 6, 6);
+    lockRow->setContentsMargins(8, 8, 8, 8);
     lockRow->setSpacing(0);
     lockRow->addWidget(new QLabel(i18n("Lock:"), this));
     lockRow->addSpacing(4);
@@ -1474,6 +1475,10 @@ void LayerBox::setupPhotoshopLayout()
     }
 
     // ---- assemble ----------------------------------------------------------
+    // taller fields, like the classic editor's header rows
+    Q_FOREACH (QWidget *w, QList<QWidget *>({m_filterTypeCombo, ui->cmbComposite, ui->doubleOpacity, m_fillOpacity})) {
+        w->setMinimumHeight(FIELD_HEIGHT);
+    }
     QVBoxLayout *v = new QVBoxLayout(main);
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(0);
