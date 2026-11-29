@@ -8,6 +8,8 @@
 
 #include "kritaglobal_export.h"
 
+#include <QtGlobal>
+
 class QString;
 
 /**

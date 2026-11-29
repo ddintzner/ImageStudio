@@ -416,7 +416,8 @@ void ChannelDockerWidget::rowClicked(int row, bool onEye, Qt::KeyboardModifiers 
 
     if (r.type == Row::Alpha) {
         if (onEye) {
-            r.mask->setVisible(!r.mask->visible());
+            KisNodeSP mask = r.mask;
+            mask->setVisible(!mask->visible());
         } else if (m_canvas) {
             m_canvas->viewManager()->nodeManager()->slotNonUiActivatedNode(r.mask);
         }
@@ -449,7 +450,8 @@ void ChannelDockerWidget::loadAsSelection(int row)
     KisPixelSelectionSP selection;
 
     if (r.type == Row::Alpha) {
-        KisSelectionMask *mask = dynamic_cast<KisSelectionMask *>(r.mask.data());
+        KisNodeSP node = r.mask;
+        KisSelectionMask *mask = dynamic_cast<KisSelectionMask *>(node.data());
         if (!mask || !mask->selection()) return;
         selection = new KisPixelSelection(*mask->selection()->pixelSelection());
     } else {

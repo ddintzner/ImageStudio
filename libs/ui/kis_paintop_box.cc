@@ -63,6 +63,8 @@
 #include "widgets/KisOptionsBarWidgets.h"
 #include "tool/kis_smoothing_options.h"
 #include <KoToolRegistry.h>
+#include <KoToolFactoryBase.h>
+#include <KoCanvasController.h>
 #include <QLabel>
 #include <QActionGroup>
 #include <QtMath>
