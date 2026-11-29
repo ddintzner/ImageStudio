@@ -12,6 +12,10 @@
 
 #include "LayerBox.h"
 #include <QFrame>
+#include <QDockWidget>
+#include <QMainWindow>
+#include "LayerPanelOptionsDialog.h"
+#include "kis_node_view_color_scheme.h"
 #include <generator/kis_generator_registry.h>
 #include <filter/kis_filter_registry.h>
 
@@ -342,7 +346,16 @@ LayerBox::LayerBox()
     configureMenu->setContentsMargins(6, 6, 6, 6);
     configureMenu->addSection(i18n("Thumbnail Size"));
 
-    m_wdgLayerBox->configureLayerDockerToolbar->setMenu(configureMenu);
+    // ImageStudio: the ≡ button opens the classic panel menu; Krita's own
+    // panel settings live in its "More Panel Options" submenu.
+    configureMenu->setTitle(i18n("More Panel Options"));
+    m_morePanelOptions = configureMenu;
+    m_panelMenu = new QMenu(this);
+    connect(m_panelMenu, &QMenu::aboutToShow, this, [this]() {
+        m_panelMenu->clear();
+        fillPhotoshopLayerMenu(m_panelMenu, true, m_wdgLayerBox->listLayers->currentIndex());
+    });
+    m_wdgLayerBox->configureLayerDockerToolbar->setMenu(m_panelMenu);
     m_wdgLayerBox->configureLayerDockerToolbar->setIconSize(QSize(16, 16));
     m_wdgLayerBox->configureLayerDockerToolbar->setPopupMode(QToolButton::InstantPopup);
     m_wdgLayerBox->configureLayerDockerToolbar->setAutoRaise(true);
@@ -930,8 +943,169 @@ void LayerBox::slotContextMenuRequested(const QPoint &pos, const QModelIndex &in
 
     if (m_canvas) {
         QMenu menu;
-        updateLayerOpMenu(index, menu);
+        fillPhotoshopLayerMenu(&menu, false, index);
         menu.exec(pos);
+    }
+}
+
+QAction *LayerBox::addProxyAction(QMenu *menu, const QString &text, const QString &actionId)
+{
+    KisAction *source = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName(actionId) : nullptr;
+    QAction *a = menu->addAction(text);
+    if (!source) {
+        a->setEnabled(false);
+        return a;
+    }
+    a->setEnabled(source->isEnabled());
+    // show the command's shortcut without making the menu entry own it
+    a->setShortcut(source->shortcut());
+    a->setShortcutContext(Qt::WidgetShortcut);
+    connect(a, &QAction::triggered, source, &QAction::trigger);
+    return a;
+}
+
+QAction *LayerBox::addPlannedAction(QMenu *menu, const QString &text)
+{
+    QAction *a = menu->addAction(text);
+    a->setEnabled(false);
+    a->setToolTip(i18n("Not available yet"));
+    return a;
+}
+
+void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelIndex &index)
+{
+    KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    KisLayerSP layer = dynamic_cast<KisLayer*>(activeNode.data());
+
+    addProxyAction(menu, i18n("New Layer..."), "add_new_paint_layer");
+    addProxyAction(menu, i18n("New Group..."), "add_new_group_layer");
+    addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
+    {
+        QAction *a = menu->addAction(i18n("Delete Layer"));
+        a->setEnabled(bool(activeNode));
+        connect(a, &QAction::triggered, this, &LayerBox::slotRmClicked);
+    }
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Quick Export as PNG"));
+    addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Merge Down"), "merge_layer");
+    addPlannedAction(menu, i18n("Merge Visible"));
+    addProxyAction(menu, i18n("Flatten Image"), "flatten_image");
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Lock Layers..."), "toggle_layer_lock");
+    addProxyAction(menu, i18n("Rename Layer..."), "RenameCurrentLayer");
+    addProxyAction(menu, activeNode && !activeNode->visible() ? i18n("Show Layers") : i18n("Hide Layers"),
+                   "toggle_layer_visibility");
+    menu->addSeparator();
+    {
+        KisAction *style = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName("layer_style") : nullptr;
+        QAction *a = menu->addAction(i18n("Blending Options..."));
+        a->setEnabled(style && style->isEnabled() && layer);
+        connect(a, &QAction::triggered, this, [style]() {
+            if (!style) return;
+            KisConfig cfg(false);
+            cfg.writeEntry("KisDlgLayerStyle::current", 0);
+            cfg.writeEntry("KisDlgLayerStyle::enableOnOpen", false);
+            style->trigger();
+        });
+    }
+    if (panelMenu) {
+        addPlannedAction(menu, i18n("Harmonize"));
+    }
+    menu->addSeparator();
+    addProxyAction(menu, i18n("New Group from Layers..."), "create_quick_group");
+    addPlannedAction(menu, i18n("Frame from Layers..."));
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("New Artboard..."));
+    addPlannedAction(menu, i18n("Artboard from Layers..."));
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Convert to Embedded Object"));
+    addPlannedAction(menu, i18n("Mask All Objects"));
+    menu->addSeparator();
+    // Krita's "inherit alpha" clips a layer to the one below it
+    addProxyAction(menu, i18n("Create Clipping Mask"), "toggle_layer_inherit_alpha");
+    menu->addSeparator();
+
+    if (panelMenu) {
+        addPlannedAction(menu, i18n("Copy CSS"));
+        addPlannedAction(menu, i18n("Copy SVG"));
+        menu->addSeparator();
+        QMenu *filterOptions = menu->addMenu(i18n("Filter Options"));
+        addPlannedAction(filterOptions, i18n("Not available yet"));
+        QMenu *animation = menu->addMenu(i18n("Animation Options"));
+        for (const QString &t : {i18n("Automatic"), i18n("Always Show"), i18n("Never Show")}) {
+            addPlannedAction(animation, t);
+        }
+        QAction *options = menu->addAction(i18n("Panel Options..."));
+        connect(options, &QAction::triggered, this, &LayerBox::showPanelOptions);
+        if (m_morePanelOptions) {
+            menu->addMenu(m_morePanelOptions);
+        }
+        menu->addSeparator();
+        QDockWidget *dock = nullptr;
+        for (QWidget *w = parentWidget(); w && !dock; w = w->parentWidget()) {
+            dock = qobject_cast<QDockWidget *>(w);
+        }
+        QAction *close = menu->addAction(i18n("Close"));
+        QAction *closeGroup = menu->addAction(i18n("Close Tab Group"));
+        close->setEnabled(dock);
+        closeGroup->setEnabled(dock);
+        connect(close, &QAction::triggered, this, [dock]() { if (dock) dock->close(); });
+        connect(closeGroup, &QAction::triggered, this, [dock]() {
+            if (!dock) return;
+            if (QMainWindow *mw = qobject_cast<QMainWindow *>(dock->parentWidget())) {
+                Q_FOREACH (QDockWidget *other, mw->tabifiedDockWidgets(dock)) {
+                    other->close();
+                }
+            }
+            dock->close();
+        });
+    } else {
+        addProxyAction(menu, i18n("Copy Layer Style"), "copy_layer_style");
+        if (KisClipboard::instance()->hasLayerStyles()) {
+            addProxyAction(menu, i18n("Paste Layer Style"), "paste_layer_style");
+        }
+        addPlannedAction(menu, i18n("Clear Layer Style"));
+        menu->addSeparator();
+
+        // Color labels in the classic order; the numbers are Krita's label slots
+        QMenu *colorMenu = menu->addMenu(i18n("Color"));
+        const QVector<QColor> labelColors = KisNodeViewColorScheme::instance()->allColorLabels();
+        const QList<QPair<QString, int>> colors = {
+            {i18n("No Color"), 0}, {i18n("Red"), 6}, {i18n("Orange"), 4}, {i18n("Yellow"), 3},
+            {i18n("Green"), 2}, {i18n("Blue"), 1}, {i18n("Violet"), 7}, {i18n("Gray"), 8},
+        };
+        const int current = activeNode ? activeNode->colorLabelIndex() : -1;
+        for (const auto &c : colors) {
+            QAction *a = colorMenu->addAction(c.first);
+            a->setCheckable(true);
+            a->setChecked(c.second == current);
+            if (c.second > 0 && c.second < labelColors.size()) {
+                QPixmap swatch(12, 12);
+                swatch.fill(labelColors[c.second]);
+                a->setIcon(QIcon(swatch));
+                a->setIconVisibleInMenu(true);
+            }
+            const int label = c.second;
+            connect(a, &QAction::triggered, this, [this, label]() { slotColorLabelChanged(label); });
+        }
+
+        // everything else Krita offers on a layer stays one level down
+        menu->addSeparator();
+        QMenu *more = menu->addMenu(i18n("More"));
+        updateLayerOpMenu(index, *more);
+    }
+}
+
+void LayerBox::showPanelOptions()
+{
+    LayerPanelOptionsDialog dlg(this);
+    dlg.setThumbnailSize(KisConfig(true).layerThumbnailSize(false));
+    if (dlg.exec() == QDialog::Accepted) {
+        // the thumbnail slider in "More Panel Options" applies and stores it
+        thumbnailSizeSlider->setValue(dlg.thumbnailSize());
+        slotUpdateThumbnailIconSize();
     }
 }
 

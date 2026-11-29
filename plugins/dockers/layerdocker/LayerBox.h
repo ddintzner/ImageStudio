@@ -124,6 +124,12 @@ private Q_SLOTS:
     void slotUpdateIcons();
     void toggleActiveLayerSolo();
     void updateLayerOpMenu(const QModelIndex &index, QMenu &menu);
+    // ImageStudio: the right-click menu and the panel menu (≡), laid out
+    // like the classic desktop editor; Krita's own items go under "More".
+    void fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelIndex &index);
+    QAction *addProxyAction(QMenu *menu, const QString &text, const QString &actionId);
+    QAction *addPlannedAction(QMenu *menu, const QString &text);
+    void showPanelOptions();
 
     void slotAddLayerBnClicked();
     void slotLayerOpMenuOpened();
@@ -222,6 +228,8 @@ private:
     QToolButton *m_bnGroup {nullptr};
     QMenu *m_adjustmentMenu {nullptr};
     QMenu *m_styleMenu {nullptr};
+    QMenu *m_panelMenu {nullptr};
+    QMenu *m_morePanelOptions {nullptr};
 };
 
 class KRITALAYERDOCKER_EXPORT LayerBoxFactory : public KoDockFactoryBase
