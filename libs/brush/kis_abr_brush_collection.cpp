@@ -9,6 +9,16 @@
 
 #include "kis_abr_brush_collection.h"
 #include "kis_abr_brush.h"
+#include "KisAbrDescriptorReader.h"
+#include "KisAbrFile.h"
+#include "KisAbrPresetTranslator.h"
+
+#include <KisGlobalResourcesInterface.h>
+#include <KoPattern.h>
+#include <KisResourceTypes.h>
+#include <asl/kis_asl_reader.h>
+#include <brushengine/kis_paintop_preset.h>
+#include <brushengine/kis_paintop_settings.h>
 
 #include <QDomElement>
 #include <QFile>
@@ -127,112 +137,9 @@ static bool abr_supported_content(AbrInfo *abr_hdr)
     case 2:
         return true;
         break;
-    case 6:
-        if (abr_hdr->subversion == 1 || abr_hdr->subversion == 2)
-            return true;
-        break;
     }
     return false;
 }
-
-static bool abr_reach_8BIM_section(QDataStream & abr, const QString name)
-{
-    char tag[4];
-    char tagname[5];
-    qint32 section_size = 0;
-    int r;
-
-    // find 8BIMname section
-    while (!abr.atEnd()) {
-        r = abr.readRawData(tag, 4);
-
-        if (r != 4) {
-            warnKrita << "Error: Cannot read 8BIM tag ";
-            return false;
-        }
-
-        if (strncmp(tag, "8BIM", 4)) {
-            warnKrita << "Error: Start tag not 8BIM but " << (int)tag[0] << (int)tag[1] << (int)tag[2] << (int)tag[3] << " at position " << abr.device()->pos();
-            return false;
-        }
-
-        r = abr.readRawData(tagname, 4);
-
-        if (r != 4) {
-            warnKrita << "Error: Cannot read 8BIM tag name";
-            return false;
-        }
-        tagname[4] = '\0';
-
-        QString s1 = QString::fromLatin1(tagname, 4);
-
-        if (!s1.compare(name)) {
-            return true;
-        }
-
-        // long
-        abr >> section_size;
-        abr.device()->seek(abr.device()->pos() + section_size);
-    }
-    return true;
-}
-
-static qint32 find_sample_count_v6(QDataStream & abr, AbrInfo *abr_info)
-{
-    qint64 origin;
-    qint32 sample_section_size;
-    qint32 sample_section_end;
-    qint32 samples = 0;
-    qint32 data_start;
-
-    qint32 brush_size;
-    qint32 brush_end;
-
-    if (!abr_supported_content(abr_info))
-        return 0;
-
-    origin = abr.device()->pos();
-
-    if (!abr_reach_8BIM_section(abr, "samp")) {
-        // reset to origin
-        abr.device()->seek(origin);
-        return 0;
-    }
-
-    // long
-    abr >> sample_section_size;
-    sample_section_end = sample_section_size + abr.device()->pos();
-
-    if(sample_section_end < 0 || sample_section_end > abr.device()->size())
-        return 0;
-
-    data_start = abr.device()->pos();
-
-    while ((!abr.atEnd()) && (abr.device()->pos() < sample_section_end)) {
-        // read long
-        abr >> brush_size;
-        brush_end = brush_size;
-        // complement to 4
-        while (brush_end % 4 != 0) brush_end++;
-
-        qint64 newPos = abr.device()->pos() + brush_end;
-        if(newPos > 0 && newPos < abr.device()->size()) {
-            abr.device()->seek(newPos);
-        }
-        else
-            return 0;
-
-        samples++;
-    }
-
-    // set stream to samples data
-    abr.device()->seek(data_start);
-
-    //dbgKrita <<"samples : "<< samples;
-    return samples;
-}
-
-
 
 static bool abr_read_content(QDataStream & abr, AbrInfo *abr_hdr)
 {
@@ -245,10 +152,6 @@ static bool abr_read_content(QDataStream & abr, AbrInfo *abr_hdr)
     case 1:
     case 2:
         abr >> abr_hdr->count;
-        break;
-    case 6:
-        abr >> abr_hdr->subversion;
-        abr_hdr->count = find_sample_count_v6(abr, abr_hdr);
         break;
     default:
         // unknown versions
@@ -295,104 +198,6 @@ static QString abr_read_ucs2_text(QDataStream & abr)
     delete [] name_ucs2;
 
     return name_utf8;
-}
-
-
-quint32 KisAbrBrushCollection::abr_brush_load_v6(QDataStream & abr, AbrInfo *abr_hdr, const QString filename, qint32 image_ID, qint32 id)
-{
-    Q_UNUSED(image_ID);
-    qint32 brush_size = 0;
-    qint32 brush_end = 0;
-    qint32 next_brush = 0;
-
-    qint32 top, left, bottom, right;
-    top = left = bottom = right = 0;
-    short depth;
-    char compression;
-
-    qint32 width = 0;
-    qint32 height = 0;
-    qint32 size = 0;
-
-    qint32 layer_ID = -1;
-
-    char *buffer;
-
-    abr >> brush_size;
-    brush_end = brush_size;
-    // complement to 4
-    while (brush_end % 4 != 0) {
-        brush_end++;
-    }
-
-    next_brush = abr.device()->pos() + brush_end;
-
-    // discard key
-    abr.device()->seek(abr.device()->pos() + 37);
-    if (abr_hdr->subversion == 1)
-        // discard short coordinates and unknown short
-        abr.device()->seek(abr.device()->pos() + 10);
-    else
-        // discard unknown bytes
-        abr.device()->seek(abr.device()->pos() + 264);
-
-    // long
-    abr >> top;
-    abr >> left;
-    abr >> bottom;
-    abr >> right;
-    // short
-    abr >> depth;
-    // char
-    abr.device()->getChar(&compression);
-
-    width = right - left;
-    height = bottom - top;
-    size = width * (depth >> 3) * height;
-
-    // remove .abr and add some id, so something like test.abr -> test_12345
-    QString name = abr_v1_brush_name(filename, id);
-
-    buffer = (char*)malloc(size);
-
-    // data decoding
-    if (!compression) {
-        // not compressed - read raw bytes as brush data
-        //fread (buffer, size, 1, abr);
-        abr.readRawData(buffer, size);
-    } else {
-        rle_decode(abr, buffer, height);
-    }
-
-    if (width < quint16_MAX && height < quint16_MAX) {
-        // filename - filename of the file , e.g. test.abr
-        // name - test_number_of_the_brush, e.g test_1, test_2
-        KisAbrBrushSP abrBrush;
-        QImage brushTipImage = convertToQImage(buffer, width, height);
-        if (m_abrBrushes->contains(name)) {
-            abrBrush = m_abrBrushes.data()->operator[](name);
-        }
-        else {
-            abrBrush = KisAbrBrushSP(new KisAbrBrush(name, this));
-            QBuffer buf;
-            buf.open(QFile::ReadWrite);
-            brushTipImage.save(&buf, "PNG");
-            abrBrush->setMD5Sum(KoMD5Generator::generateHash(buf.data()));
-        }
-
-        abrBrush->setBrushTipImage(brushTipImage);
-        // XXX: call extra setters on abrBrush for other options of ABR brushes
-        abrBrush->setValid(true);
-        abrBrush->setName(name);
-        m_abrBrushes.data()->operator[](name) = abrBrush;
-
-    }
-
-    free(buffer);
-    abr.device()->seek(next_brush);
-
-    layer_ID = id;
-    return layer_ID;
 }
 
 
@@ -510,9 +315,6 @@ qint32 KisAbrBrushCollection::abr_brush_load(QDataStream & abr, AbrInfo *abr_hdr
     case 2:
         layer_ID = abr_brush_load_v12(abr, abr_hdr, filename, image_ID, id);
         break;
-    case 6:
-        layer_ID = abr_brush_load_v6(abr, abr_hdr, filename, image_ID, id);
-        break;
     }
 
     return layer_ID;
@@ -524,12 +326,19 @@ KisAbrBrushCollection::KisAbrBrushCollection(const QString& filename)
     , m_lastModified()
     , m_filename(filename)
     , m_abrBrushes(new QMap<QString, KisAbrBrushSP>())
+    , m_presets(new QMap<QString, KoResourceSP>())
+    , m_patterns(new QMap<QString, KoResourceSP>())
 {
 }
 
 KisAbrBrushCollection::KisAbrBrushCollection(const KisAbrBrushCollection& rhs)
     : m_isLoaded(rhs.m_isLoaded)
     , m_lastModified(rhs.m_lastModified)
+    , m_filename(rhs.m_filename)
+    , m_presets(rhs.m_presets)
+    , m_patterns(rhs.m_patterns)
+    , m_patternData(rhs.m_patternData)
+    , m_translationNotes(rhs.m_translationNotes)
 {
     m_abrBrushes.reset(new QMap<QString, KisAbrBrushSP>());
     for (auto it = rhs.m_abrBrushes->begin();
@@ -567,6 +376,11 @@ bool KisAbrBrushCollection::loadFromDevice(QIODevice *dev)
     qint32 layer_ID;
 
     QByteArray ba = dev->readAll();
+
+    if (ba.size() >= 2 && KisAbrFile::isSectionedVersion(qFromBigEndian<qint16>(reinterpret_cast<const uchar*>(ba.constData())))) {
+        return loadSectionedFile(ba);
+    }
+
     QBuffer buf(&ba);
     buf.open(QIODevice::ReadOnly);
     QDataStream abr(&buf);
@@ -598,6 +412,201 @@ bool KisAbrBrushCollection::loadFromDevice(QIODevice *dev)
 
     return true;
 
+}
+
+namespace {
+
+QString abrBaseName(const QString &filename)
+{
+    QString result = QFileInfo(filename).fileName();
+    const int pos = result.lastIndexOf('.');
+    if (pos > 0) {
+        result.truncate(pos);
+    }
+    return result;
+}
+
+}
+
+bool KisAbrBrushCollection::loadSectionedFile(const QByteArray &data)
+{
+    KisAbrFile::Contents contents;
+    if (!KisAbrFile::read(data, &contents)) {
+        warnKrita << "ERROR: unable to decode abr file" << filename() << contents.warnings;
+        return false;
+    }
+
+    Q_FOREACH (const QString &warning, contents.warnings) {
+        warnKrita << "ABR" << filename() << ":" << warning;
+    }
+
+    const QString fileName = QFileInfo(filename()).fileName();
+    QMap<QString, KisAbrBrushSP> tipsById;
+
+    for (int i = 0; i < contents.samples.size(); i++) {
+        const KisAbrFile::Sample &sample = contents.samples[i];
+        if (sample.image.isNull()) continue;
+
+        // remove .abr and add the index, so test.abr -> test_12; existing
+        // presets refer to the tips by these names
+        const QString name = abr_v1_brush_name(fileName, i + 1);
+
+        KisAbrBrushSP abrBrush;
+        if (m_abrBrushes->contains(name)) {
+            abrBrush = m_abrBrushes->value(name);
+        } else {
+            abrBrush = KisAbrBrushSP(new KisAbrBrush(name, this));
+            QBuffer buf;
+            buf.open(QFile::ReadWrite);
+            sample.image.save(&buf, "PNG");
+            abrBrush->setMD5Sum(KoMD5Generator::generateHash(buf.data()));
+        }
+
+        abrBrush->setBrushTipImage(sample.image);
+        abrBrush->setValid(true);
+        abrBrush->setName(name);
+        m_abrBrushes->insert(name, abrBrush);
+
+        if (!sample.id.isEmpty()) {
+            tipsById.insert(sample.id, abrBrush);
+        }
+    }
+
+    loadPatterns(contents.patt);
+    loadPresets(contents.desc, tipsById);
+
+    if (m_abrBrushes->isEmpty() && m_presets->isEmpty()) {
+        errKrita << "ERROR: no brush found in " << filename();
+        return false;
+    }
+    return true;
+}
+
+void KisAbrBrushCollection::loadPatterns(const QByteArray &pattSection)
+{
+    if (pattSection.isEmpty()) return;
+
+    QByteArray section(pattSection);
+    QBuffer buf(&section);
+    buf.open(QIODevice::ReadOnly);
+    const QDomDocument doc = KisAslReader::readPsdSectionPattern(buf, section.size());
+
+    const QString base = abrBaseName(filename());
+    const QDomNodeList nodes = doc.elementsByTagName("node");
+
+    for (int i = 0; i < nodes.size(); i++) {
+        const QDomElement el = nodes.at(i).toElement();
+        if (el.attribute("classId") != "KisPattern") continue;
+
+        QString uuid;
+        QString name;
+        QByteArray patData;
+
+        for (QDomElement child = el.firstChildElement(); !child.isNull(); child = child.nextSiblingElement()) {
+            const QString key = child.attribute("key");
+            if (key == "Idnt") {
+                uuid = child.attribute("value").trimmed();
+            } else if (key == "Nm  ") {
+                name = child.attribute("value");
+            } else if (key == "Data" && child.firstChild().isCDATASection()) {
+                patData = qUncompress(QByteArray::fromBase64(child.firstChild().toCDATASection().data().toLatin1()));
+            }
+        }
+
+        if (uuid.isEmpty() || patData.isEmpty()) continue;
+
+        const QString patternFilename = QString("%1_%2.pat").arg(base, uuid);
+        KoPatternSP pattern(new KoPattern(patternFilename));
+        QBuffer patBuf(&patData);
+        patBuf.open(QIODevice::ReadOnly);
+        if (!pattern->loadPatFromDevice(&patBuf) || !pattern->valid()) {
+            warnKrita << "ABR" << filename() << ": could not load pattern" << uuid << name;
+            continue;
+        }
+        if (!name.isEmpty()) {
+            pattern->setName(name);
+        }
+        pattern->setFilename(patternFilename);
+        pattern->setMD5Sum(KoMD5Generator::generateHash(patData));
+        pattern->setValid(true);
+
+        m_patterns->insert(patternFilename, pattern);
+        m_patternData.insert(uuid, patData);
+    }
+}
+
+void KisAbrBrushCollection::loadPresets(const QByteArray &descSection, const QMap<QString, KisAbrBrushSP> &tipsById)
+{
+    if (descSection.isEmpty()) return;
+
+    bool ok = false;
+    const QVariantMap desc = KisAbrDescriptor::readVersionedDescriptor(descSection, &ok);
+    if (!ok) {
+        warnKrita << "ABR" << filename() << ": the brush presets section is damaged, only brush tips are loaded";
+        return;
+    }
+
+    const QString base = abrBaseName(filename());
+
+    auto tipResolver = [&tipsById](const QString &sampleId) {
+        KisAbrPresetTranslator::TipInfo info;
+        KisAbrBrushSP brush = tipsById.value(sampleId);
+        if (brush) {
+            info.valid = true;
+            info.filename = brush->filename();
+            info.md5sum = brush->md5Sum();
+            info.image = brush->brushTipImage();
+            info.size = info.image.size();
+        }
+        return info;
+    };
+
+    auto patternResolver = [this, &base](const QString &patternId, const QString &patternName) {
+        KisAbrPresetTranslator::PatternInfo info;
+        const QString patternFilename = QString("%1_%2.pat").arg(base, patternId);
+        KoResourceSP pattern = m_patterns->value(patternFilename);
+        if (pattern) {
+            info.valid = true;
+            info.name = pattern->name().isEmpty() ? patternName : pattern->name();
+            info.filename = patternFilename;
+            info.md5sum = pattern->md5Sum(false);
+            info.data = m_patternData.value(patternId);
+        }
+        return info;
+    };
+
+    const QVariantList presets = KisAbrDescriptor::list(desc, "Brsh");
+    for (int i = 0; i < presets.size(); i++) {
+        KisAbrPresetTranslator::Result result =
+            KisAbrPresetTranslator::translate(presets[i].toMap(), tipResolver, patternResolver);
+        if (!result.valid) {
+            warnKrita << "ABR" << filename() << ": preset" << i + 1 << "skipped:" << result.notes;
+            continue;
+        }
+
+        const QString presetFilename = QString("%1_preset_%2.kpp").arg(base).arg(i + 1);
+        const QDomDocument doc = KisAbrPresetTranslator::toPresetXml(result);
+
+        KisPaintOpPresetSP preset(new KisPaintOpPreset(presetFilename));
+        preset->fromXML(doc.documentElement(), KisGlobalResourcesInterface::instance());
+        if (!preset->settings() || !preset->settings()->isValid()) {
+            // happens when the paintop plugins are not loaded (e.g. in unit tests)
+            warnKrita << "ABR" << filename() << ": could not create a preset for" << result.name;
+            continue;
+        }
+
+        preset->setName(result.name);
+        preset->setFilename(presetFilename);
+        preset->setImage(result.thumbnail);
+        preset->setMD5Sum(KoMD5Generator::generateHash(doc.toByteArray()));
+        preset->setDirty(false);
+        preset->setValid(true);
+
+        m_presets->insert(presetFilename, preset);
+        if (!result.notes.isEmpty()) {
+            m_translationNotes.insert(presetFilename, result.notes);
+        }
+    }
 }
 
 bool KisAbrBrushCollection::save()
