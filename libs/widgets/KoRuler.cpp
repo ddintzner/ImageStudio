@@ -18,6 +18,8 @@
 #include <WidgetsDebug.h>
 
 #include <QPainter>
+#include <QtMath>
+#include <utility>
 #include <QResizeEvent>
 #include <QMenu>
 #include <QMouseEvent>
@@ -115,15 +117,47 @@ struct {
 } compareTabs;
 
 
+
+namespace {
+
+/// Labelled step in user units for about @p minUnits between labels
+qreal rulerNumberSeparation(qreal minUnits)
+{
+    static const qreal steps[] = {1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000};
+    for (qreal step : steps) {
+        if (minUnits <= step) return step;
+    }
+    return qCeil(minUnits / 10000.0) * 10000.0;
+}
+
+/// Number of minor divisions between labels that keeps ticks at least 3px apart
+int rulerDivisions(qreal pixelSeparation)
+{
+    if (pixelSeparation >= 40) return 10;
+    if (pixelSeparation >= 16) return 4;
+    if (pixelSeparation >= 8) return 2;
+    return 1;
+}
+
+QString rulerLabel(qreal n)
+{
+    // the classic editor shows distances from the origin without a sign
+    const qreal v = qAbs(n);
+    return qFuzzyCompare(v, qRound(v)) || v == 0 ? QString::number(qRound64(v)) : QString::number(v, 'g', 4);
+}
+
+}
+
 QRectF HorizontalPaintingStrategy::drawBackground(const KoRulerPrivate *d, QPainter &painter)
 {
     lengthInPixel = d->viewConverter->documentToViewX(d->rulerLength);
     QRectF rectangle;
 
-    rectangle.setX(qMax(0, d->offset));
+    // ImageStudio: the ruler runs the whole width of the view, past the
+    // image edges, as in the classic desktop editor
+    rectangle.setX(0);
     rectangle.setY(0);
-    rectangle.setWidth(qMin(qreal(d->ruler->width() - 1.0 - rectangle.x()),
-                            (d->offset >= 0) ? lengthInPixel : lengthInPixel + d->offset));
+    rectangle.setWidth(d->ruler->width() - 1.0);
     rectangle.setHeight(d->ruler->height() - 1);
     QRectF activeRangeRectangle;
     activeRangeRectangle.setX(qMax(rectangle.x() + 1,
@@ -251,126 +285,60 @@ void HorizontalPaintingStrategy::drawMeasurements(const KoRulerPrivate *d, QPain
     const QFontMetrics fontMetrics(font);
     const QPen numberPen(d->ruler->palette().color(QPalette::Text), 0);
     const QPen markerPen(d->ruler->palette().color(QPalette::Inactive, QPalette::Text), 0);
-    painter.setPen(markerPen);
     painter.setFont(font);
 
-    // length of the ruler in pixels
     const int rulerLengthPixel = d->viewConverter->documentToViewX(d->rulerLength);
-    // length of the ruler in the chosen unit
-    const qreal rulerLengthUnit = d->unit.toUserValue(d->rulerLength);
-    // length of a unit in pixels
     const qreal unitLength = d->viewConverter->documentToViewX(d->unit.fromUserValue(1.0));
-    // length of the text for longest number with some padding
-    const int textLength = fontMetrics.horizontalAdvance(QString::number(qCeil(rulerLengthUnit))) + 20;
-    // the minimal separation of numbers that won't make the text a mess
-    const qreal minimalNumberSeparation = qCeil(textLength / unitLength);
-    // the chosen separation of numbers so that we have "whole" numbers
-    qreal numberSeparation = minimalNumberSeparation;
-    if (minimalNumberSeparation <= 5) {
-    } else if (minimalNumberSeparation <= 10) {
-        numberSeparation = 10;
-    } else if (minimalNumberSeparation <= 20) {
-        numberSeparation = 20;
-    } else if (minimalNumberSeparation <= 50) {
-        numberSeparation = 50;
-    } else if (minimalNumberSeparation <= 100) {
-        numberSeparation = 100;
-    } else if (minimalNumberSeparation <= 200) {
-        numberSeparation = 200;
-    } else if (minimalNumberSeparation <= 500) {
-        numberSeparation = 500;
-    } else {
-        numberSeparation = qRound(qreal(numberSeparation / 100)) * 100;
-    }
-    // the chosen separation converted to pixel
-    const int pixelSeparation = qRound(d->viewConverter->documentToViewX(d->unit.fromUserValue(numberSeparation)));
-    // the value used to calculate displacement of secondary marks
-    const int secondarydisplacement = d->rightToLeft ? -pixelSeparation : pixelSeparation;
+    if (unitLength <= 0) return;
 
-    // Draw the marks
-    int rulerEnd;
-    qreal numberStart, numberEnd;
-    if (d->rightToLeft) {
-        rulerEnd = d->offset;
-        numberStart = d->unit.toUserValue(d->viewConverter->viewToDocumentX(
-                    rulerLengthPixel + d->offset - rectangle.right()));
-        // draw the partly hidden mark when the left part of the ruler is
-        // invisible
-        int pixelEnd = rulerLengthPixel + d->offset - rectangle.left();
-        if (rulerEnd + textLength < rectangle.left()) {
-            pixelEnd -= textLength;
-        }
-        numberEnd = d->unit.toUserValue(d->viewConverter->viewToDocumentX(
-                    pixelEnd));
-        if (rulerLengthPixel + d->offset > rectangle.right()) {
-            numberStart -= fmod(numberStart, numberSeparation);
-        }
-    } else {
-        rulerEnd = d->offset + rulerLengthPixel;
-        numberStart = d->unit.toUserValue(d->viewConverter->viewToDocumentX(
-                    rectangle.left() - d->offset));
-        // draw the partly hidden mark when the right part of the ruler is
-        // invisible
-        int pixelEnd = rectangle.right() - d->offset;
-        if (rulerEnd - textLength > rectangle.right()) {
-            pixelEnd += textLength;
-        }
-        numberEnd = d->unit.toUserValue(d->viewConverter->viewToDocumentX(
-                    pixelEnd));
-        if (d->offset < 0) {
-            numberStart -= fmod(numberStart, numberSeparation);
-        }
-    }
-    for(qreal n = numberStart; n < numberEnd; n += numberSeparation) {
-        int posOnRuler = qRound(d->viewConverter->documentToViewX(d->unit.fromUserValue(n)));
-        int x = posOnRuler + d->offset;
-        if (d->rightToLeft) {
-            x = d->offset + rulerLengthPixel - posOnRuler;
-        }
+    // widget x of a value in user units, and the reverse
+    auto toX = [&](qreal n) {
+        const qreal pos = d->viewConverter->documentToViewX(d->unit.fromUserValue(n));
+        return d->rightToLeft ? d->offset + rulerLengthPixel - pos : d->offset + pos;
+    };
+    auto toUnit = [&](qreal x) {
+        const qreal pos = d->rightToLeft ? d->offset + rulerLengthPixel - x : x - d->offset;
+        return d->unit.toUserValue(d->viewConverter->viewToDocumentX(pos));
+    };
 
-        // to draw the primary mark
-        painter.drawLine(QPointF(x, rectangle.bottom()-1),
-                QPointF(x, rectangle.bottom() - fullStepMarkerLength));
-        QString numberText = QString::number(n);
-        painter.setPen(numberPen);
-        painter.drawText(QPointF(x - fontMetrics.horizontalAdvance(numberText)/2.0,
-                    rectangle.bottom() - fullStepMarkerLength - measurementTextAboveBelowMargin),
-                numberText);
-        // start to draw secondary marks following the primary mark
+    // labels sit to the right of their tick, so leave room for the widest one
+    const qreal farthest = qMax(qAbs(toUnit(rectangle.left())), qAbs(toUnit(rectangle.right())));
+    const int textLength = fontMetrics.horizontalAdvance(QString::number(qCeil(farthest))) + 12;
+    const qreal separation = rulerNumberSeparation(textLength / unitLength);
+    const qreal pixelSeparation = separation * unitLength;
+    const int divisions = rulerDivisions(pixelSeparation);
+
+    qreal first = toUnit(rectangle.left());
+    qreal last = toUnit(rectangle.right());
+    if (first > last) std::swap(first, last);
+    first = qFloor(first / separation) * separation - separation;
+    last += separation;
+
+    const qreal top = rectangle.top() + 1;
+    const qreal bottom = rectangle.bottom();
+    for (qreal n = first; n <= last; n += separation) {
+        const qreal x = qRound(toX(n));
         painter.setPen(markerPen);
-
-        int xQuarterMark1 = qRound(qreal(x) + qreal(secondarydisplacement) / 4.0);
-        if (d->rightToLeft ? xQuarterMark1 < rulerEnd : xQuarterMark1 > rulerEnd)
-            break;
-        painter.drawLine(QPointF(xQuarterMark1, rectangle.bottom() - 1),
-                QPointF(xQuarterMark1, rectangle.bottom() - quarterStepMarkerLength));
-
-        int xHalfMark = qRound(qreal(x) + qreal(secondarydisplacement) / 2.0);
-        if (d->rightToLeft ? xHalfMark < rulerEnd : xHalfMark > rulerEnd)
-            break;
-        painter.drawLine(QPointF(xHalfMark, rectangle.bottom() - 1),
-                QPointF(xHalfMark, rectangle.bottom() - halfStepMarkerLength));
-
-        int xQuarterMark2 = qRound(qreal(x) + 3.0 * qreal(secondarydisplacement) / 4.0);
-        if (d->rightToLeft ? xQuarterMark2 < rulerEnd : xQuarterMark2 > rulerEnd)
-            break;
-        painter.drawLine(QPointF(xQuarterMark2, rectangle.bottom() - 1),
-                QPointF(xQuarterMark2, rectangle.bottom() - quarterStepMarkerLength));
+        painter.drawLine(QPointF(x, top), QPointF(x, bottom));
+        for (int i = 1; i < divisions; ++i) {
+            const qreal xm = qRound(toX(n + separation * i / divisions));
+            const bool half = divisions % 2 == 0 && i == divisions / 2;
+            const int len = half ? halfStepMarkerLength : quarterStepMarkerLength;
+            painter.drawLine(QPointF(xm, bottom - len), QPointF(xm, bottom));
+        }
+        painter.setPen(numberPen);
+        painter.drawText(QPointF(x + 3, top + fontMetrics.ascent()), rulerLabel(n));
     }
 
     // Draw the mouse indicator
     const int mouseCoord = d->mouseCoordinate + d->offset;
     if (d->selected == KoRulerPrivate::None || d->selected == KoRulerPrivate::HotSpot) {
-        const qreal top = rectangle.y() + 1;
-        const qreal bottom = rectangle.bottom() -1;
-        if (d->selected == KoRulerPrivate::None
-                && d->showMousePosition
-                && d->mouseCoordinate > 0
-                && d->mouseCoordinate < rulerLengthPixel)
-            painter.drawLine(QPointF(mouseCoord, top), QPointF(mouseCoord, bottom));
+        painter.setPen(markerPen);
+        if (d->selected == KoRulerPrivate::None && d->showMousePosition)
+            painter.drawLine(QPointF(mouseCoord, top), QPointF(mouseCoord, bottom - 1));
         foreach (const KoRulerPrivate::HotSpotData & hp, d->hotspots) {
             const qreal x = d->viewConverter->documentToViewX(hp.position) + d->offset;
-            painter.drawLine(QPointF(x, top), QPointF(x, bottom));
+            painter.drawLine(QPointF(x, top), QPointF(x, bottom - 1));
         }
     }
 }
@@ -437,11 +405,11 @@ QRectF VerticalPaintingStrategy::drawBackground(const KoRulerPrivate *d, QPainte
 {
     lengthInPixel = d->viewConverter->documentToViewY(d->rulerLength);
     QRectF rectangle;
+    // ImageStudio: the ruler runs the whole height of the view
     rectangle.setX(0);
-    rectangle.setY(qMax(0, d->offset));
+    rectangle.setY(0);
     rectangle.setWidth(d->ruler->width() - 1.0);
-    rectangle.setHeight(qMin(qreal(d->ruler->height() - 1.0 - rectangle.y()),
-                             (d->offset >= 0) ? lengthInPixel : lengthInPixel + d->offset));
+    rectangle.setHeight(d->ruler->height() - 1.0);
 
     QRectF activeRangeRectangle;
     activeRangeRectangle.setX(rectangle.x() + 1);
@@ -481,107 +449,59 @@ void VerticalPaintingStrategy::drawMeasurements(const KoRulerPrivate *d, QPainte
     const QFontMetrics fontMetrics(font);
     const QPen numberPen(d->ruler->palette().color(QPalette::Text), 0);
     const QPen markerPen(d->ruler->palette().color(QPalette::Inactive, QPalette::Text), 0);
-    painter.setPen(markerPen);
     painter.setFont(font);
 
-    // length of the ruler in pixels
-    const int rulerLengthPixel = d->viewConverter->documentToViewY(d->rulerLength);
-    // length of the ruler in the chosen unit
-    const qreal rulerLengthUnit = d->unit.toUserValue(d->rulerLength);
-    // length of a unit in pixels
     const qreal unitLength = d->viewConverter->documentToViewY(d->unit.fromUserValue(1.0));
-    // length of the text for longest number with some padding
-     const int textLength = fontMetrics.horizontalAdvance(QString::number(qCeil(rulerLengthUnit))) + 20;
+    if (unitLength <= 0) return;
 
-    // the minimal separation of numbers that won't make the text a mess
-    const qreal minimalNumberSeparation = qCeil(textLength / unitLength);
-    // the chosen separation of numbers so that we have "whole" numbers
-    qreal numberSeparation = minimalNumberSeparation;
-    if (minimalNumberSeparation <= 5) {
-    } else if (minimalNumberSeparation <= 10) {
-        numberSeparation = 10;
-    } else if (minimalNumberSeparation <= 20) {
-        numberSeparation = 20;
-    } else if (minimalNumberSeparation <= 50) {
-        numberSeparation = 50;
-    } else if (minimalNumberSeparation <= 100) {
-        numberSeparation = 100;
-    } else if (minimalNumberSeparation <= 200) {
-        numberSeparation = 200;
-    } else if (minimalNumberSeparation <= 500) {
-        numberSeparation = 500;
-    } else {
-        numberSeparation = qRound(qreal(numberSeparation / 100.0)) * 100;
-    }
-    // the chosen separation converted to pixel
-    const int pixelSeparation = qRound(d->viewConverter->documentToViewY(d->unit.fromUserValue(numberSeparation)));
+    auto toY = [&](qreal n) {
+        return d->offset + d->viewConverter->documentToViewY(d->unit.fromUserValue(n));
+    };
+    auto toUnit = [&](qreal y) {
+        return d->unit.toUserValue(d->viewConverter->viewToDocumentY(y - d->offset));
+    };
 
-    // Draw the marks
-    const int rulerEnd = rulerLengthPixel + d->offset;
-    qreal numberStart = d->unit.toUserValue(d->viewConverter->viewToDocumentY(
-                rectangle.top() - d->offset));
-    // draw the partly hidden mark when the bottom part of the ruler is
-    // invisible
-    int pixelEnd = rectangle.bottom() - d->offset;
-    if (rulerEnd - textLength > rectangle.bottom()) {
-        pixelEnd += textLength;
-    }
-    qreal numberEnd = d->unit.toUserValue(d->viewConverter->viewToDocumentX(
-                pixelEnd));
-    if (d->offset < 0) {
-        numberStart -= fmod(numberStart, numberSeparation);
-    }
-    for(qreal n = numberStart; n < numberEnd; n += numberSeparation) {
-        int posOnRuler = qRound(d->viewConverter->documentToViewY(d->unit.fromUserValue(n)));
-        int y = d->offset + posOnRuler;
+    // labels are stacked one digit per line below their tick, as in the
+    // classic desktop editor
+    const int lineHeight = fontMetrics.ascent();
+    const qreal farthest = qMax(qAbs(toUnit(rectangle.top())), qAbs(toUnit(rectangle.bottom())));
+    const int digits = QString::number(qCeil(farthest)).size();
+    const int textLength = digits * lineHeight + 10;
+    const qreal separation = rulerNumberSeparation(textLength / unitLength);
+    const qreal pixelSeparation = separation * unitLength;
+    const int divisions = rulerDivisions(pixelSeparation);
 
-        // to draw the primary mark
-        QString numberText = QString::number(n);
-        painter.save();
-        painter.translate(rectangle.right() - fullStepMarkerLength, y);
-        painter.drawLine(QPointF(0, 0),
-                QPointF(rectangle.right() - fullStepMarkerLength, 0));
-        painter.setPen(numberPen);
-        painter.rotate(-90);
-        painter.drawText(QPointF(-fontMetrics.horizontalAdvance(numberText) / 2.0, 0),
-                numberText);
-        painter.restore();
+    const qreal first = qFloor(toUnit(rectangle.top()) / separation) * separation - separation;
+    const qreal last = toUnit(rectangle.bottom()) + separation;
 
-        // start to draw secondary marks following the primary mark
+    const qreal left = rectangle.left() + 1;
+    const qreal right = rectangle.right();
+    for (qreal n = first; n <= last; n += separation) {
+        const qreal y = qRound(toY(n));
         painter.setPen(markerPen);
-
-        int yQuarterMark1 = qRound(qreal(y + pixelSeparation / 4.0));
-        if (yQuarterMark1 > rulerEnd)
-            break;
-        painter.drawLine(QPointF(rectangle.right() - 1, yQuarterMark1),
-                QPointF(rectangle.right() - quarterStepMarkerLength, yQuarterMark1));
-
-        int yHalfMark = qRound(qreal(y + pixelSeparation / 2.0));
-        if (yHalfMark > rulerEnd)
-            break;
-        painter.drawLine(QPointF(rectangle.right() - 1, yHalfMark),
-                QPointF(rectangle.right() - halfStepMarkerLength, yHalfMark));
-
-        int yQuarterMark2 = qRound(qreal(y + 3.0 * pixelSeparation / 4.0));
-        if (yQuarterMark2 > rulerEnd)
-            break;
-        painter.drawLine(QPointF(rectangle.right() - 1, yQuarterMark2),
-                QPointF(rectangle.right() - quarterStepMarkerLength, yQuarterMark2));
+        painter.drawLine(QPointF(left, y), QPointF(right, y));
+        for (int i = 1; i < divisions; ++i) {
+            const qreal ym = qRound(toY(n + separation * i / divisions));
+            const bool half = divisions % 2 == 0 && i == divisions / 2;
+            const int len = half ? halfStepMarkerLength : quarterStepMarkerLength;
+            painter.drawLine(QPointF(right - len, ym), QPointF(right, ym));
+        }
+        painter.setPen(numberPen);
+        const QString label = rulerLabel(n);
+        for (int i = 0; i < label.size(); ++i) {
+            painter.drawText(QPointF(left + 1, y + 2 + (i + 1) * lineHeight), QString(label[i]));
+        }
     }
 
     // Draw the mouse indicator
     const int mouseCoord = d->mouseCoordinate + d->offset;
     if (d->selected == KoRulerPrivate::None || d->selected == KoRulerPrivate::HotSpot) {
-        const qreal left = rectangle.left() + 1;
-        const qreal right = rectangle.right() -1;
-        if (d->selected == KoRulerPrivate::None
-                && d->showMousePosition
-                && d->mouseCoordinate > 0
-                && d->mouseCoordinate < rulerLengthPixel)
-            painter.drawLine(QPointF(left, mouseCoord), QPointF(right, mouseCoord));
+        painter.setPen(markerPen);
+        if (d->selected == KoRulerPrivate::None && d->showMousePosition)
+            painter.drawLine(QPointF(left, mouseCoord), QPointF(right - 1, mouseCoord));
         foreach (const KoRulerPrivate::HotSpotData & hp, d->hotspots) {
             const qreal y = d->viewConverter->documentToViewY(hp.position) + d->offset;
-            painter.drawLine(QPointF(left, y), QPointF(right, y));
+            painter.drawLine(QPointF(left, y), QPointF(right - 1, y));
         }
     }
 }
@@ -592,8 +512,9 @@ QSize VerticalPaintingStrategy::sizeHint()
     const QFontMetrics fm(QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont));
     const int digitsHeight = fm.ascent() + 1; // +1 for baseline
     const int minimum = digitsHeight + fullStepMarkerLength + 2*measurementTextAboveBelowMargin;
+    const int stacked = fm.horizontalAdvance(QLatin1Char('0')) + quarterStepMarkerLength + 6;
 
-    return QSize(minimum, 0);
+    return QSize(qMax(minimum, stacked), 0);
 }
 
 
