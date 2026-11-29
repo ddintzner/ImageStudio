@@ -426,8 +426,8 @@ private:
 namespace {
 
 // ImageStudio: Photoshop-style tabs for docked panels (Layers / Channels /
-// Paths and so on). Sizes are logical pixels, so Windows display scaling
-// enlarges them the same way it enlarges Photoshop's tabs. The active tab
+// Paths and so on). Sized to match Photoshop's tabs at 100% scaling with
+// the Medium UI font: large, easy-to-hit targets. The active tab
 // takes the panel's own gray with no border under it, so it reads as part
 // of the panel; the inactive tabs sit on a
 // darker strip. QMainWindow creates these tab bars lazily as panels are
@@ -461,9 +461,9 @@ public:
             QTabBar::tab {
                 background: %1; color: %4;
                 border: none; margin: 0px;
-                min-height: 26px;
-                padding: 0px 12px 0px 12px;
-                font-weight: bold; font-size: 12px;
+                min-height: 44px;
+                padding: 0px 22px 0px 22px;
+                font-weight: bold; font-size: 14px;
             }
             QTabBar::tab:!selected { border-right: 1px solid %5; }
             QTabBar::tab:selected { background: %2; color: %3; }
