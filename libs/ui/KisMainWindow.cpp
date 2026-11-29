@@ -513,6 +513,15 @@ private:
     int m_topInset;
 };
 
+// PanelOutline has no Q_OBJECT, so QObject::findChild can't look it up
+PanelOutline *findPanelOutline(QWidget *parent)
+{
+    Q_FOREACH (QObject *child, parent->children()) {
+        if (PanelOutline *outline = dynamic_cast<PanelOutline *>(child)) return outline;
+    }
+    return nullptr;
+}
+
 class DockTabBarStyler : public QObject
 {
 public:
@@ -564,7 +573,7 @@ private:
         const int w = 28;
         button->setGeometry(bar->width() - w - 2, HeaderHeight, w, bar->height() - HeaderHeight);
         button->setVisible(panelMenu(dockForTab(bar, bar->currentIndex())) != nullptr);
-        if (PanelOutline *outline = bar->findChild<PanelOutline *>(QString(), Qt::FindDirectChildrenOnly)) {
+        if (PanelOutline *outline = findPanelOutline(bar)) {
             outline->sync();
         }
         button->raise();
@@ -767,7 +776,7 @@ protected:
             if (QTabBar *bar = qobject_cast<QTabBar *>(ce->child())) {
                 style(bar);
             } else if (QDockWidget *dock = qobject_cast<QDockWidget *>(ce->child())) {
-                if (!dock->findChild<PanelOutline *>(QString(), Qt::FindDirectChildrenOnly)) {
+                if (!findPanelOutline(dock)) {
                     new PanelOutline(dock, PanelOutline::PanelBody);
                     dock->installEventFilter(this);
                 }
@@ -784,7 +793,7 @@ protected:
             // Keep the outline on top of the panel's contents and sized to it.
             if (event->type() == QEvent::Resize || event->type() == QEvent::Show
                 || event->type() == QEvent::ChildAdded) {
-                if (PanelOutline *outline = dock->findChild<PanelOutline *>(QString(), Qt::FindDirectChildrenOnly)) {
+                if (PanelOutline *outline = findPanelOutline(dock)) {
                     outline->sync();
                 }
             }
