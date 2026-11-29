@@ -8,6 +8,7 @@
 */
 
 #include "KisMainWindow.h"
+#include "kis_action_registry.h"
 
 #include <KoConfig.h>
 
@@ -198,6 +199,7 @@ public:
         , windowMenu(new KActionMenu(i18nc("@action:inmenu", "&Window"), parent))
         , documentMenu(new KActionMenu(i18nc("@action:inmenu", "New &View"), parent))
         , workspaceMenu(new KActionMenu(i18nc("@action:inmenu", "Wor&kspace"), parent))
+        , arrangeMenu(new KActionMenu(i18nc("@action:inmenu", "&Arrange"), parent))
         , welcomePage(new KisWelcomePageWidget(parent))
         , widgetStack(new QStackedWidget(parent))
         , mdiArea(new QMdiArea(parent))
@@ -289,6 +291,7 @@ public:
     KActionMenu *windowMenu {nullptr};
     KActionMenu *documentMenu {nullptr};
     KActionMenu *workspaceMenu {nullptr};
+    KActionMenu *arrangeMenu {nullptr};
 
     KisKHelpMenu *helpMenu  {nullptr};
 
@@ -651,6 +654,18 @@ KisMainWindow::KisMainWindow(QUuid uuid)
 
     // Make sure the python plugins create their actions in time
     KisPart::instance()->notifyMainWindowIsBeingCreated(this);
+
+    // Photoshop-style commands that are not built yet: they are listed in
+    // imagestudio_planned.action and show in the menus greyed out, so the
+    // menu layout stays fixed as they are implemented. A real action with
+    // the same name always wins.
+    Q_FOREACH (const QString &name, KisActionRegistry::instance()->actionNamesWithPrefix(QStringLiteral("is_planned_"))) {
+        if (!actionCollection()->action(name)) {
+            QAction *planned = KisActionRegistry::instance()->makeQAction(name, this);
+            planned->setEnabled(false);
+            actionCollection()->addAction(name, planned);
+        }
+    }
 
     // If we have customized the toolbars, load that first
     setLocalXMLFile(KoResourcePaths::locateLocal("data", "krita5.xmlgui"));
@@ -2776,13 +2791,26 @@ void KisMainWindow::windowFocused()
 
 void KisMainWindow::updateWindowMenu()
 {
+    // Photoshop order: Arrange, Workspace, the panels (alphabetical), then
+    // the open documents.
     QMenu *menu = d->windowMenu->menu();
     menu->clear();
 
+    QMenu *arrangeMenu = d->arrangeMenu->menu();
+    arrangeMenu->clear();
+    menu->addAction(d->arrangeMenu);
+    if (d->mdiArea->viewMode() == QMdiArea::SubWindowView) {
+        arrangeMenu->addAction(d->mdiCascade);
+        arrangeMenu->addAction(d->mdiTile);
+        arrangeMenu->addSeparator();
+    }
+    arrangeMenu->addAction(d->mdiNextWindow);
+    arrangeMenu->addAction(d->mdiPreviousWindow);
+    arrangeMenu->addSeparator();
 #ifndef Q_OS_ANDROID
-    menu->addAction(d->newWindow);
+    arrangeMenu->addAction(d->newWindow);
 #endif
-    menu->addAction(d->documentMenu);
+    arrangeMenu->addAction(d->documentMenu);
 
     QMenu *docMenu = d->documentMenu->menu();
     docMenu->clear();
@@ -2867,16 +2895,13 @@ void KisMainWindow::updateWindowMenu()
     //    workspaceMenu->addAction(i18nc("@action:inmenu", "&Delete Workspace..."));
 
     menu->addSeparator();
-    menu->addAction(d->close);
-    menu->addAction(d->closeAll);
-    if (d->mdiArea->viewMode() == QMdiArea::SubWindowView) {
-        menu->addSeparator();
-        menu->addAction(d->mdiTile);
-        menu->addAction(d->mdiCascade);
+    // Panels (dockers) in alphabetical order, as in Photoshop's Window menu.
+    Q_FOREACH (QAction *panelAction, d->dockWidgetMenu->menu()->actions()) {
+        menu->addAction(panelAction);
     }
     menu->addSeparator();
-    menu->addAction(d->mdiNextWindow);
-    menu->addAction(d->mdiPreviousWindow);
+    menu->addAction(d->toggleDockers);
+    menu->addAction(d->toggleDockerTitleBars);
     menu->addSeparator();
 
     QList<QMdiSubWindow *> windows = d->mdiArea->subWindowList();
