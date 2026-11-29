@@ -31,6 +31,7 @@
 #include <QPointer>
 #include <KisSignalMapper.h>
 #include <QTabBar>
+#include <QChildEvent>
 #include <QMoveEvent>
 #include <QUrl>
 #include <QMessageBox>
@@ -422,6 +423,64 @@ private:
     QMdiArea *mdi;
 };
 
+namespace {
+
+// ImageStudio: Photoshop-style tabs for docked panels (Layers / Channels /
+// Paths and so on). The active tab takes the panel's own gray with no border
+// under it, so it reads as part of the panel; the inactive tabs sit on a
+// darker strip. QMainWindow creates these tab bars lazily as panels are
+// tabbed together, so they are styled as they appear.
+class DockTabBarStyler : public QObject
+{
+public:
+    explicit DockTabBarStyler(QMainWindow *window)
+        : QObject(window)
+    {
+        window->installEventFilter(this);
+    }
+
+    static void style(QTabBar *bar)
+    {
+        if (!bar || bar->property("imagestudioDockTabs").toBool()) return;
+        bar->setProperty("imagestudioDockTabs", true);
+        bar->setDrawBase(false);
+        bar->setExpanding(false);
+        bar->setElideMode(Qt::ElideNone);
+
+        const QPalette pal = qApp->palette();
+        const QColor panel = pal.color(QPalette::Window);
+        const QColor strip = panel.darker(127);
+        const QColor activeText = pal.color(QPalette::WindowText);
+        const QColor inactiveText = pal.color(QPalette::Disabled, QPalette::WindowText);
+
+        bar->setStyleSheet(QStringLiteral(R"(
+            QTabBar { background: %1; border: none; }
+            QTabBar::tab {
+                background: %1; color: %4;
+                border: none; margin: 0px;
+                padding: 4px 10px 4px 10px;
+                font-weight: bold; font-size: 11px;
+            }
+            QTabBar::tab:selected { background: %2; color: %3; }
+            QTabBar::tab:!selected:hover { color: %3; }
+        )").arg(strip.name(), panel.name(), activeText.name(), inactiveText.name()));
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::ChildAdded || event->type() == QEvent::ChildPolished) {
+            QChildEvent *ce = static_cast<QChildEvent *>(event);
+            if (QTabBar *bar = qobject_cast<QTabBar *>(ce->child())) {
+                style(bar);
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+};
+
+} // namespace
+
 KisMainWindow::KisMainWindow(QUuid uuid)
     : KXmlGuiWindow()
     , d(new Private(this, uuid))
@@ -445,6 +504,7 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     setStandardToolBarMenuEnabled(true);
     setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
     setDockNestingEnabled(true);
+    new DockTabBarStyler(this);
 #ifdef Q_OS_ANDROID
     // On Android, the animations for docks and menus are not only slow, but
     // also can cause crashes in some circumstances. Turning them off feels
