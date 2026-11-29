@@ -32,6 +32,7 @@
 #include <KisSignalMapper.h>
 #include <QTabBar>
 #include <QChildEvent>
+#include <QToolButton>
 #include <QMoveEvent>
 #include <QUrl>
 #include <QMessageBox>
@@ -437,11 +438,56 @@ class DockTabBarStyler : public QObject
 public:
     explicit DockTabBarStyler(QMainWindow *window)
         : QObject(window)
+        , m_window(window)
     {
         window->installEventFilter(this);
     }
 
-    static void style(QTabBar *bar)
+private:
+    // QMainWindow stores the QDockWidget pointer as the tab's data; fall
+    // back to matching the title if that ever changes.
+    QDockWidget *dockForTab(QTabBar *bar, int index) const
+    {
+        if (index < 0) return nullptr;
+        const QList<QDockWidget *> docks = m_window->findChildren<QDockWidget *>();
+        const quintptr id = bar->tabData(index).value<quintptr>();
+        Q_FOREACH (QDockWidget *dock, docks) {
+            if (id && quintptr(dock) == id) return dock;
+        }
+        Q_FOREACH (QDockWidget *dock, docks) {
+            if (dock->windowTitle() == bar->tabText(index)) return dock;
+        }
+        return nullptr;
+    }
+
+    // Panels expose their flyout menu as a QObject* property
+    // "imagestudioPanelMenu" (a QMenu) on the dock or on its widget.
+    static QMenu *panelMenu(QDockWidget *dock)
+    {
+        if (!dock) return nullptr;
+        QMenu *menu = qobject_cast<QMenu *>(dock->property("imagestudioPanelMenu").value<QObject *>());
+        if (!menu && dock->widget()) {
+            menu = qobject_cast<QMenu *>(dock->widget()->property("imagestudioPanelMenu").value<QObject *>());
+        }
+        return menu;
+    }
+
+    QToolButton *menuButton(QTabBar *bar) const
+    {
+        return bar->findChild<QToolButton *>(QStringLiteral("imagestudioPanelMenuButton"), Qt::FindDirectChildrenOnly);
+    }
+
+    void placeMenuButton(QTabBar *bar)
+    {
+        QToolButton *button = menuButton(bar);
+        if (!button) return;
+        const int w = 28;
+        button->setGeometry(bar->width() - w - 2, 0, w, bar->height());
+        button->setVisible(panelMenu(dockForTab(bar, bar->currentIndex())) != nullptr);
+        button->raise();
+    }
+
+    void style(QTabBar *bar)
     {
         if (!bar || bar->property("imagestudioDockTabs").toBool()) return;
         bar->setProperty("imagestudioDockTabs", true);
@@ -469,19 +515,47 @@ public:
             QTabBar::tab:selected { background: %2; color: %3; }
             QTabBar::tab:!selected:hover { color: %3; }
         )").arg(strip.name(), panel.name(), activeText.name(), inactiveText.name(), divider.name()));
+
+        // Panel menu button pinned to the right end of the strip, like
+        // Photoshop's. It opens the menu of the panel in the current tab.
+        QToolButton *button = new QToolButton(bar);
+        button->setObjectName(QStringLiteral("imagestudioPanelMenuButton"));
+        button->setAutoRaise(true);
+        button->setText(QString(QChar(0x2261)));
+        button->setToolTip(i18nc("@info:tooltip", "Panel menu"));
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setStyleSheet(QStringLiteral("QToolButton { border: none; background: transparent; font-size: 16px; color: %1; }"
+                                             " QToolButton:hover { color: %2; }")
+                                  .arg(inactiveText.name(), activeText.name()));
+        QObject::connect(button, &QToolButton::clicked, bar, [this, bar, button]() {
+            if (QMenu *menu = panelMenu(dockForTab(bar, bar->currentIndex()))) {
+                menu->popup(button->mapToGlobal(QPoint(0, button->height())));
+            }
+        });
+        QObject::connect(bar, &QTabBar::currentChanged, bar, [this, bar]() { placeMenuButton(bar); });
+        bar->installEventFilter(this);
+        placeMenuButton(bar);
     }
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (event->type() == QEvent::ChildAdded || event->type() == QEvent::ChildPolished) {
+        if (watched == m_window
+            && (event->type() == QEvent::ChildAdded || event->type() == QEvent::ChildPolished)) {
             QChildEvent *ce = static_cast<QChildEvent *>(event);
             if (QTabBar *bar = qobject_cast<QTabBar *>(ce->child())) {
                 style(bar);
             }
+        } else if (QTabBar *bar = qobject_cast<QTabBar *>(watched)) {
+            if (event->type() == QEvent::Resize || event->type() == QEvent::Show) {
+                placeMenuButton(bar);
+            }
         }
         return QObject::eventFilter(watched, event);
     }
+
+private:
+    QMainWindow *m_window {nullptr};
 };
 
 } // namespace
