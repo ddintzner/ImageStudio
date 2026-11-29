@@ -324,7 +324,7 @@ TipResult translateTip(const QVariantMap &tip, qreal spacing, const KisAbrPreset
 
             QDomDocument doc;
             QDomElement brush = doc.createElement("Brush");
-            brush.setAttribute("type", "abr_brush");
+            brush.setAttribute("type", info.brushType.isEmpty() ? QString("abr_brush") : info.brushType);
             brush.setAttribute("BrushVersion", "2");
             brush.setAttribute("filename", info.filename);
             brush.setAttribute("name", info.filename);
@@ -822,4 +822,46 @@ QDomDocument KisAbrPresetTranslator::toPresetXml(const Result &result)
         root.appendChild(param);
     }
     return doc;
+}
+
+QString KisAbrPresetTranslator::blendModeForCompositeOp(const QString &compositeOp)
+{
+    static const QStringList keys {
+        "Nrml", "Dslv", "Bhnd", "Clar", "Drkn", "Mltp", "CBrn", "linearBurn", "darkerColor",
+        "Lghn", "Scrn", "CDdg", "linearDodge", "lighterColor", "Ovrl", "SftL", "HrdL",
+        "vividLight", "linearLight", "pinLight", "hardMix", "Dfrn", "Xclu", "Sbtr", "divide",
+        "H   ", "Strt", "Clr ", "Lmns",
+    };
+    Q_FOREACH (const QString &key, keys) {
+        if (compositeOpForBlendMode(key) == compositeOp) {
+            return key;
+        }
+    }
+    return QString();
+}
+
+int KisAbrPresetTranslator::textureModeForBlendMode(const QString &mode, bool *supported)
+{
+    bool ok = true;
+    const int result = texturingModeForBlendMode(mode, &ok);
+    if (supported) *supported = ok;
+    return result;
+}
+
+QString KisAbrPresetTranslator::dualBrushOpForBlendMode(const QString &mode, bool *supported)
+{
+    bool ok = true;
+    const QString result = maskingOpForBlendMode(mode, &ok);
+    if (supported) *supported = ok;
+    return result;
+}
+
+QStringList KisAbrPresetTranslator::textureBlendModes()
+{
+    return {"Mltp", "Sbtr", "Drkn", "Ovrl", "CDdg", "CBrn", "linearBurn", "hardMix", "linearHeight", "Hght"};
+}
+
+QStringList KisAbrPresetTranslator::dualBrushBlendModes()
+{
+    return {"Mltp", "Drkn", "Ovrl", "CDdg", "CBrn", "linearBurn", "hardMix", "linearHeight"};
 }

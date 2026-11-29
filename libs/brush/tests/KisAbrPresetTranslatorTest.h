@@ -25,6 +25,12 @@ private Q_SLOTS:
     void testDualBrushColorAndTexture();
     void testMissingTip();
     void testPresetXml();
+
+    void testModelRoundTrip();
+    void testModelDetectsEdits();
+    void testModelFromProperties();
+    void testSameValue();
+    void testDefaultModel();
 };
 
 #endif

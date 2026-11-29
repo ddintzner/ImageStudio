@@ -12,6 +12,7 @@
 #include "KisAbrDescriptorReader.h"
 #include "KisAbrFile.h"
 #include "KisAbrPresetTranslator.h"
+#include "KisBrushSettingsModel.h"
 
 #include <KisGlobalResourcesInterface.h>
 #include <KoPattern.h>
@@ -577,8 +578,10 @@ void KisAbrBrushCollection::loadPresets(const QByteArray &descSection, const QMa
 
     const QVariantList presets = KisAbrDescriptor::list(desc, "Brsh");
     for (int i = 0; i < presets.size(); i++) {
+        // the panel model is saved with the preset, so the Brush Settings
+        // panel shows the brush exactly as it was in the file
         KisAbrPresetTranslator::Result result =
-            KisAbrPresetTranslator::translate(presets[i].toMap(), tipResolver, patternResolver);
+            KisBrushSettingsModel::toProperties(presets[i].toMap(), tipResolver, patternResolver);
         if (!result.valid) {
             warnKrita << "ABR" << filename() << ": preset" << i + 1 << "skipped:" << result.notes;
             continue;

@@ -14,6 +14,7 @@
 #include <KisAbrDescriptorReader.h>
 #include <KisAbrFile.h>
 #include <KisAbrPresetTranslator.h>
+#include <KisBrushSettingsModel.h>
 
 #ifndef FILES_DATA_DIR
 #error "FILES_DATA_DIR not set. A directory with the data used for testing the importing of files in krita"
@@ -43,16 +44,21 @@ QVariantList readPresets()
     return KisAbrDescriptor::list(desc, "Brsh");
 }
 
-KisAbrPresetTranslator::Result translate(int index)
+/// tips of the test file, by sample UUID or by the panel's resource id
+KisAbrPresetTranslator::TipResolver testTips()
 {
     const KisAbrFile::Contents contents = readTestFile();
 
-    auto tips = [contents](const QString &id) {
+    return [contents](const QString &id) {
+        QString filename;
+        const bool isResource = KisBrushSettingsModel::parseResourceId(id, nullptr, &filename);
+
         KisAbrPresetTranslator::TipInfo info;
         for (int i = 0; i < contents.samples.size(); i++) {
-            if (contents.samples[i].id == id) {
+            const QString name = QString("abr_dynamics_test_%1").arg(i + 1);
+            if (isResource ? filename == name : contents.samples[i].id == id) {
                 info.valid = true;
-                info.filename = QString("abr_dynamics_test_%1").arg(i + 1);
+                info.filename = name;
                 info.md5sum = "0123";
                 info.image = contents.samples[i].image;
                 info.size = info.image.size();
@@ -60,20 +66,44 @@ KisAbrPresetTranslator::Result translate(int index)
         }
         return info;
     };
+}
 
-    auto patterns = [](const QString &id, const QString &name) {
+KisAbrPresetTranslator::PatternResolver testPatterns()
+{
+    return [](const QString &id, const QString &name) {
         KisAbrPresetTranslator::PatternInfo info;
-        if (id == PatternId) {
+        const QString filename = "abr_dynamics_test_" + PatternId + ".pat";
+        QString resourceFile;
+        if (id == PatternId || (KisBrushSettingsModel::parseResourceId(id, nullptr, &resourceFile) && resourceFile == filename)) {
             info.valid = true;
             info.name = name;
-            info.filename = "abr_dynamics_test_" + id + ".pat";
+            info.filename = filename;
             info.md5sum = "4567";
             info.data = "pattern data";
         }
         return info;
     };
+}
 
-    return KisAbrPresetTranslator::translate(readPresets().value(index).toMap(), tips, patterns);
+/// what the reverse translation knows about tips: their size
+KisBrushSettingsModel::TipLookup testTipLookup()
+{
+    const KisAbrPresetTranslator::TipResolver tips = testTips();
+    return [tips](const QString &md5sum, const QString &filename) {
+        return tips(KisBrushSettingsModel::resourceId(md5sum, filename));
+    };
+}
+
+KisAbrPresetTranslator::Result translate(int index)
+{
+    return KisAbrPresetTranslator::translate(readPresets().value(index).toMap(), testTips(), testPatterns());
+}
+
+KisBrushSettingsModel::PropertyGetter getter(const QMap<QString, QString> &properties)
+{
+    return [properties](const QString &key) {
+        return properties.contains(key) ? QVariant(properties.value(key)) : QVariant();
+    };
 }
 
 /// the <curve> of the sensor @p id in a "...Sensor" property, or "" if absent
@@ -342,6 +372,183 @@ void KisAbrPresetTranslatorTest::testPresetXml()
     QCOMPARE(root.attribute("paintopid"), QString("paintbrush"));
     QCOMPARE(root.attribute("name"), QString("Shape Dynamics"));
     QCOMPARE(root.elementsByTagName("param").size(), r.properties.size());
+}
+
+void KisAbrPresetTranslatorTest::testModelRoundTrip()
+{
+    for (int i = 0; i < 4; i++) {
+        const QVariantMap preset = readPresets().value(i).toMap();
+        const KisAbrPresetTranslator::Result r = KisBrushSettingsModel::toProperties(preset, testTips(), testPatterns());
+        QVERIFY(r.valid);
+        QVERIFY(r.properties.contains(KisBrushSettingsModel::ModelProperty));
+
+        // the saved model still matches the preset, and has the tips by resource id
+        QVariantMap model;
+        QVERIFY(KisBrushSettingsModel::savedModel(getter(r.properties), testTips(), testPatterns(), &model));
+        QCOMPARE(model.value("Nm  ").toString(), preset.value("Nm  ").toString());
+
+        const QVariantMap tip = model.value("Brsh").toMap();
+        if (tip.value("_class") == "sampledBrush") {
+            QVERIFY(tip.value("sampledData").toString().startsWith("krita:0123:abr_dynamics_test_"));
+        }
+
+        // translating the saved model gives the same preset again
+        const KisAbrPresetTranslator::Result again = KisBrushSettingsModel::toProperties(model, testTips(), testPatterns());
+        for (auto it = r.properties.constBegin(); it != r.properties.constEnd(); ++it) {
+            if (it.key() == KisBrushSettingsModel::ModelProperty) continue;
+            QVERIFY2(KisBrushSettingsModel::sameValue(it.value(), again.properties.value(it.key())),
+                     qPrintable(QString("preset %1, %2: %3 vs %4").arg(i).arg(it.key(), it.value(), again.properties.value(it.key()))));
+        }
+    }
+}
+
+void KisAbrPresetTranslatorTest::testModelDetectsEdits()
+{
+    const QVariantMap preset = readPresets().value(1).toMap();
+    KisAbrPresetTranslator::Result r = KisBrushSettingsModel::toProperties(preset, testTips(), testPatterns());
+
+    // Krita writes the same values in its own format: still the same brush
+    r.properties["SizeValue"] = "1.0000";
+    r.properties["PaintOpAction"] = "2.0";
+    QVariantMap model;
+    QVERIFY(KisBrushSettingsModel::savedModel(getter(r.properties), testTips(), testPatterns(), &model));
+
+    // the size option was changed in Krita's own brush editor
+    r.properties["PressureSize"] = "false";
+    QVERIFY(!KisBrushSettingsModel::savedModel(getter(r.properties), testTips(), testPatterns(), &model));
+
+    // the panel then rebuilds the model from the settings
+    model = KisBrushSettingsModel::modelForPreset(getter(r.properties), testTips(), testPatterns(), testTipLookup());
+    QCOMPARE(model.value("szVr").toMap().value("bVTy").toInt(), int(KisBrushSettingsModel::ControlOff));
+    QCOMPARE(model.value("angleDynamics").toMap().value("bVTy").toInt(), int(KisBrushSettingsModel::ControlDirection));
+}
+
+void KisAbrPresetTranslatorTest::testModelFromProperties()
+{
+    using namespace KisBrushSettingsModel;
+
+    // translate each test preset, drop the saved model and read it back
+    auto rebuild = [](int index) {
+        KisAbrPresetTranslator::Result r = translate(index);
+        r.properties.remove(ModelProperty);
+        return fromProperties(getter(r.properties), testTipLookup());
+    };
+    auto dyn = [](const QVariantMap &model, const QString &key, const QString &field) {
+        return model.value(key).toMap().value(field).toDouble();
+    };
+
+    {   // Shape Dynamics
+        const QVariantMap m = rebuild(1);
+        const QVariantMap tip = m.value("Brsh").toMap();
+        QCOMPARE(tip.value("_class").toString(), QString("sampledBrush"));
+        QCOMPARE(tip.value("sampledData").toString(), resourceId("0123", "abr_dynamics_test_1"));
+        QCOMPARE(qRound(tip.value("Dmtr").toDouble()), 60);
+        QCOMPARE(qRound(tip.value("Spcn").toDouble()), 10);
+        QCOMPARE(qRound(tip.value("Angl").toDouble()), 30);
+        QCOMPARE(qRound(tip.value("Rndn").toDouble()), 50);
+        QCOMPARE(tip.value("flipY").toBool(), true);
+
+        QVERIFY(m.value("useTipDynamics").toBool());
+        QCOMPARE(dyn(m, "szVr", "bVTy"), 2.0);
+        QCOMPARE(qRound(dyn(m, "szVr", "jitter")), 20);
+        QCOMPARE(qRound(m.value("minimumDiameter").toDouble()), 25);
+        QCOMPARE(dyn(m, "angleDynamics", "bVTy"), 6.0);
+        QCOMPARE(qRound(dyn(m, "angleDynamics", "jitter")), 10);
+        QCOMPARE(qRound(dyn(m, "roundnessDynamics", "jitter")), 50);
+        QCOMPARE(m.value("flipX").toBool(), true);
+        QCOMPARE(m.value("flipY").toBool(), false);
+    }
+
+    {   // Scattering, Transfer and the other sections
+        const QVariantMap m = rebuild(2);
+        QVERIFY(m.value("useScatter").toBool());
+        QCOMPARE(qRound(dyn(m, "scatterDynamics", "jitter")), 200);
+        QCOMPARE(dyn(m, "scatterDynamics", "bVTy"), 2.0);
+        QCOMPARE(m.value("bothAxes").toBool(), false);
+        QCOMPARE(m.value("Cnt ").toInt(), 4);
+        QCOMPARE(qRound(dyn(m, "countDynamics", "jitter")), 50);
+
+        QVERIFY(m.value("usePaintDynamics").toBool());
+        QCOMPARE(dyn(m, "opVr", "bVTy"), 2.0);
+        QCOMPARE(qRound(dyn(m, "opVr", "Mnm ")), 10);
+        QCOMPARE(qRound(dyn(m, "prVr", "jitter")), 40);
+        QCOMPARE(qRound(m.value("toolOptions").toMap().value("Opct").toDouble()), 80);
+        QCOMPARE(m.value("toolOptions").toMap().value("Md  ").toString(), QString("Mltp"));
+
+        QVERIFY(m.value("Wtdg").toBool());
+        QVERIFY(m.value("Nose").toBool());
+        QVERIFY(m.value("Rpt ").toBool());
+        QVERIFY(m.value("useBrushPose").toBool());
+        QCOMPARE(m.value("brushPoseTiltX").toInt(), 50);
+        QCOMPARE(qRound(m.value("brushPosePressure").toDouble()), 40);
+        QVERIFY(m.value("overridePosePressure").toBool());
+    }
+
+    {   // Dual Brush, Color Dynamics and Texture
+        const QVariantMap m = rebuild(3);
+        const QVariantMap dual = m.value("dualBrush").toMap();
+        QVERIFY(dual.value("useDualBrush").toBool());
+        QCOMPARE(dual.value("BlnM").toString(), QString("CBrn"));
+        QCOMPARE(qRound(dual.value("Brsh").toMap().value("Dmtr").toDouble()), 25);
+        QCOMPARE(qRound(dual.value("Spcn").toDouble()), 30);
+        QCOMPARE(qRound(dual.value("scatterDynamics").toMap().value("jitter").toDouble()), 100);
+        QVERIFY(dual.value("Flip").toBool());
+
+        QVERIFY(m.value("useColorDynamics").toBool());
+        QCOMPARE(m.value("colorDynamicsPerTip").toBool(), false);
+        QCOMPARE(qRound(dyn(m, "clVr", "jitter")), 50);
+        QCOMPARE(qRound(m.value("H   ").toDouble()), 20);
+        QCOMPARE(qRound(m.value("Strt").toDouble()), 10);
+        QCOMPARE(qRound(m.value("Brgh").toDouble()), 30);
+        QCOMPARE(m.value("purity").toInt(), -20);
+
+        QVERIFY(m.value("useTexture").toBool());
+        QCOMPARE(m.value("textureBlendMode").toString(), QString("linearHeight"));
+        QCOMPARE(qRound(m.value("textureScale").toDouble()), 50);
+        QCOMPARE(qRound(m.value("textureDepth").toDouble()), 70);
+        QCOMPARE(qRound(m.value("minimumDepth").toDouble()), 20);
+        QCOMPARE(m.value("textureBrightness").toInt(), 30);
+        QCOMPARE(m.value("textureContrast").toInt(), 50);
+        QVERIFY(m.value("InvT").toBool());
+        QCOMPARE(m.value("Txtr").toMap().value("Idnt").toString(),
+                 resourceId("4567", "abr_dynamics_test_" + PatternId + ".pat"));
+
+        // a computed round tip comes back as one
+        const QVariantMap tip = m.value("Brsh").toMap();
+        QCOMPARE(tip.value("_class").toString(), QString("computedBrush"));
+        QCOMPARE(qRound(tip.value("Dmtr").toDouble()), 50);
+        QCOMPARE(qRound(tip.value("Hrdn").toDouble()), 100);
+    }
+}
+
+void KisAbrPresetTranslatorTest::testSameValue()
+{
+    using KisBrushSettingsModel::sameValue;
+    QVERIFY(sameValue("0.5", "0.50000"));
+    QVERIFY(sameValue("2", "2.0"));
+    QVERIFY(!sameValue("0.5", "0.6"));
+    QVERIFY(sameValue("true", "true"));
+    QVERIFY(!sameValue("true", "false"));
+    QVERIFY(sameValue("<params id=\"pressure\"><curve>0,0;1,1;</curve></params>",
+                      "<!DOCTYPE params>\n<params id=\"pressure\">\n <curve>0,0;1,1.0;</curve>\n</params>\n"));
+    QVERIFY(!sameValue("<params id=\"pressure\"><curve>0,0;1,1;</curve></params>",
+                       "<params id=\"fuzzy\"><curve>0,0;1,1;</curve></params>"));
+}
+
+void KisAbrPresetTranslatorTest::testDefaultModel()
+{
+    const QVariantMap model = KisBrushSettingsModel::defaultModel();
+    const KisAbrPresetTranslator::Result r = KisBrushSettingsModel::toProperties(model, testTips(), testPatterns());
+    QVERIFY(r.valid);
+    QCOMPARE(brushDefinition(r).attribute("type"), QString("auto_brush"));
+    QCOMPARE(r.properties["PressureSize"], QString("false"));
+    QCOMPARE(r.properties["MaskingBrush/Enabled"], QString("false"));
+    QCOMPARE(r.properties["Texture/Pattern/Enabled"], QString("false"));
+    QVERIFY(r.notes.isEmpty());
+
+    for (int s = KisBrushSettingsModel::ShapeDynamics; s < KisBrushSettingsModel::SectionCount; s++) {
+        QVERIFY(!KisBrushSettingsModel::isSectionEnabled(model, KisBrushSettingsModel::Section(s)));
+    }
 }
 
 SIMPLE_TEST_MAIN(KisAbrPresetTranslatorTest)

@@ -55,7 +55,8 @@ public:
     /// a brush tip from the `samp` section, as registered in Krita
     struct TipInfo {
         bool valid {false};
-        QString filename;  ///< resource filename of the KisAbrBrush
+        QString filename;  ///< resource filename of the brush tip
+        QString brushType {"abr_brush"};  ///< brush factory id: abr_brush, gbr_brush, png_brush, svg_brush...
         QString md5sum;
         QSize size;        ///< native size of the tip image
         QImage image;      ///< used for the preset thumbnail
@@ -90,6 +91,19 @@ public:
 
     /// Krita composite op for a Photoshop blend mode key ("Mltp", ...)
     static QString compositeOpForBlendMode(const QString &mode);
+
+    /// Photoshop blend mode key for a Krita composite op, empty if there is none
+    static QString blendModeForCompositeOp(const QString &compositeOp);
+
+    /// Krita texturing mode (KisTextureOptionData::TexturingMode) for a Texture blend mode
+    static int textureModeForBlendMode(const QString &mode, bool *supported = nullptr);
+
+    /// Krita masking composite op for a Dual Brush blend mode
+    static QString dualBrushOpForBlendMode(const QString &mode, bool *supported = nullptr);
+
+    /// the blend modes of the Texture and Dual Brush sections, in Photoshop's order
+    static QStringList textureBlendModes();
+    static QStringList dualBrushBlendModes();
 };
 
 #endif // KIS_ABR_PRESET_TRANSLATOR_H
