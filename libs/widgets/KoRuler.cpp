@@ -139,6 +139,34 @@ int rulerDivisions(qreal pixelSeparation)
     return 1;
 }
 
+/// ImageStudio ruler fonts: small, with the vertical one a step smaller
+QFont rulerFont(bool vertical)
+{
+    QFont f = QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont);
+    f.setPixelSize(vertical ? 9 : 10);
+    return f;
+}
+
+/// Ruler colours, a little darker than the panel, as in the classic editor
+QColor rulerBackground(const QWidget *ruler)
+{
+    return ruler->palette().color(QPalette::Window).darker(125);
+}
+
+QColor rulerNumberColor(const QWidget *ruler)
+{
+    const QColor t = ruler->palette().color(QPalette::Text);
+    const QColor b = rulerBackground(ruler);
+    return QColor((t.red() * 3 + b.red()) / 4, (t.green() * 3 + b.green()) / 4, (t.blue() * 3 + b.blue()) / 4);
+}
+
+QColor rulerTickColor(const QWidget *ruler)
+{
+    const QColor t = ruler->palette().color(QPalette::Text);
+    const QColor b = rulerBackground(ruler);
+    return QColor((t.red() + b.red()) / 2, (t.green() + b.green()) / 2, (t.blue() + b.blue()) / 2);
+}
+
 QString rulerLabel(qreal n)
 {
     // the classic editor shows distances from the origin without a sign
@@ -169,7 +197,7 @@ QRectF HorizontalPaintingStrategy::drawBackground(const KoRulerPrivate *d, QPain
 
     painter.setPen(QPen(d->ruler->palette().color(QPalette::Mid), 0));
 
-    painter.fillRect(rectangle,d->ruler->palette().color(QPalette::AlternateBase)); // make background slightly different so it is easier to see
+    painter.fillRect(rectangle, rulerBackground(d->ruler));
     painter.drawRect(rectangle);
 
     if(d->effectiveActiveRangeStart() != d->effectiveActiveRangeEnd())
@@ -281,10 +309,10 @@ void HorizontalPaintingStrategy::drawTabs(const KoRulerPrivate *d, QPainter &pai
 
 void HorizontalPaintingStrategy::drawMeasurements(const KoRulerPrivate *d, QPainter &painter, const QRectF &rectangle)
 {
-    const QFont font = QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont);
+    const QFont font = rulerFont(false);
     const QFontMetrics fontMetrics(font);
-    const QPen numberPen(d->ruler->palette().color(QPalette::Text), 0);
-    const QPen markerPen(d->ruler->palette().color(QPalette::Inactive, QPalette::Text), 0);
+    const QPen numberPen(rulerNumberColor(d->ruler), 0);
+    const QPen markerPen(rulerTickColor(d->ruler), 0);
     painter.setFont(font);
 
     const int rulerLengthPixel = d->viewConverter->documentToViewX(d->rulerLength);
@@ -327,7 +355,10 @@ void HorizontalPaintingStrategy::drawMeasurements(const KoRulerPrivate *d, QPain
             painter.drawLine(QPointF(xm, bottom - len), QPointF(xm, bottom));
         }
         painter.setPen(numberPen);
-        painter.drawText(QPointF(x + 3, top + fontMetrics.ascent()), rulerLabel(n));
+        // the number sits in the band above the short ticks, centred in it
+        const qreal band = bottom - halfStepMarkerLength - top;
+        const qreal baseline = top + (band + fontMetrics.capHeight()) / 2.0;
+        painter.drawText(QPointF(x + 3, baseline), rulerLabel(n));
     }
 
     // Draw the mouse indicator
@@ -394,11 +425,12 @@ void HorizontalPaintingStrategy::drawIndents(const KoRulerPrivate *d, QPainter &
 QSize HorizontalPaintingStrategy::sizeHint()
 {
     // assumes that digits for the number only use glyphs which do not go below the baseline
-    const QFontMetrics fm(QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont));
+    const QFontMetrics fm(rulerFont(false));
     const int digitsHeight = fm.ascent() + 1; // +1 for baseline
     const int minimum = digitsHeight + fullStepMarkerLength + 2*measurementTextAboveBelowMargin;
 
-    return QSize(0, minimum);
+    // ImageStudio: both rulers are the same 18px band
+    return QSize(0, qMax(18, minimum));
 }
 
 QRectF VerticalPaintingStrategy::drawBackground(const KoRulerPrivate *d, QPainter &painter)
@@ -421,7 +453,7 @@ QRectF VerticalPaintingStrategy::drawBackground(const KoRulerPrivate *d, QPainte
 
     painter.setPen(QPen(d->ruler->palette().color(QPalette::Mid), 0));
 
-    painter.fillRect(rectangle,d->ruler->palette().color(QPalette::AlternateBase));
+    painter.fillRect(rectangle, rulerBackground(d->ruler));
     painter.drawRect(rectangle);
 
     if(d->effectiveActiveRangeStart() != d->effectiveActiveRangeEnd())
@@ -445,10 +477,10 @@ QRectF VerticalPaintingStrategy::drawBackground(const KoRulerPrivate *d, QPainte
 
 void VerticalPaintingStrategy::drawMeasurements(const KoRulerPrivate *d, QPainter &painter, const QRectF &rectangle)
 {
-    const QFont font = QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont);
+    const QFont font = rulerFont(true);
     const QFontMetrics fontMetrics(font);
-    const QPen numberPen(d->ruler->palette().color(QPalette::Text), 0);
-    const QPen markerPen(d->ruler->palette().color(QPalette::Inactive, QPalette::Text), 0);
+    const QPen numberPen(rulerNumberColor(d->ruler), 0);
+    const QPen markerPen(rulerTickColor(d->ruler), 0);
     painter.setFont(font);
 
     const qreal unitLength = d->viewConverter->documentToViewY(d->unit.fromUserValue(1.0));
@@ -463,7 +495,8 @@ void VerticalPaintingStrategy::drawMeasurements(const KoRulerPrivate *d, QPainte
 
     // labels are stacked one digit per line below their tick, as in the
     // classic desktop editor
-    const int lineHeight = fontMetrics.ascent();
+    // digits sit tight, one cap height plus a pixel apart
+    const int lineHeight = fontMetrics.capHeight() + 1;
     const qreal farthest = qMax(qAbs(toUnit(rectangle.top())), qAbs(toUnit(rectangle.bottom())));
     const int digits = QString::number(qCeil(farthest)).size();
     const int textLength = digits * lineHeight + 10;
@@ -488,8 +521,12 @@ void VerticalPaintingStrategy::drawMeasurements(const KoRulerPrivate *d, QPainte
         }
         painter.setPen(numberPen);
         const QString label = rulerLabel(n);
+        // centred across the part of the ruler left of the ticks
+        const qreal column = right - halfStepMarkerLength - left;
         for (int i = 0; i < label.size(); ++i) {
-            painter.drawText(QPointF(left + 1, y + 2 + (i + 1) * lineHeight), QString(label[i]));
+            const QString digit(label[i]);
+            const qreal dx = left + (column - fontMetrics.horizontalAdvance(digit)) / 2.0;
+            painter.drawText(QPointF(dx, y + 3 + (i + 1) * lineHeight), digit);
         }
     }
 
@@ -509,12 +546,12 @@ void VerticalPaintingStrategy::drawMeasurements(const KoRulerPrivate *d, QPainte
 QSize VerticalPaintingStrategy::sizeHint()
 {
     // assumes that digits for the number only use glyphs which do not go below the baseline
-    const QFontMetrics fm(QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont));
+    const QFontMetrics fm(rulerFont(true));
     const int digitsHeight = fm.ascent() + 1; // +1 for baseline
     const int minimum = digitsHeight + fullStepMarkerLength + 2*measurementTextAboveBelowMargin;
     const int stacked = fm.horizontalAdvance(QLatin1Char('0')) + quarterStepMarkerLength + 6;
 
-    return QSize(qMax(minimum, stacked), 0);
+    return QSize(qMax(18, qMax(minimum, stacked)), 0);
 }
 
 
