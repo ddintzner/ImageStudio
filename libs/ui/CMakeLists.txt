@@ -239,7 +239,10 @@ set(kritaui_LIB_SRCS
     toolbox/KoToolBox.cpp
     toolbox/KoToolBoxButton.cpp
     toolbox/KoToolBoxDocker.cpp
+    toolbox/KoToolBoxEditDialog.cpp
     toolbox/KoToolBoxFactory.cpp
+    toolbox/KoToolBoxGroups.cpp
+    toolbox/KoToolBoxWidgets.cpp
 
     widgets/kis_canvas_drop.cpp
     widgets/kis_cmb_composite.cc

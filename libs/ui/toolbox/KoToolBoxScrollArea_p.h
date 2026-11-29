@@ -8,13 +8,15 @@
 #define KO_TOOLBOX_SCROLL_AREA_H
 
 #include "KoToolBox_p.h"
-#include "KoToolBoxLayout_p.h"
 
+#include <QApplication>
+#include <QEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QScroller>
 #include <QStyleOption>
 #include <QToolButton>
+#include <QWheelEvent>
 #include <KisKineticScroller.h>
 
 class KoToolBoxScrollArea : public QScrollArea
@@ -165,12 +167,11 @@ private:
 
     void layoutItems()
     {
-        const KoToolBoxLayout *l = m_toolBox->toolBoxLayout();
         QSize newSize = viewport()->size();
         if (m_orientation == Qt::Vertical) {
-            newSize.setHeight(l->heightForWidth(newSize.width()));
+            newSize.setHeight(m_toolBox->lengthHint());
         } else {
-            newSize.setWidth(l->widthForHeight(newSize.height()));
+            newSize.setWidth(m_toolBox->lengthHint());
         }
         m_toolBox->resize(newSize);
 
