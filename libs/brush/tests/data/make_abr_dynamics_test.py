@@ -86,11 +86,11 @@ def dyn(control=0, jitter=0.0, minimum=0.0, steps=25):
     return Obj('brVr', [('bVTy', control), ('fStp', steps), ('jitter', pct(jitter)), ('Mnm ', pct(minimum))])
 
 
-def sampled(sample_id, diameter, spacing=25.0, angle=0.0, roundness=100.0):
+def sampled(sample_id, diameter, spacing=25.0, angle=0.0, roundness=100.0, flip_y=False):
     return Obj('sampledBrush', [
         ('Dmtr', px(diameter)), ('Angl', ang(angle)), ('Rndn', pct(roundness)),
         ('Nm  ', 'tip'), ('Spcn', pct(spacing)), ('Intr', True),
-        ('flipX', False), ('flipY', False), ('sampledData', sample_id)])
+        ('flipX', False), ('flipY', flip_y), ('sampledData', sample_id)])
 
 
 def computed(diameter, hardness, spacing=25.0, angle=0.0, roundness=100.0):
@@ -118,18 +118,23 @@ PRESETS = [
     # 1: a plain computed round brush
     preset('Soft Round 40', computed(40.0, 0.0)),
 
-    # 2: Shape Dynamics with pen pressure, angle direction + jitter, roundness jitter, flip
-    preset('Shape Dynamics', sampled(TIP_8BIT, 60.0, spacing=10.0, angle=30.0, roundness=50.0),
+    # 2: Shape Dynamics with pen pressure, angle direction + jitter, roundness jitter,
+    #    flip X jitter on a tip that is flipped vertically
+    preset('Shape Dynamics', sampled(TIP_8BIT, 60.0, spacing=10.0, angle=30.0, roundness=50.0, flip_y=True),
            useTipDynamics=True,
            szVr=dyn(control=2, jitter=20.0), minimumDiameter=pct(25.0), tiltScale=pct(200.0),
            angleDynamics=dyn(control=6, jitter=10.0),
            roundnessDynamics=dyn(jitter=50.0), minimumRoundness=pct(30.0),
            flipX=True, flipY=False, brushProjection=False),
 
-    # 3: Scattering + Transfer + Build-up + Wet Edges + tool options
+    # 3: Scattering with Count + Transfer + Build-up + Wet Edges + Noise
+    #    + Brush Pose + tool options
     preset('Scatter Transfer', sampled(TIP_16BIT, 30.0, spacing=50.0),
            useScatter=True, bothAxes=False, scatterDynamics=dyn(control=2, jitter=200.0),
-           **{'Cnt ': 4.0}, countDynamics=dyn(),
+           **{'Cnt ': 4.0}, countDynamics=dyn(jitter=50.0), Nose=True,
+           useBrushPose=True, brushPoseTiltX=50, brushPoseTiltY=-25, brushPoseAngle=90,
+           brushPosePressure=pct(40.0), overridePoseTiltX=True, overridePoseTiltY=False,
+           overridePoseAngle=False, overridePosePressure=True,
            usePaintDynamics=True, opVr=dyn(control=2, minimum=10.0), prVr=dyn(jitter=40.0),
            Wtdg=True, **{'Rpt ': True},
            toolOptions=Obj('PbTl', [('brushPreset', True), ('flow', 60), ('Opct', 80),

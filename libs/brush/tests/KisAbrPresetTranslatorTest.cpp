@@ -216,11 +216,20 @@ void KisAbrPresetTranslatorTest::testShapeDynamics()
     QCOMPARE(r.properties["RatioValue"].toDouble(), 0.5);
     QCOMPARE(sensorCurve(r, "Ratio", "fuzzy"), QString("0,0.5;1,1;"));
 
-    // flip X jitter
+    // flip X jitter, on top of the tip's fixed vertical flip
     QCOMPARE(r.properties["PressureMirror"], QString("true"));
     QCOMPARE(r.properties["HorizontalMirrorEnabled"], QString("true"));
     QCOMPARE(r.properties["VerticalMirrorEnabled"], QString("false"));
+    QCOMPARE(r.properties["MirrorIndependentAxes"], QString("false"));
+    QCOMPARE(r.properties["MirrorFixedHorizontal"], QString("false"));
+    QCOMPARE(r.properties["MirrorFixedVertical"], QString("true"));
     QCOMPARE(sensorCurve(r, "Mirror", "fuzzy"), QString("0,0;1,1;"));
+
+    // nothing else is on
+    QCOMPARE(r.properties["PressureCount"], QString("false"));
+    QCOMPARE(r.properties["DabEffects/WetEdges"], QString("false"));
+    QCOMPARE(r.properties["DabEffects/Noise"], QString("false"));
+    QCOMPARE(r.properties["BrushPose/Enabled"], QString("false"));
 
     QVERIFY(r.notes.isEmpty());
 }
@@ -230,11 +239,15 @@ void KisAbrPresetTranslatorTest::testScatteringAndTransfer()
     const KisAbrPresetTranslator::Result r = translate(2);
     QVERIFY(r.valid);
 
-    // 16-bit tip, spacing 50% made 4x denser for Count 4
+    // 16-bit tip, 50% spacing
     const QDomElement brush = brushDefinition(r);
     QCOMPARE(brush.attribute("filename"), QString("abr_dynamics_test_2"));
-    QCOMPARE(brush.attribute("spacing").toDouble(), 0.125);
-    QVERIFY(hasNote(r, "Count 4"));
+    QCOMPARE(brush.attribute("spacing").toDouble(), 0.5);
+
+    // four dabs per step, with 50% count jitter
+    QCOMPARE(r.properties["PressureCount"], QString("true"));
+    QCOMPARE(r.properties["Count/count"], QString("4"));
+    QCOMPARE(sensorCurve(r, "Count", "fuzzy"), QString("0,0.5;1,1;"));
 
     // 200% scatter across the stroke only, controlled by pressure
     QCOMPARE(r.properties["PressureScatter"], QString("true"));
@@ -251,7 +264,22 @@ void KisAbrPresetTranslatorTest::testScatteringAndTransfer()
     QCOMPARE(sensorCurve(r, "Flow", "fuzzy"), QString("0,0.6;1,1;"));
 
     QCOMPARE(r.properties["PaintOpSettings/isAirbrushing"], QString("true"));
-    QVERIFY(hasNote(r, "Wet Edges"));
+    QCOMPARE(r.properties["DabEffects/WetEdges"], QString("true"));
+    QCOMPARE(r.properties["DabEffects/Noise"], QString("true"));
+    QCOMPARE(r.properties["PaintOpAction"], QString("2"));
+
+    // Brush Pose: tilt X and pressure are fixed, tilt Y and the angle only fill in
+    QCOMPARE(r.properties["BrushPose/Enabled"], QString("true"));
+    QCOMPARE(r.properties["BrushPose/TiltX"].toDouble(), 0.5);
+    QCOMPARE(r.properties["BrushPose/TiltY"].toDouble(), -0.25);
+    QCOMPARE(r.properties["BrushPose/Rotation"].toDouble(), 90.0);
+    QCOMPARE(r.properties["BrushPose/Pressure"].toDouble(), 0.4);
+    QCOMPARE(r.properties["BrushPose/OverrideTiltX"], QString("true"));
+    QCOMPARE(r.properties["BrushPose/OverrideTiltY"], QString("false"));
+    QCOMPARE(r.properties["BrushPose/OverrideRotation"], QString("false"));
+    QCOMPARE(r.properties["BrushPose/OverridePressure"], QString("true"));
+
+    QVERIFY(r.notes.isEmpty());
 }
 
 void KisAbrPresetTranslatorTest::testDualBrushColorAndTexture()
@@ -271,6 +299,8 @@ void KisAbrPresetTranslatorTest::testDualBrushColorAndTexture()
     QCOMPARE(mask.attribute("spacing").toDouble(), 0.3);
     QCOMPARE(r.properties["MaskingBrush/Preset/PressureMirror"], QString("true"));
     QCOMPARE(r.properties["MaskingBrush/Preset/ScatterValue"].toDouble(), 0.5);
+    QCOMPARE(r.properties["MaskingBrush/Preset/Count/count"], QString("1"));
+    QCOMPARE(r.properties["MaskingBrush/Preset/PressureCount"], QString("false"));
 
     // color dynamics once per stroke
     QCOMPARE(r.properties["PressureMix"], QString("true"));

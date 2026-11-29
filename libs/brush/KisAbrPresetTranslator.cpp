@@ -382,18 +382,6 @@ qreal tipSpacing(const QVariantMap &tip, const QString &what, QStringList *notes
     return spacing;
 }
 
-qreal applyCount(qreal spacing, qreal count, const Dynamics &countDynamics, const QString &what, QStringList *notes)
-{
-    if (count > 1.0) {
-        spacing /= count;
-        notes->append(QString("%1: Count %2 is approximated by %2x denser spacing").arg(what).arg(count));
-    }
-    if (countDynamics.isActive()) {
-        notes->append(QString("%1: Count Jitter is not supported").arg(what));
-    }
-    return qBound(0.01, spacing, 10.0);
-}
-
 QImage makeThumbnail(const QImage &tip)
 {
     const int size = 200;
@@ -486,10 +474,7 @@ KisAbrPresetTranslator::Result KisAbrPresetTranslator::translate(const QVariantM
     // ---- Brush Tip Shape + Scattering (spacing / count) ----------------
 
     const bool useScatter = D::boolean(preset, "useScatter");
-    qreal spacing = tipSpacing(tip, "Brush Tip Shape", &notes);
-    if (useScatter) {
-        spacing = applyCount(spacing, D::number(preset, "Cnt ", 1.0), readDynamics(preset, "countDynamics"), "Scattering", &notes);
-    }
+    const qreal spacing = tipSpacing(tip, "Brush Tip Shape", &notes);
 
     const TipResult mainTip = translateTip(tip, spacing, tipResolver, "Brush Tip Shape", &notes);
 
@@ -543,33 +528,19 @@ KisAbrPresetTranslator::Result KisAbrPresetTranslator::translate(const QVariantM
         w.curveOption("Ratio", hasStaticRoundness || !sensors.isEmpty(), mainTip.roundness, sensors);
     }
 
-    {   // Flips
+    {   // Flips: the fixed flips of the tip, plus the flip jitter
         const bool jitterX = useTipDynamics && D::boolean(preset, "flipX");
         const bool jitterY = useTipDynamics && D::boolean(preset, "flipY");
-        bool checked = false;
         QList<Sensor> sensors;
-        bool horizontal = false;
-        bool vertical = false;
-
         if (jitterX || jitterY) {
-            checked = true;
-            horizontal = jitterX;
-            vertical = jitterY;
             sensors << Sensor{"fuzzy", {{0, 0}, {1, 1}}, {}};
-            if (jitterX && jitterY) {
-                notes << "Shape Dynamics: Flip X and Flip Y jitter happen together, not independently";
-            }
-            if (mainTip.flipX || mainTip.flipY) {
-                notes << "Brush Tip Shape: the fixed tip flip is replaced by the flip jitter";
-            }
-        } else if (mainTip.flipX || mainTip.flipY) {
-            checked = true;
-            horizontal = mainTip.flipX;
-            vertical = mainTip.flipY;
         }
-        w.curveOption("Mirror", checked, 1.0, sensors);
-        w.set("HorizontalMirrorEnabled", horizontal);
-        w.set("VerticalMirrorEnabled", vertical);
+        w.curveOption("Mirror", jitterX || jitterY, 1.0, sensors);
+        w.set("HorizontalMirrorEnabled", jitterX);
+        w.set("VerticalMirrorEnabled", jitterY);
+        w.set("MirrorIndependentAxes", jitterX && jitterY);
+        w.set("MirrorFixedHorizontal", mainTip.flipX);
+        w.set("MirrorFixedVertical", mainTip.flipY);
     }
 
     if (useTipDynamics) {
@@ -596,6 +567,17 @@ KisAbrPresetTranslator::Result KisAbrPresetTranslator::translate(const QVariantM
         w.curveOption("Scatter", useScatter && amount > 0.0, amount, sensors);
         w.set("Scattering/AxisX", bothAxes);
         w.set("Scattering/AxisY", true);
+    }
+
+    {   // Count and Count Jitter
+        const int count = useScatter ? qBound(1, qRound(D::number(preset, "Cnt ", 1.0)), 16) : 1;
+        QList<Sensor> sensors;
+        if (count > 1) {
+            const Dynamics countDynamics = readDynamics(preset, "countDynamics");
+            sensors = sizeLikeSensors(countDynamics, countDynamics.minimum, false, "Count", &notes);
+        }
+        w.curveOption("Count", count > 1, 1.0, sensors);
+        w.set("Count/count", count);
     }
 
     // ---- Texture ------------------------------------------------------------
@@ -644,14 +626,12 @@ KisAbrPresetTranslator::Result KisAbrPresetTranslator::translate(const QVariantM
                 if (D::boolean(preset, "TxtC", true)) {
                     const Dynamics depth = readDynamics(preset, "textureDepthDynamics");
                     sensors = sizeLikeSensors(depth, D::fraction(preset, "minimumDepth", 0.0), true, "Texture depth", &notes);
-                } else {
-                    notes << "Texture: \"Texture Each Tip\" is off in Photoshop; Krita always textures each tip";
                 }
+                // With "Texture Each Tip" off the texture is applied to the
+                // stroke as a whole. Wash mode gives the same result: each
+                // dab is textured, but the dabs don't build up.
                 w.curveOption("Texture/Strength/", true, qBound(0.0, D::fraction(preset, "textureDepth", 1.0), 1.0), sensors);
 
-                if (D::boolean(preset, "protectTexture")) {
-                    notes << "Texture: Protect Texture is not supported";
-                }
             } else {
                 notes << QString("Texture: pattern \"%1\" is not in the file").arg(patternName);
             }
@@ -683,9 +663,6 @@ KisAbrPresetTranslator::Result KisAbrPresetTranslator::translate(const QVariantM
                     dualSpacing = D::fraction(dual, "Spcn", dualSpacing);
                 }
                 const bool dualScatter = D::boolean(dual, "useScatter", true);
-                if (dualScatter) {
-                    dualSpacing = applyCount(dualSpacing, D::number(dual, "Cnt ", 1.0), readDynamics(dual, "countDynamics"), "Dual Brush", &notes);
-                }
 
                 const TipResult maskTip = translateTip(dualTip, dualSpacing, tipResolver, "Dual Brush", &notes);
 
@@ -722,6 +699,11 @@ KisAbrPresetTranslator::Result KisAbrPresetTranslator::translate(const QVariantM
                 mw.curveOption("Scatter", amount > 0.0, amount, scatterSensors);
                 mw.set("Scattering/AxisX", D::boolean(dual, "bothAxes"));
                 mw.set("Scattering/AxisY", true);
+
+                // the dual tip is painted by a brush of its own, so Count works the same way
+                const int dualCount = dualScatter ? qBound(1, qRound(D::number(dual, "Cnt ", 1.0)), 16) : 1;
+                mw.curveOption("Count", dualCount > 1, 1.0, {});
+                mw.set("Count/count", dualCount);
                 mw.curveOption("Opacity", false, 1.0, {});
                 mw.curveOption("Flow", false, 1.0, {});
             }
@@ -795,14 +777,25 @@ KisAbrPresetTranslator::Result KisAbrPresetTranslator::translate(const QVariantM
     w.set("PaintOpSettings/isAirbrushing", D::boolean(preset, "Rpt "));
     w.set("PaintOpSettings/ignoreSpacing", false);
 
-    if (D::boolean(preset, "Wtdg")) {
-        notes << "Wet Edges is not supported";
-    }
-    if (D::boolean(preset, "Nose")) {
-        notes << "Noise is not supported";
-    }
-    if (D::boolean(preset, "useBrushPose")) {
-        notes << "Brush Pose is not supported";
+    w.set("DabEffects/WetEdges", D::boolean(preset, "Wtdg"));
+    w.set("DabEffects/Noise", D::boolean(preset, "Nose"));
+    // kept for the Brush Settings panel, which carries the texture over
+    // to the next preset when it is on
+    w.set("ProtectTexture", D::boolean(preset, "useTexture") && D::boolean(preset, "protectTexture"));
+
+    {   // Brush Pose
+        const bool usePose = D::boolean(preset, "useBrushPose");
+        w.set("BrushPose/Enabled", usePose);
+        if (usePose) {
+            w.set("BrushPose/TiltX", qBound(-1.0, D::number(preset, "brushPoseTiltX", 0.0) / 100.0, 1.0));
+            w.set("BrushPose/TiltY", qBound(-1.0, D::number(preset, "brushPoseTiltY", 0.0) / 100.0, 1.0));
+            w.set("BrushPose/Rotation", D::number(preset, "brushPoseAngle", 0.0));
+            w.set("BrushPose/Pressure", qBound(0.0, D::fraction(preset, "brushPosePressure", 1.0), 1.0));
+            w.set("BrushPose/OverrideTiltX", D::boolean(preset, "overridePoseTiltX"));
+            w.set("BrushPose/OverrideTiltY", D::boolean(preset, "overridePoseTiltY"));
+            w.set("BrushPose/OverrideRotation", D::boolean(preset, "overridePoseAngle"));
+            w.set("BrushPose/OverridePressure", D::boolean(preset, "overridePosePressure"));
+        }
     }
     if (hasToolOptions && D::boolean(toolOptions, "smoothing")) {
         notes << "Smoothing is a tool setting in Krita and is not stored in the preset";
