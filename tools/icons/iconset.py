@@ -208,7 +208,7 @@ def _():
     return rot(45, body)
 
 
-@icon("krita_tool_smart_patch", "Healing Brush")
+@icon("krita_tool_smart_patch", "Smart Patch (Krita)")
 def _():
     band = ('<rect x="1" y="10" width="30" height="12" rx="6" fill="none" stroke="C" stroke-width="2"/>'
             '<path fill="C" fill-rule="evenodd" d="M10.5 10h11v12h-11Z'
@@ -412,6 +412,349 @@ def _():
                       for x in (5, 16, 27) for y in (5, 16, 27) if not (x == 16 and y == 16))
     return ('<rect x="5" y="5" width="22" height="22" fill="none" stroke="C" stroke-width="1.4" opacity=".7"/>'
             + handles)
+
+
+# ---- Flyout members and toolbar extras -----------------------------------
+# Every tool in Photoshop's toolbox groups (CS2 to CC 2016 era) that the first
+# batch did not cover, plus the controls at the bottom of the toolbox.
+
+def scaled(inner, x, y, s):
+    return f'<g transform="translate({x:g} {y:g}) scale({s:g})">{inner}</g>'
+
+
+def eyedropper_body():
+    return ('<rect x="12.5" y="0" width="7" height="8.5" rx="3.5" fill="C"/>'
+            '<rect x="10" y="9.5" width="12" height="3" rx="1" fill="C"/>'
+            '<path d="M14 13.5v11l2 4.5 2-4.5v-11" fill="none" stroke="C" stroke-width="2" stroke-linejoin="round"/>'
+            '<path d="M14 19h4v5.5L16 29l-2-4.5Z" fill="C"/>')
+
+
+def eraser_body():
+    return rot(45, '<path d="M9.5 6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v12h-13Z" fill="C"/>'
+               '<path d="M10.5 19.5h11v8.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1Z" fill="none" '
+               'stroke="C" stroke-width="2" stroke-linejoin="round"/>', 16, 15)
+
+
+def bandage():
+    return rot(-45, '<rect x="1" y="10" width="30" height="12" rx="6" fill="none" stroke="C" stroke-width="2"/>'
+               '<path fill="C" fill-rule="evenodd" d="M10.5 10h11v12h-11Z'
+               + circle_path(14, 14, 1.1) + circle_path(18, 14, 1.1)
+               + circle_path(14, 18, 1.1) + circle_path(18, 18, 1.1) + '"/>')
+
+
+def stamp():
+    return ('<circle cx="16" cy="6" r="4.5" fill="C"/>'
+            '<path d="M14 10h4l1.2 6.5h-6.4Z" fill="C"/>'
+            '<rect x="5" y="17" width="22" height="5" rx="1.5" fill="C"/>'
+            '<rect x="7" y="23" width="18" height="3" fill="C" opacity=".5"/>')
+
+
+def bucket():
+    return rot(-35, '<path d="M5 13h17l-2 13.5a2 2 0 0 1-2 1.5H9a2 2 0 0 1-2-1.5Z" fill="C"/>'
+               '<path d="M7.5 13c0-9 12-9 12 0" fill="none" stroke="C" stroke-width="2"/>'
+               '<ellipse cx="13.5" cy="13" rx="8.5" ry="2" fill="C" opacity=".5"/>', 13, 18)
+
+
+def cube(x, y, s=7):
+    """Small isometric cube outline with its top face filled."""
+    h = s / 2
+    top = f"M{x} {y - h}l{s:g} {h * .6:g}-{s:g} {h * .6:g}-{s:g}-{h * .6:g}Z"
+    body = (f"M{x - s} {y - h + h * .6:g}v{s:g}l{s:g} {h * .6:g} {s:g}-{h * .6:g}v-{s:g}"
+            f"M{x} {y + h * .2:g}v{s:g}")
+    return (f'<path d="{top}" fill="C"/>'
+            f'<path d="{body}" fill="none" stroke="C" stroke-width="1.6" stroke-linejoin="round"/>')
+
+
+def plus(x, y, r=3.5, w=2):
+    return f'<path d="M{x - r:g} {y}h{2 * r:g}M{x} {y - r:g}v{2 * r:g}" fill="none" stroke="C" stroke-width="{w}"/>'
+
+
+def minus(x, y, r=3.5, w=2):
+    return f'<path d="M{x - r:g} {y}h{2 * r:g}" fill="none" stroke="C" stroke-width="{w}"/>'
+
+
+def curved_arrow(cx, cy, r, a0, a1, w=2, head=3.2):
+    """Arc from a0 to a1 (degrees, clockwise) with an arrowhead at a1."""
+    p = lambda a: (cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a)))
+    (x0, y0), (x1, y1) = p(a0), p(a1)
+    large = 1 if (a1 - a0) % 360 > 180 else 0
+    t = math.radians(a1 + 90)                    # tangent direction at the end
+    tx, ty = math.cos(t), math.sin(t)
+    nx, ny = -ty, tx
+    hx, hy = x1 + tx * head, y1 + ty * head
+    b1 = (x1 - nx * head * .6, y1 - ny * head * .6)
+    b2 = (x1 + nx * head * .6, y1 + ny * head * .6)
+    return (f'<path d="M{x0:.2f} {y0:.2f}A{r:g} {r:g} 0 {large} 1 {x1:.2f} {y1:.2f}" fill="none" '
+            f'stroke="C" stroke-width="{w}" stroke-linecap="round"/>'
+            f'<path d="M{hx:.2f} {hy:.2f}L{b1[0]:.2f} {b1[1]:.2f}L{b2[0]:.2f} {b2[1]:.2f}Z" fill="C"/>')
+
+
+TYPE_T = ("M5 3h22v7.5h-1.8C25 7.8 24 6.6 21.8 6.6H18.6v18.6c0 2 .9 2.6 3.4 2.6"
+          "V29.5H10V27.8c2.5 0 3.4-.6 3.4-2.6V6.6H10.2C8 6.6 7 7.8 6.8 10.5H5Z")
+
+
+@icon("tool_artboard", "Artboard  (new)")
+def _():
+    return ('<rect x="8" y="8" width="16" height="16" fill="C" opacity=".35"/>'
+            '<path d="M8 2v28M24 2v28M2 8h28M2 24h28" fill="none" stroke="C" stroke-width="2"/>')
+
+
+@icon("tool_single_row_selection", "Single Row Marquee  (new)")
+def _():
+    d = "".join(f"M{x} 16h3" for x in range(2, 30, 5))
+    return (f'<path d="{d}" fill="none" stroke="C" stroke-width="2"/>'
+            '<path d="M2 11v10M30 11v10" fill="none" stroke="C" stroke-width="1.6" opacity=".55"/>')
+
+
+@icon("tool_single_column_selection", "Single Column Marquee  (new)")
+def _():
+    d = "".join(f"M16 {y}v3" for y in range(2, 30, 5))
+    return (f'<path d="{d}" fill="none" stroke="C" stroke-width="2"/>'
+            '<path d="M11 2h10M11 30h10" fill="none" stroke="C" stroke-width="1.6" opacity=".55"/>')
+
+
+@icon("tool_perspective_crop", "Perspective Crop  (new)")
+def _():
+    return ('<path d="M10 2 7 24h23M3 9h20l3 21" fill="none" stroke="C" stroke-width="3.4" '
+            'stroke-linejoin="miter"/>'
+            '<path d="M12.5 13h10M11.5 18.5h12" fill="none" stroke="C" stroke-width="1.4" opacity=".55"/>')
+
+
+def knife():
+    return ('<path d="M13 13 16 1l3 12Z" fill="C" opacity=".55"/>'
+            '<rect x="12.5" y="13.5" width="7" height="3" fill="C"/>'
+            '<rect x="13" y="17.5" width="6" height="13" rx="1.5" fill="C"/>')
+
+
+@icon("tool_slice", "Slice  (new)")
+def _():
+    return rot(-135, knife()) + '<path d="M2 30 12 20" fill="none" stroke="C" stroke-width="1.4" stroke-dasharray="2 2" opacity=".7"/>'
+
+
+@icon("tool_slice_select", "Slice Select  (new)")
+def _():
+    arrow = f'<path fill="C" d="{ARROW_D}"/>'
+    return scaled(rot(-135, knife()), 0, 0, .62) + scaled(arrow, 12, 9, .78)
+
+
+@icon("tool_3d_material_eyedropper", "3D Material Eyedropper  (new)")
+def _():
+    return scaled(rot(45, eyedropper_body()), 8, 0, .75) + cube(9, 23, 7)
+
+
+@icon("tool_color_sampler", "Color Sampler  (new)")
+def _():
+    return (scaled(rot(45, eyedropper_body()), 8, 0, .75)
+            + '<circle cx="9" cy="23" r="5.5" fill="none" stroke="C" stroke-width="1.8"/>'
+            + '<path d="M9 15.5v4M9 26.5v4M1.5 23h4M12.5 23h4" fill="none" stroke="C" stroke-width="1.8"/>')
+
+
+@icon("tool_note", "Note  (new)")
+def _():
+    return ('<path fill="C" fill-rule="evenodd" d="M4 4h24v16l-8 8H4Z'
+            'M8 9h16v2H8ZM8 13.5h16v2H8ZM8 18h9v2H8Z"/>'
+            '<path d="M20 28v-6a2 2 0 0 1 2-2h6" fill="none" stroke="C" stroke-width="1.6" opacity=".55"/>')
+
+
+@icon("tool_count", "Count  (new)")
+def _():
+    one = '<path d="M5 11.5 9 9v14" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+    two = ('<path d="M13.5 12.5c0-2.2 1.7-3.5 3.8-3.5s3.7 1.4 3.7 3.4c0 4-7.5 6.4-7.5 10.6h7.8" fill="none" '
+           'stroke="C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')
+    return one + two + scaled(f'<path fill="C" d="{ARROW_D}"/>', 20, 14, .55)
+
+
+@icon("tool_spot_healing", "Spot Healing Brush  (new)")
+def _():
+    return scaled(bandage(), 4, 0, .78) + dashed_circle(9, 23, 6.5, n=7, w=1.8, start=0.2)
+
+
+@icon("tool_healing_brush", "Healing Brush  (new)")
+def _():
+    return bandage()
+
+
+@icon("tool_patch", "Patch  (new)")
+def _():
+    patch = ('<rect x="5" y="5" width="22" height="22" rx="3" fill="C"/>'
+             '<rect x="9" y="9" width="14" height="14" fill="none" stroke="C" stroke-width="1.4" '
+             'stroke-dasharray="2.4 1.6" opacity=".001"/>')
+    stitches = "".join(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="C"/>'
+                       for x, y, w, h in [])
+    body = ('<path fill="C" fill-rule="evenodd" d="M8 5h16a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z'
+            + "".join(f"M{x} 9h2.4v1.4H{x}Z" for x in (9.5, 13.5, 17.5))
+            + "".join(f"M{x} 21.6h2.4v1.4H{x}Z" for x in (9.5, 13.5, 17.5))
+            + "".join(f"M9 {y}h1.4v2.4H9Z" for y in (12.5, 16.5))
+            + "".join(f"M21.6 {y}h1.4v2.4h-1.4Z" for y in (12.5, 16.5)) + '"/>')
+    return rot(-12, body)
+
+
+@icon("tool_content_aware_move", "Content-Aware Move  (new)")
+def _():
+    cross = ('<path d="M18 13v14M11 20h14" fill="none" stroke="C" stroke-width="2"/>'
+             '<path fill="C" d="M18 10.5l3 3.5h-6ZM18 29.5l3-3.5h-6ZM8.5 20l3.5-3v6ZM27.5 20 24 17v6Z"/>')
+    return dashed_rect(2, 2, 14, 14, corner=3) + cross
+
+
+@icon("tool_red_eye", "Red Eye  (new)")
+def _():
+    return ('<path d="M2 18c3.5-5.5 8.4-8.5 14-8.5s10.5 3 14 8.5c-3.5 5.5-8.4 8.5-14 8.5S5.5 23.5 2 18Z" '
+            'fill="none" stroke="C" stroke-width="2" stroke-linejoin="round"/>'
+            '<circle cx="16" cy="18" r="5" fill="C"/>' + plus(26, 5, 3.2))
+
+
+@icon("tool_color_replacement", "Color Replacement  (new)")
+def _():
+    return (scaled(rot(45, brush_upright()), 8, 0, .75)
+            + '<circle cx="7" cy="21" r="4.5" fill="C"/>'
+            + '<circle cx="13" cy="26" r="4.5" fill="none" stroke="C" stroke-width="1.8"/>')
+
+
+@icon("tool_mixer_brush", "Mixer Brush  (new)")
+def _():
+    return (scaled(rot(45, brush_upright()), 8, 0, .75)
+            + '<path fill="C" d="M8 15s5 6 5 9.5a5 5 0 0 1-10 0C3 21 8 15 8 15Z"/>')
+
+
+@icon("tool_pattern_stamp", "Pattern Stamp  (new)")
+def _():
+    checks = "".join(f'<rect x="{x}" y="{y}" width="3" height="2" fill="C"/>'
+                     for i, x in enumerate(range(4, 28, 3)) for y in ((27,) if i % 2 == 0 else (29,)))
+    return stamp() + checks
+
+
+def history_arrow():
+    return curved_arrow(16, 16, 12.5, 200, 120, w=2, head=3.4)
+
+
+@icon("tool_history_brush", "History Brush  (new)")
+def _():
+    return history_arrow() + scaled(rot(45, brush_upright()), 7, 7, .56)
+
+
+@icon("tool_art_history_brush", "Art History Brush  (new)")
+def _():
+    curl = ('<path d="M3 27c2-4 5-4 6-1.5S8 31 5.5 29.5" fill="none" stroke="C" stroke-width="1.8" '
+            'stroke-linecap="round"/>')
+    return history_arrow() + scaled(rot(45, brush_upright()), 7, 7, .56) + curl
+
+
+@icon("tool_background_eraser", "Background Eraser  (new)")
+def _():
+    checks = "".join(f'<rect x="{x}" y="{y}" width="3" height="3" fill="C" opacity=".55"/>'
+                     for x in range(14, 30, 3) for y in (24, 27) if ((x - 14) // 3 + (y - 24) // 3) % 2 == 0)
+    return scaled(eraser_body(), 0, -2, .8) + checks
+
+
+@icon("tool_magic_eraser", "Magic Eraser  (new)")
+def _():
+    return scaled(eraser_body(), 0, 6, .8) + sparkle(25, 7, 6)
+
+
+@icon("tool_3d_material_drop", "3D Material Drop  (new)")
+def _():
+    return scaled(bucket(), 0, 0, .8) + cube(24, 23, 6.5)
+
+
+def small_nib():
+    return scaled(rot(30, nib_upright()), 0, 2, .8)
+
+
+@icon("tool_add_anchor", "Add Anchor Point  (new)")
+def _():
+    return small_nib() + plus(25, 7, 4.5, 2.4)
+
+
+@icon("tool_delete_anchor", "Delete Anchor Point  (new)")
+def _():
+    return small_nib() + minus(25, 7, 4.5, 2.4)
+
+
+@icon("tool_convert_anchor", "Convert Point  (new)")
+def _():
+    return ('<path d="M4 28 16 8l12 20" fill="none" stroke="C" stroke-width="2.6" stroke-linejoin="miter"/>'
+            '<path d="M4 8h24" fill="none" stroke="C" stroke-width="1.6" opacity=".7"/>'
+            '<rect x="13.5" y="5.5" width="5" height="5" fill="C"/>'
+            '<circle cx="4" cy="8" r="2.4" fill="C"/><circle cx="28" cy="8" r="2.4" fill="C"/>')
+
+
+def down_arrow(x):
+    return (f'<path d="M{x} 4v20" fill="none" stroke="C" stroke-width="2"/>'
+            f'<path fill="C" d="M{x - 3.5:g} 22h7L{x} 29Z"/>')
+
+
+@icon("tool_type_vertical", "Vertical Type  (new)")
+def _():
+    return scaled(f'<path fill="C" d="{TYPE_T}"/>', 0, 4, .72) + down_arrow(27)
+
+
+def t_outline():
+    return (f'<path d="{TYPE_T}" fill="none" stroke="C" stroke-width="1.8" '
+            'stroke-dasharray="2.6 1.8" stroke-linejoin="round"/>')
+
+
+@icon("tool_type_mask", "Horizontal Type Mask  (new)")
+def _():
+    return t_outline()
+
+
+@icon("tool_type_mask_vertical", "Vertical Type Mask  (new)")
+def _():
+    return scaled(t_outline(), 0, 4, .72) + down_arrow(27)
+
+
+@icon("tool_rounded_rectangle", "Rounded Rectangle  (new)")
+def _():
+    return '<rect x="3" y="6" width="26" height="20" rx="6" fill="C"/>'
+
+
+@icon("tool_custom_shape", "Custom Shape  (new)")
+def _():
+    pts = []
+    for i in range(10):
+        a = math.radians(-90 + i * 36)
+        r = 14 if i % 2 == 0 else 6.2
+        pts.append(f"{16 + r * math.cos(a):.2f},{17 + r * math.sin(a):.2f}")
+    return f'<polygon points="{" ".join(pts)}" fill="C" stroke="C" stroke-width="2" stroke-linejoin="round"/>'
+
+
+@icon("tool_rotate_view", "Rotate View  (new)")
+def _():
+    page = rot(-20, '<rect x="9" y="7" width="14" height="18" rx="1" fill="C"/>')
+    return page + curved_arrow(16, 16, 14, 205, 290, w=2, head=3.2) + curved_arrow(16, 16, 14, 25, 110, w=2, head=3.2)
+
+
+# ---- Toolbox controls -----------------------------------------------------
+
+@icon("toolbox_default_colors", "Default Colors (D)")
+def _():
+    return ('<rect x="12" y="12" width="15" height="15" fill="none" stroke="C" stroke-width="2"/>'
+            '<rect x="4" y="4" width="15" height="15" fill="C"/>')
+
+
+@icon("toolbox_swap_colors", "Swap Colors (X)")
+def _():
+    return ('<path d="M7 25V13a6 6 0 0 1 6-6h12" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M24 2.5 30 7l-6 4.5ZM2.5 24 7 30l4.5-6Z"/>')
+
+
+@icon("toolbox_quick_mask", "Quick Mask (Q)")
+def _():
+    return ('<path fill="C" fill-rule="evenodd" d="M4 5h24a1 1 0 0 1 1 1v20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z'
+            + circle_path(16, 16, 6.5) + '"/>')
+
+
+@icon("toolbox_screen_mode", "Screen Mode (F)")
+def _():
+    return ('<rect x="3" y="5" width="26" height="20" rx="1" fill="none" stroke="C" stroke-width="2"/>'
+            '<rect x="7" y="9" width="18" height="12" fill="C"/>'
+            '<path d="M11 29h10" fill="none" stroke="C" stroke-width="2"/>')
+
+
+@icon("toolbox_edit_toolbar", "Edit Toolbar (...)")
+def _():
+    return ('<circle cx="7" cy="16" r="2.6" fill="C"/><circle cx="16" cy="16" r="2.6" fill="C"/>'
+            '<circle cx="25" cy="16" r="2.6" fill="C"/>')
 
 
 # ---- Krita extras kept ----------------------------------------------------
