@@ -1,0 +1,279 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 ImageStudio contributors
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include "KisImagePaths.h"
+
+#include <QBuffer>
+#include <QDataStream>
+#include <QPointer>
+#include <QRegularExpression>
+
+#include <klocalizedstring.h>
+#include <kundo2command.h>
+
+#include "kis_annotation.h"
+#include "kis_image.h"
+#include "kis_post_execution_undo_adapter.h"
+
+const QString KisImagePaths::annotationPrefix = QStringLiteral("imagestudio-path-");
+
+namespace {
+
+enum Selector : quint16 {
+    ClosedLength = 0,
+    ClosedLinked = 1,
+    ClosedUnlinked = 2,
+    OpenLength = 3,
+    OpenLinked = 4,
+    OpenUnlinked = 5,
+    FillRule = 6,
+    Clipboard = 7,
+    InitialFill = 8,
+};
+
+struct Knot {
+    QPointF in, anchor, out;
+};
+
+qint32 toFixed(qreal fraction)
+{
+    return qint32(qRound64(fraction * (1 << 24)));
+}
+
+qreal fromFixed(qint32 v)
+{
+    return qreal(v) / (1 << 24);
+}
+
+void writeZeros(QDataStream &s, int bytes)
+{
+    for (int i = 0; i < bytes; ++i) s << quint8(0);
+}
+
+void writePoint(QDataStream &s, const QPointF &p, const QSize &size)
+{
+    // PSD stores the vertical component first, as fractions of the image size
+    s << toFixed(p.y() / qMax(1, size.height())) << toFixed(p.x() / qMax(1, size.width()));
+}
+
+QPointF readPoint(QDataStream &s, const QSize &size)
+{
+    qint32 y = 0, x = 0;
+    s >> y >> x;
+    return QPointF(fromFixed(x) * size.width(), fromFixed(y) * size.height());
+}
+
+QList<QPair<QList<Knot>, bool>> subpathsOf(const QPainterPath &path)
+{
+    QList<QPair<QList<Knot>, bool>> result;
+    QList<Knot> knots;
+
+    auto finish = [&]() {
+        if (knots.isEmpty()) return;
+        bool closed = false;
+        if (knots.size() > 2) {
+            const QPointF d = knots.first().anchor - knots.last().anchor;
+            if (qAbs(d.x()) < 1e-6 && qAbs(d.y()) < 1e-6) {
+                knots.first().in = knots.last().in;
+                knots.removeLast();
+                closed = true;
+            }
+        }
+        result.append(qMakePair(knots, closed));
+        knots.clear();
+    };
+
+    for (int i = 0; i < path.elementCount(); ++i) {
+        const QPainterPath::Element e = path.elementAt(i);
+        const QPointF p(e.x, e.y);
+        if (e.type == QPainterPath::MoveToElement) {
+            finish();
+            knots.append(Knot{p, p, p});
+        } else if (e.type == QPainterPath::LineToElement) {
+            if (knots.isEmpty()) knots.append(Knot{p, p, p});
+            else knots.append(Knot{p, p, p});
+        } else if (e.type == QPainterPath::CurveToElement && i + 2 < path.elementCount()) {
+            const QPainterPath::Element c2 = path.elementAt(i + 1);
+            const QPainterPath::Element end = path.elementAt(i + 2);
+            if (!knots.isEmpty()) knots.last().out = p;
+            const QPointF a(end.x, end.y);
+            knots.append(Knot{QPointF(c2.x, c2.y), a, a});
+            i += 2;
+        }
+    }
+    finish();
+    return result;
+}
+
+void applyPaths(KisImageSP image, const QList<KisImagePath> &paths)
+{
+    QStringList stale;
+    for (vKisAnnotationSP_it it = image->beginAnnotations(); it != image->endAnnotations(); ++it) {
+        if (*it && (*it)->type().startsWith(KisImagePaths::annotationPrefix)) {
+            stale << (*it)->type();
+        }
+    }
+    Q_FOREACH (const QString &type, stale) {
+        image->removeAnnotation(type);
+    }
+
+    int n = 0;
+    Q_FOREACH (const KisImagePath &p, paths) {
+        const QString type = KisImagePaths::annotationPrefix
+            + (p.isWorkPath ? QStringLiteral("work") : QString::number(n++).rightJustified(4, '0'));
+        image->addAnnotation(new KisAnnotation(type, p.name,
+                                               KisImagePaths::toPsdPathRecords(p.path, image->size())));
+    }
+
+    QPointer<KisImagePathsNotifier> notifier = KisImagePathsNotifier::instance();
+    KisImage *raw = image.data();
+    QMetaObject::invokeMethod(notifier, [notifier, raw]() {
+        if (notifier) notifier->notify(raw);
+    }, Qt::QueuedConnection);
+}
+
+class SetPathsCommand : public KUndo2Command
+{
+public:
+    SetPathsCommand(KisImageSP image, const QList<KisImagePath> &before,
+                    const QList<KisImagePath> &after, const KUndo2MagicString &text)
+        : KUndo2Command(text), m_image(image), m_before(before), m_after(after) {}
+
+    void redo() override { if (KisImageSP image = m_image.toStrongRef()) applyPaths(image, m_after); }
+    void undo() override { if (KisImageSP image = m_image.toStrongRef()) applyPaths(image, m_before); }
+
+private:
+    KisImageWSP m_image;
+    QList<KisImagePath> m_before, m_after;
+};
+
+} // namespace
+
+QList<KisImagePath> KisImagePaths::paths(KisImageSP image)
+{
+    QList<KisImagePath> work, saved;
+    if (!image) return saved;
+    QMap<QString, KisImagePath> ordered;
+    for (vKisAnnotationSP_it it = image->beginAnnotations(); it != image->endAnnotations(); ++it) {
+        KisAnnotationSP a = *it;
+        if (!a || !a->type().startsWith(annotationPrefix)) continue;
+        KisImagePath p;
+        p.name = a->description();
+        p.path = fromPsdPathRecords(a->annotation(), image->size());
+        p.isWorkPath = a->type() == annotationPrefix + QStringLiteral("work");
+        if (p.isWorkPath) work << p;
+        else ordered.insert(a->type(), p);
+    }
+    return work + ordered.values();
+}
+
+void KisImagePaths::setPaths(KisImageSP image, const QList<KisImagePath> &paths, const KUndo2MagicString &undoText)
+{
+    if (!image) return;
+    const QList<KisImagePath> before = KisImagePaths::paths(image);
+    if (undoText.isEmpty()) {
+        applyPaths(image, paths);
+        return;
+    }
+    KUndo2CommandSP cmd(new SetPathsCommand(image, before, paths, undoText));
+    cmd->redo();
+    image->postExecutionUndoAdapter()->addCommand(cmd);
+}
+
+QByteArray KisImagePaths::toPsdPathRecords(const QPainterPath &path, const QSize &imageSize)
+{
+    QByteArray data;
+    QBuffer buf(&data);
+    buf.open(QIODevice::WriteOnly);
+    QDataStream s(&buf);
+    s.setByteOrder(QDataStream::BigEndian);
+
+    s << quint16(FillRule);
+    writeZeros(s, 24);
+    s << quint16(InitialFill) << quint16(0);
+    writeZeros(s, 22);
+
+    for (const auto &sub : subpathsOf(path)) {
+        const QList<Knot> &knots = sub.first;
+        const bool closed = sub.second;
+        s << quint16(closed ? ClosedLength : OpenLength) << quint16(knots.size());
+        writeZeros(s, 22);
+        for (const Knot &k : knots) {
+            s << quint16(closed ? ClosedUnlinked : OpenUnlinked);
+            writePoint(s, k.in, imageSize);
+            writePoint(s, k.anchor, imageSize);
+            writePoint(s, k.out, imageSize);
+        }
+    }
+    return data;
+}
+
+QPainterPath KisImagePaths::fromPsdPathRecords(const QByteArray &records, const QSize &imageSize)
+{
+    QPainterPath path;
+    QDataStream s(records);
+    s.setByteOrder(QDataStream::BigEndian);
+
+    QList<Knot> knots;
+    int expected = 0;
+    bool closed = false;
+
+    auto flush = [&]() {
+        if (knots.isEmpty()) return;
+        path.moveTo(knots[0].anchor);
+        auto segment = [&](const Knot &a, const Knot &b) {
+            if (a.out == a.anchor && b.in == b.anchor) path.lineTo(b.anchor);
+            else path.cubicTo(a.out, b.in, b.anchor);
+        };
+        for (int i = 1; i < knots.size(); ++i) segment(knots[i - 1], knots[i]);
+        if (closed) {
+            segment(knots.last(), knots.first());
+            path.closeSubpath();
+        }
+        knots.clear();
+    };
+
+    while (records.size() - s.device()->pos() >= 26) {
+        quint16 selector = 0;
+        s >> selector;
+        if (selector == ClosedLength || selector == OpenLength) {
+            flush();
+            quint16 count = 0;
+            s >> count;
+            expected = count;
+            closed = selector == ClosedLength;
+            s.skipRawData(22);
+        } else if (selector == ClosedLinked || selector == ClosedUnlinked
+                   || selector == OpenLinked || selector == OpenUnlinked) {
+            Knot k;
+            k.in = readPoint(s, imageSize);
+            k.anchor = readPoint(s, imageSize);
+            k.out = readPoint(s, imageSize);
+            if (expected > 0) {
+                knots.append(k);
+                if (--expected == 0) flush();
+            }
+        } else {
+            s.skipRawData(24);
+        }
+    }
+    flush();
+    return path;
+}
+
+QString KisImagePaths::nextPathName(const QList<KisImagePath> &existing)
+{
+    int n = 1;
+    QStringList names;
+    for (const KisImagePath &p : existing) names << p.name;
+    while (names.contains(i18n("Path %1", n))) ++n;
+    return i18n("Path %1", n);
+}
+
+KisImagePathsNotifier *KisImagePathsNotifier::instance()
+{
+    static KisImagePathsNotifier *s_instance = new KisImagePathsNotifier();
+    return s_instance;
+}

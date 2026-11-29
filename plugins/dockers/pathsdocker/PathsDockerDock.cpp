@@ -1,0 +1,554 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 ImageStudio contributors
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#include "PathsDockerDock.h"
+
+#include <functional>
+
+#include <QApplication>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QMainWindow>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScrollArea>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+#include <klocalizedstring.h>
+#include <kundo2magicstring.h>
+
+#include <KoCanvasResourceProvider.h>
+#include <KoColor.h>
+#include <KisViewManager.h>
+#include <KisView.h>
+#include <kis_canvas2.h>
+#include <kis_canvas_decoration.h>
+#include <kis_coordinates_converter.h>
+#include <kis_default_bounds.h>
+#include <kis_icon_utils.h>
+#include <kis_image.h>
+#include <kis_painter.h>
+#include <kis_pixel_selection.h>
+#include <kis_selection.h>
+#include <tool/kis_figure_painting_tool_helper.h>
+#include <tool/kis_selection_tool_helper.h>
+#include <KisSelectionTags.h>
+
+namespace {
+constexpr int ROW_HEIGHT = 56;
+constexpr int ROW_GAP = 2;
+constexpr int MARGIN = 8;
+constexpr int THUMB_LEFT = 12;
+constexpr int BAR_ICON = 20;
+const QString DecorationId = QStringLiteral("imagestudio-paths");
+
+/// Gray path area on white, scaled to the document's shape, as in the classic editor
+QImage pathThumbnail(const QPainterPath &path, const QSize &imageSize, const QSize &box)
+{
+    if (imageSize.isEmpty()) return QImage();
+    const QSize s = imageSize.scaled(box, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+    QImage img(s, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::white);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.scale(qreal(s.width()) / imageSize.width(), qreal(s.height()) / imageSize.height());
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0x80, 0x80, 0x80));
+    p.drawPath(path);
+    QPen pen(QColor(0x40, 0x40, 0x40), 1);
+    pen.setCosmetic(true);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(path);
+    return img;
+}
+}
+
+/// Draws the selected path on the canvas as a thin line
+class PathsDecoration : public KisCanvasDecoration
+{
+public:
+    explicit PathsDecoration(QPointer<KisView> view) : KisCanvasDecoration(DecorationId, view) {
+        setVisible(true);
+    }
+
+    QPainterPath path;
+
+protected:
+    void drawDecoration(QPainter &gc, const QRectF &, const KisCoordinatesConverter *converter, KisCanvas2 *) override {
+        if (path.isEmpty()) return;
+        const QPainterPath widgetPath = converter->imageToWidgetTransform().map(path);
+        gc.save();
+        gc.setRenderHint(QPainter::Antialiasing);
+        QPen under(QColor(255, 255, 255, 160), 2);
+        under.setCosmetic(true);
+        gc.setPen(under);
+        gc.setBrush(Qt::NoBrush);
+        gc.drawPath(widgetPath);
+        QPen line(QColor(0x20, 0x20, 0x20), 1);
+        line.setCosmetic(true);
+        gc.setPen(line);
+        gc.drawPath(widgetPath);
+        gc.restore();
+    }
+};
+
+/// Paints the path rows like the Layers panel and reports clicks.
+class PathRowsView : public QWidget
+{
+public:
+    struct Row {
+        QString name;
+        QImage thumbnail;
+        bool workPath {false};
+    };
+
+    explicit PathRowsView(QWidget *parent) : QWidget(parent) {}
+
+    QVector<Row> rows;
+    int selected {-1};
+    std::function<void(int)> onClick;          ///< -1 for empty space
+    std::function<void(int)> onDoubleClick;
+    std::function<void(QPoint)> onContextMenu;
+
+    QSize sizeHint() const override {
+        return QSize(200, MARGIN + rows.size() * (ROW_HEIGHT + ROW_GAP));
+    }
+
+    int rowAt(const QPoint &pos) const {
+        const int y = pos.y() - MARGIN;
+        if (y < 0) return -1;
+        const int row = y / (ROW_HEIGHT + ROW_GAP);
+        return row < rows.size() ? row : -1;
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        const QPalette &pal = palette();
+        const QColor window = pal.color(QPalette::Window);
+        const QColor gap = window.darker(135);
+        const QColor text = pal.color(QPalette::Text);
+        auto blend = [](const QColor &a, const QColor &b, qreal r) {
+            return QColor::fromRgbF(a.redF() * r + b.redF() * (1 - r),
+                                    a.greenF() * r + b.greenF() * (1 - r),
+                                    a.blueF() * r + b.blueF() * (1 - r));
+        };
+        const QColor tile = blend(text, window, 0.10);
+        const QColor activeTile = blend(text, window, 0.22);
+
+        for (int i = 0; i < rows.size(); ++i) {
+            const Row &r = rows[i];
+            const QRect rr(MARGIN, MARGIN + i * (ROW_HEIGHT + ROW_GAP), width() - 2 * MARGIN, ROW_HEIGHT);
+            p.fillRect(rr.adjusted(0, 0, 0, ROW_GAP), gap);
+            p.fillRect(rr, i == selected ? activeTile : tile);
+
+            QRect thumb(rr.left() + THUMB_LEFT, rr.top() + 5, ROW_HEIGHT - 10, ROW_HEIGHT - 10);
+            if (!r.thumbnail.isNull()) {
+                const QSize s = r.thumbnail.size();
+                thumb = QRect(thumb.left() + (thumb.width() - s.width()) / 2,
+                              thumb.top() + (thumb.height() - s.height()) / 2, s.width(), s.height());
+                p.drawImage(thumb, r.thumbnail);
+            } else {
+                p.fillRect(thumb, Qt::white);
+            }
+            p.setPen(QColor(0x30, 0x30, 0x30));
+            p.drawRect(thumb.adjusted(0, 0, -1, -1));
+
+            const int textLeft = rr.left() + THUMB_LEFT + ROW_HEIGHT - 10 + 12;
+            QFont f = font();
+            f.setItalic(r.workPath);
+            p.setFont(f);
+            p.setPen(text);
+            p.drawText(QRect(textLeft, rr.top(), rr.right() - textLeft - 8, rr.height()),
+                       Qt::AlignVCenter | Qt::AlignLeft, r.name);
+        }
+    }
+
+    void mousePressEvent(QMouseEvent *e) override {
+        const int row = rowAt(e->pos());
+        if (e->button() == Qt::RightButton) {
+            if (row >= 0 && onClick) onClick(row);
+            if (onContextMenu) onContextMenu(e->globalPosition().toPoint());
+            return;
+        }
+        if (e->button() == Qt::LeftButton && onClick) onClick(row);
+    }
+
+    void mouseDoubleClickEvent(QMouseEvent *e) override {
+        const int row = rowAt(e->pos());
+        if (row >= 0 && e->button() == Qt::LeftButton && onDoubleClick) onDoubleClick(row);
+    }
+};
+
+PathsDockerDock::PathsDockerDock()
+{
+    setWindowTitle(i18n("Paths"));
+
+    QWidget *page = new QWidget(this);
+
+    m_view = new PathRowsView(page);
+    m_view->onClick = [this](int row) { selectRow(row); };
+    m_view->onDoubleClick = [this](int row) { rowDoubleClicked(row); };
+    m_view->onContextMenu = [this](QPoint global) {
+        fillPanelMenu();
+        m_panelMenu->exec(global);
+    };
+
+    QScrollArea *scroll = new QScrollArea(page);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(m_view);
+
+    m_bnFill = makeBarButton("path_fill", i18n("Fill path with foreground color"));
+    m_bnStroke = makeBarButton("path_stroke", i18n("Stroke path with brush"));
+    m_bnLoad = makeBarButton("channel_load_selection", i18n("Load path as a selection (or Ctrl+click a path)"));
+    m_bnFromSelection = makeBarButton("path_from_selection", i18n("Make work path from selection"));
+    m_bnMask = makeBarButton("layer_mask", i18n("Add a mask (not available yet)"));
+    m_bnMask->setEnabled(false);
+    m_bnNew = makeBarButton("layer_new", i18n("Create new path"));
+    m_bnDelete = makeBarButton("layer_delete", i18n("Delete current path"));
+    connect(m_bnFill, &QToolButton::clicked, this, [this]() { fillPath(); });
+    connect(m_bnStroke, &QToolButton::clicked, this, [this]() { strokePath(); });
+    connect(m_bnLoad, &QToolButton::clicked, this, [this]() { loadAsSelection(); });
+    connect(m_bnFromSelection, &QToolButton::clicked, this, [this]() { makeWorkPathFromSelection(); });
+    connect(m_bnNew, &QToolButton::clicked, this, [this]() { newPath(); });
+    connect(m_bnDelete, &QToolButton::clicked, this, [this]() { deletePath(); });
+
+    QHBoxLayout *bar = new QHBoxLayout();
+    bar->setContentsMargins(6, 5, 8, 5);
+    bar->setSpacing(0);
+    bar->addStretch(1);
+    for (QToolButton *b : {m_bnFill, m_bnStroke, m_bnLoad, m_bnFromSelection, m_bnMask, m_bnNew, m_bnDelete}) {
+        bar->addWidget(b);
+    }
+
+    QFrame *rule = new QFrame(page);
+    rule->setFixedHeight(1);
+    rule->setAutoFillBackground(true);
+    QPalette rulePalette = rule->palette();
+    rulePalette.setColor(QPalette::Window, palette().color(QPalette::Window).darker(135));
+    rule->setPalette(rulePalette);
+
+    QVBoxLayout *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(scroll, 1);
+    layout->addWidget(rule);
+    layout->addLayout(bar);
+    setWidget(page);
+
+    // the panel menu; the dock's tab strip shows it from this property
+    m_panelMenu = new QMenu(this);
+    connect(m_panelMenu, &QMenu::aboutToShow, this, [this]() { fillPanelMenu(); });
+    setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(m_panelMenu));
+
+    connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::pathsChanged, this, [this](KisImage *image) {
+        if (m_canvas && m_canvas->image() && m_canvas->image().data() == image) refreshRows();
+    });
+
+    refreshRows();
+}
+
+QToolButton *PathsDockerDock::makeBarButton(const QString &icon, const QString &toolTip)
+{
+    QToolButton *b = new QToolButton(this);
+    b->setAutoRaise(true);
+    b->setIconSize(QSize(BAR_ICON, BAR_ICON));
+    b->setFixedSize(32, 30);
+    b->setToolTip(toolTip);
+    b->setIcon(KisIconUtils::loadIcon(icon));
+    return b;
+}
+
+void PathsDockerDock::setCanvas(KoCanvasBase *canvas)
+{
+    if (m_canvas == canvas) return;
+    if (m_canvas) {
+        m_canvas->disconnectCanvasObserver(this);
+        if (m_decoration) {
+            m_decoration->path = QPainterPath();
+            m_canvas->updateCanvasDecorations();
+        }
+    }
+    m_canvas = canvas ? dynamic_cast<KisCanvas2 *>(canvas) : nullptr;
+    m_decoration = nullptr;
+    m_selectedRow = -1;
+
+    if (m_canvas) {
+        KisCanvasDecorationSP deco = m_canvas->decoration(DecorationId);
+        if (!deco) {
+            deco = new PathsDecoration(m_canvas->imageView());
+            m_canvas->addDecoration(deco);
+        }
+        m_decoration = dynamic_cast<PathsDecoration *>(deco.data());
+    }
+    setEnabled(bool(m_canvas));
+    refreshRows();
+}
+
+void PathsDockerDock::unsetCanvas()
+{
+    setCanvas(nullptr);
+}
+
+QList<KisImagePath> PathsDockerDock::currentPaths() const
+{
+    if (!m_canvas || !m_canvas->image()) return {};
+    return KisImagePaths::paths(m_canvas->image());
+}
+
+bool PathsDockerDock::selectedPath(KisImagePath *out) const
+{
+    const QList<KisImagePath> paths = currentPaths();
+    if (m_selectedRow < 0 || m_selectedRow >= paths.size() || paths[m_selectedRow].path.isEmpty()) return false;
+    *out = paths[m_selectedRow];
+    return true;
+}
+
+void PathsDockerDock::setPaths(const QList<KisImagePath> &paths, const KUndo2MagicString &undoText)
+{
+    if (!m_canvas || !m_canvas->image()) return;
+    KisImagePaths::setPaths(m_canvas->image(), paths, undoText);
+    refreshRows();
+}
+
+void PathsDockerDock::refreshRows()
+{
+    QVector<PathRowsView::Row> rows;
+    const QList<KisImagePath> paths = currentPaths();
+    const QSize imageSize = m_canvas && m_canvas->image() ? m_canvas->image()->size() : QSize();
+    for (const KisImagePath &path : paths) {
+        PathRowsView::Row r;
+        r.name = path.name;
+        r.workPath = path.isWorkPath;
+        r.thumbnail = pathThumbnail(path.path, imageSize, QSize(ROW_HEIGHT - 10, ROW_HEIGHT - 10));
+        rows << r;
+    }
+    if (m_selectedRow >= rows.size()) m_selectedRow = -1;
+
+    m_view->rows = rows;
+    m_view->selected = m_selectedRow;
+    m_view->updateGeometry();
+    m_view->update();
+
+    const bool hasPath = m_selectedRow >= 0;
+    const bool hasSelection = m_canvas && m_canvas->viewManager() && m_canvas->viewManager()->selection();
+    m_bnFill->setEnabled(hasPath);
+    m_bnStroke->setEnabled(hasPath);
+    m_bnLoad->setEnabled(hasPath);
+    m_bnFromSelection->setEnabled(hasSelection);
+    m_bnNew->setEnabled(bool(m_canvas));
+    m_bnDelete->setEnabled(hasPath);
+
+    if (m_decoration) {
+        const QPainterPath shown = hasPath ? paths[m_selectedRow].path : QPainterPath();
+        if (shown != m_decoration->path) {
+            m_decoration->path = shown;
+            m_canvas->updateCanvasDecorations();
+        }
+    }
+}
+
+void PathsDockerDock::selectRow(int row)
+{
+    if ((QApplication::keyboardModifiers() & Qt::ControlModifier) && row >= 0) {
+        m_selectedRow = row;
+        refreshRows();
+        loadAsSelection();
+        return;
+    }
+    m_selectedRow = row;
+    refreshRows();
+}
+
+void PathsDockerDock::rowDoubleClicked(int row)
+{
+    const QList<KisImagePath> paths = currentPaths();
+    if (row < 0 || row >= paths.size()) return;
+    if (paths[row].isWorkPath) savePath(row);
+    else renamePath(row);
+}
+
+void PathsDockerDock::savePath(int row)
+{
+    QList<KisImagePath> paths = currentPaths();
+    if (row < 0 || row >= paths.size() || !paths[row].isWorkPath) return;
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, i18n("Save Path"), i18n("Name:"), QLineEdit::Normal,
+                                               KisImagePaths::nextPathName(paths), &ok);
+    if (!ok || name.isEmpty()) return;
+    KisImagePath saved = paths.takeAt(row);
+    saved.isWorkPath = false;
+    saved.name = name;
+    paths.append(saved);
+    m_selectedRow = paths.size() - 1;
+    setPaths(paths, kundo2_i18n("Save Path"));
+}
+
+void PathsDockerDock::renamePath(int row)
+{
+    QList<KisImagePath> paths = currentPaths();
+    if (row < 0 || row >= paths.size() || paths[row].isWorkPath) return;
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, i18n("Rename Path"), i18n("Name:"), QLineEdit::Normal,
+                                               paths[row].name, &ok);
+    if (!ok || name.isEmpty() || name == paths[row].name) return;
+    paths[row].name = name;
+    setPaths(paths, kundo2_i18n("Rename Path"));
+}
+
+void PathsDockerDock::newPath()
+{
+    QList<KisImagePath> paths = currentPaths();
+    KisImagePath p;
+    p.name = KisImagePaths::nextPathName(paths);
+    paths.append(p);
+    m_selectedRow = paths.size() - 1;
+    setPaths(paths, kundo2_i18n("New Path"));
+}
+
+void PathsDockerDock::duplicatePath()
+{
+    QList<KisImagePath> paths = currentPaths();
+    if (m_selectedRow < 0 || m_selectedRow >= paths.size()) return;
+    KisImagePath copy = paths[m_selectedRow];
+    copy.isWorkPath = false;
+    copy.name = copy.name + i18n(" copy");
+    paths.append(copy);
+    m_selectedRow = paths.size() - 1;
+    setPaths(paths, kundo2_i18n("Duplicate Path"));
+}
+
+void PathsDockerDock::deletePath()
+{
+    QList<KisImagePath> paths = currentPaths();
+    if (m_selectedRow < 0 || m_selectedRow >= paths.size()) return;
+    paths.removeAt(m_selectedRow);
+    m_selectedRow = -1;
+    setPaths(paths, kundo2_i18n("Delete Path"));
+}
+
+void PathsDockerDock::fillPath()
+{
+    KisImagePath path;
+    if (!m_canvas || !selectedPath(&path)) return;
+    KisNodeSP node = m_canvas->viewManager()->activeNode();
+    if (!node || !node->paintDevice() || node->inherits("KisShapeLayer")) return;
+    KisFigurePaintingToolHelper helper(kundo2_i18n("Fill Path"), m_canvas->image(), node,
+                                       m_canvas->resourceManager(),
+                                       KisToolShapeUtils::StrokeStyleNone,
+                                       KisToolShapeUtils::FillStyleForegroundColor);
+    helper.paintPainterPath(path.path);
+}
+
+void PathsDockerDock::strokePath()
+{
+    KisImagePath path;
+    if (!m_canvas || !selectedPath(&path)) return;
+    KisNodeSP node = m_canvas->viewManager()->activeNode();
+    if (!node || !node->paintDevice() || node->inherits("KisShapeLayer")) return;
+    KisFigurePaintingToolHelper helper(kundo2_i18n("Stroke Path"), m_canvas->image(), node,
+                                       m_canvas->resourceManager(),
+                                       KisToolShapeUtils::StrokeStyleForeground,
+                                       KisToolShapeUtils::FillStyleNone);
+    helper.paintPainterPath(path.path);
+}
+
+void PathsDockerDock::loadAsSelection()
+{
+    KisImagePath path;
+    if (!m_canvas || !selectedPath(&path)) return;
+    KisImageSP image = m_canvas->image();
+    KisPixelSelectionSP selection = new KisPixelSelection(new KisDefaultBounds(image));
+    {
+        KisPainter painter(selection);
+        painter.setPaintColor(KoColor(Qt::black, selection->colorSpace()));
+        painter.setAntiAliasPolygonFill(true);
+        painter.setFillStyle(KisPainter::FillStyleForegroundColor);
+        painter.setStrokeStyle(KisPainter::StrokeStyleNone);
+        QPainterPath filled = path.path;
+        filled.setFillRule(Qt::WindingFill);
+        painter.fillPainterPath(filled);
+    }
+    selection->invalidateOutlineCache();
+    KisSelectionToolHelper helper(m_canvas, kundo2_i18n("Load Path as Selection"));
+    helper.selectPixelSelection(selection, SELECTION_REPLACE);
+}
+
+void PathsDockerDock::makeWorkPathFromSelection()
+{
+    if (!m_canvas || !m_canvas->image()) return;
+    KisSelectionSP selection = m_canvas->viewManager()->selection();
+    if (!selection) return;
+    KisPixelSelectionSP pixels = selection->projection();
+    if (!pixels->outlineCacheValid()) pixels->recalculateOutlineCache();
+    const QPainterPath outline = pixels->outlineCache();
+    if (outline.isEmpty()) return;
+
+    QList<KisImagePath> paths = currentPaths();
+    for (int i = paths.size() - 1; i >= 0; --i) {
+        if (paths[i].isWorkPath) paths.removeAt(i);
+    }
+    KisImagePath work;
+    work.isWorkPath = true;
+    work.name = i18n("Work Path");
+    work.path = outline;
+    paths.prepend(work);
+    m_selectedRow = 0;
+    setPaths(paths, kundo2_i18n("Make Work Path"));
+}
+
+void PathsDockerDock::fillPanelMenu()
+{
+    m_panelMenu->clear();
+    auto planned = [this](const QString &text) {
+        QAction *a = m_panelMenu->addAction(text);
+        a->setEnabled(false);
+        a->setToolTip(i18n("Not available yet"));
+        return a;
+    };
+    auto item = [this](const QString &text, bool enabled, std::function<void()> fn) {
+        QAction *a = m_panelMenu->addAction(text);
+        a->setEnabled(enabled);
+        connect(a, &QAction::triggered, this, fn);
+        return a;
+    };
+
+    const QList<KisImagePath> paths = currentPaths();
+    const bool hasPath = m_selectedRow >= 0 && m_selectedRow < paths.size();
+    const bool isWork = hasPath && paths[m_selectedRow].isWorkPath;
+    const bool hasSelection = m_canvas && m_canvas->viewManager()->selection();
+
+    if (isWork) {
+        item(i18n("Save Path..."), true, [this]() { savePath(m_selectedRow); });
+    } else {
+        item(i18n("New Path..."), bool(m_canvas), [this]() { newPath(); });
+    }
+    item(i18n("Duplicate Path..."), hasPath && !isWork, [this]() { duplicatePath(); });
+    item(i18n("Delete Path"), hasPath, [this]() { deletePath(); });
+    m_panelMenu->addSeparator();
+    item(i18n("Make Work Path..."), hasSelection, [this]() { makeWorkPathFromSelection(); });
+    m_panelMenu->addSeparator();
+    item(i18n("Make Selection..."), hasPath, [this]() { loadAsSelection(); });
+    item(i18n("Fill Path..."), hasPath, [this]() { fillPath(); });
+    item(i18n("Stroke Path..."), hasPath, [this]() { strokePath(); });
+    m_panelMenu->addSeparator();
+    planned(i18n("Clipping Path..."));
+    m_panelMenu->addSeparator();
+    planned(i18n("Panel Options..."));
+    m_panelMenu->addSeparator();
+
+    item(i18n("Close"), true, [this]() { close(); });
+    item(i18n("Close Tab Group"), true, [this]() {
+        if (QMainWindow *mw = qobject_cast<QMainWindow *>(parentWidget())) {
+            Q_FOREACH (QDockWidget *other, mw->tabifiedDockWidgets(this)) other->close();
+        }
+        close();
+    });
+}
