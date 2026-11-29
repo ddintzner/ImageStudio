@@ -60,6 +60,12 @@
 
 #include "KisPopupButton.h"
 #include "widgets/kis_iconwidget.h"
+#include "widgets/KisOptionsBarWidgets.h"
+#include "tool/kis_smoothing_options.h"
+#include <KoToolRegistry.h>
+#include <QLabel>
+#include <QActionGroup>
+#include <QtMath>
 #include "widgets/kis_tool_options_popup.h"
 #include "widgets/kis_paintop_presets_editor.h"
 #include "widgets/kis_paintop_presets_chooser_popup.h"
@@ -353,17 +359,17 @@ KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const
     baseLayout->setContentsMargins(0, 0, 0, 0);
 
     m_layout = new QHBoxLayout(m_paintopWidget);
+    m_layout->setSpacing(2);
+    m_layout->setContentsMargins(0, 0, 0, 0);
+    buildOptionsBar(m_layout);
     if (!cfg.toolOptionsInDocker()) {
         m_layout->addWidget(m_toolOptionsPopupButton);
     }
-    m_layout->addWidget(m_brushEditorPopupButton);
-    m_layout->addWidget(m_presetSelectorPopupButton);
-    m_layout->setSpacing(4);
-    m_layout->setContentsMargins(0, 0, 0, 0);
 
+    // Krita's extra brush buttons; the options bar shows the composite
+    // combo as its Mode field, so it is not part of this group
     QWidget* compositeActions = new QWidget(this);
     QHBoxLayout* compositeLayout = new QHBoxLayout(compositeActions);
-    compositeLayout->addWidget(m_cmbCompositeOp);
     compositeLayout->addWidget(m_eraseModeButton);
     compositeLayout->addWidget(m_alphaLockButton);
 
@@ -579,6 +585,8 @@ KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const
     slotInputDeviceChanged(KoToolManager::instance()->currentInputDevice());
 
     m_brushSelectPresetAction->setChecked(true);
+
+    syncOptionsBar();
 }
 
 
@@ -1089,6 +1097,7 @@ void KisPaintopBox::slotCanvasResourceChanged(int key, const QVariant &value)
         }
 
         sender()->blockSignals(false);
+        syncOptionsBar();
     }
 }
 
@@ -1583,3 +1592,246 @@ void KisPaintopBox::updatePresetConfig()
     }
 }
 
+
+
+// ---------------------------------------------------------------------------
+// ImageStudio options bar for painting tools, in the classic editor's order:
+// Home | tool preset | brush preset (tip and size) | Brush Settings |
+// Mode | Opacity, pressure for opacity | Flow, airbrush | Smoothing, options |
+// angle | pressure for size | symmetry
+
+namespace {
+const QString SmoothingPercentKey = QStringLiteral("ImageStudioSmoothingPercent");
+const QString PressureOpacityKey = QStringLiteral("PressureOpacity");
+const QString PressureSizeKey = QStringLiteral("PressureSize");
+}
+
+void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
+{
+    auto separator = [this, layout]() {
+        layout->addSpacing(4);
+        layout->addWidget(KisOptionsBar::makeSeparator(this));
+        layout->addSpacing(4);
+    };
+
+    m_obHome = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_home"), i18n("Home"), true);
+    connect(m_obHome, &QToolButton::toggled, this, [this](bool on) {
+        if (m_viewManager->mainWindow()) m_viewManager->mainWindow()->showWelcomeScreen(on);
+    });
+    connect(m_viewManager, &KisViewManager::viewChanged, this, [this]() {
+        KisSignalsBlocker b(m_obHome);
+        m_obHome->setChecked(false);
+    });
+    layout->addWidget(m_obHome);
+    separator();
+
+    m_obToolPreset = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("krita_tool_freehand"), i18n("Tool preset picker"));
+    m_obToolPreset->setFixedWidth(KisOptionsBar::ControlHeight + 20);
+    m_obToolPreset->setPopupMode(QToolButton::InstantPopup);
+    {
+        QMenu *menu = new QMenu(m_obToolPreset);
+        QAction *a = menu->addAction(i18n("Tool presets are not available yet"));
+        a->setEnabled(false);
+        m_obToolPreset->setMenu(menu);
+    }
+    connect(KoToolManager::instance(), &KoToolManager::changedTool, this, [this]() {
+        KoToolFactoryBase *factory = KoToolRegistry::instance()->value(KoToolManager::instance()->activeToolId());
+        if (factory) m_obToolPreset->setIcon(KisIconUtils::loadIcon(factory->iconName()));
+    });
+    layout->addWidget(m_obToolPreset);
+    layout->addSpacing(4);
+
+    m_presetSelectorPopupButton->setFixedSize(KisOptionsBar::BrushTipWidth, KisOptionsBar::BrushTipHeight);
+    m_presetSelectorPopupButton->setOptionsBarBrushSize(m_resourceProvider->size());
+    m_presetSelectorPopupButton->setToolTip(i18n("Brush preset picker"));
+    layout->addWidget(m_presetSelectorPopupButton);
+
+    m_brushEditorPopupButton->setIcon(KisIconUtils::loadIcon("optionsbar_brush_settings"));
+    m_brushEditorPopupButton->setIconSize(QSize(KisOptionsBar::IconSize, KisOptionsBar::IconSize));
+    m_brushEditorPopupButton->setFixedSize(KisOptionsBar::ControlHeight + 6, KisOptionsBar::ControlHeight + 6);
+    m_brushEditorPopupButton->setToolTip(i18n("Brush Settings"));
+    layout->addWidget(m_brushEditorPopupButton);
+    separator();
+
+    layout->addWidget(new QLabel(i18n("Mode:"), this));
+    m_cmbCompositeOp->setFixedHeight(KisOptionsBar::ControlHeight - 2);
+    m_cmbCompositeOp->setMinimumWidth(150);
+    layout->addWidget(m_cmbCompositeOp);
+    separator();
+
+    m_obOpacity = new KisOptionsBarField(i18n("Opacity:"), QStringLiteral("%"), this);
+    m_obOpacity->setRange(0, 100);
+    m_obOpacity->onValueChanged = [this](qreal v) { m_resourceProvider->setOpacity(v / 100.0); };
+    layout->addWidget(m_obOpacity);
+    m_obPressureOpacity = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_pressure_opacity"),
+                                                    i18n("Always use pressure for opacity"), true);
+    connect(m_obPressureOpacity, &QToolButton::toggled, this, [this](bool on) { setPresetOption(PressureOpacityKey, on); });
+    layout->addWidget(m_obPressureOpacity);
+    separator();
+
+    m_obFlow = new KisOptionsBarField(i18n("Flow:"), QStringLiteral("%"), this);
+    m_obFlow->setRange(1, 100);
+    m_obFlow->onValueChanged = [this](qreal v) { m_resourceProvider->setFlow(v / 100.0); };
+    layout->addWidget(m_obFlow);
+    m_obAirbrush = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_airbrush"),
+                                             i18n("Enable airbrush-style build-up effects"), true);
+    connect(m_obAirbrush, &QToolButton::toggled, this, [this](bool on) { setPresetOption(AIRBRUSH_ENABLED, on); });
+    layout->addWidget(m_obAirbrush);
+    separator();
+
+    m_obSmoothing = new KisOptionsBarField(i18n("Smoothing:"), QStringLiteral("%"), this);
+    m_obSmoothing->setRange(0, 100);
+    m_obSmoothing->onValueChanged = [this](qreal v) { setSmoothingPercent(v); };
+    layout->addWidget(m_obSmoothing);
+    {
+        QToolButton *gear = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_settings"), i18n("Set more options for painting"));
+        gear->setPopupMode(QToolButton::InstantPopup);
+        QMenu *menu = new QMenu(gear);
+        connect(menu, &QMenu::aboutToShow, this, [this, menu]() {
+            menu->clear();
+            KisConfig cfg(true);
+            auto toggle = [menu](const QString &text, bool on, std::function<void(bool)> fn) {
+                QAction *a = menu->addAction(text);
+                a->setCheckable(true);
+                a->setChecked(on);
+                QObject::connect(a, &QAction::toggled, menu, fn);
+            };
+            const bool pulled = cfg.lineSmoothingType() == KisSmoothingOptions::STABILIZER && cfg.lineSmoothingUseDelayDistance();
+            toggle(i18n("Pulled String Mode"), pulled, [this](bool on) {
+                KisConfig c(false);
+                c.setLineSmoothingUseDelayDistance(on);
+                c.setLineSmoothingType(on ? KisSmoothingOptions::STABILIZER : KisSmoothingOptions::WEIGHTED_SMOOTHING);
+                KisSmoothingOptions::reloadAllFromConfig();
+            });
+            QAction *catchUp = menu->addAction(i18n("Stroke Catch-up"));
+            catchUp->setCheckable(true);
+            catchUp->setChecked(true);
+            catchUp->setEnabled(false);
+            toggle(i18n("Catch-up on Stroke End"), cfg.lineSmoothingFinishStabilizedCurve(), [](bool on) {
+                KisConfig c(false);
+                c.setLineSmoothingFinishStabilizedCurve(on);
+                KisSmoothingOptions::reloadAllFromConfig();
+            });
+            toggle(i18n("Adjust for Zoom"), cfg.lineSmoothingScalableDistance(), [](bool on) {
+                KisConfig c(false);
+                c.setLineSmoothingScalableDistance(on);
+                KisSmoothingOptions::reloadAllFromConfig();
+            });
+        });
+        gear->setMenu(menu);
+        layout->addWidget(gear);
+    }
+    separator();
+
+    {
+        QLabel *angleIcon = new QLabel(this);
+        angleIcon->setPixmap(KisIconUtils::loadIcon("optionsbar_angle").pixmap(KisOptionsBar::IconSize, KisOptionsBar::IconSize));
+        angleIcon->setToolTip(i18n("Set the angle of the brush"));
+        layout->addWidget(angleIcon);
+    }
+    m_obAngle = new KisOptionsBarField(QString(), QStringLiteral("°"), this);
+    m_obAngle->setRange(-180, 180);
+    m_obAngle->setFieldWidth(40);
+    m_obAngle->onValueChanged = [this](qreal v) { m_resourceProvider->setBrushRotation(v < 0 ? v + 360.0 : v); };
+    layout->addWidget(m_obAngle);
+    separator();
+
+    m_obPressureSize = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_pressure_size"),
+                                                 i18n("Always use pressure for size"), true);
+    connect(m_obPressureSize, &QToolButton::toggled, this, [this](bool on) { setPresetOption(PressureSizeKey, on); });
+    layout->addWidget(m_obPressureSize);
+    separator();
+
+    m_obSymmetry = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_symmetry"), i18n("Set paint symmetry options"));
+    m_obSymmetry->setPopupMode(QToolButton::InstantPopup);
+    {
+        QMenu *menu = new QMenu(m_obSymmetry);
+        connect(menu, &QMenu::aboutToShow, this, [this, menu]() {
+            menu->clear();
+            const bool v = m_hMirrorAction->isChecked();   // mirrored left/right: a vertical axis
+            const bool h = m_vMirrorAction->isChecked();
+            QActionGroup *group = new QActionGroup(menu);
+            auto mode = [this, menu, group](const QString &text, bool on, bool vertical, bool horizontal) {
+                QAction *a = menu->addAction(text);
+                a->setCheckable(true);
+                a->setChecked(on);
+                group->addAction(a);
+                connect(a, &QAction::triggered, this, [this, vertical, horizontal]() {
+                    m_hMirrorAction->setChecked(vertical);
+                    m_vMirrorAction->setChecked(horizontal);
+                });
+            };
+            mode(i18n("Symmetry Off"), !v && !h, false, false);
+            menu->addSeparator();
+            mode(i18n("Vertical"), v && !h, true, false);
+            mode(i18n("Horizontal"), h && !v, false, true);
+            mode(i18n("Dual Axis"), v && h, true, true);
+            for (const QString &planned : {i18n("Diagonal"), i18n("Wavy"), i18n("Circle"), i18n("Spiral"),
+                                           i18n("Parallel Lines"), i18n("Radial"), i18n("Mandala")}) {
+                QAction *a = menu->addAction(planned);
+                a->setEnabled(false);
+            }
+            menu->addSeparator();
+            menu->addAction(hideCanvasDecorationsX);
+            menu->addAction(moveToCenterActionX);
+            menu->addAction(moveToCenterActionY);
+        });
+        m_obSymmetry->setMenu(menu);
+    }
+    layout->addWidget(m_obSymmetry);
+
+    KisConfig cfg(true);
+    m_obSmoothing->setValue(cfg.readEntry(SmoothingPercentKey, 10.0));
+}
+
+void KisPaintopBox::syncOptionsBar()
+{
+    if (!m_obOpacity) return;
+    m_presetSelectorPopupButton->setOptionsBarBrushSize(m_resourceProvider->size());
+    m_obOpacity->setValue(m_resourceProvider->opacity() * 100.0);
+    m_obFlow->setValue(m_resourceProvider->flow() * 100.0);
+    qreal angle = fmod(m_resourceProvider->brushRotation(), 360.0);
+    if (angle > 180.0) angle -= 360.0;
+    m_obAngle->setValue(angle);
+
+    KisPaintOpPresetSP preset = m_resourceProvider->currentPreset();
+    const bool hasPreset = preset && preset->settings();
+    for (QToolButton *b : {m_obPressureOpacity, m_obPressureSize, m_obAirbrush}) {
+        b->setEnabled(hasPreset);
+    }
+    if (hasPreset) {
+        KisSignalsBlocker b1(m_obPressureOpacity, m_obPressureSize, m_obAirbrush);
+        KisPaintOpSettingsSP settings = preset->settings();
+        m_obPressureOpacity->setChecked(settings->getBool(PressureOpacityKey, false));
+        m_obPressureSize->setChecked(settings->getBool(PressureSizeKey, false));
+        m_obAirbrush->setChecked(settings->getBool(AIRBRUSH_ENABLED, false));
+    }
+}
+
+void KisPaintopBox::setPresetOption(const QString &property, bool on)
+{
+    KisPaintOpPresetSP preset = m_resourceProvider->currentPreset();
+    if (!preset || !preset->settings()) return;
+    preset->settings()->setProperty(property, on);
+    m_presetsEditor->readOptionSetting(preset->settings());
+    m_presetsEditor->resourceSelected(preset);
+}
+
+void KisPaintopBox::setSmoothingPercent(qreal percent)
+{
+    // 0% paints the raw stroke; higher values average more of the stroke,
+    // up to a 300 px window at 100%
+    KisConfig cfg(false);
+    cfg.writeEntry(SmoothingPercentKey, percent);
+    if (percent <= 0) {
+        cfg.setLineSmoothingType(KisSmoothingOptions::NO_SMOOTHING);
+    } else {
+        if (!(cfg.lineSmoothingType() == KisSmoothingOptions::STABILIZER && cfg.lineSmoothingUseDelayDistance())) {
+            cfg.setLineSmoothingType(KisSmoothingOptions::WEIGHTED_SMOOTHING);
+        }
+        cfg.setLineSmoothingDistanceMin(percent * 3.0);
+        cfg.setLineSmoothingDistanceMax(percent * 3.0);
+        cfg.setLineSmoothingDelayDistance(qMax(5.0, percent));
+    }
+    KisSmoothingOptions::reloadAllFromConfig();
+}

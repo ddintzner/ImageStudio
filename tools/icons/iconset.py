@@ -950,6 +950,83 @@ def _():
             '<path fill="C" fill-rule="evenodd" d="M7 14h18v14H7Z' + circle_path(16, 20, 2) + 'M15 21h2v4h-2Z"/>')
 
 
+
+# ---- Options bar (brush) --------------------------------------------------
+
+@icon("optionsbar_home", "Home")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2.4" stroke-linejoin="round" '
+            'd="M5 15 16 5.5 27 15M8.5 12.5V27h5.5v-7.5h4V27h5.5V12.5"/>')
+
+
+@icon("optionsbar_brush_settings", "Brush Settings Panel")
+def _():
+    folder = ('<path fill="none" stroke="C" stroke-width="2" stroke-linejoin="round" '
+              'd="M3.5 9.5h8l2.5 2.5h14.5v14.5H3.5Z"/>')
+    brush = ('<path fill="C" d="M28.6 2.2c.8.6.9 1.6.3 2.4L22 13.4l-2.4-2.2 7-8.6c.5-.7 1.4-.9 2-.4Z"/>'
+             '<path fill="C" d="M18.6 12.3l2.3 2.1c-.3 3.4-2.6 5.7-7.4 6.1 1.6-1.4 1.3-3.4 2.3-5.3.7-1.4 1.6-2.4 2.8-2.9Z"/>')
+    return folder + brush
+
+
+def _stylus():
+    # a stylus pressing down on the bottom right, shared by the pressure toggles
+    return ('<path fill="C" d="M27.6 2.4c1 1 1 2.4.1 3.4L18.4 15l-3.4-3.4L24.2 2.4c1-.9 2.4-.9 3.4 0Z"/>'
+            '<path fill="C" d="M14 12.6l3.4 3.4-4.6 1.8c-.5.2-1-.3-.8-.8Z"/>')
+
+
+@icon("optionsbar_pressure_opacity", "Pressure for Opacity")
+def _():
+    ring = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(11, 21, 8.5) + circle_path(11, 21, 6.5) + '"/>'
+            '<path fill="C" d="M11 14.5a6.5 6.5 0 0 0 0 13Z"/>')
+    return ring + _stylus()
+
+
+@icon("optionsbar_pressure_size", "Pressure for Size")
+def _():
+    rings = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(11, 21, 8.5) + circle_path(11, 21, 6.7)
+             + circle_path(11, 21, 4) + circle_path(11, 21, 2.2) + '"/>')
+    return rings + _stylus()
+
+
+@icon("optionsbar_airbrush", "Airbrush")
+def _():
+    body = ('<path fill="C" d="M7 13.5h13.5c1.4 0 2.5 1.1 2.5 2.5s-1.1 2.5-2.5 2.5H7Z"/>'
+            '<path fill="C" d="M7 13.5 3 15v2l4 1.5Z"/>'
+            '<path fill="C" d="M14 18.5h3.4l1 9.5h-5.4Z"/>'
+            '<path fill="C" d="M13 9.5h4v4h-4Z"/>'
+            '<rect x="12" y="7.5" width="6" height="2" rx="1" fill="C"/>')
+    spray = ('<circle cx="26" cy="12" r="1.2" fill="C"/><circle cx="28.5" cy="16" r="1.2" fill="C"/>'
+             '<circle cx="26" cy="20" r="1.2" fill="C"/><circle cx="29.5" cy="11" r=".9" fill="C"/>'
+             '<circle cx="29.5" cy="21" r=".9" fill="C"/>')
+    return body + spray
+
+
+@icon("optionsbar_settings", "Smoothing Options")
+def _():
+    teeth = 8
+    pts = []
+    for i in range(teeth * 4):
+        a = 2 * math.pi * i / (teeth * 4) - math.pi / 2
+        r = 12.5 if (i % 4) in (1, 2) else 9.8
+        pts.append(f"{16 + r * math.cos(a):.2f} {16 + r * math.sin(a):.2f}")
+    gear = "M" + "L".join(pts) + "Z" + circle_path(16, 16, 4.2)
+    return f'<path fill="C" fill-rule="evenodd" d="{gear}"/>'
+
+
+@icon("optionsbar_angle", "Brush Angle")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2.2" stroke-linejoin="round" d="M27 26H5L22 7"/>'
+            '<path fill="none" stroke="C" stroke-width="1.8" d="M15 26a10 10 0 0 0-3.3-7.4"/>')
+
+
+@icon("optionsbar_symmetry", "Paint Symmetry")
+def _():
+    wings = ('<path fill="none" stroke="C" stroke-width="2" stroke-linejoin="round" '
+             'd="M14.6 15C12 9.5 7.5 5 4 5.5 2.5 6 3 10 4.5 13c1 2 3 3 5 3.2-2.5.8-4.4 2.8-4.4 5.4 0 3 2.6 4.6 4.8 4 2.4-.6 3.8-4 4.7-7.6'
+             'M17.4 15C20 9.5 24.5 5 28 5.5c1.5.5 1 4.5-.5 7.5-1 2-3 3-5 3.2 2.5.8 4.4 2.8 4.4 5.4 0 3-2.6 4.6-4.8 4-2.4-.6-3.8-4-4.7-7.6"/>')
+    body = '<path fill="C" d="M15 11h2v14.5l-1 1.5-1-1.5Z"/>'
+    return wings + body
+
 # --------------------------------------------------------------------------
 
 def render(body, color):
