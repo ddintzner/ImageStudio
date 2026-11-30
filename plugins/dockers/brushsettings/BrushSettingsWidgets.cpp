@@ -12,6 +12,9 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
+#include <QPolygonF>
 #include <QRadialGradient>
 #include <QSlider>
 #include <QSpinBox>
@@ -23,6 +26,7 @@
 #include <KisResourceModel.h>
 #include <KisResourceTypes.h>
 #include <KisBrushSettingsModel.h>
+#include <kis_brush.h>
 
 namespace M = KisBrushSettingsModel;
 
@@ -337,6 +341,21 @@ void BrushTipAngleWidget::updateFromMouse(const QPointF &pos)
 namespace
 {
 
+/// a tip thumbnail as light paint on transparent, as the panel shows tips
+QImage lightTip(const QImage &source, const QColor &color)
+{
+    QImage image = source.convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < image.height(); y++) {
+        QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = 0; x < image.width(); x++) {
+            // dark, opaque pixels are paint; light or clear ones are not
+            const int alpha = qAlpha(line[x]) * (255 - qGray(line[x])) / 255;
+            line[x] = qRgba(color.red(), color.green(), color.blue(), alpha);
+        }
+    }
+    return image;
+}
+
 QImage roundTipImage(int diameter, bool hard, int size)
 {
     QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
@@ -366,8 +385,9 @@ BrushTipGrid::BrushTipGrid(QWidget *parent)
     setMovement(QListView::Static);
     setResizeMode(QListView::Adjust);
     setUniformItemSizes(true);
-    setIconSize(QSize(32, 32));
-    setGridSize(QSize(40, 50));
+    // tiles of the approved preview: a tip over its size in pixels
+    setIconSize(QSize(22, 20));
+    setGridSize(QSize(33, 33));
     setSelectionMode(QAbstractItemView::SingleSelection);
     setModel(m_model);
     setMinimumHeight(110);
@@ -389,11 +409,13 @@ void BrushTipGrid::reload()
 {
     m_model->clear();
 
+    const QColor tipColor = palette().color(QPalette::Text);
+
     // the round tips every brush set starts with
     const QList<int> hard {1, 3, 5, 9, 13, 19, 30, 45, 65, 100};
     const QList<int> soft {9, 13, 17, 21, 27, 35, 45, 65, 100, 200, 300};
-    auto addRound = [this](int diameter, bool isHard) {
-        QStandardItem *item = new QStandardItem(QIcon(QPixmap::fromImage(roundTipImage(diameter, isHard, 32))),
+    auto addRound = [this, tipColor](int diameter, bool isHard) {
+        QStandardItem *item = new QStandardItem(QIcon(QPixmap::fromImage(lightTip(roundTipImage(diameter, isHard, 32), tipColor))),
                                                 QString::number(diameter));
         item->setToolTip(isHard ? i18n("Hard Round %1", diameter) : i18n("Soft Round %1", diameter));
         item->setData(M::computedTip(diameter, isHard ? 100.0 : 0.0), TipRole);
@@ -411,7 +433,12 @@ void BrushTipGrid::reload()
         const QString md5 = index.data(Qt::UserRole + KisAbstractResourceModel::MD5).toString();
         const QImage thumbnail = index.data(Qt::UserRole + KisAbstractResourceModel::Thumbnail).value<QImage>();
 
-        QStandardItem *item = new QStandardItem(QIcon(QPixmap::fromImage(thumbnail)), QString());
+        // the size under the tip, as in Photoshop
+        const KoResourceSP resource = m_brushes->resourceForIndex(index);
+        const KisBrushSP brush = resource.dynamicCast<KisBrush>();
+        const QString size = brush ? QString::number(qMax(brush->width(), brush->height())) : QString();
+
+        QStandardItem *item = new QStandardItem(QIcon(QPixmap::fromImage(lightTip(thumbnail, tipColor))), size);
         item->setToolTip(name);
         // the size is set from the tip image when it is picked
         item->setData(M::sampledTip(M::resourceId(md5, filename), 0.0), TipRole);
@@ -460,4 +487,125 @@ void BrushTipGrid::slotClicked(const QModelIndex &index)
     if (!tip.isEmpty()) {
         Q_EMIT tipActivated(tip);
     }
+}
+
+// ---- BrushPanelIcons ----------------------------------------------------------------
+
+namespace BrushPanelIcons
+{
+
+void paint(QPainter *p, Kind kind, const QRectF &rect, const QColor &color)
+{
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
+    // drawn on a 20 unit grid
+    p->translate(rect.topLeft());
+    p->scale(rect.width() / 20.0, rect.height() / 20.0);
+    QPen pen(color, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    p->setPen(pen);
+    p->setBrush(Qt::NoBrush);
+
+    auto brushHead = [&](qreal dx, qreal dy) {
+        // a handle and a filled tip, leaning right
+        p->drawLine(QPointF(15.5 + dx, 3.5 + dy), QPointF(9.5 + dx, 9.7 + dy));
+        QPainterPath tip;
+        tip.moveTo(9.5 + dx, 9.7 + dy);
+        tip.cubicTo(7.9 + dx, 9.5 + dy, 6.7 + dx, 10.7 + dy, 6.5 + dx, 12.3 + dy);
+        tip.cubicTo(8.1 + dx, 12.6 + dy, 9.5 + dx, 11.5 + dy, 9.5 + dx, 9.7 + dy);
+        p->setBrush(color);
+        p->drawPath(tip);
+        p->setBrush(Qt::NoBrush);
+    };
+
+    switch (kind) {
+    case ToggleSettings:
+        brushHead(0, 0);
+        p->drawLine(QPointF(3, 15.5), QPointF(10, 15.5));
+        p->drawLine(QPointF(13, 15.5), QPointF(17, 15.5));
+        p->drawLine(QPointF(11.5, 13.8), QPointF(11.5, 17.2));
+        break;
+    case NewGroup: {
+        QPainterPath path;
+        path.moveTo(3, 6.5);
+        path.lineTo(8, 6.5);
+        path.lineTo(9.5, 8);
+        path.lineTo(17, 8);
+        path.lineTo(17, 16);
+        path.lineTo(3, 16);
+        path.closeSubpath();
+        p->drawPath(path);
+        break;
+    }
+    case NewItem:
+        p->drawRoundedRect(QRectF(3.5, 3.5, 13, 13), 1, 1);
+        p->drawLine(QPointF(10, 7), QPointF(10, 13));
+        p->drawLine(QPointF(7, 10), QPointF(13, 10));
+        break;
+    case Delete:
+        p->drawLine(QPointF(4.5, 6), QPointF(15.5, 6));
+        p->drawPolyline(QPolygonF({QPointF(8, 6), QPointF(8, 4), QPointF(12, 4), QPointF(12, 6)}));
+        p->drawPolyline(QPolygonF({QPointF(6, 6), QPointF(6.8, 16), QPointF(13.2, 16), QPointF(14, 6)}));
+        break;
+    case Search:
+        p->drawEllipse(QPointF(8.5, 8.5), 5, 5);
+        p->drawLine(QPointF(12.3, 12.3), QPointF(16.5, 16.5));
+        break;
+    case Folder: {
+        QPainterPath path;
+        path.moveTo(2, 5);
+        path.lineTo(8, 5);
+        path.lineTo(9.6, 6.6);
+        path.lineTo(18, 6.6);
+        path.lineTo(18, 16);
+        path.lineTo(2, 16);
+        path.closeSubpath();
+        p->setPen(Qt::NoPen);
+        p->setBrush(color);
+        p->drawPath(path);
+        break;
+    }
+    case BrushTool:
+        brushHead(0, 2);
+        break;
+    case EraserTool: {
+        QPainterPath path;
+        path.moveTo(5, 13.5);
+        path.lineTo(11, 7.5);
+        path.lineTo(15, 11.5);
+        path.lineTo(11, 15.5);
+        path.lineTo(7, 15.5);
+        path.closeSubpath();
+        p->drawPath(path);
+        p->drawLine(QPointF(10, 16.5), QPointF(16, 16.5));
+        break;
+    }
+    case SmudgeTool: {
+        // a finger tip
+        QPainterPath path;
+        path.moveTo(7.5, 16);
+        path.cubicTo(7.5, 12.5, 11, 11, 11, 5);
+        path.cubicTo(13.5, 7.5, 16, 10.5, 14.5, 13.5);
+        path.cubicTo(13, 16, 9.5, 17.5, 7.5, 16);
+        p->drawPath(path);
+        break;
+    }
+    }
+    p->restore();
+}
+
+QIcon icon(Kind kind, const QColor &color, int size)
+{
+    QIcon result;
+    Q_FOREACH (qreal scale, QList<qreal>({1.0, 1.5, 2.0})) {
+        QPixmap pixmap(qRound(size * scale), qRound(size * scale));
+        pixmap.fill(Qt::transparent);
+        QPainter p(&pixmap);
+        paint(&p, kind, QRectF(0, 0, pixmap.width(), pixmap.height()), color);
+        p.end();
+        pixmap.setDevicePixelRatio(scale);
+        result.addPixmap(pixmap);
+    }
+    return result;
+}
+
 }

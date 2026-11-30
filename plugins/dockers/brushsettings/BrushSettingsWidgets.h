@@ -7,6 +7,7 @@
 #ifndef BRUSH_SETTINGS_WIDGETS_H
 #define BRUSH_SETTINGS_WIDGETS_H
 
+#include <QIcon>
 #include <QListView>
 #include <QPointer>
 #include <QVariantMap>
@@ -18,6 +19,28 @@ class QSlider;
 class QSpinBox;
 class QStandardItemModel;
 class KisResourceModel;
+class QPainter;
+
+/**
+ * The small line icons of the brush panels, drawn in code so they follow
+ * the theme's text color: our own drawings, after the panel's layout.
+ */
+namespace BrushPanelIcons
+{
+enum Kind {
+    ToggleSettings, ///< a brush over a slider: opens Brush Settings
+    NewGroup,       ///< a folder
+    NewItem,        ///< a plus in a square
+    Delete,         ///< a bin
+    Search,         ///< a magnifier
+    Folder,         ///< a filled folder, for group rows
+    BrushTool,      ///< the tool badge of a brush
+    EraserTool,
+    SmudgeTool,
+};
+void paint(QPainter *painter, Kind kind, const QRectF &rect, const QColor &color);
+QIcon icon(Kind kind, const QColor &color, int size = 14);
+}
 
 /**
  * A setting of the Brush Settings panel: the name and the value on one

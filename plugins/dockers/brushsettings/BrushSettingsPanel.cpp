@@ -18,7 +18,6 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSpinBox>
-#include <QSplitter>
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -113,19 +112,14 @@ BrushSettingsPanel::BrushSettingsPanel(QWidget *parent)
     : QWidget(parent)
     , m_model(M::defaultModel())
 {
+    // panel text at the size of the approved preview (Photoshop at 150%, divided by 1.5)
+    QFont panelFont = font();
+    panelFont.setPixelSize(9);
+    setFont(panelFont);
+
     QVBoxLayout *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(2);
-
-    // top: the Brushes button
-    QHBoxLayout *top = new QHBoxLayout();
-    top->setContentsMargins(4, 4, 4, 0);
-    QPushButton *brushes = new QPushButton(i18n("Brushes"), this);
-    brushes->setToolTip(i18n("Show the Brush Presets panel"));
-    connect(brushes, &QPushButton::clicked, this, &BrushSettingsPanel::brushesButtonClicked);
-    top->addWidget(brushes);
-    top->addStretch(1);
-    outer->addLayout(top);
 
     m_body = new QStackedWidget(this);
     outer->addWidget(m_body, 1);
@@ -136,11 +130,26 @@ BrushSettingsPanel::BrushSettingsPanel(QWidget *parent)
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(2);
 
-    QSplitter *splitter = new QSplitter(Qt::Horizontal, main);
-    splitter->setChildrenCollapsible(false);
-    splitter->addWidget(createSectionList());
+    // left: the Brushes button over the list of sections; right: the page
+    QHBoxLayout *columns = new QHBoxLayout();
+    columns->setContentsMargins(5, 7, 5, 0);
+    columns->setSpacing(9);
 
-    m_pages = new QStackedWidget(splitter);
+    QVBoxLayout *left = new QVBoxLayout();
+    left->setContentsMargins(0, 0, 0, 0);
+    left->setSpacing(7);
+    QPushButton *brushes = new QPushButton(i18n("Brushes"), main);
+    brushes->setToolTip(i18n("Show the Brushes panel"));
+    brushes->setFixedSize(59, 21);
+    connect(brushes, &QPushButton::clicked, this, &BrushSettingsPanel::brushesButtonClicked);
+    left->addWidget(brushes, 0, Qt::AlignHCenter);
+    QWidget *sectionList = createSectionList();
+    sectionList->setFixedWidth(128);
+    left->addWidget(sectionList);
+    left->addStretch(1);
+    columns->addLayout(left);
+
+    m_pages = new QStackedWidget(main);
     m_pageForSection.fill(-1, M::SectionCount);
 
     auto addPage = [this](M::Section section, QWidget *pageWidget) {
@@ -166,10 +175,8 @@ BrushSettingsPanel::BrushSettingsPanel(QWidget *parent)
         i18n("Keeps the same pattern and scale for every brush that has a texture, "
              "so the canvas texture stays the same when you switch brushes.")));
 
-    splitter->addWidget(m_pages);
-    splitter->setStretchFactor(0, 0);
-    splitter->setStretchFactor(1, 1);
-    mainLayout->addWidget(splitter, 1);
+    columns->addWidget(m_pages, 1);
+    mainLayout->addLayout(columns, 1);
 
     // bottom: stroke preview and the new brush button
     QFrame *previewFrame = new QFrame(main);
@@ -177,14 +184,20 @@ BrushSettingsPanel::BrushSettingsPanel(QWidget *parent)
     m_previewLayout = new QVBoxLayout(previewFrame);
     m_previewLayout->setContentsMargins(1, 1, 1, 1);
     previewFrame->setMinimumHeight(70);
-    previewFrame->setMaximumHeight(110);
-    mainLayout->addWidget(previewFrame);
+    previewFrame->setMaximumHeight(100);
+    QVBoxLayout *previewMargin = new QVBoxLayout();
+    previewMargin->setContentsMargins(5, 4, 5, 0);
+    previewMargin->addWidget(previewFrame);
+    mainLayout->addLayout(previewMargin);
 
+    // bottom bar: Create new brush at the right
     QHBoxLayout *bottom = new QHBoxLayout();
-    bottom->setContentsMargins(4, 0, 4, 4);
+    bottom->setContentsMargins(4, 3, 30, 3);
     bottom->addStretch(1);
     QToolButton *newBrush = new QToolButton(main);
-    newBrush->setIcon(KisIconUtils::loadIcon("document-new"));
+    newBrush->setIcon(BrushPanelIcons::icon(BrushPanelIcons::NewItem, palette().color(QPalette::WindowText), 14));
+    newBrush->setIconSize(QSize(14, 14));
+    newBrush->setFixedSize(22, 20);
     newBrush->setAutoRaise(true);
     newBrush->setToolTip(i18n("Create new brush"));
     connect(newBrush, &QToolButton::clicked, this, &BrushSettingsPanel::newBrushRequested);
