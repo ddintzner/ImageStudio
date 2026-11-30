@@ -3431,8 +3431,18 @@ void KisMainWindow::updateWindowMenu()
     //    workspaceMenu->addAction(i18nc("@action:inmenu", "&Delete Workspace..."));
 
     menu->addSeparator();
-    // Panels (dockers) in alphabetical order, as in Photoshop's Window menu.
-    Q_FOREACH (QAction *panelAction, d->dockWidgetMenu->menu()->actions()) {
+    // Panels (dockers) in alphabetical order, as in Photoshop's Window menu,
+    // with "Options" (the options bar) sorted in among them.
+    QList<QAction *> panelActions = d->dockWidgetMenu->menu()->actions();
+    if (QToolBar *optionsBar = findChild<QToolBar *>(QStringLiteral("BrushesAndStuff"))) {
+        QAction *optionsAction = optionsBar->toggleViewAction();
+        optionsAction->setText(i18nc("@action:inmenu Window menu, the options bar", "Options"));
+        panelActions << optionsAction;
+    }
+    std::sort(panelActions.begin(), panelActions.end(), [](QAction *a, QAction *b) {
+        return QString(a->text()).remove(QLatin1Char('&')).compare(QString(b->text()).remove(QLatin1Char('&')), Qt::CaseInsensitive) < 0;
+    });
+    Q_FOREACH (QAction *panelAction, panelActions) {
         menu->addAction(panelAction);
     }
     menu->addSeparator();
