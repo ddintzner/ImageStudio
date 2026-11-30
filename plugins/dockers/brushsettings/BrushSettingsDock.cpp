@@ -37,6 +37,7 @@
 #include <widgets/kis_preset_live_preview_view.h>
 
 #include "BrushSettingsPanel.h"
+#include "BrushesDock.h"
 
 namespace M = KisBrushSettingsModel;
 
@@ -120,8 +121,11 @@ void BrushSettingsDock::setViewManager(KisViewManager *viewManager)
     m_toggleAction->setCheckable(true);
     m_toggleAction->setChecked(isVisible());
     connect(m_toggleAction, &QAction::toggled, this, [this](bool on) {
-        setVisible(on);
-        if (on) raise();
+        // opens with the Brushes panel as its neighbouring tab
+        showBrushPanel(this, on);
+    });
+    connect(toggleViewAction(), &QAction::triggered, this, [this](bool on) {
+        if (on) showBrushPanel(this, true);
     });
     connect(this, &QDockWidget::visibilityChanged, m_toggleAction, [this](bool) {
         const QSignalBlocker blocker(m_toggleAction);
@@ -330,12 +334,9 @@ void BrushSettingsDock::applyModel(const QVariantMap &model)
 void BrushSettingsDock::slotBrushesButtonClicked()
 {
     if (!m_viewManager || !m_viewManager->mainWindow()) return;
-    QDockWidget *presets = m_viewManager->mainWindow()->dockWidget("PresetDocker");
-    if (!presets) return;
-    presets->setVisible(!presets->isVisible() || presets->visibleRegion().isEmpty());
-    if (presets->isVisible()) {
-        presets->raise();
-    }
+    QDockWidget *brushes = m_viewManager->mainWindow()->dockWidget(BrushesDockId);
+    if (!brushes) return;
+    showBrushPanel(brushes, !brushes->isVisible() || brushes->visibleRegion().isEmpty());
 }
 
 void BrushSettingsDock::slotNewBrush()
