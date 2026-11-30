@@ -2063,7 +2063,7 @@ void KisConfig::setToolbarSlider(int sliderNumber, const QString &slider)
 
 int KisConfig::layerThumbnailSize(bool defaultValue) const
 {
-    return (defaultValue ? 20 : m_cfg.readEntry("layerThumbnailSize", 20));
+    return (defaultValue ? 48 : m_cfg.readEntry("layerThumbnailSize", 48));
 }
 
 void KisConfig::setLayerThumbnailSize(int size)
@@ -2925,7 +2925,7 @@ void KisConfig::setUseInlineLayerInfoText(bool value)
 
 bool KisConfig::useLayerSelectionCheckbox(bool defaultValue) const
 {
-    return defaultValue ? false : m_cfg.readEntry("useLayerSelectionCheckbox", true);
+    return defaultValue ? false : m_cfg.readEntry("useLayerSelectionCheckbox", false); // ImageStudio: off, as in the classic editor
 }
 
 void KisConfig::setUseLayerSelectionCheckbox(bool value)

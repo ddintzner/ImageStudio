@@ -209,6 +209,11 @@ void ChannelModel::setThumbnailSizeLimit(QSize size)
     m_thumbnailSizeLimit = size;
 }
 
+QImage ChannelModel::channelThumbnail(int channelIndex) const
+{
+    return channelIndex >= 0 && channelIndex < m_thumbnails.size() ? m_thumbnails.at(channelIndex) : QImage();
+}
+
 QSize ChannelModel::thumbnailSizeLimit() const
 {
     return m_thumbnailSizeLimit;

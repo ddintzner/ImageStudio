@@ -1,0 +1,9 @@
+{
+    "Id": "Brush Settings Docker",
+    "Type": "Service",
+    "X-KDE-Library": "kritabrushsettings",
+    "X-KDE-ServiceTypes": [
+        "Krita/Dock"
+    ],
+    "X-Krita-Version": "28"
+}

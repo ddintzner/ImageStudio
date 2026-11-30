@@ -13,6 +13,7 @@
 
 
 #include <kis_annotation.h>
+#include <KisImagePaths.h>
 #include <kis_types.h>
 #include <kis_paint_layer.h>
 #include "kis_painter.h"
@@ -172,6 +173,21 @@ KisImportExportErrorCode PSDSaver::buildFile(QIODevice &io)
         }
 
         it++;
+    }
+
+    // Document paths: the Work Path as 0x0401, saved paths from 2000 up
+    {
+        int nextSaved = PSDImageResourceSection::PATH_INFO_FIRST;
+        Q_FOREACH (const KisImagePath &path, KisImagePaths::paths(m_image)) {
+            const int id = path.isWorkPath ? int(PSDImageResourceSection::WORKING_PATH) : nextSaved++;
+            if (!path.isWorkPath && id >= PSDImageResourceSection::PATH_INFO_LAST) break;
+            PSDResourceBlock *block = new PSDResourceBlock;
+            block->identifier = id;
+            block->name = path.isWorkPath ? QString() : path.name;
+            block->data = KisImagePaths::toPsdPathRecords(path.path, m_image->size());
+            block->dataSize = block->data.size();
+            resourceSection.resources[(PSDImageResourceSection::PSDResourceID)id] = block;
+        }
     }
 
     // Add resolution block

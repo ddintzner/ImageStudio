@@ -110,6 +110,8 @@ QSize NodeDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelInd
     return QSize(option.rect.width(), d->rowHeight);
 }
 
+static constexpr int ROW_GAP = 2;
+
 void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &index) const
 {
     p->save();
@@ -117,7 +119,22 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
     {
         QStyleOptionViewItem option = getOptions(o, index);
         QStyle *style = option.widget ? option.widget->style() : QApplication::style();
-        style->drawPrimitive(QStyle::PE_PanelItemViewItem, &option, p, option.widget);
+
+        // ImageStudio: each layer row is a light gray tile with a small dark
+        // gap under it, like the classic desktop editor's Layers panel.
+        {
+            const QPalette &pal = option.palette;
+            const QColor gap = pal.color(QPalette::Window).darker(135);
+            const QColor tile = KisPaintingTweaks::blendColors(pal.color(QPalette::Text),
+                                                               pal.color(QPalette::Window), 0.10);
+            p->fillRect(option.rect, gap);
+            p->fillRect(option.rect.adjusted(0, 0, 0, -ROW_GAP), tile);
+        }
+        {
+            QStyleOptionViewItem highlight = option;
+            highlight.rect.adjust(0, 0, 0, -ROW_GAP);
+            style->drawPrimitive(QStyle::PE_PanelItemViewItem, &highlight, p, option.widget);
+        }
 
         bool shouldGrayOut = index.data(KisNodeModel::ShouldGrayOutRole).toBool();
         if (shouldGrayOut) {
@@ -244,9 +261,9 @@ void NodeDelegate::drawFrame(QPainter *p, const QStyleOptionViewItem &option, co
         bottomRightPoint = iconsRectR.bottomRight();
     }
 
-    // bottom running horizontal line
-    p->drawLine(bottomLeftPoint.x(), bottomY,
-                bottomRightPoint.x(), bottomY);
+    // ImageStudio: the gap painted in paint() separates rows, so the
+    // running grid line is no longer drawn.
+    Q_UNUSED(bottomY);
 
     // icons' lines are drawn by drawIcons
 
@@ -282,7 +299,7 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
     KisNodeViewColorScheme scm;
 
     const qreal devicePixelRatio = p->device()->devicePixelRatioF();
-    const int thumbSizeHighRes = d->thumbnailSize*devicePixelRatio;
+    const int thumbSizeHighRes = KisNodeViewColorScheme::instance()->thumbnailWidth()*devicePixelRatio;
 
     const qreal oldOpacity = p->opacity(); // remember previous opacity
 
@@ -295,6 +312,13 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
     QRect fitRect = thumbnailClickRect(option, index);
     // Shrink to icon rect
     fitRect = kisGrowRect(fitRect, -(scm.thumbnailMargin()+scm.border()));
+
+    // ImageStudio: the box is wider than tall, so a tall thumbnail is scaled
+    // down to the box height
+    if (!img.isNull() && img.height() > fitRect.height() * devicePixelRatio) {
+        img = img.scaledToHeight(qRound(fitRect.height() * devicePixelRatio), Qt::SmoothTransformation);
+        img.setDevicePixelRatio(devicePixelRatio);
+    }
 
     QPoint offset;
     offset.setX((fitRect.width() - img.width()/devicePixelRatio) / 2);
@@ -374,6 +398,14 @@ void NodeDelegate::drawText(QPainter *p, const QStyleOptionViewItem &option, con
     }
 
     const QString text = index.data(Qt::DisplayRole).toString();
+    // ImageStudio: the bottom "Background" layer is shown in italic.
+    if (!index.parent().isValid()
+        && index.row() == index.model()->rowCount() - 1
+        && text == i18n("Background")) {
+        QFont italic = p->font();
+        italic.setItalic(true);
+        p->setFont(italic);
+    }
     const QString elided = p->fontMetrics().elidedText(text, Qt::ElideRight, rc.width());
     KisConfig cfg(true);
     if (cfg.layerInfoTextStyle() == KisConfig::LayerInfoTextStyle::INFOTEXT_NONE) {
@@ -436,6 +468,11 @@ QList<OptionalProperty> NodeDelegate::Private::rightmostProperties(const KisBase
     KisBaseNode::PropertyList::const_iterator it = props.constBegin();
     KisBaseNode::PropertyList::const_iterator end = props.constEnd();
     for (; it != end; ++it) {
+        // ImageStudio: a row only shows the states that are on (a lock when
+        // locked), as in the classic editor; they are toggled from the Lock row
+        if (it->isMutable && !it->state.toBool() &&
+                it->id != KisLayerPropertiesIcons::colorOverlay.id()) continue;
+
         if (!it->isMutable &&
                 it->id != KisLayerPropertiesIcons::layerError.id() &&
                 it->id != KisLayerPropertiesIcons::layerColorSpaceMismatch.id() &&
@@ -851,7 +888,8 @@ void NodeDelegate::drawVisibilityIcon(QPainter *p, const QStyleOptionViewItem &o
     const qreal oldOpacity = p->opacity();
 
     if (!prop->state.toBool()) {
-        p->setOpacity(0.35);
+        // ImageStudio: the hidden state is an empty box, so keep it readable
+        p->setOpacity(0.6);
     }
 
     QPixmap pixmapIcon(icon.pixmap(scm.visibilitySize(), QIcon::Active));
@@ -881,6 +919,12 @@ void NodeDelegate::drawDecoration(QPainter *p, const QStyleOptionViewItem &optio
 {
     KisNodeViewColorScheme scm;
     QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
+
+    // ImageStudio: like the classic editor, only groups show a type icon; a
+    // layer's thumbnail already says what it is
+    if (!index.model()->hasChildren(index)) {
+        return;
+    }
 
     if (!icon.isNull()) {
         QPixmap pixmap = icon.pixmap(scm.decorationSize(),
@@ -1306,8 +1350,10 @@ QStyleOptionViewItem NodeDelegate::getOptions(const QStyleOptionViewItem &o, con
     QVariant v = index.data(Qt::FontRole);
     if (v.isValid()) {
         option.font = v.value<QFont>();
-        option.fontMetrics = QFontMetrics(option.font);
     }
+    // ImageStudio: layer names use the panel's small type, as in the classic editor
+    option.font.setPixelSize(10);
+    option.fontMetrics = QFontMetrics(option.font);
     v = index.data(Qt::TextAlignmentRole);
     if (v.isValid())
         option.displayAlignment = QFlag(v.toInt());

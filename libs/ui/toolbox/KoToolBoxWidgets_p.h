@@ -16,9 +16,10 @@ class QTimer;
 
 /**
  * Foreground/background color swatches for the bottom of the toolbox:
- * the foreground square sits on top of the background square, a small
- * swap arrow is in the top-right corner and a small "default colors"
- * icon in the bottom-left. Scales with the toolbox button size.
+ * the foreground square sits on top of the background square. In a tall
+ * slot (one-column toolbox) the small "default colors" and swap icons sit
+ * in a row above the squares; in a square slot they go in the top-right
+ * and bottom-left corners. Scales with the toolbox button size.
  */
 class KoToolBoxColorSwatch : public KoDualColorButton
 {
@@ -32,15 +33,24 @@ public:
     void setShortcutTexts(const QString &swap, const QString &reset);
 
     QSize sizeHint() const override;
+    int heightForWidth(int w) const override;
+    bool hasHeightForWidth() const override;
 
 protected:
     void metrics(QRect &foregroundRect, QRect &backgroundRect) override;
     void paintEvent(QPaintEvent *event) override;
     bool event(QEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
+    bool stackedLayout() const;
+    void stackedGeometry(QRect &fg, QRect &bg, QRect &resetZone, QRect &swapZone) const;
+
     QString m_swapShortcut;
     QString m_resetShortcut;
+    bool m_ignoreClick {false};
 };
 
 /**

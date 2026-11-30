@@ -331,7 +331,11 @@ void KisInputProfileManager::loadProfiles()
     QString currentProfile = cfg.currentInputProfile();
     if (d->profiles.size() > 0) {
         if (currentProfile.isEmpty() || !d->profiles.contains(currentProfile)) {
-            QString kritaDefault = QStringLiteral("Krita Default");
+            // ImageStudio: Photoshop-style canvas input by default.
+            QString kritaDefault = QStringLiteral("Photoshop Compatible");
+            if (!d->profiles.contains(kritaDefault)) {
+                kritaDefault = QStringLiteral("Krita Default");
+            }
             if (d->profiles.contains(kritaDefault)) {
                 d->currentProfile = d->profiles.value(kritaDefault);
             } else {

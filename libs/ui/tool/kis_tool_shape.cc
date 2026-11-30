@@ -35,6 +35,8 @@
 #include <KoSelectedShapesProxy.h>
 #include <KoSelection.h>
 #include <commands/KoKeepShapesSelectedCommand.h>
+#include <commands/KoShapeCreateCommand.h>
+#include <KoShapeControllerBase.h>
 #include "kis_selection_mask.h"
 #include "kis_shape_selection.h"
 #include "kis_processing_applicator.h"
@@ -189,7 +191,7 @@ void KisToolShape::ShapeAddInfo::markAsSelectionShapeIfNeeded(KoShape *shape) co
     }
 }
 
-void KisToolShape::addShape(KoShape* shape)
+void KisToolShape::addShape(KoShape* shape, bool forceNewLayer)
 {
     using namespace KisToolShapeUtils;
 
@@ -236,7 +238,16 @@ void KisToolShape::addShape(KoShape* shape)
     // reset selection on the newly added shape :)
     // TODO: think about moving this into controller->addShape?
     new KoKeepShapesSelectedCommand(oldSelectedShapes, {shape}, canvas()->selectedShapesProxy(), false, parentCommand);
-    KUndo2Command *cmd = canvas()->shapeController()->addShape(shape, 0, parentCommand);
+    KUndo2Command *cmd = nullptr;
+    if (forceNewLayer && canvas()->shapeController()->documentBase()) {
+        KoShapeControllerBase *base = canvas()->shapeController()->documentBase();
+        cmd = new KUndo2Command(parentCommand);
+        KoShapeContainer *layer = base->createParentForShapes({shape}, true, cmd);
+        KUndo2Command *create = new KoShapeCreateCommand(base, {shape}, layer, cmd);
+        cmd->setText(create->text());
+    } else {
+        cmd = canvas()->shapeController()->addShape(shape, 0, parentCommand);
+    }
     parentCommand->setText(cmd->text());
     new KoKeepShapesSelectedCommand(oldSelectedShapes, {shape}, canvas()->selectedShapesProxy(), true, parentCommand);
 

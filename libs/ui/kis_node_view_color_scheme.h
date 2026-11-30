@@ -30,6 +30,7 @@ public:
     int visibilityMargin() const;
 
     int thumbnailSize() const;
+    int thumbnailWidth() const;
     int thumbnailMargin() const;
 
     int decorationSize() const;

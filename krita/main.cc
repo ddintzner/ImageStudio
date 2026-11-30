@@ -54,6 +54,7 @@
 #include "KisUiFont.h"
 #include "input/KisQtWidgetsTweaker.h"
 #include "kis_splash_screen.h"
+#include "KisStartupTimer.h"
 #include "config-qt-patches-present.h"
 
 #ifdef Q_OS_ANDROID
@@ -217,6 +218,7 @@ Java_org_krita_android_JNIWrappers_openFileFromIntent(JNIEnv* /*env*/,
 
 extern "C" MAIN_EXPORT int MAIN_FN(int argc, char **argv)
 {
+    KisStartupTimer::mark("main() entered (time before this is DLL loading)");
     // ImageStudio: use our own main config file (imagestudiorc instead of
     // kritarc), so that settings never mix with an installed copy of Krita.
     KConfig::setMainConfigName(QStringLiteral("imagestudiorc"));
@@ -446,10 +448,12 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
         const KisConfig::CanvasSurfaceBitDepthMode bitDepthMode =
             KisConfig::canvasSurfaceBitDepthMode(&kritarc);
 
+        KisStartupTimer::mark("Probing OpenGL renderers");
         const KisOpenGL::RendererConfig config =
             KisOpenGL::selectSurfaceConfig(preferredRenderer, rootSurfaceFormat, bitDepthMode, enableOpenGLDebug);
 
         KisOpenGL::setDefaultSurfaceConfig(config);
+        KisStartupTimer::mark("OpenGL renderer selected");
         KisOpenGL::setDebugSynchronous(openGLDebugSynchronous);
 
 #if defined Q_OS_WIN || defined Q_OS_MACOS
@@ -668,6 +672,7 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
 
     // first create the application so we can create a pixmap
     KisApplication app(key, argc, argv);
+    KisStartupTimer::mark("Application object created");
 
 #if defined Q_OS_WIN && QT_VERSION > QT_VERSION_CHECK(6, 0, 0)
     const bool forceWinTab = !KisConfig::useWin8PointerInputNoApp(&kritarc);
@@ -682,6 +687,7 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
 
     KisUsageLogger::writeHeader();
     KisOpenGL::initialize();
+    KisStartupTimer::mark("OpenGL initialized");
 
 #ifdef HAVE_SET_HAS_BORDER_IN_FULL_SCREEN_DEFAULT
     if (QCoreApplication::testAttribute(Qt::AA_UseDesktopOpenGL)) {
@@ -881,6 +887,7 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
 
     KisApplication::setFont(KisUiFont::normalFont());
 
+    KisStartupTimer::mark("Starting application");
     if (!app.start(args)) {
         KisUsageLogger::log("Could not start Krita Application");
         return 1;

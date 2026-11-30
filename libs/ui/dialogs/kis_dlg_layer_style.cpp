@@ -195,6 +195,21 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
 
     notifyPredefinedStyleSelected(layerStyle);
 
+    // ImageStudio: the Layers panel's fx menu opens the dialog on one effect
+    // and switches that effect on, like picking it from the menu in the
+    // classic desktop editor.
+    {
+        KisConfig rcfg(true);
+        if (rcfg.readEntry("KisDlgLayerStyle::enableOnOpen", false)) {
+            const int row = rcfg.readEntry("KisDlgLayerStyle::current", 0);
+            KisConfig(false).writeEntry("KisDlgLayerStyle::enableOnOpen", false);
+            QListWidgetItem *item = wdgLayerStyles.lstStyleSelector->item(row);
+            if (item && (item->flags() & Qt::ItemIsUserCheckable)) {
+                item->setCheckState(Qt::Checked);
+            }
+        }
+    }
+
     connect(m_dropShadow, SIGNAL(globalAngleChanged(int)), SLOT(syncGlobalAngle(int)));
     connect(m_innerShadow, SIGNAL(globalAngleChanged(int)), SLOT(syncGlobalAngle(int)));
     connect(m_bevelAndEmboss, SIGNAL(globalAngleChanged(int)), SLOT(syncGlobalAngle(int)));

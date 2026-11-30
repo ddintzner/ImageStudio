@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ActionCollection version="2" name="Krita">
+  <Actions category="Window">
+    <text>Window</text>
+    <Action name="toggle_brush_settings">
+      <icon></icon>
+      <text>Brush Settings</text>
+      <whatsThis>Show or hide the Brush Settings panel</whatsThis>
+      <toolTip>Brush Settings</toolTip>
+      <iconText>Brush Settings</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+  </Actions>
+</ActionCollection>

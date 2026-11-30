@@ -10,6 +10,7 @@
 #include "kis_config.h"
 #include "kis_guides_config.h"
 #include "kis_coordinates_converter.h"
+#include "kis_canvas2.h"
 
 struct KisGuidesDecoration::Private
 {
@@ -38,12 +39,19 @@ const KisGuidesConfig& KisGuidesDecoration::guidesConfig() const
 }
 
 
-void KisGuidesDecoration::drawDecoration(QPainter &painter, const QRectF& updateArea, const KisCoordinatesConverter *converter, KisCanvas2 *canvas)
+void KisGuidesDecoration::drawDecoration(QPainter &painter, const QRectF& updateAreaIn, const KisCoordinatesConverter *converter, KisCanvas2 *canvas)
 {
-    Q_UNUSED(canvas);
 
     const qreal borderDelta = 2.0;
     const QPen guidesPen(m_d->guidesConfig.guidesPen());
+
+    // Guides run across the whole canvas widget, past the image edges, as in
+    // the classic desktop editor. The OpenGL canvas only passes the image
+    // rectangle here, so widen it to the widget.
+    QRectF updateArea = updateAreaIn;
+    if (canvas && canvas->canvasWidget()) {
+        updateArea = converter->widgetToDocument(QRectF(canvas->canvasWidget()->rect()));
+    }
 
     painter.save();
     painter.setPen(guidesPen);

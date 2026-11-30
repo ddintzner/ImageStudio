@@ -560,11 +560,12 @@ bool KisGuidesManager::Private::mouseReleaseHandler(const QPointF &docPos)
     const KisCoordinatesConverter *converter = canvas->coordinatesConverter();
 
     if (isGuideValid(currentGuide)) {
-        const QRectF docRect = converter->imageRectInDocumentPixels();
-        // TODO: enable work rect after we fix painting guides
-        //       outside canvas in openGL mode
-        const QRectF workRect = KisAlgebra2D::blowRect(docRect, 0 /*0.2*/);
-        if (!workRect.contains(docPos)) {
+        // As in the classic desktop editor, a guide may sit anywhere over
+        // the canvas area, past the image edges; dropping it back on a
+        // ruler (outside the canvas widget) deletes it.
+        const QRectF widgetRect = canvas->canvasWidget()->rect();
+        const QPointF widgetPos = converter->documentToWidget(docPos);
+        if (!widgetRect.contains(widgetPos)) {
             deleteGuide(currentGuide);
             q->setGuidesConfigImpl(guidesConfig);
 

@@ -29,6 +29,7 @@
 #include <KoProperties.h>
 
 #include <kis_annotation.h>
+#include <KisImagePaths.h>
 #include <kis_types.h>
 #include <kis_paint_layer.h>
 #include <KisDocument.h>
@@ -173,9 +174,30 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
         }
     }
 
-    // Preserve all the annotations
+    // Paths become document paths (Paths panel); everything else is preserved
+    // as an annotation. The clipping path name block is dropped with them.
+    QList<KisImagePath> documentPaths;
     Q_FOREACH (PSDResourceBlock *resourceBlock, resourceSection.resources.values()) {
+        const quint16 id = resourceBlock->identifier;
+        if (id == PSDImageResourceSection::WORKING_PATH
+            || (id >= PSDImageResourceSection::PATH_INFO_FIRST && id < PSDImageResourceSection::PATH_INFO_LAST)) {
+            KisImagePath path;
+            path.isWorkPath = id == PSDImageResourceSection::WORKING_PATH;
+            path.name = path.isWorkPath ? i18n("Work Path") : resourceBlock->name;
+            path.path = KisImagePaths::fromPsdPathRecords(resourceBlock->data, m_image->size());
+            if (path.isWorkPath) documentPaths.prepend(path);
+            else documentPaths.append(path);
+            delete resourceBlock;
+            continue;
+        }
+        if (id == PSDImageResourceSection::CLIPPING_PATH) {
+            delete resourceBlock;
+            continue;
+        }
         m_image->addAnnotation(resourceBlock);
+    }
+    if (!documentPaths.isEmpty()) {
+        KisImagePaths::setPaths(m_image, documentPaths, KUndo2MagicString());
     }
 
     // Preserve the duotone colormode block for saving back to psd

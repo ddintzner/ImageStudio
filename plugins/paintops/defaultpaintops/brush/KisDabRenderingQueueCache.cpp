@@ -29,5 +29,7 @@ void KisDabRenderingQueueCache::getDabType(bool hasDabInCache, KisDabCacheUtils:
 
 bool KisDabRenderingQueueCache::hasSeparateOriginal(KisDabCacheUtils::DabRenderingResources *resources) const
 {
-    return needSeparateOriginal(resources->textureOption.get(), resources->sharpnessOption.get());
+    return needSeparateOriginal(resources->textureOption.get(),
+                                resources->sharpnessOption.get(),
+                                resources->dabEffectsOption.get());
 }

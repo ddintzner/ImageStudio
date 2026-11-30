@@ -43,6 +43,10 @@ set(kritalibpaintop_LIB_SRCS
     KisSharpnessOptionModel.cpp
     KisSharpnessOptionWidget.cpp
     KisSharpnessOption.cpp
+    KisCountOptionData.cpp
+    KisCountOption.cpp
+    KisDabEffectsOption.cpp
+    KisBrushPoseOption.cpp
     KisScatterOptionData.cpp
     KisScatterOptionModel.cpp
     KisScatterOptionWidget.cpp

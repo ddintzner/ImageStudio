@@ -169,6 +169,36 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="PathAddAnchorTool">
+      <icon>tool_add_anchor</icon>
+      <text>Add Anchor Point Tool</text>
+      <whatsThis/>
+      <toolTip>Add Anchor Point Tool</toolTip>
+      <iconText>Add Anchor Point Tool</iconText>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="PathDeleteAnchorTool">
+      <icon>tool_delete_anchor</icon>
+      <text>Delete Anchor Point Tool</text>
+      <whatsThis/>
+      <toolTip>Delete Anchor Point Tool</toolTip>
+      <iconText>Delete Anchor Point Tool</iconText>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="PathConvertPointTool">
+      <icon>tool_convert_anchor</icon>
+      <text>Convert Point Tool</text>
+      <whatsThis/>
+      <toolTip>Convert Point Tool</toolTip>
+      <iconText>Convert Point Tool</iconText>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="ZoomTool">
       <icon>tool_zoom</icon>
       <text>Zoom Tool</text>

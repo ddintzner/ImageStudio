@@ -39,6 +39,8 @@ class KisViewManager;
 class KisCanvasResourceProvider;
 class KisPopupButton;
 class KisIconWidget;
+class KisOptionsBarField;
+class QLabel;
 class KisToolOptionsPopup;
 class KisPaintOpPresetsEditor;
 class KisPaintOpPresetsChooserPopup;
@@ -176,6 +178,12 @@ private Q_SLOTS:
 
     void slotUpdateOptionsWidgetPopup();
 
+    /// ImageStudio: the brush options bar, laid out like the classic editor's
+    void buildOptionsBar(QHBoxLayout *layout);
+    void syncOptionsBar();
+    void setPresetOption(const QString &property, bool on);
+    void setSmoothingPercent(qreal percent);
+
     void togglePresetEditor();
     void updatePresetConfig();
 
@@ -217,6 +225,16 @@ private:
     QMenu*     toolbarMenuXMirror{nullptr};
     QMenu*     toolbarMenuYMirror{nullptr};
 
+    QToolButton*        m_obHome {0};
+    QToolButton*        m_obToolPreset {0};
+    KisOptionsBarField* m_obOpacity {0};
+    KisOptionsBarField* m_obFlow {0};
+    KisOptionsBarField* m_obSmoothing {0};
+    KisOptionsBarField* m_obAngle {0};
+    QToolButton*        m_obPressureOpacity {0};
+    QToolButton*        m_obAirbrush {0};
+    QToolButton*        m_obPressureSize {0};
+    QToolButton*        m_obSymmetry {0};
     KisAction* m_hMirrorAction {0};
     KisAction* m_vMirrorAction {0};
 

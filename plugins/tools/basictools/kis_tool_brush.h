@@ -169,5 +169,41 @@ public:
 
 };
 
+/**
+ * ImageStudio: the classic editor's Eraser tool (E). It paints with the
+ * current brush with eraser mode on, and puts eraser mode back as it was
+ * when another tool is picked.
+ */
+class KisToolEraser : public KisToolBrush
+{
+    Q_OBJECT
+public:
+    KisToolEraser(KoCanvasBase *canvas);
+
+    void activate(const QSet<KoShape*> &shapes) override;
+    void deactivate() override;
+
+private:
+    bool m_previousEraserMode {false};
+};
+
+class KisToolEraserFactory : public KisToolPaintFactoryBase
+{
+public:
+    KisToolEraserFactory()
+        : KisToolPaintFactoryBase("ImageStudioEraserTool")
+    {
+        setToolTip(i18n("Eraser Tool"));
+        setSection(ToolBoxSection::Shape);
+        setIconName(koIconNameCStr("tool_eraser"));
+        setPriority(1);
+        setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
+    }
+
+    KoToolBase *createTool(KoCanvasBase *canvas) override {
+        return new KisToolEraser(canvas);
+    }
+};
+
 
 #endif // KIS_TOOL_BRUSH_H_
