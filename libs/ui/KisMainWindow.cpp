@@ -433,8 +433,8 @@ private:
 namespace {
 
 // ImageStudio: Photoshop-style tabs for docked panels (Layers / Channels /
-// Paths and so on). Sized to match Photoshop's tabs at 100% scaling with
-// the Medium UI font: large, easy-to-hit targets. The active tab
+// Paths and so on). Sized against Photoshop side by side on the same
+// screen (logical pixels; Qt applies the display scale). The active tab
 // takes the panel's own gray with no border under it, so it reads as part
 // of the panel; the inactive tabs sit on a
 // darker strip. QMainWindow creates these tab bars lazily as panels are
@@ -561,11 +561,32 @@ private:
         return bar->findChild<QToolButton *>(QStringLiteral("imagestudioPanelMenuButton"), Qt::FindDirectChildrenOnly);
     }
 
+    // Photoshop shows no title row under the tabs: hide a panel's own title
+    // bar while it is tabbed with others, and bring it back when it stands
+    // alone (it is the drag handle then) or floats.
+    void syncTitleBar(QDockWidget *dock)
+    {
+        QWidget *titleBar = dock ? dock->titleBarWidget() : nullptr;
+        if (!titleBar) return;
+        const bool tabbed = !dock->isFloating() && !m_window->tabifiedDockWidgets(dock).isEmpty();
+        bool want = false;
+        if (!tabbed) {
+            want = titleBar->inherits("KisUtilityTitleBar") || dock->isFloating()
+                || KisConfig(true).showDockerTitleBars();
+        }
+        if (titleBar->isHidden() == want) {
+            titleBar->setVisible(want);
+        }
+    }
+
     void placeMenuButton(QTabBar *bar)
     {
+        for (int i = 0; i < bar->count(); ++i) {
+            syncTitleBar(dockForTab(bar, i));
+        }
         QToolButton *button = menuButton(bar);
         if (!button) return;
-        const int w = 28;
+        const int w = 22;
         button->setGeometry(bar->width() - w - 2, HeaderHeight, w, bar->height() - HeaderHeight);
         button->setVisible(panelMenu(dockForTab(bar, bar->currentIndex())) != nullptr);
         if (PanelOutline *outline = findPanelOutline(bar)) {
@@ -703,9 +724,9 @@ private:
                 background: %1; color: %4;
                 border: none; margin: 0px;
                 margin-top: %7px;
-                min-height: 44px;
-                padding: 0px 22px 0px 22px;
-                font-weight: bold; font-size: 14px;
+                min-height: 28px;
+                padding: 0px 12px 0px 12px;
+                font-weight: bold; font-size: 11px;
             }
             QTabBar::tab:!selected { border-right: 1px solid %5; }
             QTabBar::tab:selected { background: %2; color: %3; }
@@ -721,7 +742,7 @@ private:
         button->setText(QString(QChar(0x2261)));
         button->setToolTip(i18nc("@info:tooltip", "Panel menu"));
         button->setFocusPolicy(Qt::NoFocus);
-        button->setStyleSheet(QStringLiteral("QToolButton { border: none; background: transparent; font-size: 16px; color: %1; }"
+        button->setStyleSheet(QStringLiteral("QToolButton { border: none; background: transparent; font-size: 13px; color: %1; }"
                                              " QToolButton:hover { color: %2; }")
                                   .arg(inactiveText.name(), activeText.name()));
         QObject::connect(button, &QToolButton::clicked, bar, [this, bar, button]() {
@@ -788,6 +809,9 @@ protected:
             // Keep the outline on top of the panel's contents and sized to it.
             if (event->type() == QEvent::Resize || event->type() == QEvent::Show
                 || event->type() == QEvent::ChildAdded) {
+                if (event->type() != QEvent::ChildAdded) {
+                    syncTitleBar(dock);
+                }
                 if (PanelOutline *outline = findPanelOutline(dock)) {
                     outline->sync();
                 }
@@ -797,8 +821,8 @@ protected:
     }
 
 private:
-    static constexpr int HeaderHeight = 20;
-    static constexpr int IconSize = 12;
+    static constexpr int HeaderHeight = 13;
+    static constexpr int IconSize = 9;
 
     enum ChromeGlyph { ChromeCollapse, ChromeExpand, ChromeClose };
 
@@ -812,9 +836,11 @@ private:
         pm.fill(Qt::transparent);
         QPainter p(&pm);
         p.setRenderHint(QPainter::Antialiasing);
-        QPen pen(color, 1.8, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
+        // Drawn on a 12-unit grid and scaled to the icon size.
+        p.scale(IconSize / 12.0, IconSize / 12.0);
+        QPen pen(color, 2.2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
         p.setPen(pen);
-        const qreal s = IconSize;
+        const qreal s = 12.0;
         if (glyph == ChromeClose) {
             p.drawLine(QPointF(2, 2), QPointF(s - 2, s - 2));
             p.drawLine(QPointF(s - 2, 2), QPointF(2, s - 2));
@@ -867,6 +893,17 @@ static void applyImageStudioPanelLayout(QMainWindow *window)
         if (!placed.contains(dock->objectName()) && !dock->isFloating()
             && window->dockWidgetArea(dock) == Qt::RightDockWidgetArea) {
             dock->hide();
+        }
+    }
+
+    // Take the grouped panels out first, so tab order and position don't
+    // depend on wherever an earlier layout had put them.
+    Q_FOREACH (const QStringList &group, groups) {
+        Q_FOREACH (const QString &id, group) {
+            if (QDockWidget *dock = docks.value(id)) {
+                dock->setFloating(false);
+                window->removeDockWidget(dock);
+            }
         }
     }
 
@@ -1254,14 +1291,6 @@ KisMainWindow::KisMainWindow(QUuid uuid)
 
     applyMainWindowSettings(d->windowStateConfig);
 
-    // Apply the Photoshop-style panel layout once per layout version, even
-    // over a layout saved by an earlier build. Bump the version when the
-    // default layout changes.
-    const int panelLayoutVersion = 1;
-    if (d->windowStateConfig.readEntry("ImageStudioPanelLayout", 0) < panelLayoutVersion) {
-        applyImageStudioPanelLayout(this);
-        d->windowStateConfig.writeEntry("ImageStudioPanelLayout", panelLayoutVersion);
-    }
 }
 
 KisMainWindow::~KisMainWindow()
@@ -2288,6 +2317,18 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
     else {
         setAutoSaveSettings(d->windowStateConfig, false);
         statusBar()->setVisible(KisConfig(true).showStatusBar());
+
+        // ImageStudio: apply the Photoshop-style panel layout once per layout
+        // version, even over a layout saved by an earlier build. This runs
+        // after setAutoSaveSettings(), which restores the saved state, so the
+        // saved state can't override it. Bump the version when the default
+        // layout changes.
+        const int panelLayoutVersion = 2;
+        if (d->windowStateConfig.readEntry("ImageStudioPanelLayout", 0) < panelLayoutVersion) {
+            applyImageStudioPanelLayout(this);
+            d->windowStateConfig.writeEntry("ImageStudioPanelLayout", panelLayoutVersion);
+            d->windowStateConfig.writeEntry("State", saveState().toBase64());
+        }
     }
 
     QList<QAction *> actions = d->dockWidgetMenu->menu()->actions();
