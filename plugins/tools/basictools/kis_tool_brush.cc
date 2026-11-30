@@ -36,6 +36,8 @@
 #include "kis_floating_message.h"
 #include "canvas/kis_canvas2.h"
 #include "KisViewManager.h"
+#include <KoCanvasResourcesIds.h>
+#include <KoCanvasResourceProvider.h>
 
 #define MAXIMUM_SMOOTHNESS_DISTANCE 1000.0 // 0..1000.0 == weight in gui
 #define MAXIMUM_MAGNETISM 1000
@@ -620,4 +622,25 @@ QList<QAction *> KisToolBrushFactory::createActionsImpl()
 
     return actions;
 
+}
+
+
+KisToolEraser::KisToolEraser(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_eraser");
+}
+
+void KisToolEraser::activate(const QSet<KoShape*> &shapes)
+{
+    KisToolBrush::activate(shapes);
+    KoCanvasResourceProvider *resources = canvas()->resourceManager();
+    m_previousEraserMode = resources->resource(KoCanvasResource::EraserMode).toBool();
+    resources->setResource(KoCanvasResource::EraserMode, true);
+}
+
+void KisToolEraser::deactivate()
+{
+    canvas()->resourceManager()->setResource(KoCanvasResource::EraserMode, m_previousEraserMode);
+    KisToolBrush::deactivate();
 }

@@ -37,6 +37,7 @@ const QString HEAL = QStringLiteral("KritaShape/KisToolSmartPatch");
 const QString BRUSH = QStringLiteral("KritaShape/KisToolBrush");
 const QString DYNA = QStringLiteral("KritaShape/KisToolDyna");
 const QString MULTI = QStringLiteral("KritaShape/KisToolMultiBrush");
+const QString ERASER = QStringLiteral("ImageStudioEraserTool");
 const QString GRADIENT = QStringLiteral("KritaFill/KisToolGradient");
 const QString FILL = QStringLiteral("KritaFill/KisToolFill");
 const QString ENCLOSE = QStringLiteral("KisToolEncloseAndFill");
@@ -66,8 +67,8 @@ const QChar GROUP_SEP(';');
 const QChar TOOL_SEP(',');
 // Bump when the default layout gains tools, so saved layouts are reset and
 // the new tools show up in their groups. 2: single row/column marquee and
-// the anchor point tools.
-const int LAYOUT_VERSION = 2;
+// the anchor point tools. 3: the Eraser tool.
+const int LAYOUT_VERSION = 3;
 }
 
 const QList<Family> &families()
@@ -85,6 +86,7 @@ const QList<Family> &families()
         {"eyedropper", i18n("Eyedropper Tools"),       'I', {SAMPLER, MEASURE}},
         {"healing",    i18n("Healing Tools"),          'J', {HEAL}},
         {"brush",      i18n("Brush Tools"),            'B', {BRUSH, DYNA, MULTI}},
+        {"eraser",     i18n("Eraser Tools"),           'E', {ERASER}},
         {"gradient",   i18n("Gradient and Fill Tools"),'G', {GRADIENT, FILL, ENCLOSE, COLORIZE}},
         {"pen",        i18n("Pen Tools"),              'P', {PEN, FREEFORM_PEN, CALLIGRAPHY}},
         {"type",       i18n("Type Tools"),             'T', {TEXT}},
@@ -115,6 +117,7 @@ QString displayName(const QString &toolId)
         {SAMPLER,       i18n("Eyedropper Tool")},
         {MEASURE,       i18n("Ruler Tool")},
         {BRUSH,         i18n("Brush Tool")},
+        {ERASER,        i18n("Eraser Tool")},
         {GRADIENT,      i18n("Gradient Tool")},
         {FILL,          i18n("Paint Bucket Tool")},
         {PEN,           i18n("Pen Tool")},
@@ -181,6 +184,7 @@ Layout defaultLayout()
         // painting and retouching
         {{HEAL},
          {BRUSH, DYNA, MULTI},
+         {ERASER},
          {GRADIENT, FILL, ENCLOSE, COLORIZE}},
         // vectors and type
         {{PEN, FREEFORM_PEN, CALLIGRAPHY, ADD_ANCHOR, DELETE_ANCHOR, CONVERT_POINT, KNIFE},

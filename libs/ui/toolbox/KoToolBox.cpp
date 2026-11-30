@@ -51,7 +51,6 @@
 
 using namespace KoToolBoxGroups;
 
-#define BUTTON_MARGIN 10
 
 namespace
 {
@@ -69,24 +68,25 @@ enum ScreenMode {
     FullScreen
 };
 
+// ImageStudio: the classic editor draws its tool icons at about 18 physical
+// pixels in 39 pixel cells, whatever the display scale, so the default icon
+// size follows the screen's scale factor rather than its width.
 int buttonSize(int screen)
 {
     KIS_SAFE_ASSERT_RECOVER_RETURN_VALUE(screen < QGuiApplication::screens().size() && screen >= 0, 16);
 
-    QRect rc = QGuiApplication::screens().at(screen)->availableGeometry();
-    if (rc.width() <= 1024) {
-        return 12;
-    }
-    else if (rc.width() <= 1377) {
-        return 14;
-    }
-    else  if (rc.width() <= 1920 ) {
-        return 16;
-    }
-    else {
-        return 22;
-    }
+    const qreal dpr = qMax<qreal>(1.0, QGuiApplication::screens().at(screen)->devicePixelRatio());
+    return qBound(12, qRound(18.0 / dpr), 18);
 }
+
+// Padding around each tool icon: cells are a bit over twice the icon size
+int cellMargin(int iconSize)
+{
+    return qRound(iconSize * 1.15);
+}
+
+// Saved icon sizes from before the classic-editor sizing are ignored
+const int ICON_SIZE_VERSION = 2;
 
 QString stripAccelerator(QString text)
 {
@@ -138,7 +138,7 @@ public:
     QAction *defaultIconSizeAction {0};
     Qt::Orientation orientation {Qt::Vertical};
 
-    int cell() const { return iconSize + BUTTON_MARGIN; }
+    int cell() const { return iconSize + cellMargin(iconSize); }
 
     QAction *collectionAction(const QString &name) const
     {
@@ -238,7 +238,8 @@ KoToolBox::KoToolBox()
     const int screen = (widgetsScreen >= 0 && widgetsScreen < QGuiApplication::screens().size()) ? widgetsScreen : primaryScreen;
     const int toolbuttonSize = buttonSize(screen);
     KConfigGroup cfg =  KSharedConfig::openConfig()->group("KoToolBox");
-    d->iconSize = cfg.readEntry("iconSize", toolbuttonSize);
+    d->iconSize = cfg.readEntry("iconSizeVersion", 0) >= ICON_SIZE_VERSION
+        ? cfg.readEntry("iconSize", toolbuttonSize) : toolbuttonSize;
     d->lanes = qBound(1, cfg.readEntry("lanes", 1), 2);
     d->useShiftForToolSwitch = cfg.readEntry("useShiftForToolSwitch", true);
 
@@ -482,9 +483,10 @@ void KoToolBox::doLayout()
         // vertical toolbox: the default/swap icons get their own row above
         // the squares, so the slot is taller than it is wide
         const int length = d->orientation == Qt::Vertical ? d->swatch->heightForWidth(side) : side;
-        along += 2;
+        // a little air around the swatches, as in the classic editor
+        along += 4;
         place(d->swatch, along, (d->breadth - side) / 2, length, side);
-        along += length + 2;
+        along += length + 4;
     }
 
     QList<QWidget *> modeButtons;
@@ -1011,6 +1013,7 @@ void KoToolBox::slotContextIconSize()
 
         KConfigGroup cfg =  KSharedConfig::openConfig()->group("KoToolBox");
         cfg.writeEntry("iconSize", iconSize);
+        cfg.writeEntry("iconSizeVersion", ICON_SIZE_VERSION);
         d->iconSize = iconSize;
 
         applyIconSize();

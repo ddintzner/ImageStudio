@@ -51,5 +51,6 @@ install(TARGETS kritadefaulttools  DESTINATION ${KRITA_PLUGIN_INSTALL_DIR})
 
 install( FILES
     KisToolPath.action
+    ImageStudioEraserTool.action
     KisToolPencil.action
 DESTINATION  ${KDE_INSTALL_DATADIR}/krita/actions)
