@@ -23,9 +23,9 @@ class LayerPanelOptionsDialog : public QDialog
 {
 public:
     /// Thumbnail sizes in pixels for the Small, Medium and Large choices
-    static constexpr int SmallThumbnail = 32;
-    static constexpr int MediumThumbnail = 48;
-    static constexpr int LargeThumbnail = 80;
+    static constexpr int SmallThumbnail = 20;
+    static constexpr int MediumThumbnail = 32;
+    static constexpr int LargeThumbnail = 48;
 
     explicit LayerPanelOptionsDialog(QWidget *parent = nullptr);
 

@@ -2293,6 +2293,7 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
     else {
         setAutoSaveSettings(d->windowStateConfig, false);
         statusBar()->setVisible(KisConfig(true).showStatusBar());
+        ensureOptionsBarVisible();
     }
 
     QList<QAction *> actions = d->dockWidgetMenu->menu()->actions();
@@ -2301,6 +2302,29 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
         if (action) {
             action->setEnabled(widgetIndex);
         }
+    }
+}
+
+// ImageStudio: the options bar is always shown with a document open, unless
+// the user turned it off themselves. A window state saved while the Home
+// screen had the toolbars hidden must not hide it.
+void KisMainWindow::ensureOptionsBarVisible()
+{
+    KisToolBar *bar = findChild<KisToolBar *>(QStringLiteral("BrushesAndStuff"));
+    if (!bar) return;
+
+    if (!bar->property("imagestudioHideTracked").toBool()) {
+        bar->setProperty("imagestudioHideTracked", true);
+        connect(bar->toggleViewAction(), &QAction::triggered, this, [this](bool on) {
+            d->windowStateConfig.writeEntry("ImageStudioOptionsBarHidden", !on);
+        });
+    }
+
+    if (!d->windowStateConfig.readEntry("ImageStudioOptionsBarHidden", false)) {
+        if (toolBarArea(bar) == Qt::NoToolBarArea) {
+            addToolBar(Qt::TopToolBarArea, bar);
+        }
+        bar->show();
     }
 }
 

@@ -299,7 +299,7 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
     KisNodeViewColorScheme scm;
 
     const qreal devicePixelRatio = p->device()->devicePixelRatioF();
-    const int thumbSizeHighRes = d->thumbnailSize*devicePixelRatio;
+    const int thumbSizeHighRes = KisNodeViewColorScheme::instance()->thumbnailWidth()*devicePixelRatio;
 
     const qreal oldOpacity = p->opacity(); // remember previous opacity
 
@@ -312,6 +312,13 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
     QRect fitRect = thumbnailClickRect(option, index);
     // Shrink to icon rect
     fitRect = kisGrowRect(fitRect, -(scm.thumbnailMargin()+scm.border()));
+
+    // ImageStudio: the box is wider than tall, so a tall thumbnail is scaled
+    // down to the box height
+    if (!img.isNull() && img.height() > fitRect.height() * devicePixelRatio) {
+        img = img.scaledToHeight(qRound(fitRect.height() * devicePixelRatio), Qt::SmoothTransformation);
+        img.setDevicePixelRatio(devicePixelRatio);
+    }
 
     QPoint offset;
     offset.setX((fitRect.width() - img.width()/devicePixelRatio) / 2);
@@ -461,6 +468,11 @@ QList<OptionalProperty> NodeDelegate::Private::rightmostProperties(const KisBase
     KisBaseNode::PropertyList::const_iterator it = props.constBegin();
     KisBaseNode::PropertyList::const_iterator end = props.constEnd();
     for (; it != end; ++it) {
+        // ImageStudio: a row only shows the states that are on (a lock when
+        // locked), as in the classic editor; they are toggled from the Lock row
+        if (it->isMutable && !it->state.toBool() &&
+                it->id != KisLayerPropertiesIcons::colorOverlay.id()) continue;
+
         if (!it->isMutable &&
                 it->id != KisLayerPropertiesIcons::layerError.id() &&
                 it->id != KisLayerPropertiesIcons::layerColorSpaceMismatch.id() &&
@@ -908,6 +920,12 @@ void NodeDelegate::drawDecoration(QPainter *p, const QStyleOptionViewItem &optio
     KisNodeViewColorScheme scm;
     QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
 
+    // ImageStudio: like the classic editor, only groups show a type icon; a
+    // layer's thumbnail already says what it is
+    if (!index.model()->hasChildren(index)) {
+        return;
+    }
+
     if (!icon.isNull()) {
         QPixmap pixmap = icon.pixmap(scm.decorationSize(),
                                      (option.state & QStyle::State_Enabled) ?
@@ -1332,8 +1350,10 @@ QStyleOptionViewItem NodeDelegate::getOptions(const QStyleOptionViewItem &o, con
     QVariant v = index.data(Qt::FontRole);
     if (v.isValid()) {
         option.font = v.value<QFont>();
-        option.fontMetrics = QFontMetrics(option.font);
     }
+    // ImageStudio: layer names use the panel's small type, as in the classic editor
+    option.font.setPixelSize(11);
+    option.fontMetrics = QFontMetrics(option.font);
     v = index.data(Qt::TextAlignmentRole);
     if (v.isValid())
         option.displayAlignment = QFlag(v.toInt());

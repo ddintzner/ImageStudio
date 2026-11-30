@@ -479,6 +479,7 @@ private:
 
     void setMainWindowLayoutForCurrentMainWidget(int widgetIndex, bool widgetIndexChanged);
     void adjustLayoutForWelcomePage();
+    void ensureOptionsBarVisible();
     void applyActionIconOverridesFromLocalXML();
 
 private:

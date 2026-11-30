@@ -106,10 +106,12 @@
 #include "KisMenuStyleDontCloseOnAlt.h"
 
 // ImageStudio panel metrics: 20px icons on 32x30 buttons
-static constexpr int BAR_ICON = 20;
-static constexpr int BAR_BUTTON_W = 32;
-static constexpr int BAR_BUTTON_H = 30;
-static constexpr int FIELD_HEIGHT = 30;
+// ImageStudio: sizes match the classic editor's panel at 100% scale
+static constexpr int BAR_ICON = 14;
+static constexpr int BAR_BUTTON_W = 22;
+static constexpr int BAR_BUTTON_H = 20;
+static constexpr int FIELD_HEIGHT = 20;
+static constexpr int PANEL_FONT_PX = 11;
 
 class LayerBoxStyle : public QProxyStyle
 {
@@ -366,14 +368,14 @@ LayerBox::LayerBox()
     // add horizontal slider
     thumbnailSizeSlider = new QSlider(this);
     thumbnailSizeSlider->setOrientation(Qt::Horizontal);
-    thumbnailSizeSlider->setRange(20, 80);
+    thumbnailSizeSlider->setRange(16, 48);
 
     thumbnailSizeSlider->setValue(cfg.layerThumbnailSize(false)); // grab this from the kritarc
 
     thumbnailSizeSlider->setMinimumHeight(20);
     thumbnailSizeSlider->setMinimumWidth(40);
     thumbnailSizeSlider->setTickInterval(5);
-    m_nodeModel->setPreferredThumnalSize(cfg.layerThumbnailSize() * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_nodeModel->setPreferredThumnalSize(KisNodeViewColorScheme::instance()->thumbnailWidth() * m_wdgLayerBox->listLayers->devicePixelRatioF());
 
     QWidgetAction *sliderAction= new QWidgetAction(this);
     sliderAction->setDefaultWidget(thumbnailSizeSlider);
@@ -1550,7 +1552,7 @@ void LayerBox::setupPhotoshopLayout()
     connect(m_filterTypeCombo, SIGNAL(currentIndexChanged(int)), SLOT(slotKindFilterChanged()));
 
     QHBoxLayout *filterRow = new QHBoxLayout();
-    filterRow->setContentsMargins(8, 8, 8, 8);
+    filterRow->setContentsMargins(6, 4, 6, 4);
     filterRow->setSpacing(2);
     filterRow->addWidget(m_filterTypeCombo);
     filterRow->addWidget(m_kindButtonsBox);
@@ -1571,20 +1573,20 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- blending mode and Opacity ---------------------------------------
     QHBoxLayout *blendRow = new QHBoxLayout();
-    blendRow->setContentsMargins(8, 8, 8, 8);
+    blendRow->setContentsMargins(6, 4, 6, 4);
     blendRow->setSpacing(4);
     // compact fields like the classic editor; they don't grow with the panel
-    ui->cmbComposite->setMaximumWidth(200);
+    ui->cmbComposite->setMaximumWidth(130);
     blendRow->addWidget(ui->cmbComposite, 3);
     ui->opacityLabel->setText(i18n("Opacity:"));
     blendRow->addWidget(ui->opacityLabel);
-    ui->doubleOpacity->setMaximumWidth(90);
+    ui->doubleOpacity->setMaximumWidth(62);
     blendRow->addWidget(ui->doubleOpacity, 2);
     blendRow->addStretch(1);
 
     // ---- Lock row and Fill -------------------------------------------------
     QHBoxLayout *lockRow = new QHBoxLayout();
-    lockRow->setContentsMargins(8, 8, 8, 8);
+    lockRow->setContentsMargins(6, 4, 6, 4);
     lockRow->setSpacing(0);
     lockRow->addWidget(new QLabel(i18n("Lock:"), this));
     lockRow->addSpacing(4);
@@ -1610,7 +1612,7 @@ void LayerBox::setupPhotoshopLayout()
     m_fillOpacity->setToolTip(i18n("Fill opacity (not available yet)"));
     m_fillOpacity->setEnabled(false);
     fillLabel->setEnabled(false);
-    m_fillOpacity->setMaximumWidth(90);
+    m_fillOpacity->setMaximumWidth(62);
     lockRow->addWidget(m_fillOpacity, 2);
     lockRow->addStretch(1);
 
@@ -1631,7 +1633,7 @@ void LayerBox::setupPhotoshopLayout()
     ui->bnDelete->setToolTip(i18n("Delete layer"));
 
     QHBoxLayout *bottomBar = new QHBoxLayout();
-    bottomBar->setContentsMargins(6, 5, 8, 5);
+    bottomBar->setContentsMargins(4, 3, 6, 3);
     bottomBar->setSpacing(0);
     bottomBar->addStretch(1);
     Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_bnLink, m_bnStyle, m_bnMask, m_bnAdjustment, m_bnGroup,
@@ -1654,6 +1656,12 @@ void LayerBox::setupPhotoshopLayout()
     // taller fields, like the classic editor's header rows
     Q_FOREACH (QWidget *w, QList<QWidget *>({m_filterTypeCombo, ui->cmbComposite, ui->doubleOpacity, m_fillOpacity})) {
         w->setMinimumHeight(FIELD_HEIGHT);
+        w->setMaximumHeight(FIELD_HEIGHT);
+    }
+    {
+        QFont f = main->font();
+        f.setPixelSize(PANEL_FONT_PX);
+        main->setFont(f);
     }
     QVBoxLayout *v = new QVBoxLayout(main);
     v->setContentsMargins(0, 0, 0, 0);
@@ -1884,13 +1892,13 @@ void LayerBox::slotUpdateThumbnailIconSize()
     KisConfig cfg(false);
     cfg.setLayerThumbnailSize(thumbnailSizeSlider->value());
 
-    m_nodeModel->setPreferredThumnalSize(thumbnailSizeSlider->value() * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_nodeModel->setPreferredThumnalSize(thumbnailSizeSlider->value() * 5 / 3 * m_wdgLayerBox->listLayers->devicePixelRatioF());
     m_wdgLayerBox->listLayers->slotConfigurationChanged();
 }
 
 void LayerBox::slotSyncThumbnailIconSize()
 {
-    m_nodeModel->setPreferredThumnalSize(thumbnailSizeSlider->value() * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_nodeModel->setPreferredThumnalSize(thumbnailSizeSlider->value() * 5 / 3 * m_wdgLayerBox->listLayers->devicePixelRatioF());
 }
 
 void LayerBox::slotUpdateTreeIndentation()
