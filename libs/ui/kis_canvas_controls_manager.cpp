@@ -27,6 +27,9 @@
 #include <ksharedconfig.h>
 
 #include <math.h>
+#include <QDateTime>
+#include <brushengine/kis_paintop_preset.h>
+#include <brushengine/kis_paintop_settings.h>
 
 const int STEP = 25;
 
@@ -99,6 +102,53 @@ void KisCanvasControlsManager::setup(KisActionManager *actionManager)
 
     KisAction *decreaseScatter = actionManager->createAction("decrease_scatter");
     connect(decreaseScatter, SIGNAL(triggered()), SLOT(decreaseScatter()));
+
+    for (int digit = 0; digit <= 9; ++digit) {
+        KisAction *plain = actionManager->createAction(QStringLiteral("is_quick_value_%1").arg(digit));
+        connect(plain, &QAction::triggered, this, [this, digit]() { quickValue(digit, false); });
+        KisAction *shifted = actionManager->createAction(QStringLiteral("is_quick_value_shift_%1").arg(digit));
+        connect(shifted, &QAction::triggered, this, [this, digit]() { quickValue(digit, true); });
+    }
+}
+
+void KisCanvasControlsManager::quickValue(int digit, bool shifted)
+{
+    if (!m_view) return;
+    if (!m_view->canvasBase()) return;
+    KoCanvasResourceProvider *resources = m_view->canvasBase()->resourceManager();
+    if (!resources) return;
+
+    // Two digits within a short time make one exact value ("4", "5" = 45%,
+    // "0", "5" = 5%); a single digit d means d*10%, and 0 means 100%.
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    int percent = digit == 0 ? 100 : digit * 10;
+    if (m_lastDigit >= 0 && m_lastDigitShifted == shifted && now - m_lastDigitTime < 700) {
+        percent = m_lastDigit * 10 + digit;
+        m_lastDigit = -1;
+    } else {
+        m_lastDigit = digit;
+    }
+    m_lastDigitTime = now;
+    m_lastDigitShifted = shifted;
+
+    bool airbrush = false;
+    KisPaintOpPresetSP preset = m_view->canvasResourceProvider()->currentPreset();
+    if (preset && preset->settings()) {
+        airbrush = preset->settings()->isAirbrushing();
+    }
+    const bool setFlow = shifted != airbrush;
+    const qreal value = qBound(0, percent, 100) / 100.0;
+
+    if (setFlow) {
+        resources->setResource(KoCanvasResource::Flow, value);
+        const qreal flow = resources->resource(KoCanvasResource::Flow).toReal();
+        m_view->showFloatingMessage(i18nc("Brush Option Flow", "Flow: %1%", qRound(flow * 100)), QIcon(), 1000, KisFloatingMessage::High,
+                                    Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
+    } else {
+        resources->setResource(KoCanvasResource::Opacity, value);
+        m_view->showFloatingMessage(i18n("Brush Opacity: %1%", qRound(value * 100)), QIcon(), 1000, KisFloatingMessage::High,
+                                    Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
+    }
 }
 
 void KisCanvasControlsManager::setView(QPointer<KisView>imageView)

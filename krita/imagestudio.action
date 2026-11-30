@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ImageStudio actions that are not in Krita. -->
+<ActionCollection version="2" name="Krita">
+  <Actions category="Painting">
+    <text>Painting</text>
+    <Action name="is_quick_value_0">
+      <icon/>
+      <text>Quick Opacity/Flow 100%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 100%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>0</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_1">
+      <icon/>
+      <text>Quick Opacity/Flow 10%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 10%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>1</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_2">
+      <icon/>
+      <text>Quick Opacity/Flow 20%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 20%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>2</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_3">
+      <icon/>
+      <text>Quick Opacity/Flow 30%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 30%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>3</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_4">
+      <icon/>
+      <text>Quick Opacity/Flow 40%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 40%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>4</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_5">
+      <icon/>
+      <text>Quick Opacity/Flow 50%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 50%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>5</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_6">
+      <icon/>
+      <text>Quick Opacity/Flow 60%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 60%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>6</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_7">
+      <icon/>
+      <text>Quick Opacity/Flow 70%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 70%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_8">
+      <icon/>
+      <text>Quick Opacity/Flow 80%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 80%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>8</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_9">
+      <icon/>
+      <text>Quick Opacity/Flow 90%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 90%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>9</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_0">
+      <icon/>
+      <text>Quick Flow/Opacity 100%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 100%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+0</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_1">
+      <icon/>
+      <text>Quick Flow/Opacity 10%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 10%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+1</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_2">
+      <icon/>
+      <text>Quick Flow/Opacity 20%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 20%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+2</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_3">
+      <icon/>
+      <text>Quick Flow/Opacity 30%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 30%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+3</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_4">
+      <icon/>
+      <text>Quick Flow/Opacity 40%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 40%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+4</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_5">
+      <icon/>
+      <text>Quick Flow/Opacity 50%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 50%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+5</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_6">
+      <icon/>
+      <text>Quick Flow/Opacity 60%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 60%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+6</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_7">
+      <icon/>
+      <text>Quick Flow/Opacity 70%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 70%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_8">
+      <icon/>
+      <text>Quick Flow/Opacity 80%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 80%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+8</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_9">
+      <icon/>
+      <text>Quick Flow/Opacity 90%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 90%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+9</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+</ActionCollection>
