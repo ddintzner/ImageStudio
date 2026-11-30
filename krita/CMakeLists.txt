@@ -278,7 +278,7 @@ else()
 endif()
 install(FILES org.kde.krita.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 
-set(actions_files krita.action kritamenu.action imagestudio_planned.action)
+set(actions_files krita.action kritamenu.action imagestudio_planned.action imagestudio.action)
 if (ANDROID)
     # In-app-purchase-related actions are only relevant on Android. They
     # wouldn't show up in the menu anyway because the application doesn't
