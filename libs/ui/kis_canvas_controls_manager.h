@@ -51,6 +51,11 @@ private Q_SLOTS:
 
     void forcePaletteColors(bool force);
 private:
+    // Photoshop number keys: 1..9, 0 set 10..100%; two digits typed quickly
+    // set an exact value. Plain digits set opacity and Shift+digits flow,
+    // swapped while the brush has airbrush build-up on.
+    void quickValue(int digit, bool shifted);
+
     void transformColor(int step);
     void transformSaturation(int step);
     void transformHue(int step);
@@ -63,6 +68,9 @@ private:
 
 private:
     KisViewManager * m_view;
+    qint64 m_lastDigitTime {0};
+    int m_lastDigit {-1};
+    bool m_lastDigitShifted {false};
 };
 
 #endif // KIS_CANVAS_CONTROLS_MANAGER_H
