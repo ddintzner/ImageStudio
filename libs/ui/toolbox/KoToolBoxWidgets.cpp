@@ -23,6 +23,10 @@
 namespace
 {
 const qreal SWATCH_SIZE = 0.64; // each square covers this much of the widget
+// stacked layout, as fractions of the widget width
+const qreal STACK_STRIP = 0.34;  // row of the small default/swap icons
+const qreal STACK_SIDE = 0.50;   // side of each color square
+const qreal STACK_OFFSET = 0.26; // how far the background square is shifted
 const int HOLD_DELAY_MS = 300;
 
 void drawSwatch(QPainter &p, const QRectF &r, const QColor &fill, const QPalette &pal, bool enabled)
@@ -61,8 +65,45 @@ QSize KoToolBoxColorSwatch::sizeHint() const
     return QSize(32, 32);
 }
 
+bool KoToolBoxColorSwatch::stackedLayout() const
+{
+    // In a tall slot (the one-column toolbox) the small default and swap
+    // icons sit in their own row above the two squares, as in the 2019-era
+    // desktop editor. In a square slot they go in the free corners.
+    return height() >= width() * 1.05;
+}
+
+void KoToolBoxColorSwatch::stackedGeometry(QRect &fg, QRect &bg, QRect &resetZone, QRect &swapZone) const
+{
+    const int w = width();
+    const int strip = qRound(w * STACK_STRIP);
+    const int side = qRound(w * STACK_SIDE);
+    const int offset = qRound(w * STACK_OFFSET);
+    const int left = (w - side - offset) / 2;
+    fg = QRect(left, strip, side, side);
+    bg = QRect(left + offset, strip + offset, side, side);
+    const int half = w / 2;
+    resetZone = QRect(0, 0, half, strip);
+    swapZone = QRect(half, 0, w - half, strip);
+}
+
+int KoToolBoxColorSwatch::heightForWidth(int w) const
+{
+    return qRound(w * (STACK_STRIP + STACK_SIDE + STACK_OFFSET)) + 2;
+}
+
+bool KoToolBoxColorSwatch::hasHeightForWidth() const
+{
+    return true;
+}
+
 void KoToolBoxColorSwatch::metrics(QRect &foregroundRect, QRect &backgroundRect)
 {
+    if (stackedLayout()) {
+        QRect resetZone, swapZone;
+        stackedGeometry(foregroundRect, backgroundRect, resetZone, swapZone);
+        return;
+    }
     // KoDualColorButton's mouse handling treats the area right of the
     // foreground square as "swap" and the area left of the background
     // square as "reset", so the two corners work with any proportions.
@@ -70,6 +111,59 @@ void KoToolBoxColorSwatch::metrics(QRect &foregroundRect, QRect &backgroundRect)
     const int h = qRound(height() * SWATCH_SIZE);
     foregroundRect = QRect(0, 0, w, h);
     backgroundRect = QRect(width() - w, height() - h, w, h);
+}
+
+void KoToolBoxColorSwatch::mousePressEvent(QMouseEvent *event)
+{
+    m_ignoreClick = false;
+    if (stackedLayout()) {
+        QRect fg, bg, resetZone, swapZone;
+        stackedGeometry(fg, bg, resetZone, swapZone);
+        const QPoint pos = event->pos();
+        if (!fg.contains(pos) && !bg.contains(pos)) {
+            // KoDualColorButton decides swap/reset by x alone; route the
+            // two icons explicitly and ignore the empty corners.
+            event->accept();
+            m_ignoreClick = true;
+            if (swapZone.contains(pos)) {
+                const KoColor oldFg = foregroundColor();
+                const KoColor oldBg = backgroundColor();
+                setForegroundColor(oldBg);
+                setBackgroundColor(oldFg);
+                Q_EMIT backgroundColorChanged(oldFg);
+                Q_EMIT foregroundColorChanged(oldBg);
+            } else if (resetZone.contains(pos)) {
+                const KoColor black = KoColor(Qt::black, foregroundColor().colorSpace());
+                const KoColor white = KoColor(Qt::white, backgroundColor().colorSpace());
+                setForegroundColor(black);
+                setBackgroundColor(white);
+                Q_EMIT backgroundColorChanged(white);
+                Q_EMIT foregroundColorChanged(black);
+            }
+            update();
+            return;
+        }
+    }
+    KoDualColorButton::mousePressEvent(event);
+}
+
+void KoToolBoxColorSwatch::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_ignoreClick) {
+        event->accept();
+        return;
+    }
+    KoDualColorButton::mouseMoveEvent(event);
+}
+
+void KoToolBoxColorSwatch::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (m_ignoreClick) {
+        m_ignoreClick = false;
+        event->accept();
+        return;
+    }
+    KoDualColorButton::mouseReleaseEvent(event);
 }
 
 void KoToolBoxColorSwatch::paintEvent(QPaintEvent *)
@@ -90,10 +184,24 @@ void KoToolBoxColorSwatch::paintEvent(QPaintEvent *)
 
     const QIcon swapIcon = kisIcon("toolbox_swap_colors");
     const QIcon defaultIcon = kisIcon("toolbox_default_colors");
+    const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
+
+    if (stackedLayout() && !swapIcon.isNull() && !defaultIcon.isNull()) {
+        // small icons in a row above the squares: default colors over the
+        // left edge of the foreground square, swap over the right edge of
+        // the background square
+        QRect f, b, resetZone, swapZone;
+        stackedGeometry(f, b, resetZone, swapZone);
+        const int icon = qMax(8, qRound(resetZone.height() * 0.9));
+        const int y = (resetZone.height() - icon) / 2;
+        defaultIcon.paint(&p, QRect(f.left() - 1, y, icon, icon), Qt::AlignCenter, mode);
+        swapIcon.paint(&p, QRect(b.right() - icon + 2, y, icon, icon), Qt::AlignCenter, mode);
+        return;
+    }
+
     if (!swapIcon.isNull() && !defaultIcon.isNull()) {
         const QRect swapZone(fgRect.right() + 1, 0, width() - fgRect.right() - 1, bgRect.top());
         const QRect resetZone(0, fgRect.bottom() + 1, bgRect.left(), height() - fgRect.bottom() - 1);
-        const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
         swapIcon.paint(&p, swapZone, Qt::AlignCenter, mode);
         defaultIcon.paint(&p, resetZone, Qt::AlignCenter, mode);
         return;
@@ -156,7 +264,7 @@ bool KoToolBoxColorSwatch::event(QEvent *e)
             text = i18n("Set foreground color");
         } else if (bgRect.contains(pos)) {
             text = i18n("Set background color");
-        } else if (pos.x() > fgRect.right()) {
+        } else if (stackedLayout() ? pos.x() >= width() / 2 : pos.x() > fgRect.right()) {
             text = m_swapShortcut.isEmpty()
                 ? i18n("Switch Foreground and Background Colors")
                 : i18n("Switch Foreground and Background Colors (%1)", m_swapShortcut);

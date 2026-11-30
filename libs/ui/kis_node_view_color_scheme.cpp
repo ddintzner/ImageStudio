@@ -66,24 +66,27 @@ QColor KisNodeViewColorScheme::gridColor(const QStyleOptionViewItem &option, QTr
 
 int KisNodeViewColorScheme::visibilitySize() const
 {
+    // ImageStudio: the eye column matches the classic editor's at 100% scale
     return 16;
 }
 
 int KisNodeViewColorScheme::visibilityMargin() const
 {
-    return 2;
+    return 7;
 }
 
 
 int KisNodeViewColorScheme::thumbnailSize() const
 {
     KisConfig cfg(true);
-    return cfg.layerThumbnailSize(false);
+    // ImageStudio: the classic editor's rows top out at about 57px, so older
+    // saved sizes from Krita's 20-80 slider are clamped to the new range
+    return qBound(16, cfg.layerThumbnailSize(false), 48);
 }
 
 int KisNodeViewColorScheme::thumbnailMargin() const
 {
-    return 3;
+    return 4;
 }
 
 int KisNodeViewColorScheme::decorationSize() const
@@ -153,9 +156,15 @@ QRect KisNodeViewColorScheme::relVisibilityRect() const
 
 QRect KisNodeViewColorScheme::relThumbnailRect() const
 {
+    // ImageStudio: a landscape box like the classic editor's thumbnails
     return QRect(0, 0,
-                 thumbnailSize() + 2 * thumbnailMargin() + 2 * border(),
+                 thumbnailWidth() + 2 * thumbnailMargin() + 2 * border(),
                  thumbnailSize() + 2 * thumbnailMargin() + 1 * border());
+}
+
+int KisNodeViewColorScheme::thumbnailWidth() const
+{
+    return thumbnailSize() * 5 / 3;
 }
 
 QRect KisNodeViewColorScheme::relDecorationRect() const

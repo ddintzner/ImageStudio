@@ -5,6 +5,7 @@
  */
 #include "KoToolBoxGroups_p.h"
 
+#include <QHash>
 #include <QSet>
 
 #include <kconfiggroup.h>
@@ -21,6 +22,8 @@ const QString MOVE = QStringLiteral("KritaTransform/KisToolMove");
 const QString TRANSFORM = QStringLiteral("KisToolTransform");
 const QString RECT_SEL = QStringLiteral("KisToolSelectRectangular");
 const QString ELLIPSE_SEL = QStringLiteral("KisToolSelectElliptical");
+const QString ROW_SEL = QStringLiteral("KisToolSelectSingleRow");
+const QString COLUMN_SEL = QStringLiteral("KisToolSelectSingleColumn");
 const QString LASSO = QStringLiteral("KisToolSelectOutline");
 const QString POLY_LASSO = QStringLiteral("KisToolSelectPolygonal");
 const QString MAG_LASSO = QStringLiteral("KisToolSelectMagnetic");
@@ -34,6 +37,7 @@ const QString HEAL = QStringLiteral("KritaShape/KisToolSmartPatch");
 const QString BRUSH = QStringLiteral("KritaShape/KisToolBrush");
 const QString DYNA = QStringLiteral("KritaShape/KisToolDyna");
 const QString MULTI = QStringLiteral("KritaShape/KisToolMultiBrush");
+const QString ERASER = QStringLiteral("ImageStudioEraserTool");
 const QString GRADIENT = QStringLiteral("KritaFill/KisToolGradient");
 const QString FILL = QStringLiteral("KritaFill/KisToolFill");
 const QString ENCLOSE = QStringLiteral("KisToolEncloseAndFill");
@@ -41,6 +45,9 @@ const QString COLORIZE = QStringLiteral("KritaShape/KisToolLazyBrush");
 const QString PEN = QStringLiteral("KisToolPath");
 const QString FREEFORM_PEN = QStringLiteral("KisToolPencil");
 const QString CALLIGRAPHY = QStringLiteral("KarbonCalligraphyTool");
+const QString ADD_ANCHOR = QStringLiteral("PathAddAnchorTool");
+const QString DELETE_ANCHOR = QStringLiteral("PathDeleteAnchorTool");
+const QString CONVERT_POINT = QStringLiteral("PathConvertPointTool");
 const QString KNIFE = QStringLiteral("KritaShape/KisToolKnife");
 const QString TEXT = QStringLiteral("SvgTextTool");
 const QString SHAPE_SEL = QStringLiteral("InteractionTool");
@@ -58,14 +65,18 @@ const QString ZOOM = QStringLiteral("ZoomTool");
 const QChar BLOCK_SEP('|');
 const QChar GROUP_SEP(';');
 const QChar TOOL_SEP(',');
-const int LAYOUT_VERSION = 1;
+// Bump when the default layout gains tools, so saved layouts are reset and
+// the new tools show up in their groups. 2: single row/column marquee and
+// the anchor point tools. 3: the Eraser tool.
+const int LAYOUT_VERSION = 3;
 }
 
 const QList<Family> &families()
 {
     // Default letters follow the classic desktop editor layout. Tools that
-    // have no letter there (knife, assistants, reference images) have none
-    // here either; they can still be given one in the shortcut settings.
+    // have no letter there (single row/column marquee, the anchor point
+    // tools, knife, assistants, reference images) have none here either;
+    // they can still be given one in the shortcut settings.
     static const QList<Family> list = {
         {"move",       i18n("Move Tools"),             'V', {MOVE, TRANSFORM}},
         {"marquee",    i18n("Marquee Tools"),          'M', {RECT_SEL, ELLIPSE_SEL}},
@@ -75,6 +86,7 @@ const QList<Family> &families()
         {"eyedropper", i18n("Eyedropper Tools"),       'I', {SAMPLER, MEASURE}},
         {"healing",    i18n("Healing Tools"),          'J', {HEAL}},
         {"brush",      i18n("Brush Tools"),            'B', {BRUSH, DYNA, MULTI}},
+        {"eraser",     i18n("Eraser Tools"),           'E', {ERASER}},
         {"gradient",   i18n("Gradient and Fill Tools"),'G', {GRADIENT, FILL, ENCLOSE, COLORIZE}},
         {"pen",        i18n("Pen Tools"),              'P', {PEN, FREEFORM_PEN, CALLIGRAPHY}},
         {"type",       i18n("Type Tools"),             'T', {TEXT}},
@@ -84,6 +96,46 @@ const QList<Family> &families()
         {"zoom",       i18n("Zoom Tool"),              'Z', {ZOOM}},
     };
     return list;
+}
+
+QString displayName(const QString &toolId)
+{
+    // Names shown in the toolbox flyouts and tooltips. They follow the
+    // plain tool names of the classic desktop editor, so users find tools
+    // where they expect them. Tools Krita adds keep their own names.
+    static const QHash<QString, QString> names = {
+        {MOVE,          i18n("Move Tool")},
+        {RECT_SEL,      i18n("Rectangular Marquee Tool")},
+        {ELLIPSE_SEL,   i18n("Elliptical Marquee Tool")},
+        {ROW_SEL,       i18n("Single Row Marquee Tool")},
+        {COLUMN_SEL,    i18n("Single Column Marquee Tool")},
+        {LASSO,         i18n("Lasso Tool")},
+        {POLY_LASSO,    i18n("Polygonal Lasso Tool")},
+        {MAG_LASSO,     i18n("Magnetic Lasso Tool")},
+        {WAND,          i18n("Magic Wand Tool")},
+        {CROP,          i18n("Crop Tool")},
+        {SAMPLER,       i18n("Eyedropper Tool")},
+        {MEASURE,       i18n("Ruler Tool")},
+        {BRUSH,         i18n("Brush Tool")},
+        {ERASER,        i18n("Eraser Tool")},
+        {GRADIENT,      i18n("Gradient Tool")},
+        {FILL,          i18n("Paint Bucket Tool")},
+        {PEN,           i18n("Pen Tool")},
+        {FREEFORM_PEN,  i18n("Freeform Pen Tool")},
+        {ADD_ANCHOR,    i18n("Add Anchor Point Tool")},
+        {DELETE_ANCHOR, i18n("Delete Anchor Point Tool")},
+        {CONVERT_POINT, i18n("Convert Point Tool")},
+        {TEXT,          i18n("Horizontal Type Tool")},
+        {SHAPE_SEL,     i18n("Path Selection Tool")},
+        {DIRECT_SEL,    i18n("Direct Selection Tool")},
+        {RECT,          i18n("Rectangle Tool")},
+        {ELLIPSE,       i18n("Ellipse Tool")},
+        {POLYGON,       i18n("Polygon Tool")},
+        {LINE,          i18n("Line Tool")},
+        {HAND,          i18n("Hand Tool")},
+        {ZOOM,          i18n("Zoom Tool")},
+    };
+    return names.value(toolId);
 }
 
 const Family *familyOfTool(const QString &toolId)
@@ -124,7 +176,7 @@ Layout defaultLayout()
     l.blocks = {
         // selection and navigation of pixels
         {{MOVE, TRANSFORM},
-         {RECT_SEL, ELLIPSE_SEL},
+         {RECT_SEL, ELLIPSE_SEL, ROW_SEL, COLUMN_SEL},
          {LASSO, POLY_LASSO, MAG_LASSO, BEZIER_SEL},
          {WAND, SIMILAR_SEL},
          {CROP},
@@ -132,9 +184,10 @@ Layout defaultLayout()
         // painting and retouching
         {{HEAL},
          {BRUSH, DYNA, MULTI},
+         {ERASER},
          {GRADIENT, FILL, ENCLOSE, COLORIZE}},
         // vectors and type
-        {{PEN, FREEFORM_PEN, CALLIGRAPHY, KNIFE},
+        {{PEN, FREEFORM_PEN, CALLIGRAPHY, ADD_ANCHOR, DELETE_ANCHOR, CONVERT_POINT, KNIFE},
          {TEXT},
          {SHAPE_SEL, DIRECT_SEL},
          {RECT, ELLIPSE, POLYGON, LINE, POLYLINE}},

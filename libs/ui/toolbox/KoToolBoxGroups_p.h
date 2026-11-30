@@ -40,6 +40,9 @@ struct Family {
     QStringList tools;
 };
 
+/// The toolbox name of a tool, or an empty string to use the tool's own name.
+QString displayName(const QString &toolId);
+
 /// All tool families, in toolbox order.
 const QList<Family> &families();
 

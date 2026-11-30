@@ -6,6 +6,7 @@
  */
 
 #include "widgets/kis_iconwidget.h"
+#include "widgets/KisOptionsBarWidgets.h"
 
 #include <QPainter>
 #include <QIcon>
@@ -20,6 +21,7 @@ struct KisIconWidget::Private
     QColor backgroundColor;
     QPixmap cachedIconPixmap;
     qint64 cachedResourceImageKey;
+    qreal optionsBarBrushSize {-1};
 };
 
 KisIconWidget::KisIconWidget(QWidget *parent, const QString &name)
@@ -66,9 +68,23 @@ QSize KisIconWidget::preferredIconSize() const
     return QSize(iconWidth, iconHeight)*devicePixelRatioF();
 }
 
+void KisIconWidget::setOptionsBarBrushSize(qreal px)
+{
+    m_d->optionsBarBrushSize = px;
+    update();
+}
+
 void KisIconWidget::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
+
+    if (m_d->optionsBarBrushSize >= 0) {
+        QPainter p(this);
+        const QImage thumb = !m_d->thumbnail.isNull() ? m_d->thumbnail
+            : (m_d->resource ? m_d->resource->image() : QImage());
+        KisOptionsBar::paintBrushTipButton(p, this, thumb, m_d->optionsBarBrushSize);
+        return;
+    }
 
     const qint32 border = 3;
     const qint32 iconWidth = width() - (border*2);

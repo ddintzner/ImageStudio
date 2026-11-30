@@ -64,6 +64,10 @@ public:
 
     KisPopupWidgetInterface* popupWidget() override;
 
+    /// The classic editor's Pen tool modes
+    enum ToolMode { ShapeMode = 0, PathMode = 1 };
+    ToolMode toolMode() const { return m_toolMode; }
+
 protected:
     void requestStrokeCancellation() override;
     void requestStrokeEnd() override;
@@ -73,6 +77,12 @@ protected Q_SLOTS:
 
 private:
     friend class __KisToolPathLocalTool;
+
+    /// Path mode: adds the drawn path to the selected path in the Paths
+    /// panel, or makes it the Work Path; nothing is painted
+    void addToImagePaths(KoPathShape *pathShape);
+
+    ToolMode m_toolMode {PathMode};
 };
 
 class KisToolPathFactory : public KisToolPaintFactoryBase

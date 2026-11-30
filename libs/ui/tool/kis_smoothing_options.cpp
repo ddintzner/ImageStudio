@@ -41,15 +41,42 @@ struct KisSmoothingOptions::Private {
     bool stabilizeSensors;
 };
 
+namespace {
+QList<KisSmoothingOptions *> &liveSavedInstances()
+{
+    static QList<KisSmoothingOptions *> s_instances;
+    return s_instances;
+}
+}
+
 KisSmoothingOptions::KisSmoothingOptions(bool useSavedSmoothing)
     : m_d(new Private(useSavedSmoothing))
 {
 
     connect(&m_d->writeCompressor, SIGNAL(timeout()), this, SLOT(slotWriteConfig()));
+    if (useSavedSmoothing) liveSavedInstances().append(this);
 }
 
 KisSmoothingOptions::~KisSmoothingOptions()
 {
+    liveSavedInstances().removeAll(this);
+}
+
+void KisSmoothingOptions::reloadAllFromConfig()
+{
+    Q_FOREACH (KisSmoothingOptions *options, liveSavedInstances()) {
+        Private fresh(true);
+        options->m_d->smoothingType = fresh.smoothingType;
+        options->m_d->smoothnessDistanceMin = fresh.smoothnessDistanceMin;
+        options->m_d->smoothnessDistanceMax = fresh.smoothnessDistanceMax;
+        options->m_d->tailAggressiveness = fresh.tailAggressiveness;
+        options->m_d->useScalableDistance = fresh.useScalableDistance;
+        options->m_d->delayDistance = fresh.delayDistance;
+        options->m_d->useDelayDistance = fresh.useDelayDistance;
+        options->m_d->finishStabilizedCurve = fresh.finishStabilizedCurve;
+        options->m_d->writeCompressor.stop();
+        Q_EMIT options->sigSmoothingTypeChanged();
+    }
 }
 
 KisSmoothingOptions::SmoothingType KisSmoothingOptions::smoothingType() const

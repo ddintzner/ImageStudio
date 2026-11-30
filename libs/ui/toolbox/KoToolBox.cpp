@@ -51,7 +51,6 @@
 
 using namespace KoToolBoxGroups;
 
-#define BUTTON_MARGIN 10
 
 namespace
 {
@@ -69,6 +68,9 @@ enum ScreenMode {
     FullScreen
 };
 
+// ImageStudio: the classic editor's tool glyphs fill about 18px boxes in
+// 26px tall cells at any display scale; Krita's 22px icons for wide screens
+// are dropped.
 int buttonSize(int screen)
 {
     KIS_SAFE_ASSERT_RECOVER_RETURN_VALUE(screen < QGuiApplication::screens().size() && screen >= 0, 16);
@@ -80,13 +82,22 @@ int buttonSize(int screen)
     else if (rc.width() <= 1377) {
         return 14;
     }
-    else  if (rc.width() <= 1920 ) {
-        return 16;
-    }
-    else {
-        return 22;
-    }
+    return 18;
 }
+
+// Padding around each tool icon, down the toolbox and across it; cells are
+// a little wider than tall, as in the classic editor
+int cellMargin(int iconSize)
+{
+    return iconSize == 18 ? 8 : 10;
+}
+const int CELL_EXTRA_ACROSS = 7;
+// Extra room on the trailing side, measured from the classic editor's
+// toolbox (its right margin is wider than its left)
+const int TRAILING_PAD = 3;
+
+// Saved icon sizes from before the classic-editor sizing are ignored
+const int ICON_SIZE_VERSION = 2;
 
 QString stripAccelerator(QString text)
 {
@@ -138,7 +149,8 @@ public:
     QAction *defaultIconSizeAction {0};
     Qt::Orientation orientation {Qt::Vertical};
 
-    int cell() const { return iconSize + BUTTON_MARGIN; }
+    int cell() const { return iconSize + cellMargin(iconSize); }
+    int cellAcross() const { return cell() + CELL_EXTRA_ACROSS; }
 
     QAction *collectionAction(const QString &name) const
     {
@@ -175,6 +187,8 @@ public:
 
     QString toolName(const KoToolAction *tool) const
     {
+        const QString name = displayName(tool->id());
+        if (!name.isEmpty()) return name;
         // some tool actions have no <text>, only a tooltip
         if (QAction *a = collectionAction(tool->id())) {
             const QString text = stripAccelerator(a->text());
@@ -236,7 +250,8 @@ KoToolBox::KoToolBox()
     const int screen = (widgetsScreen >= 0 && widgetsScreen < QGuiApplication::screens().size()) ? widgetsScreen : primaryScreen;
     const int toolbuttonSize = buttonSize(screen);
     KConfigGroup cfg =  KSharedConfig::openConfig()->group("KoToolBox");
-    d->iconSize = cfg.readEntry("iconSize", toolbuttonSize);
+    d->iconSize = cfg.readEntry("iconSizeVersion", 0) >= ICON_SIZE_VERSION
+        ? cfg.readEntry("iconSize", toolbuttonSize) : toolbuttonSize;
     d->lanes = qBound(1, cfg.readEntry("lanes", 1), 2);
     d->useShiftForToolSwitch = cfg.readEntry("useShiftForToolSwitch", true);
 
@@ -262,6 +277,7 @@ KoToolBox::KoToolBox()
 
     d->screenModeButton = new KoToolBoxGlyphButton(KoToolBoxGlyphButton::ScreenStandard, this);
     d->screenModeMenu = new QMenu(this);
+    KoToolBoxButton::applyFlyoutStyle(d->screenModeMenu);
     QActionGroup *screenGroup = new QActionGroup(d->screenModeMenu);
     const QList<QPair<QString, KoToolBoxGlyphButton::Glyph>> modes = {
         {i18n("Standard Screen Mode"), KoToolBoxGlyphButton::ScreenStandard},
@@ -273,6 +289,7 @@ KoToolBox::KoToolBox()
             KoToolBoxGlyphButton::glyphIcon(modes[i].second, palette().color(QPalette::WindowText), 16),
             modes[i].first);
         a->setCheckable(true);
+        a->setIconVisibleInMenu(true);
         a->setActionGroup(screenGroup);
         a->setData(i);
         connect(a, &QAction::triggered, this, [this, i]() {
@@ -417,11 +434,12 @@ void KoToolBox::doLayout()
     // Positions are worked out for a vertical toolbox ("along" runs down,
     // "across" runs right) and transposed for a horizontal one.
     const int cell = d->cell();
+    const int across = d->cellAcross();
     const int lanes = d->lanes;
-    d->breadth = lanes * cell;
+    d->breadth = lanes * across;
     const bool vertical = d->orientation == Qt::Vertical;
     const int actualBreadth = vertical ? width() : height();
-    const int offset = qMax(0, (actualBreadth - d->breadth) / 2);
+    const int offset = qMax(0, (actualBreadth - d->breadth - TRAILING_PAD) / 2);
 
     d->separators.clear();
     int along = 0;
@@ -444,7 +462,7 @@ void KoToolBox::doLayout()
     auto placeCells = [&](const QList<QWidget *> &widgets) {
         int lane = 0;
         Q_FOREACH (QWidget *w, widgets) {
-            place(w, along, lane * cell, cell, cell);
+            place(w, along, lane * across, cell, across);
             if (++lane == lanes) {
                 lane = 0;
                 along += cell;
@@ -474,10 +492,14 @@ void KoToolBox::doLayout()
 
     if (d->swatch && d->layout.showColorSwatches) {
         separate();
-        const int side = lanes == 1 ? cell : qRound(cell * 1.45);
-        along += 2;
-        place(d->swatch, along, (d->breadth - side) / 2, side, side);
-        along += side + 2;
+        const int side = lanes == 1 ? across : qRound(cell * 1.45);
+        // vertical toolbox: the default/swap icons get their own row above
+        // the squares, so the slot is taller than it is wide
+        const int length = d->orientation == Qt::Vertical ? d->swatch->heightForWidth(side) : side;
+        // a little air around the swatches, as in the classic editor
+        along += 4;
+        place(d->swatch, along, (d->breadth - side) / 2, length, side);
+        along += length + 4;
     }
 
     QList<QWidget *> modeButtons;
@@ -488,7 +510,7 @@ void KoToolBox::doLayout()
         if (lanes == 1 || modeButtons.size() == 2) {
             placeCells(modeButtons);
         } else {
-            place(modeButtons.first(), along, (d->breadth - cell) / 2, cell, cell);
+            place(modeButtons.first(), along, (d->breadth - across) / 2, cell, across);
             along += cell;
         }
     }
@@ -504,7 +526,7 @@ int KoToolBox::lengthHint() const
 
 int KoToolBox::breadthHint() const
 {
-    return d->lanes * d->cell();
+    return d->lanes * d->cellAcross() + TRAILING_PAD;
 }
 
 QSize KoToolBox::sizeHint() const
@@ -1004,6 +1026,7 @@ void KoToolBox::slotContextIconSize()
 
         KConfigGroup cfg =  KSharedConfig::openConfig()->group("KoToolBox");
         cfg.writeEntry("iconSize", iconSize);
+        cfg.writeEntry("iconSizeVersion", ICON_SIZE_VERSION);
         d->iconSize = iconSize;
 
         applyIconSize();
@@ -1018,7 +1041,7 @@ void KoToolBox::setupIconSizeMenu(QMenu *menu)
 
         QActionGroup *sizeGroup = new QActionGroup(menu);
         QList<int> sizes;
-        sizes << 12 << 14 << 16 << 22 << 32 << 48 << 64; //<< 96 << 128 << 192 << 256;
+        sizes << 12 << 14 << 16 << 18 << 22 << 32 << 48 << 64; //<< 96 << 128 << 192 << 256;
         Q_FOREACH (int i, sizes) {
             QAction *action = menu->addAction(i18n("%1x%2", i, i), this, SLOT(slotContextIconSize()));
             d->contextIconSizes.insert(action, i);

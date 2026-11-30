@@ -2,6 +2,7 @@ add_subdirectory(tests)
 
 set(kritalayerdocker_static_SRCS
     LayerBox.cpp
+    LayerPanelOptionsDialog.cpp
     NodeDelegate.cpp
     NodeToolTip.cpp
     NodeView.cpp

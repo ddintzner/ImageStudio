@@ -60,6 +60,7 @@
 #include "KisPart.h"
 #include <kis_icon.h>
 #include "kis_splash_screen.h"
+#include "KisStartupTimer.h"
 #include "kis_config.h"
 #include "kis_config_notifier.h"
 #include "flake/kis_shape_selection.h"
@@ -568,6 +569,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
         processEvents();
     }
 #endif
+    KisStartupTimer::mark("Splash screen shown");
 
     KConfigGroup group(KSharedConfig::openConfig(), "theme");
 #ifndef Q_OS_HAIKU
@@ -582,11 +584,13 @@ bool KisApplication::start(const KisApplicationArguments &args)
     setSplashScreenLoadingText(i18n("Adding resource types..."));
     processEvents();
     addResourceTypes();
+    KisStartupTimer::mark("Resource types added");
 
     setSplashScreenLoadingText(i18n("Loading plugins..."));
     processEvents();
     // Load the plugins
     loadPlugins();
+    KisStartupTimer::mark("Plugins loaded");
 
     // Load all resources
     setSplashScreenLoadingText(i18n("Loading resources..."));
@@ -594,6 +598,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
     if (!registerResources()) {
         return false;
     }
+    KisStartupTimer::mark("Resources loaded");
 
     KisPart *kisPart = KisPart::instance();
     if (needsMainWindow) {
@@ -630,6 +635,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
             }
         }
 
+        KisStartupTimer::mark("Main window created");
         setSplashScreenLoadingText(i18n("Launching..."));
 
         if (showmainWindow) {
@@ -661,6 +667,8 @@ bool KisApplication::start(const KisApplicationArguments &args)
     }
 
     setSplashScreenLoadingText(QString()); // done loading, so clear out label
+    KisStartupTimer::mark("Startup finished");
+    KisStartupTimer::flushToLog();
 #ifdef Q_OS_ANDROID
     KisAndroidDonations::setLoaded(true);
 #endif

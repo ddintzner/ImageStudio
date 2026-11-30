@@ -37,8 +37,11 @@
 
 #include <filter/kis_filter_configuration.h>
 #include <filter/kis_filter.h>
+#include <filter/kis_filter_registry.h>
 #include <kis_filter_strategy.h>
 #include <generator/kis_generator_layer.h>
+#include <generator/kis_generator_registry.h>
+#include <generator/kis_generator.h>
 #include <kis_file_layer.h>
 #include <kis_adjustment_layer.h>
 #include <kis_mask.h>
@@ -732,7 +735,7 @@ KisNodeSP KisLayerManager::addShapeLayer(KisNodeSP activeNode)
     return layer;
 }
 
-KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode)
+KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode, const QString &filterId)
 {
     KisImageWSP image = m_view->image();
 
@@ -750,6 +753,13 @@ KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode)
     KisPaintDeviceSP previewDevice = new KisPaintDevice(*adjl->original());
 
     KisDlgAdjustmentLayer dlg(adjl, adjl.data(), previewDevice, image->nextLayerName(i18n("Filter Layer")), i18n("New Filter Layer"), m_view, qApp->activeWindow());
+    if (!filterId.isEmpty()) {
+        // ImageStudio: the Layers panel's adjustment menu opens the dialog
+        // on one adjustment
+        if (KisFilterSP filter = KisFilterRegistry::instance()->value(filterId)) {
+            dlg.selectFilter(filter);
+        }
+    }
     dlg.resize(dlg.minimumSizeHint());
 
     // ensure that the device may be free'd by the dialog
@@ -787,7 +797,7 @@ KisGeneratorLayerSP KisLayerManager::addGeneratorLayer(KisNodeSP activeNode, con
     return layer;
 }
 
-KisNodeSP KisLayerManager::addGeneratorLayer(KisNodeSP activeNode)
+KisNodeSP KisLayerManager::addGeneratorLayer(KisNodeSP activeNode, const QString &generatorId)
 {
     KisImageWSP image = m_view->image();
     KisSelectionSP selection = m_view->selection();
@@ -799,6 +809,12 @@ KisNodeSP KisLayerManager::addGeneratorLayer(KisNodeSP activeNode)
 
     KisDlgGeneratorLayer dlg(image->nextLayerName(i18n("Fill Layer")), m_view, m_view->mainWindow(), node, nullptr, applicator.getStroke());
     KisFilterConfigurationSP defaultConfig = dlg.configuration();
+    if (!generatorId.isEmpty()) {
+        // ImageStudio: Solid Color, Gradient and Pattern from the Layers panel
+        if (KisGeneratorSP generator = KisGeneratorRegistry::instance()->value(generatorId)) {
+            defaultConfig = generator->defaultConfiguration(KisGlobalResourcesInterface::instance());
+        }
+    }
     defaultConfig->setProperty("color", currentForeground);
     dlg.setConfiguration(defaultConfig);
 
