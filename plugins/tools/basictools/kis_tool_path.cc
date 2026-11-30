@@ -12,6 +12,23 @@
 #include <KisViewManager.h>
 #include <canvas/kis_canvas2.h>
 #include <kis_canvas_resource_provider.h>
+#include <KisImagePaths.h>
+#include <kis_image.h>
+#include <kundo2magicstring.h>
+#include <klocalizedstring.h>
+#include <KConfigGroup>
+#include <KSharedConfig>
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QWidget>
+
+namespace {
+KConfigGroup penToolConfig()
+{
+    return KSharedConfig::openConfig()->group(QStringLiteral("ImageStudioPenTool"));
+}
+}
 
 
 KisToolPath::KisToolPath(KoCanvasBase * canvas)
@@ -19,6 +36,7 @@ KisToolPath::KisToolPath(KoCanvasBase * canvas)
                         new __KisToolPathLocalTool(canvas, this))
 {
     setIsOpacityPresetMode(true);
+    m_toolMode = ToolMode(qBound(0, penToolConfig().readEntry("mode", int(PathMode)), 1));
     KisCanvas2 *kritaCanvas = dynamic_cast<KisCanvas2*>(canvas);
 
     connect(kritaCanvas->viewManager()->canvasResourceProvider(), SIGNAL(sigEffectiveCompositeOpChanged()), SLOT(resetCursorStyle()));
@@ -97,7 +115,8 @@ void KisToolPath::beginAlternateAction(KoPointerEvent *event, AlternateAction ac
 
 void KisToolPath::beginPrimaryAction(KoPointerEvent* event)
 {
-    if (!nodeEditable()) return;
+    // a path belongs to the document, so it can be drawn over any layer
+    if (m_toolMode != PathMode && !nodeEditable()) return;
     DelegatedPathTool::mousePressEvent(event);
 }
 
@@ -119,6 +138,26 @@ void KisToolPath::beginPrimaryDoubleClickAction(KoPointerEvent *event)
 QList<QPointer<QWidget> > KisToolPath::createOptionWidgets()
 {
     QList<QPointer<QWidget> > widgets = DelegatedPathTool::createOptionWidgets();
+
+    // ImageStudio: the classic editor's "Pick tool mode" choice
+    QWidget *modeWidget = new QWidget();
+    modeWidget->setObjectName(QStringLiteral("imagestudioPenToolMode"));
+    modeWidget->setWindowTitle(i18n("Tool Mode"));
+    QHBoxLayout *l = new QHBoxLayout(modeWidget);
+    l->setContentsMargins(0, 0, 0, 0);
+    l->addWidget(new QLabel(i18n("Mode:"), modeWidget));
+    QComboBox *combo = new QComboBox(modeWidget);
+    combo->addItem(i18n("Shape"), int(ShapeMode));
+    combo->addItem(i18n("Path"), int(PathMode));
+    combo->setToolTip(i18n("Shape makes a new shape layer; Path draws a path in the Paths panel"));
+    combo->setCurrentIndex(combo->findData(int(m_toolMode)));
+    connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, combo](int i) {
+        m_toolMode = ToolMode(combo->itemData(i).toInt());
+        penToolConfig().writeEntry("mode", int(m_toolMode));
+    });
+    l->addWidget(combo, 1);
+    widgets.prepend(modeWidget);
+
     return widgets;
 }
 
@@ -141,7 +180,58 @@ void __KisToolPathLocalTool::paintPath(KoPathShape &pathShape, QPainter &painter
 
 void __KisToolPathLocalTool::addPathShape(KoPathShape* pathShape)
 {
-    if (!KoCreatePathTool::tryMergeInPathShape(pathShape)) {
-        m_parentTool->addPathShape(pathShape, kundo2_i18n("Draw Bezier Curve"));
+    if (m_parentTool->toolMode() == KisToolPath::PathMode) {
+        m_parentTool->addToImagePaths(pathShape);
+        return;
     }
+    // Shape mode: each new shape gets its own shape layer, like the classic
+    // editor; continuing a selected open path still extends that path
+    if (!KoCreatePathTool::tryMergeInPathShape(pathShape)) {
+        pathShape->normalize();
+        m_parentTool->addShape(pathShape, true);
+    }
+}
+
+void KisToolPath::addToImagePaths(KoPathShape *pathShape)
+{
+    KisImageSP image = this->image();
+    if (!image || !pathShape) {
+        delete pathShape;
+        return;
+    }
+
+    QTransform matrix;
+    matrix.scale(image->xRes(), image->yRes());
+    matrix.translate(pathShape->position().x(), pathShape->position().y());
+    const QPainterPath drawn = matrix.map(pathShape->outline());
+    delete pathShape;
+    if (drawn.isEmpty()) return;
+
+    KisImagePathsNotifier *notifier = KisImagePathsNotifier::instance();
+    QList<KisImagePath> paths = KisImagePaths::paths(image);
+    const QString active = notifier->activePath(image.data());
+
+    int target = -1;
+    for (int i = 0; i < paths.size(); ++i) {
+        if (!active.isEmpty() && paths[i].name == active) { target = i; break; }
+    }
+
+    if (target >= 0) {
+        // the selected path grows by a new subpath
+        paths[target].path.addPath(drawn);
+    } else {
+        // nothing selected: the drawing replaces the Work Path
+        for (int i = paths.size() - 1; i >= 0; --i) {
+            if (paths[i].isWorkPath) paths.removeAt(i);
+        }
+        KisImagePath work;
+        work.isWorkPath = true;
+        work.name = i18n("Work Path");
+        work.path = drawn;
+        paths.prepend(work);
+        target = 0;
+    }
+
+    notifier->setActivePath(image.data(), paths[target].name);
+    KisImagePaths::setPaths(image, paths, kundo2_i18n("Add Path"));
 }

@@ -249,7 +249,15 @@ PathsDockerDock::PathsDockerDock()
     setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(m_panelMenu));
 
     connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::pathsChanged, this, [this](KisImage *image) {
-        if (m_canvas && m_canvas->image() && m_canvas->image().data() == image) refreshRows();
+        if (!m_canvas || !m_canvas->image() || m_canvas->image().data() != image) return;
+        // the Pen tool names the path it drew into; select it like the classic editor
+        const QString active = KisImagePathsNotifier::instance()->activePath(image);
+        const QList<KisImagePath> paths = currentPaths();
+        m_selectedRow = -1;
+        for (int i = 0; i < paths.size(); ++i) {
+            if (!active.isEmpty() && paths[i].name == active) { m_selectedRow = i; break; }
+        }
+        refreshRows();
     });
 
     refreshRows();
@@ -334,6 +342,10 @@ void PathsDockerDock::refreshRows()
 
     m_view->rows = rows;
     m_view->selected = m_selectedRow;
+    if (m_canvas && m_canvas->image()) {
+        KisImagePathsNotifier::instance()->setActivePath(m_canvas->image().data(),
+            m_selectedRow >= 0 ? paths[m_selectedRow].name : QString());
+    }
     m_view->updateGeometry();
     m_view->update();
 

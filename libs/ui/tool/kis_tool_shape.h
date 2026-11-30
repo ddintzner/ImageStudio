@@ -73,7 +73,9 @@ protected:
 
     ShapeAddInfo shouldAddShape(KisNodeSP currentNode) const;
 
-    void addShape(KoShape* shape);
+    /// @p forceNewLayer puts the shape on a new vector layer, as the classic
+    /// editor's Shape mode does, instead of the active vector layer
+    void addShape(KoShape* shape, bool forceNewLayer = false);
 
     void addPathShape(KoPathShape* pathShape, const KUndo2MagicString& name);
 

@@ -7,6 +7,7 @@
 #define KIS_IMAGE_PATHS_H
 
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QPainterPath>
@@ -68,8 +69,16 @@ class KRITAIMAGE_EXPORT KisImagePathsNotifier : public QObject
 public:
     static KisImagePathsNotifier *instance();
     void notify(KisImage *image) { Q_EMIT pathsChanged(image); }
+
+    /// The path the Paths panel has selected in @p image, by name ("" for none).
+    /// The Pen tool adds to it; with none selected it replaces the Work Path.
+    QString activePath(const KisImage *image) const { return m_active.value(image); }
+    void setActivePath(const KisImage *image, const QString &name) { m_active.insert(image, name); }
 Q_SIGNALS:
     void pathsChanged(KisImage *image);
+
+private:
+    QHash<const KisImage *, QString> m_active;
 };
 
 #endif
