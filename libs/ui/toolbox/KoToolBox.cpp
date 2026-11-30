@@ -91,7 +91,10 @@ int cellMargin(int iconSize)
 {
     return iconSize == 18 ? 8 : 10;
 }
-const int CELL_EXTRA_ACROSS = 8;
+const int CELL_EXTRA_ACROSS = 7;
+// Extra room on the trailing side, measured from the classic editor's
+// toolbox (its right margin is wider than its left)
+const int TRAILING_PAD = 3;
 
 // Saved icon sizes from before the classic-editor sizing are ignored
 const int ICON_SIZE_VERSION = 2;
@@ -436,7 +439,7 @@ void KoToolBox::doLayout()
     d->breadth = lanes * across;
     const bool vertical = d->orientation == Qt::Vertical;
     const int actualBreadth = vertical ? width() : height();
-    const int offset = qMax(0, (actualBreadth - d->breadth) / 2);
+    const int offset = qMax(0, (actualBreadth - d->breadth - TRAILING_PAD) / 2);
 
     d->separators.clear();
     int along = 0;
@@ -523,7 +526,7 @@ int KoToolBox::lengthHint() const
 
 int KoToolBox::breadthHint() const
 {
-    return d->lanes * d->cellAcross();
+    return d->lanes * d->cellAcross() + TRAILING_PAD;
 }
 
 QSize KoToolBox::sizeHint() const
