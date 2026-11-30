@@ -18,6 +18,7 @@
 #include "kis_painter.h"
 #include "kis_distance_information.h"
 #include "kis_painting_information_builder.h"
+#include "kritaui_export.h"
 #include <kis_image.h>
 #include <kis_types.h>
 #include <KoColor.h>
@@ -32,7 +33,7 @@ class KoCanvasResourceProvider;
  * accordingly. This class can be added to a UI file
  * similar to how a QGraphicsView is added
  */
-class KisPresetLivePreviewView : public QGraphicsView
+class KRITAUI_EXPORT KisPresetLivePreviewView : public QGraphicsView
 {
     Q_OBJECT
 

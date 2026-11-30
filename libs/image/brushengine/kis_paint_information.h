@@ -131,6 +131,12 @@ public:
     /// The tilt of the pen on the vertical axis (from 0.0 to 1.0)
     qreal yTilt() const;
 
+    /// Set the tilt of the pen, in the same units as xTilt() and yTilt()
+    void setTilt(qreal xTilt, qreal yTilt);
+
+    /// Set the rotation of the pen, in degrees
+    void setRotation(qreal rotation);
+
     /// XXX !!! :-| Please add dox!
     void overrideDrawingAngle(qreal angle);
 

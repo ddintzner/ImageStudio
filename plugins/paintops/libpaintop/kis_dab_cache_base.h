@@ -14,6 +14,7 @@
 
 class KisColorSource;
 class KisSharpnessOption;
+class KisDabEffectsOption;
 class KisTextureOption;
 class KisMirrorOption;
 class KisPrecisionOption;
@@ -61,7 +62,8 @@ public:
      * like 'texture' or 'sharpness'
      */
     bool needSeparateOriginal(KisTextureOption *textureOption,
-                              KisSharpnessOption *sharpnessOption) const;
+                              KisSharpnessOption *sharpnessOption,
+                              KisDabEffectsOption *dabEffectsOption = nullptr) const;
 
 protected:
     /**
