@@ -1352,7 +1352,7 @@ QStyleOptionViewItem NodeDelegate::getOptions(const QStyleOptionViewItem &o, con
         option.font = v.value<QFont>();
     }
     // ImageStudio: layer names use the panel's small type, as in the classic editor
-    option.font.setPixelSize(11);
+    option.font.setPixelSize(10);
     option.fontMetrics = QFontMetrics(option.font);
     v = index.data(Qt::TextAlignmentRole);
     if (v.isValid())

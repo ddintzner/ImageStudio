@@ -111,7 +111,7 @@ static constexpr int BAR_ICON = 14;
 static constexpr int BAR_BUTTON_W = 22;
 static constexpr int BAR_BUTTON_H = 20;
 static constexpr int FIELD_HEIGHT = 20;
-static constexpr int PANEL_FONT_PX = 11;
+static constexpr int PANEL_FONT_PX = 10;
 
 class LayerBoxStyle : public QProxyStyle
 {
