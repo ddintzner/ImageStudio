@@ -32,6 +32,7 @@
 #include <KisSignalMapper.h>
 #include <QTabBar>
 #include <QChildEvent>
+#include <QSet>
 #include <QPaintEvent>
 #include <QPolygonF>
 #include <QPixmap>
@@ -3327,17 +3328,38 @@ void KisMainWindow::windowFocused()
 
 void KisMainWindow::updateWindowMenu()
 {
-    // Photoshop order: Arrange, Workspace, the panels (alphabetical), then
-    // the open documents.
+    // Photoshop order: Arrange, Workspace, the panels, Options and Tools,
+    // then the open documents.
     QMenu *menu = d->windowMenu->menu();
     menu->clear();
+    delete menu->findChild<QMenu *>(QStringLiteral("imagestudioMorePanels"), Qt::FindDirectChildrenOnly);
 
     QMenu *arrangeMenu = d->arrangeMenu->menu();
     arrangeMenu->clear();
     menu->addAction(d->arrangeMenu);
-    if (d->mdiArea->viewMode() == QMdiArea::SubWindowView) {
-        arrangeMenu->addAction(d->mdiCascade);
-        arrangeMenu->addAction(d->mdiTile);
+    // Photoshop's Arrange: tiling and cascading float the documents in
+    // windows first; Consolidate puts them back into tabs.
+    {
+        const bool tabbed = d->mdiArea->viewMode() == QMdiArea::TabbedView;
+        QPointer<QMdiArea> mdi = d->mdiArea;
+        auto floatAll = [mdi]() {
+            if (mdi && mdi->viewMode() != QMdiArea::SubWindowView) mdi->setViewMode(QMdiArea::SubWindowView);
+        };
+        connect(arrangeMenu->addAction(i18nc("@action:inmenu Window > Arrange", "&Consolidate All to Tabs")), &QAction::triggered, this, [mdi]() {
+            if (mdi) mdi->setViewMode(QMdiArea::TabbedView);
+        });
+        arrangeMenu->actions().last()->setEnabled(!tabbed);
+        arrangeMenu->addSeparator();
+        connect(arrangeMenu->addAction(i18nc("@action:inmenu Window > Arrange", "&Cascade")), &QAction::triggered, this, [mdi, floatAll]() {
+            floatAll();
+            if (mdi) mdi->cascadeSubWindows();
+        });
+        connect(arrangeMenu->addAction(i18nc("@action:inmenu Window > Arrange", "&Tile")), &QAction::triggered, this, [mdi, floatAll]() {
+            floatAll();
+            if (mdi) mdi->tileSubWindows();
+        });
+        connect(arrangeMenu->addAction(i18nc("@action:inmenu Window > Arrange", "Float All in &Windows")), &QAction::triggered, this, floatAll);
+        arrangeMenu->actions().last()->setEnabled(tabbed);
         arrangeMenu->addSeparator();
     }
     arrangeMenu->addAction(d->mdiNextWindow);
@@ -3431,19 +3453,88 @@ void KisMainWindow::updateWindowMenu()
     //    workspaceMenu->addAction(i18nc("@action:inmenu", "&Delete Workspace..."));
 
     menu->addSeparator();
-    // Panels (dockers) in alphabetical order, as in Photoshop's Window menu,
-    // with "Options" (the options bar) sorted in among them.
-    QList<QAction *> panelActions = d->dockWidgetMenu->menu()->actions();
+    // Panels in Photoshop's order: the Photoshop panels alphabetically by
+    // their Photoshop names (panels not built yet are listed greyed out),
+    // then Options and Tools, then Krita's own panels under More Panels.
+    struct PanelEntry { QString id; QString title; };
+    const QList<PanelEntry> photoshopPanels = {
+        {QString(), i18nc("@action:inmenu Window menu panel", "Actions")},
+        {QStringLiteral("ImageStudioAdjustmentsDocker"), i18nc("@action:inmenu Window menu panel", "Adjustments")},
+        {QStringLiteral("BrushSettings"), i18nc("@action:inmenu Window menu panel", "Brush Settings")},
+        {QStringLiteral("PresetDocker"), i18nc("@action:inmenu Window menu panel", "Brushes")},
+        {QStringLiteral("ChannelDocker"), i18nc("@action:inmenu Window menu panel", "Channels")},
+        {QStringLiteral("TextProperties"), i18nc("@action:inmenu Window menu panel", "Character")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Character Styles")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Clone Source")},
+        {QStringLiteral("ColorSelectorNg"), i18nc("@action:inmenu Window menu panel", "Color")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Glyphs")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Gradients")},
+        {QStringLiteral("HistogramDocker"), i18nc("@action:inmenu Window menu panel", "Histogram")},
+        {QStringLiteral("History"), i18nc("@action:inmenu Window menu panel", "History")},
+        {QStringLiteral("ImageStudioInfoDocker"), i18nc("@action:inmenu Window menu panel", "Info")},
+        {QStringLiteral("CompositionDocker"), i18nc("@action:inmenu Window menu panel", "Layer Comps")},
+        {QStringLiteral("KisLayerBox"), i18nc("@action:inmenu Window menu panel", "Layers")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Measurement Log")},
+        {QStringLiteral("OverviewDocker"), i18nc("@action:inmenu Window menu panel", "Navigator")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Notes")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Paragraph")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Paragraph Styles")},
+        {QStringLiteral("PathsDocker"), i18nc("@action:inmenu Window menu panel", "Paths")},
+        {QStringLiteral("PatternDocker"), i18nc("@action:inmenu Window menu panel", "Patterns")},
+        {QStringLiteral("ImageStudioPropertiesDocker"), i18nc("@action:inmenu Window menu panel", "Properties")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Shapes")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Styles")},
+        {QStringLiteral("PaletteDocker"), i18nc("@action:inmenu Window menu panel", "Swatches")},
+        {QStringLiteral("TimelineDocker"), i18nc("@action:inmenu Window menu panel", "Timeline")},
+        {QString(), i18nc("@action:inmenu Window menu panel", "Tool Presets")},
+    };
+
+    QMap<QString, QDockWidget *> docksById;
+    Q_FOREACH (QDockWidget *dock, dockWidgets()) {
+        if (dock) docksById.insert(dock->objectName(), dock);
+    }
+    QSet<QString> listed = {QStringLiteral("ToolBox")};
+
+    Q_FOREACH (const PanelEntry &entry, photoshopPanels) {
+        QDockWidget *dock = entry.id.isEmpty() ? nullptr : docksById.value(entry.id);
+        if (dock) {
+            // Photoshop's name on the tab and in the menu.
+            if (dock->windowTitle() != entry.title) dock->setWindowTitle(entry.title);
+            menu->addAction(dock->toggleViewAction());
+            listed << entry.id;
+        } else {
+            QAction *planned = menu->addAction(entry.title);
+            planned->setEnabled(false);
+            planned->setToolTip(i18nc("@info:tooltip", "Not available yet"));
+        }
+    }
+
+    menu->addSeparator();
     if (QToolBar *optionsBar = findChild<QToolBar *>(QStringLiteral("BrushesAndStuff"))) {
         QAction *optionsAction = optionsBar->toggleViewAction();
         optionsAction->setText(i18nc("@action:inmenu Window menu, the options bar", "Options"));
-        panelActions << optionsAction;
+        menu->addAction(optionsAction);
     }
-    std::sort(panelActions.begin(), panelActions.end(), [](QAction *a, QAction *b) {
+    if (QDockWidget *toolbox = docksById.value(QStringLiteral("ToolBox"))) {
+        const QString tools = i18nc("@action:inmenu Window menu, the toolbox", "Tools");
+        if (toolbox->windowTitle() != tools) toolbox->setWindowTitle(tools);
+        menu->addAction(toolbox->toggleViewAction());
+    }
+
+    // Everything else Krita offers, alphabetically.
+    QList<QAction *> morePanels;
+    Q_FOREACH (QDockWidget *dock, docksById) {
+        if (!listed.contains(dock->objectName())) morePanels << dock->toggleViewAction();
+    }
+    std::sort(morePanels.begin(), morePanels.end(), [](QAction *a, QAction *b) {
         return QString(a->text()).remove(QLatin1Char('&')).compare(QString(b->text()).remove(QLatin1Char('&')), Qt::CaseInsensitive) < 0;
     });
-    Q_FOREACH (QAction *panelAction, panelActions) {
-        menu->addAction(panelAction);
+    if (!morePanels.isEmpty()) {
+        menu->addSeparator();
+        QMenu *more = new QMenu(i18nc("@action:inmenu Window menu", "More Panels"), menu);
+        more->setObjectName(QStringLiteral("imagestudioMorePanels"));
+        menu->addMenu(more);
+        Q_FOREACH (QAction *a, morePanels) more->addAction(a);
     }
     menu->addSeparator();
     menu->addAction(d->toggleDockers);
