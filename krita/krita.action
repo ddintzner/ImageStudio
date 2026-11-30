@@ -549,7 +549,7 @@
       <iconText>Set eraser mode</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>E</shortcut>
+      <shortcut></shortcut>
       <isCheckable>true</isCheckable>
       <statusTip/>
     </Action>
@@ -3929,6 +3929,26 @@
       <toolTip>Step to the next of the brush tools</toolTip>
       <iconText>Cycle Brush Tools</iconText>
       <shortcut>Shift+B</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_eraser">
+      <icon/>
+      <text>Select Eraser Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the eraser tools</toolTip>
+      <iconText>Select Eraser Tools</iconText>
+      <shortcut>E</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_eraser_cycle">
+      <icon/>
+      <text>Cycle Eraser Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the eraser tools</toolTip>
+      <iconText>Cycle Eraser Tools</iconText>
+      <shortcut>Shift+E</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
