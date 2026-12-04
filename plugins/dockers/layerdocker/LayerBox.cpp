@@ -11,6 +11,8 @@
  */
 
 #include "LayerBox.h"
+
+#include <KisImageStudioAdjustments.h>
 #include <QFrame>
 #include <QDockWidget>
 #include <QMainWindow>
@@ -619,27 +621,17 @@ void LayerBox::setViewManager(KisViewManager* kisview)
     // Entries Krita has no engine for yet stay greyed out.
     m_adjustmentMenu->clear();
     struct Entry { QString text; QString id; bool fill; };
-    const QList<QList<Entry>> groups = {
-        {{i18n("Color and Vibrance..."), QString(), false}},
-        {{i18n("Brightness/Contrast..."), QString(), false},
-         {i18n("Levels..."), "levels", false},
-         {i18n("Curves..."), "perchannel", false},
-         {i18n("Exposure..."), QString(), false}},
-        {{i18n("Hue/Saturation..."), "hsvadjustment", false},
-         {i18n("Color Balance..."), "colorbalance", false},
-         {i18n("Black && White..."), "desaturate", false},
-         {i18n("Photo Filter..."), QString(), false},
-         {i18n("Channel Mixer..."), QString(), false},
-         {i18n("Color Lookup..."), QString(), false},
-         {i18n("Selective Color..."), QString(), false}},
-        {{i18n("Invert"), "invert", false},
-         {i18n("Posterize..."), "posterize", false},
-         {i18n("Threshold..."), "threshold", false},
-         {i18n("Gradient Map..."), "gradientmap", false}},
+    QList<QList<Entry>> groups = {
         {{i18n("Solid Color..."), "color", true},
          {i18n("Gradient..."), "gradient", true},
          {i18n("Pattern..."), "pattern", true}},
     };
+    // Photoshop's adjustments, in its order (shared with Layer > New
+    // Adjustment Layer and the Adjustments panel)
+    Q_FOREACH (const KisImageStudioAdjustments::Entry &a, KisImageStudioAdjustments::entries()) {
+        while (groups.size() <= a.group + 1) groups.append(QList<Entry>());
+        groups[a.group + 1].append({a.filterId == QLatin1String("invert") ? a.title : a.title + QStringLiteral("..."), a.filterId, false});
+    }
     QPointer<KisNodeManager> nodeManager = m_nodeManager;
     for (int g = 0; g < groups.size(); ++g) {
         if (g > 0) m_adjustmentMenu->addSeparator();

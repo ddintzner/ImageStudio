@@ -13,6 +13,46 @@
 
 class QComboBox;
 class QWidget;
+class QDoubleSpinBox;
+
+/**
+ * Photoshop's adjustment slider row: the label on the left and the value
+ * box on the right, with a thin track under them and a triangle handle.
+ * The track can show a gradient (e.g. black to red for Reds).
+ */
+class IsPsSlider : public QWidget
+{
+    Q_OBJECT
+public:
+    IsPsSlider(const QString &label, double min, double max, int decimals,
+               const QString &suffix, const QVector<QColor> &track, QWidget *parent);
+
+    double value() const { return m_value; }
+    void setValue(double v);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+Q_SIGNALS:
+    void valueChanged(double value);
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *e) override;
+    void mouseMoveEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
+    void resizeEvent(QResizeEvent *e) override;
+
+private:
+    QRectF trackRect() const;
+    void setFromX(qreal x);
+
+    QString m_label;
+    double m_min, m_max, m_value;
+    QVector<QColor> m_track;
+    QDoubleSpinBox *m_box;
+    bool m_dragging = false;
+};
+
 
 class IsAdjustmentConfigWidget : public KisConfigWidget
 {

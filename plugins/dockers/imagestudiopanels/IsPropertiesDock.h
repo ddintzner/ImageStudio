@@ -59,11 +59,15 @@ private:
     QWidget *buildDocument(QWidget *parent);
     QWidget *buildLayer(QWidget *parent);
     QWidget *buildAdjustment(QWidget *parent);
-    QWidget *buildMask(QWidget *parent);
+    QWidget *buildMask(QWidget *parent, bool adjustmentMask = false);
     QWidget *section(QWidget *parent, const QString &key, const QString &title, QWidget *body);
     QWidget *bottomBar(QWidget *parent, const QList<QToolButton *> &buttons);
     QToolButton *barButton(QWidget *parent, const QString &icon, const QString &tip);
     void setHeader(const QString &icon, const QString &title);
+    void setAdjustmentHeader(const QString &icon, const QString &title, bool maskActive);
+    void setAdjustmentMaskActive(bool on);
+    bool adjustmentMaskActive() const;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void triggerAction(const QString &name);
     void align(int mode);
     void distribute(int mode);
@@ -75,7 +79,8 @@ private:
     KisNodeSP m_node;
     Context m_context = NoImage;
 
-    QLabel *m_headerIcon;
+    QToolButton *m_headerIcon;
+    QToolButton *m_headerMask;
     QLabel *m_headerTitle;
     QWidget *m_header;
     QScrollArea *m_scroll;

@@ -6,6 +6,11 @@
 
 #include "kis_node_manager.h"
 
+#include <QMenu>
+#include <filter/kis_filter_registry.h>
+#include "KisImageStudioAdjustments.h"
+#include "KisMainWindow.h"
+
 #include <QStandardPaths>
 #include <QMessageBox>
 #include <KisSignalMapper.h>
@@ -371,6 +376,23 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
     NEW_LAYER_ACTION("add_new_shape_layer", "KisShapeLayer");
 
     NEW_LAYER_ACTION("add_new_adjustment_layer", "KisAdjustmentLayer");
+    {
+        // ImageStudio: Layer > New Adjustment Layer is a submenu of the
+        // Photoshop adjustments, each added at once without a dialog
+        QMenu *menu = new QMenu(m_d->view->mainWindow());
+        int group = 0;
+        Q_FOREACH (const KisImageStudioAdjustments::Entry &e, KisImageStudioAdjustments::entries()) {
+            if (e.group != group) {
+                menu->addSeparator();
+                group = e.group;
+            }
+            QAction *a = menu->addAction(e.filterId == QLatin1String("invert") ? e.title : e.title + QStringLiteral("..."));
+            const QString id = e.filterId;
+            a->setEnabled(KisFilterRegistry::instance()->contains(id));
+            connect(a, &QAction::triggered, this, [this, id]() { createAdjustmentLayer(id); });
+        }
+        action->setMenu(menu);
+    }
 
     NEW_LAYER_ACTION("add_new_fill_layer", "KisGeneratorLayer");
 

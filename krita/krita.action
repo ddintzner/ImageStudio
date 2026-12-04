@@ -2707,10 +2707,10 @@
     </Action>
     <Action name="add_new_adjustment_layer">
       <icon>filterLayer</icon>
-      <text>Add &amp;Filter Layer...</text>
+      <text>New &amp;Adjustment Layer</text>
       <whatsThis/>
-      <toolTip>Add a new Filter Layer</toolTip>
-      <iconText>Filter Layer</iconText>
+      <toolTip>Add a new Adjustment Layer</toolTip>
+      <iconText>Adjustment Layer</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>

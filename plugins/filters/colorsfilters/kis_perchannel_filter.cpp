@@ -7,6 +7,7 @@
  */
 
 #include "kis_perchannel_filter.h"
+#include "IsCurvesWidget.h"
 
 #include <Qt>
 #include <QLayout>
@@ -165,7 +166,8 @@ KisPerChannelFilter::KisPerChannelFilter() : KisMultiChannelFilter(id(), i18n("&
 
 KisConfigWidget * KisPerChannelFilter::createConfigurationWidget(QWidget *parent, const KisPaintDeviceSP dev, bool) const
 {
-    return new KisPerChannelConfigWidget(parent, dev);
+    // ImageStudio: the Photoshop-style Curves layout
+    return new IsCurvesConfigWidget(parent, dev);
 }
 
 KisFilterConfigurationSP  KisPerChannelFilter::factoryConfiguration(KisResourcesInterfaceSP resourcesInterface) const

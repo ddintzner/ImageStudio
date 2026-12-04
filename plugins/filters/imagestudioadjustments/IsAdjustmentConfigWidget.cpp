@@ -13,6 +13,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QToolButton>
+#include <QDoubleSpinBox>
+#include <QtMath>
+#include <QMouseEvent>
+#include <QPainter>
 
 #include <klocalizedstring.h>
 
@@ -22,6 +26,136 @@
 #include <filter/kis_filter_registry.h>
 #include <kis_color_button.h>
 #include <kis_slider_spin_box.h>
+
+// ------------------------------------------------------------ PS slider
+
+static constexpr int kRowLabelH = 22;
+static constexpr int kTrackH = 4;
+
+IsPsSlider::IsPsSlider(const QString &label, double min, double max, int decimals,
+                       const QString &suffix, const QVector<QColor> &track, QWidget *parent)
+    : QWidget(parent)
+    , m_label(label)
+    , m_min(min)
+    , m_max(max)
+    , m_value(min)
+    , m_track(track)
+{
+    m_box = new QDoubleSpinBox(this);
+    m_box->setRange(min, max);
+    m_box->setDecimals(decimals);
+    m_box->setSuffix(suffix);
+    m_box->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    m_box->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_box->setKeyboardTracking(false);
+    m_box->setFixedWidth(decimals > 2 ? 70 : 54);
+    connect(m_box, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+        if (qFuzzyCompare(v + 1.0, m_value + 1.0)) return;
+        m_value = v;
+        update();
+        Q_EMIT valueChanged(v);
+    });
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+QSize IsPsSlider::sizeHint() const { return QSize(240, kRowLabelH + 18); }
+QSize IsPsSlider::minimumSizeHint() const { return QSize(140, kRowLabelH + 18); }
+
+void IsPsSlider::resizeEvent(QResizeEvent *)
+{
+    m_box->setFixedHeight(kRowLabelH - 2);
+    m_box->move(width() - m_box->width(), 0);
+}
+
+void IsPsSlider::setValue(double v)
+{
+    m_value = qBound(m_min, v, m_max);
+    QSignalBlocker b(m_box);
+    m_box->setValue(m_value);
+    update();
+}
+
+QRectF IsPsSlider::trackRect() const
+{
+    return QRectF(5, kRowLabelH + 3, width() - 10, kTrackH);
+}
+
+void IsPsSlider::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QPalette pal = palette();
+    p.setPen(pal.color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::WindowText));
+    p.drawText(QRect(0, 0, width() - m_box->width() - 6, kRowLabelH), Qt::AlignLeft | Qt::AlignVCenter, m_label);
+
+    const QRectF tr = trackRect();
+    if (m_track.size() >= 2) {
+        QLinearGradient g(tr.topLeft(), tr.topRight());
+        for (int i = 0; i < m_track.size(); ++i) g.setColorAt(qreal(i) / (m_track.size() - 1), m_track[i]);
+        p.fillRect(tr, g);
+    } else {
+        p.fillRect(tr, pal.color(QPalette::Base).darker(120));
+    }
+    p.setPen(QPen(pal.color(QPalette::Window).darker(160), 1));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(tr);
+
+    const qreal t = m_max > m_min ? (m_value - m_min) / (m_max - m_min) : 0.0;
+    const qreal cx = tr.left() + t * tr.width();
+    QPolygonF tri;
+    tri << QPointF(cx, tr.bottom() + 1) << QPointF(cx + 5, tr.bottom() + 10) << QPointF(cx - 5, tr.bottom() + 10);
+    p.setPen(Qt::NoPen);
+    p.setBrush(pal.color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::WindowText));
+    p.drawPolygon(tri);
+}
+
+void IsPsSlider::setFromX(qreal x)
+{
+    const QRectF tr = trackRect();
+    const qreal t = qBound(0.0, (x - tr.left()) / tr.width(), 1.0);
+    double v = m_min + t * (m_max - m_min);
+    const double step = qPow(10.0, -m_box->decimals());
+    v = qRound(v / step) * step;
+    if (v == m_value) return;
+    m_value = v;
+    {
+        QSignalBlocker b(m_box);
+        m_box->setValue(v);
+    }
+    update();
+    Q_EMIT valueChanged(v);
+}
+
+void IsPsSlider::mousePressEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton || e->position().y() < kRowLabelH - 2) return;
+    m_dragging = true;
+    setFromX(e->position().x());
+}
+
+void IsPsSlider::mouseMoveEvent(QMouseEvent *e)
+{
+    if (m_dragging) setFromX(e->position().x());
+}
+
+void IsPsSlider::mouseReleaseEvent(QMouseEvent *)
+{
+    m_dragging = false;
+}
+
+// Track colors for the sliders that have one in PS
+static QVector<QColor> trackFor(const QString &key)
+{
+    const QColor gray(136, 136, 136), black(0, 0, 0);
+    if (key == "vibrance" || key == "saturation") return {gray, QColor(214, 50, 50)};
+    if (key == "reds") return {black, QColor(255, 60, 60)};
+    if (key == "yellows") return {black, QColor(255, 255, 60)};
+    if (key == "greens") return {black, QColor(60, 200, 60)};
+    if (key == "cyans") return {black, QColor(60, 255, 255)};
+    if (key == "blues") return {black, QColor(60, 60, 255)};
+    if (key == "magentas") return {black, QColor(255, 60, 255)};
+    return {};
+}
 
 IsAdjustmentConfigWidget::IsAdjustmentConfigWidget(QWidget *parent, const IsAdjustmentFilter *filter)
     : KisConfigWidget(parent)
@@ -59,29 +193,16 @@ IsAdjustmentConfigWidget::IsAdjustmentConfigWidget(QWidget *parent, const IsAdju
             r.widgets << l;
             break;
         }
-        case IsParam::Int: {
-            QLabel *l = new QLabel(p.label, this);
-            KisSliderSpinBox *s = new KisSliderSpinBox(this);
-            s->setRange(int(p.min), int(p.max));
-            s->setValue(int(p.def));
-            if (!p.suffix.isEmpty()) s->setSuffix(p.suffix);
-            grid->addWidget(l, row, 0);
-            grid->addWidget(s, row, 1);
-            connect(s, SIGNAL(valueChanged(int)), SIGNAL(sigConfigurationItemChanged()));
-            r.editor = s;
-            r.widgets << l << s;
-            break;
-        }
+        case IsParam::Int:
         case IsParam::Double: {
-            QLabel *l = new QLabel(p.label, this);
-            KisDoubleSliderSpinBox *s = new KisDoubleSliderSpinBox(this);
-            s->setRange(p.min, p.max, p.decimals);
+            // Photoshop's row: label and value box above a thin track
+            IsPsSlider *s = new IsPsSlider(p.label, p.min, p.max, p.type == IsParam::Int ? 0 : p.decimals,
+                                           p.suffix, trackFor(p.key), this);
             s->setValue(p.def);
-            grid->addWidget(l, row, 0);
-            grid->addWidget(s, row, 1);
+            grid->addWidget(s, row, 0, 1, 2);
             connect(s, SIGNAL(valueChanged(double)), SIGNAL(sigConfigurationItemChanged()));
             r.editor = s;
-            r.widgets << l << s;
+            r.widgets << s;
             break;
         }
         case IsParam::Bool: {
@@ -184,10 +305,10 @@ void IsAdjustmentConfigWidget::setConfiguration(const KisPropertiesConfiguration
         r.editor->blockSignals(true);
         switch (p.type) {
         case IsParam::Int:
-            static_cast<KisSliderSpinBox *>(r.editor)->setValue(config->getInt(p.key, int(p.def)));
+            static_cast<IsPsSlider *>(r.editor)->setValue(config->getInt(p.key, int(p.def)));
             break;
         case IsParam::Double:
-            static_cast<KisDoubleSliderSpinBox *>(r.editor)->setValue(config->getDouble(p.key, p.def));
+            static_cast<IsPsSlider *>(r.editor)->setValue(config->getDouble(p.key, p.def));
             break;
         case IsParam::Bool:
             static_cast<QCheckBox *>(r.editor)->setChecked(config->getBool(p.key, p.def != 0));
@@ -223,10 +344,10 @@ KisPropertiesConfigurationSP IsAdjustmentConfigWidget::configuration() const
         if (!r.editor) continue;
         switch (p.type) {
         case IsParam::Int:
-            config->setProperty(p.key, static_cast<KisSliderSpinBox *>(r.editor)->value());
+            config->setProperty(p.key, qRound(static_cast<IsPsSlider *>(r.editor)->value()));
             break;
         case IsParam::Double:
-            config->setProperty(p.key, static_cast<KisDoubleSliderSpinBox *>(r.editor)->value());
+            config->setProperty(p.key, static_cast<IsPsSlider *>(r.editor)->value());
             break;
         case IsParam::Bool:
             config->setProperty(p.key, static_cast<QCheckBox *>(r.editor)->isChecked());

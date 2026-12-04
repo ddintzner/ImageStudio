@@ -18,6 +18,7 @@
 #include <kundo2magicstring.h>
 
 #include <KisViewManager.h>
+#include <KisImageStudioAdjustments.h>
 #include <KisMainWindow.h>
 #include <KisGlobalResourcesInterface.h>
 #include <kis_node_manager.h>
@@ -48,7 +49,8 @@ static QByteArray iconSvg(const QString &name)
     for (const IconSource &s : kIcons) {
         if (name == QLatin1String(s.name)) return QByteArray(s.svg);
     }
-    return QByteArray();
+    // the adjustment icons (a-*) live in kritaui, shared with the Layers panel
+    return KisImageStudioAdjustments::iconSvg(name);
 }
 
 static QPixmap renderIcon(const QByteArray &svgTemplate, const QColor &fg, const QColor &bg, int size, qreal dpr)
@@ -110,19 +112,13 @@ static const AdjustmentInfo kAdjustments[] = {
 
 QString adjustmentIconName(const QString &filterId)
 {
-    for (const AdjustmentInfo &a : kAdjustments) {
-        if (filterId == QLatin1String(a.filterId)) return QLatin1String(a.icon);
-    }
-    return QStringLiteral("a-hs");
+    const QString name = KisImageStudioAdjustments::iconName(filterId);
+    return name.isEmpty() ? QStringLiteral("a-hs") : name;
 }
 
 QString adjustmentTitle(const QString &filterId)
 {
-    for (const AdjustmentInfo &a : kAdjustments) {
-        if (filterId == QLatin1String(a.filterId)) return i18n(a.title);
-    }
-    KisFilterSP f = KisFilterRegistry::instance()->get(filterId);
-    return f ? f->name() : filterId;
+    return KisImageStudioAdjustments::title(filterId);
 }
 
 QList<QStringList> adjustmentRows()
@@ -137,40 +133,11 @@ QList<QStringList> adjustmentRows()
 
 KisNodeSP addAdjustmentLayer(KisViewManager *view, const QString &filterId, bool useSelectionAsMask)
 {
-    if (!view || !view->image()) return KisNodeSP();
-    KisImageSP image = view->image().toStrongRef();
-    if (!image) return KisNodeSP();
-    if (!view->blockUntilOperationsFinished(image)) return KisNodeSP();
-
-    KisFilterSP filter = KisFilterRegistry::instance()->get(filterId);
-    if (!filter) return KisNodeSP();
-
-    KisFilterConfigurationSP config = filter->defaultConfiguration(KisGlobalResourcesInterface::instance());
-
-    // Place it above the active layer (or above a mask's layer), like Photoshop.
-    KisNodeSP active = view->nodeManager()->activeNode();
-    KisNodeSP parent = image->root();
-    KisNodeSP above;
-    if (active) {
-        if (!dynamic_cast<KisLayer *>(active.data()) && active->parent()) {
-            active = active->parent();
-        }
-        if (active != image->root() && active->parent()) {
-            parent = active->parent();
-            above = active;
-        }
-    }
-
-    const QString name = image->nextLayerName(adjustmentTitle(filterId));
-    KisSelectionSP selection = useSelectionAsMask ? view->selection() : KisSelectionSP();
-    KisAdjustmentLayerSP layer = new KisAdjustmentLayer(image, name, config->cloneWithResourcesSnapshot(), selection);
-
-    KisNodeCommandsAdapter adapter(view);
-    adapter.addNode(layer, parent, above);
-    view->nodeManager()->slotNonUiActivatedNode(layer);
-
-    raisePanel(view, QStringLiteral("ImageStudioPropertiesDocker"));
-    return layer;
+    Q_UNUSED(useSelectionAsMask);
+    if (!view || !view->image() || !view->nodeManager()) return KisNodeSP();
+    // one path for the Adjustments panel, the Layers panel and the Layer
+    // menu: added at once as "Curves 1" etc., Properties opens on it
+    return view->nodeManager()->createAdjustmentLayer(filterId);
 }
 
 void raisePanel(KisViewManager *view, const QString &objectName)
