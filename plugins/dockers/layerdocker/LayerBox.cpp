@@ -119,19 +119,20 @@
 #include "widgets/KisPopupSliderField.h"
 #include "KisMenuStyleDontCloseOnAlt.h"
 
-// ImageStudio panel metrics: 20px icons on 32x30 buttons
-// ImageStudio: sizes match the classic editor's panel at 100% scale
-static constexpr int BAR_ICON = 14;
-static constexpr int BAR_BUTTON_W = 22;
-static constexpr int BAR_BUTTON_H = 20;
-static constexpr int FIELD_HEIGHT = 20;
-// Lock row toggles and the bottom bar, matched to the classic editor (Dec 4)
-static constexpr int LOCK_ICON = 16;
-static constexpr int LOCK_BUTTON = 22;
-static constexpr int LOCK_STEP = 24;
-static constexpr int BOTTOM_ICON = 16;
-static constexpr int BOTTOM_BUTTON_W = 26;
-static constexpr int BOTTOM_BUTTON_H = 24;
+// ImageStudio panel metrics. The bottom bar matches the Channels panel's
+// (20px icons on 32x30 buttons, margins 6/5/8/5). The header rows use the
+// same 20px icons on narrower 26px buttons so the Kind row still fits the
+// panel's default width.
+static constexpr int BAR_ICON = 20;
+static constexpr int BAR_BUTTON_W = 26;
+static constexpr int BAR_BUTTON_H = 26;
+static constexpr int FIELD_HEIGHT = 22;
+static constexpr int LOCK_ICON = 20;
+static constexpr int LOCK_BUTTON = 26;
+static constexpr int LOCK_STEP = 26;
+static constexpr int BOTTOM_ICON = 20;
+static constexpr int BOTTOM_BUTTON_W = 32;
+static constexpr int BOTTOM_BUTTON_H = 30;
 
 namespace {
 /**
@@ -1934,7 +1935,7 @@ void LayerBox::setupPhotoshopLayout()
 
     QHBoxLayout *filterRow = new QHBoxLayout();
     filterRow->setContentsMargins(6, 4, 6, 4);
-    filterRow->setSpacing(2);
+    filterRow->setSpacing(0);
     filterRow->addWidget(m_filterTypeCombo);
     filterRow->addWidget(m_kindButtonsBox);
     filterRow->addWidget(m_nameFilterEdit, 4);
@@ -2024,11 +2025,12 @@ void LayerBox::setupPhotoshopLayout()
     ui->bnDelete->setToolTip(i18n("Delete layer"));
 
     QHBoxLayout *bottomBar = new QHBoxLayout();
-    bottomBar->setContentsMargins(4, 2, 6, 2);
+    bottomBar->setContentsMargins(6, 5, 8, 5);
     bottomBar->setSpacing(0);
     bottomBar->addStretch(1);
-    // ImageStudio: 16px icons on 26px-wide buttons, like the classic editor;
-    // fx and the adjustment button carry a small dropdown mark in their icons
+    // ImageStudio: 20px icons on 32x30 buttons, the same as the Channels
+    // panel; fx and the adjustment button carry a small dropdown mark in
+    // their icons
     Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_bnLink, m_bnStyle, m_bnMask, m_bnAdjustment, m_bnGroup,
                                                     ui->bnAdd, ui->bnDelete})) {
         b->setMinimumSize(BOTTOM_BUTTON_W, BOTTOM_BUTTON_H);

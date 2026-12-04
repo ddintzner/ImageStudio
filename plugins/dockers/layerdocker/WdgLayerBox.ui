@@ -180,7 +180,7 @@
       <number>0</number>
      </property>
      <item>
-      <widget class="KisToolButton" name="bnAdd">
+      <widget class="QToolButton" name="bnAdd">
        <property name="minimumSize">
         <size>
          <width>0</width>
@@ -369,11 +369,6 @@
    <class>NodeView</class>
    <extends></extends>
    <header location="global">NodeView.h</header>
-  </customwidget>
-  <customwidget>
-   <class>KisToolButton</class>
-   <extends>QToolButton</extends>
-   <header>kis_tool_button.h</header>
   </customwidget>
   <customwidget>
    <class>KisLayerFilterWidgetToolButton</class>
