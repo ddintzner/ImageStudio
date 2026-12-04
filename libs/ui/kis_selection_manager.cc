@@ -200,6 +200,8 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
     m_enableSelectionActionsPanel = actionManager->createAction("enable_sap");
     m_enableSelectionActionsPanel->setChecked(cfg.selectionActionBar());
     connect(m_enableSelectionActionsPanel, SIGNAL(triggered(bool)), SLOT(enableSelectionActionsPanel(bool)));
+    // the floating selection actions bar is removed in ImageStudio
+    m_enableSelectionActionsPanel->setVisible(false);
 
     action = actionManager->createAction("configure_sap");
     action->setVisible(false);

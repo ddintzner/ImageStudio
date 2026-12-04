@@ -2795,12 +2795,16 @@ void KisConfig::setZoomHorizontal(bool value)
 
 bool KisConfig::selectionActionBar(bool defaultValue) const
 {
-    return defaultValue ? true : m_cfg.readEntry("selectionActionBar", true);
+    // ImageStudio: the floating selection actions bar is removed, as the
+    // classic editor has no such bar. Selection commands live in the Select
+    // and Edit menus and the canvas right-click menu.
+    Q_UNUSED(defaultValue);
+    return false;
 }
 
 void KisConfig::setSelectionActionBar(bool value)
 {
-    m_cfg.writeEntry("selectionActionBar", value);
+    Q_UNUSED(value);
 }
 
 KisConfig::SelectionActionsBarBehavior KisConfig::selectionActionBarBehavior(bool defaultValue) const
