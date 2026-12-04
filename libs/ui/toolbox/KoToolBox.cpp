@@ -492,10 +492,18 @@ void KoToolBox::doLayout()
 
     if (d->swatch && d->layout.showColorSwatches) {
         separate();
-        const int side = lanes == 1 ? across : qRound(cell * 1.45);
-        // vertical toolbox: the default/swap icons get their own row above
-        // the squares, so the slot is taller than it is wide
-        const int length = d->orientation == Qt::Vertical ? d->swatch->heightForWidth(side) : side;
+        int side = lanes == 1 ? across : qRound(cell * 1.45);
+        int length = side;
+        if (d->orientation == Qt::Vertical && lanes == 1) {
+            // one column: the default/swap icons get their own row above
+            // the squares, so the slot is taller than it is wide
+            length = d->swatch->heightForWidth(side);
+        } else if (d->orientation == Qt::Vertical) {
+            // two columns: squares a little smaller than a tool cell, the
+            // icons in the free corners, as in the classic desktop editor
+            side = qMin(d->breadth, KoToolBoxColorSwatch::cornerWidthForSquare(qRound(cell * 0.96)));
+            length = KoToolBoxColorSwatch::cornerHeightForWidth(side);
+        }
         // a little air around the swatches, as in the classic editor
         along += 4;
         place(d->swatch, along, (d->breadth - side) / 2, length, side);

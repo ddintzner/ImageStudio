@@ -67,8 +67,9 @@ const QChar GROUP_SEP(';');
 const QChar TOOL_SEP(',');
 // Bump when the default layout gains tools, so saved layouts are reset and
 // the new tools show up in their groups. 2: single row/column marquee and
-// the anchor point tools. 3: the Eraser tool.
-const int LAYOUT_VERSION = 3;
+// the anchor point tools. 3: the Eraser tool. 4: Assistant and Reference
+// Images as two buttons so their block fills a two-column row.
+const int LAYOUT_VERSION = 4;
 }
 
 const QList<Family> &families()
@@ -192,7 +193,8 @@ Layout defaultLayout()
          {SHAPE_SEL, DIRECT_SEL},
          {RECT, ELLIPSE, POLYGON, LINE, POLYLINE}},
         // drawing aids kept from Krita
-        {{ASSISTANT, REFERENCE}},
+        {{ASSISTANT},
+         {REFERENCE}},
         // view
         {{HAND},
          {ZOOM}},
