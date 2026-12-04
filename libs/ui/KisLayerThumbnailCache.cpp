@@ -9,6 +9,10 @@
 #include "kis_image.h"
 #include "KisIdleTasksManager.h"
 #include "kis_layer_utils.h"
+#include "kis_layer.h"
+#include "kis_mask.h"
+#include "kis_selection.h"
+#include "kis_paint_device.h"
 
 #include "KisRunnableStrokeJobUtils.h"
 #include "KisRunnableStrokeJobsInterface.h"
@@ -22,6 +26,38 @@ struct ThumbnailRecord {
 };
 } // namespace
 
+namespace {
+/**
+ * ImageStudio: like the classic editor, every row thumbnail shows the whole
+ * canvas: it has the canvas's aspect ratio and the layer's content sits where
+ * it is on the canvas. Krita crops to the content's bounds, which made a
+ * small layer fill its box and a reveal-all mask show as a white square.
+ * A mask is drawn in grayscale, from black (hidden) to white (shown).
+ */
+KisPaintDeviceSP canvasThumbnailSource(KisNodeSP node)
+{
+    if (KisMask *mask = dynamic_cast<KisMask*>(node.data())) {
+        KisSelectionSP selection = mask->selection();
+        return selection ? selection->projection() : KisPaintDeviceSP();
+    }
+    if (KisLayer *layer = dynamic_cast<KisLayer*>(node.data())) {
+        return layer->original();
+    }
+    return KisPaintDeviceSP();
+}
+
+QImage createCanvasThumbnail(KisNodeSP node, int maxSize, const QRect &canvasRect)
+{
+    KisPaintDeviceSP device = canvasThumbnailSource(node);
+    if (!device || canvasRect.isEmpty()) {
+        return node->createPreferredThumbnail(maxSize, maxSize, Qt::KeepAspectRatio);
+    }
+    QSize size = canvasRect.size().scaled(maxSize, maxSize, Qt::KeepAspectRatio);
+    size = size.expandedTo(QSize(1, 1));
+    return device->createThumbnailUncached(size.width(), size.height(), canvasRect);
+}
+} // namespace
+
 struct ThumbnailsStroke : KisIdleTaskStrokeStrategy
 {
     Q_OBJECT
@@ -30,6 +66,7 @@ public:
     ThumbnailsStroke(KisImageSP image, int maxSize, const QMap<KisNodeWSP, ThumbnailRecord> &cache)
         : KisIdleTaskStrokeStrategy(QLatin1String("layer-thumbnails-stroke"), kundo2_i18n("Update layer thumbnails"))
         , m_root(image->root())
+        , m_canvasRect(image->bounds())
         , m_maxSize(maxSize)
         , m_cache(cache)
     {
@@ -73,7 +110,7 @@ public:
                 addJobConcurrent(jobs, [node, timeout, this] () mutable {
                     QElapsedTimer timer;
                     timer.start();
-                    QImage image = node->createPreferredThumbnail(m_maxSize, m_maxSize, Qt::KeepAspectRatio);
+                    QImage image = createCanvasThumbnail(node, m_maxSize, m_canvasRect);
                     const int measuredTime = timer.elapsed();
 
                     if (node->preferredThumbnailBoundsMode() == KisThumbnailBoundsMode::Precise &&
@@ -96,6 +133,7 @@ Q_SIGNALS:
 private:
 
     KisNodeSP m_root;
+    QRect m_canvasRect;
     int m_maxSize;
     QMap<KisNodeWSP, ThumbnailRecord> m_cache;
 
@@ -108,6 +146,7 @@ struct KisLayerThumbnailCache::Private
     KisIdleTasksManager::TaskGuard taskGuard;
     int maxSize = 32;
     QMap<KisNodeWSP, ThumbnailRecord> cache;
+    QRect canvasRect; // canvas the cached thumbnails were made for
 
     void cleanupDeletedNodes();
 };
@@ -124,6 +163,11 @@ void KisLayerThumbnailCache::setIdleTaskManagerImpl(KisIdleTasksManager *manager
 {
     if (manager) {
         m_d->taskGuard = manager->addIdleTaskWithGuard([this] (KisImageSP image) {
+            if (image->bounds() != m_d->canvasRect) {
+                // a resize or crop moves every layer within the canvas
+                m_d->cache.clear();
+                m_d->canvasRect = image->bounds();
+            }
             ThumbnailsStroke *stroke = new ThumbnailsStroke(image, m_d->maxSize, m_d->cache);
             connect(stroke, SIGNAL(sigThumbnailGenerated(KisNodeSP, int, int, QImage)), this, SLOT(slotThumbnailGenerated(KisNodeSP, int, int, QImage)));
             return stroke;
