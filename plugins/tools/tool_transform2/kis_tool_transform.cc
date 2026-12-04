@@ -9,6 +9,8 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <QTimer>
+#include <KoToolManager.h>
 #include "kis_tool_transform.h"
 
 
@@ -886,6 +888,33 @@ void KisToolTransform::requestRedoDuringStroke()
 void KisToolTransform::requestStrokeEnd()
 {
     endStroke();
+}
+
+void KisToolTransform::explicitUserStrokeEndRequest()
+{
+    endStroke();
+    returnToPreviousTool();
+}
+
+void KisToolTransform::explicitUserStrokeCancelRequest()
+{
+    // Krita's first Esc only resets the box; in the classic editor Esc
+    // drops the whole transform.
+    cancelStroke();
+    returnToPreviousTool();
+}
+
+void KisToolTransform::returnToPreviousTool()
+{
+    if (!isActive()) return;
+
+    // Switch after the current input event is done, so the previous tool
+    // does not receive the rest of the Enter/Esc handling.
+    QTimer::singleShot(0, this, [this]() {
+        if (isActive()) {
+            KoToolManager::instance()->switchBackRequested();
+        }
+    });
 }
 
 void KisToolTransform::requestStrokeCancellation()

@@ -197,6 +197,7 @@ void KisToolInvocationAction::begin(int shortcut, QEvent *event)
          */
 
         inputManager()->canvas()->image()->requestStrokeCancellation();
+        inputManager()->toolProxy()->explicitUserStrokeCancelRequest();
     }
 }
 

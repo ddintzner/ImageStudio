@@ -7,6 +7,7 @@
 #ifndef __MOVE_SELECTION_STROKE_STRATEGY_H
 #define __MOVE_SELECTION_STROKE_STRATEGY_H
 
+#include <QPainterPath>
 #include "kis_stroke_strategy_undo_command_based.h"
 #include "kis_types.h"
 #include "kis_selection.h"
@@ -50,6 +51,8 @@ public:
 Q_SIGNALS:
     void sigHandlesRectCalculated(const QRect &handlesRect);
     void sigStrokeStartedEmpty();
+    /// outline of the pixels the selection picked up, in image pixels
+    void sigFoundPixelsOutline(const QPainterPath &outline);
 
 private:
     MoveSelectionStrokeStrategy(const MoveSelectionStrokeStrategy &rhs);

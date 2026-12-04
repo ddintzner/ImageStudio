@@ -9,6 +9,8 @@
 #include <QPointF>
 #include <QPainter>
 #include <QPainterPath>
+#include <QFontMetrics>
+#include <QStringList>
 #include <QMatrix4x4>
 
 #include <KoResourcePaths.h>
@@ -423,6 +425,60 @@ void KisFreeTransformStrategy::paint(QPainter &gc)
         gc.drawPath(mappedHandles);
     }
 
+    gc.restore();
+
+    paintSizeReadout(gc);
+}
+
+void KisFreeTransformStrategy::paintSizeReadout(QPainter &gc)
+{
+    // While a scale handle is dragged, show the new size next to that
+    // handle, as the classic editor does ("W : 602 px / H : 587 px").
+    if (!m_d->isTransforming) return;
+
+    QPointF handle;
+    const QRectF &b = m_d->bounds;
+    switch (m_d->function) {
+    case RIGHTSCALE:       handle = middleRight(b); break;
+    case TOPRIGHTSCALE:    handle = b.topRight(); break;
+    case TOPSCALE:         handle = topMiddle(b); break;
+    case TOPLEFTSCALE:     handle = b.topLeft(); break;
+    case LEFTSCALE:        handle = middleLeft(b); break;
+    case BOTTOMLEFTSCALE:  handle = b.bottomLeft(); break;
+    case BOTTOMSCALE:      handle = bottomMiddle(b); break;
+    case BOTTOMRIGHTSCALE: handle = b.bottomRight(); break;
+    default:
+        return;
+    }
+
+    const QRectF original = m_d->transaction.originalRect();
+    const int w = qRound(qAbs(original.width() * m_d->currentArgs.scaleX()));
+    const int h = qRound(qAbs(original.height() * m_d->currentArgs.scaleY()));
+
+    const QString text = QString("W : %1 px\nH : %2 px").arg(w).arg(h);
+
+    gc.save();
+    QFont font = gc.font();
+    font.setPixelSize(12);
+    gc.setFont(font);
+    const QFontMetrics fm(font);
+    const QStringList lines = text.split('\n');
+    int textWidth = 0;
+    Q_FOREACH (const QString &line, lines) {
+        textWidth = qMax(textWidth, fm.horizontalAdvance(line));
+    }
+    const int pad = 6;
+    const QSizeF size(textWidth + 2 * pad, lines.size() * fm.height() + pad);
+
+    const QPointF viewHandle = m_d->handlesTransform.map(handle);
+    QRectF box(viewHandle + QPointF(16, 12), size);
+
+    gc.setRenderHint(QPainter::Antialiasing, true);
+    gc.setPen(Qt::NoPen);
+    gc.setBrush(QColor(50, 50, 50, 235));
+    gc.drawRoundedRect(box, 4, 4);
+    gc.setPen(QColor(240, 240, 240));
+    gc.drawText(box.adjusted(pad, pad / 2, -pad, 0), Qt::AlignLeft | Qt::AlignTop, text);
     gc.restore();
 }
 

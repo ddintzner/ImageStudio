@@ -15,6 +15,8 @@
 
 #include "kis_cursor.h"
 #include "kis_selection.h"
+#include <KoToolManager.h>
+#include <QPen>
 #include "kis_canvas2.h"
 #include "kis_image.h"
 
@@ -209,6 +211,9 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
         connect(moveStrategy,
                 SIGNAL(sigStrokeStartedEmpty()),
                 SLOT(slotStrokeStartedEmpty()));
+        connect(moveStrategy,
+                SIGNAL(sigFoundPixelsOutline(QPainterPath)),
+                SLOT(slotFoundPixelsOutline(QPainterPath)));
 
         strategy = moveStrategy;
         isMoveSelection = true;
@@ -249,6 +254,7 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
     // disable outline feedback until the stroke calculates
     // correct bounding rect
     m_handlesRect = QRect();
+    m_foundPixelsOutline = QPainterPath();
     m_strokeId = image->startStroke(strategy);
     m_currentlyProcessingNodes = nodes;
     m_currentlyUsingSelection = isMoveSelection;
@@ -325,6 +331,18 @@ void KisToolMove::slotHandlesRectCalculated(const QRect &handlesRect)
 {
     m_handlesRect = handlesRect;
     notifyGuiAfterMove(false);
+    // the transform controls box moved or changed size
+    if (KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas())) {
+        kisCanvas->updateCanvas();
+    }
+}
+
+void KisToolMove::slotFoundPixelsOutline(const QPainterPath &outline)
+{
+    m_foundPixelsOutline = outline;
+    if (KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas())) {
+        kisCanvas->updateCanvas();
+    }
 }
 
 void KisToolMove::slotStrokeStartedEmpty()
@@ -432,13 +450,65 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
 {
     Q_UNUSED(converter);
 
-    if (m_strokeId && !m_handlesRect.isEmpty() && !m_currentlyUsingSelection) {
-        QPainterPath handles;
-        handles.addRect(m_handlesRect.translated(currentOffset()));
-
-        QPainterPath path = pixelToView(handles);
-        paintToolOutline(&gc, path);
+    // Marching ants follow the moved pixels, as in the classic editor. The
+    // real selection stays hidden until the move is committed, so the ants
+    // are drawn here, offset by the drag.
+    if (m_strokeId && m_currentlyUsingSelection && !m_foundPixelsOutline.isEmpty()) {
+        paintSelectionAnts(&gc, pixelToView(m_foundPixelsOutline.translated(currentOffset())));
     }
+
+    // Transform controls: a box around the content with eight handles.
+    const QRectF box = currentHandlesRect();
+    if (!box.isEmpty()) {
+        const QRectF viewBox = pixelToView(box);
+        const qreal t = decorationThickness();
+        const qreal hs = 3.5 * t;
+
+        gc.save();
+        gc.setRenderHint(QPainter::Antialiasing, false);
+        QPen pen(QColor(80, 140, 235));
+        pen.setCosmetic(true);
+        pen.setWidthF(t);
+        gc.setPen(pen);
+        gc.setBrush(Qt::NoBrush);
+        gc.drawRect(viewBox);
+        gc.setBrush(Qt::white);
+        const qreal xs[] = {viewBox.left(), viewBox.center().x(), viewBox.right()};
+        const qreal ys[] = {viewBox.top(), viewBox.center().y(), viewBox.bottom()};
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                if (i == 1 && j == 1) continue;
+                gc.drawRect(QRectF(xs[i] - hs, ys[j] - hs, 2 * hs, 2 * hs));
+            }
+        }
+        gc.restore();
+    }
+}
+
+QRectF KisToolMove::currentHandlesRect() const
+{
+    if (m_handlesRect.isEmpty()) return QRectF();
+    return QRectF(m_handlesRect.translated(currentOffset()));
+}
+
+bool KisToolMove::hitsTransformHandle(const QPointF &viewPoint) const
+{
+    const QRectF box = currentHandlesRect();
+    if (box.isEmpty()) return false;
+
+    const QRectF viewBox = pixelToView(box);
+    const qreal grab = 6.0 * decorationThickness();
+    const qreal xs[] = {viewBox.left(), viewBox.center().x(), viewBox.right()};
+    const qreal ys[] = {viewBox.top(), viewBox.center().y(), viewBox.bottom()};
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            if (i == 1 && j == 1) continue;
+            if (qAbs(viewPoint.x() - xs[i]) <= grab && qAbs(viewPoint.y() - ys[j]) <= grab) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 void KisToolMove::deactivate()
@@ -485,6 +555,16 @@ void KisToolMove::requestRedoDuringStroke()
 
 void KisToolMove::beginPrimaryAction(KoPointerEvent *event)
 {
+    // A handle of the box enters Free Transform on what is being moved,
+    // as in the classic editor. The toolbox keeps Move highlighted, and
+    // Enter or Esc comes back here.
+    if (hitsTransformHandle(canvas()->viewConverter()->documentToView(event->point))) {
+        endStroke();
+        event->ignore();
+        KoToolManager::instance()->switchToolRequested("KisToolTransform");
+        return;
+    }
+
     startAction(event, moveToolMode());
 }
 
@@ -594,11 +674,8 @@ void KisToolMove::endAction(KoPointerEvent *event)
     m_dragPos = QPoint();
     commitChanges();
 
-    if (m_currentlyUsingSelection) {
-        KisImageSP image = currentImage();
-        image->addJob(m_strokeId,
-                      new MoveSelectionStrokeStrategy::ShowSelectionData(true));
-    }
+    // The selection itself stays hidden until the move is committed; until
+    // then paint() draws its ants at the moved position.
 
     notifyGuiAfterMove();
 
@@ -631,6 +708,7 @@ void KisToolMove::endStroke()
     m_currentlyUsingSelection = false;
     m_currentMode = MoveSelectedLayer;
     m_accumulatedOffset = QPoint();
+    m_foundPixelsOutline = QPainterPath();
     qobject_cast<KisCanvas2*>(canvas())->updateCanvas();
 }
 
@@ -703,6 +781,7 @@ void KisToolMove::cancelStroke()
     m_currentlyUsingSelection = false;
     m_currentMode = MoveSelectedLayer;
     m_accumulatedOffset = QPoint();
+    m_foundPixelsOutline = QPainterPath();
     notifyGuiAfterMove();
     qobject_cast<KisCanvas2*>(canvas())->updateCanvas();
 }

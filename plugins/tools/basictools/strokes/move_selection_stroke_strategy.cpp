@@ -20,6 +20,11 @@
 #include <commands_new/kis_selection_move_command2.h>
 #include "kis_lod_transform.h"
 #include "KisAnimAutoKey.h"
+#include "kis_pixel_selection.h"
+#include "kis_selection.h"
+#include "kis_default_bounds.h"
+#include "kis_lod_transform_base.h"
+#include <QTransform>
 
 
 MoveSelectionStrokeStrategy::MoveSelectionStrokeStrategy(KisPaintLayerSP paintLayer,
@@ -35,6 +40,8 @@ MoveSelectionStrokeStrategy::MoveSelectionStrokeStrategy(KisPaintLayerSP paintLa
      * Selection might have some update projection jobs pending, so we should ensure
      * all of them are completed before we start our stroke.
      */
+    qRegisterMetaType<QPainterPath>("QPainterPath");
+
     enableJob(KisSimpleStrokeStrategy::JOB_INIT, true, KisStrokeJobData::BARRIER);
     enableJob(KisSimpleStrokeStrategy::JOB_FINISH);
     enableJob(KisSimpleStrokeStrategy::JOB_CANCEL);
@@ -75,6 +82,35 @@ void MoveSelectionStrokeStrategy::initStrokeCallback()
     runAndSaveCommand(KUndo2CommandSP(cutTransaction.endAndTake()),
                       KisStrokeJobData::SEQUENTIAL,
                       KisStrokeJobData::NORMAL);
+
+    // As in the classic editor, the selection shrinks to the pixels it
+    // actually picked up, so the marching ants trace the moved content.
+    KisPixelSelectionSP foundPixels =
+        new KisPixelSelection(new KisSelectionDefaultBounds(paintDevice));
+    foundPixels->copyAlphaFrom(movedDevice, copyRect);
+
+    if (!m_selection->hasShapeSelection()) {
+        KisPixelSelectionSP pixelSelection = m_selection->pixelSelection();
+        KisSelectionTransaction shrinkTransaction(pixelSelection);
+        pixelSelection->applySelection(foundPixels, SELECTION_INTERSECT);
+        runAndSaveCommand(KUndo2CommandSP(shrinkTransaction.endAndTake()),
+                          KisStrokeJobData::SEQUENTIAL,
+                          KisStrokeJobData::NORMAL);
+    }
+
+    {
+        QPainterPath outline;
+        Q_FOREACH (const QPolygon &polygon, foundPixels->outline()) {
+            outline.addPolygon(polygon);
+            outline.closeSubpath();
+        }
+        const int lod = paintDevice->defaultBounds()->currentLevelOfDetail();
+        if (lod > 0) {
+            const qreal scale = KisLodTransformBase::lodToScale(lod);
+            outline = QTransform::fromScale(1.0 / scale, 1.0 / scale).map(outline);
+        }
+        Q_EMIT this->sigFoundPixelsOutline(outline);
+    }
 
     KisIndirectPaintingSupport *indirect =
         static_cast<KisIndirectPaintingSupport*>(m_paintLayer.data());
@@ -207,6 +243,7 @@ KisStrokeStrategy* MoveSelectionStrokeStrategy::createLodClone(int levelOfDetail
 
     MoveSelectionStrokeStrategy *clone = new MoveSelectionStrokeStrategy(*this);
     connect(clone, SIGNAL(sigHandlesRectCalculated(QRect)), this, SIGNAL(sigHandlesRectCalculated(QRect)));
+    connect(clone, SIGNAL(sigFoundPixelsOutline(QPainterPath)), this, SIGNAL(sigFoundPixelsOutline(QPainterPath)));
     return clone;
 }
 
