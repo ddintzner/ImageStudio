@@ -425,6 +425,8 @@ GeneralTab::GeneralTab(QWidget *_parent, const char *_name)
     bool sapEnabled = cfg.selectionActionBar();
 
     chkEnableSelectionActionBar->setChecked(sapEnabled);
+    // the floating selection actions bar is removed in ImageStudio
+    groupBox_5->setVisible(false);
 
     //
     // File handling

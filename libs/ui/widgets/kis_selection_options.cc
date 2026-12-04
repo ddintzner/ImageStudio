@@ -294,6 +294,8 @@ KisSelectionOptions::KisSelectionOptions(QWidget *parent)
     appendWidget("sectionAdjustments", sectionAdjustments);
 
     appendWidget("sapChckBox", m_d->checkBoxSelectionActionsPanel);
+    // the floating selection actions bar is removed in ImageStudio
+    setWidgetVisible("sapChckBox", false);
 
     // Make connections
     connect(m_d->optionButtonStripMode,
