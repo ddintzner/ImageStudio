@@ -885,7 +885,7 @@ static void applyImageStudioPanelLayout(QMainWindow *window)
     }
 
     const QList<QStringList> groups = {
-        {QStringLiteral("ColorSelectorNg"), QStringLiteral("PaletteDocker")},
+        {QStringLiteral("ImageStudioColorDocker"), QStringLiteral("PaletteDocker")},
         {QStringLiteral("ImageStudioPropertiesDocker"), QStringLiteral("ImageStudioAdjustmentsDocker")},
         {QStringLiteral("KisLayerBox"), QStringLiteral("ChannelDocker"), QStringLiteral("PathsDocker")},
     };
@@ -899,8 +899,10 @@ static void applyImageStudioPanelLayout(QMainWindow *window)
     // Krita panels replaced by Photoshop-style ones: hidden wherever they
     // are, floating or docked on any side. Krita's brush preset grid gave
     // way to the Brushes panel (BrushesPanel), which opens from Window >
-    // Brushes as a tab beside Brush Settings.
-    const QStringList replaced = {QStringLiteral("PresetDocker")};
+    // Brushes as a tab beside Brush Settings. Krita's advanced color
+    // selector gave way to the Photoshop-style Color panel
+    // (ImageStudioColorDocker); it stays under Window > More Panels.
+    const QStringList replaced = {QStringLiteral("PresetDocker"), QStringLiteral("ColorSelectorNg")};
 
     Q_FOREACH (QDockWidget *dock, docks) {
         if (replaced.contains(dock->objectName())) {
@@ -2376,7 +2378,8 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
         // 3: Krita's brush preset grid is hidden (Brushes panel replaces it)
         // 4: Layers, Channels and Paths get their own group again
         // 5: both of the above, merged for the batched build
-        const int panelLayoutVersion = 5;
+        // 6: the Photoshop-style Color panel replaces Krita's color selector
+        const int panelLayoutVersion = 6;
         if (d->windowStateConfig.readEntry("ImageStudioPanelLayout", 0) < panelLayoutVersion) {
             applyImageStudioPanelLayout(this);
             d->windowStateConfig.writeEntry("ImageStudioPanelLayout", panelLayoutVersion);
@@ -3582,7 +3585,7 @@ void KisMainWindow::updateWindowMenu()
         {QStringLiteral("TextProperties"), i18nc("@action:inmenu Window menu panel", "Character")},
         {QString(), i18nc("@action:inmenu Window menu panel", "Character Styles")},
         {QString(), i18nc("@action:inmenu Window menu panel", "Clone Source")},
-        {QStringLiteral("ColorSelectorNg"), i18nc("@action:inmenu Window menu panel", "Color")},
+        {QStringLiteral("ImageStudioColorDocker"), i18nc("@action:inmenu Window menu panel", "Color")},
         {QString(), i18nc("@action:inmenu Window menu panel", "Glyphs")},
         {QString(), i18nc("@action:inmenu Window menu panel", "Gradients")},
         {QStringLiteral("HistogramDocker"), i18nc("@action:inmenu Window menu panel", "Histogram")},

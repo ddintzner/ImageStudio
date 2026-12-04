@@ -4,6 +4,8 @@ set(KRITA_IMAGESTUDIOPANELS_SOURCES
     IsInfoDock.cpp
     IsPropertiesDock.cpp
     IsAdjustmentsDock.cpp
+    IsColorPanel.cpp
+    IsColorDock.cpp
 )
 
 kis_add_library(kritaimagestudiopanels MODULE ${KRITA_IMAGESTUDIOPANELS_SOURCES})
