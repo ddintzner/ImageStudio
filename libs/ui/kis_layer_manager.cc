@@ -1072,8 +1072,9 @@ KisNodeSP KisLayerManager::addFileLayer(KisNodeSP activeNode)
 
 void updateLayerStyles(KisLayerSP layer, KisDlgLayerStyle *dlg, KoCanvasResourcesInterfaceSP canvasResourcesInterface)
 {
+    // ImageStudio: with Preview unticked the canvas shows the old style
     KisSetLayerStyleCommand::updateLayerStyle(layer,
-                                              dlg->style()->cloneWithResourcesSnapshot(
+                                              dlg->previewStyle()->cloneWithResourcesSnapshot(
                                                   KisGlobalResourcesInterface::instance(),
                                                   canvasResourcesInterface));
 }
@@ -1106,6 +1107,7 @@ void KisLayerManager::layerStyle()
     newStyle->setUuid(QUuid::createUuid());
 
     KisDlgLayerStyle dlg(newStyle, m_view->canvasResourceProvider());
+    dlg.setLayerName(layer->name());
 
     std::function<void ()> updateCall(std::bind(updateLayerStyles, layer, &dlg, canvasResourcesInterface));
     SignalToFunctionProxy proxy(updateCall);
@@ -1120,6 +1122,12 @@ void KisLayerManager::layerStyle()
                     new KisSetLayerStyleCommand(layer, oldStyle, newStyle));
 
         image->postExecutionUndoAdapter()->addCommand(command);
+
+        // ImageStudio: the Name field renames the layer
+        const QString newName = dlg.layerName().trimmed();
+        if (!newName.isEmpty() && newName != layer->name()) {
+            m_view->nodeManager()->setNodeName(layer, newName);
+        }
     }
 }
 
