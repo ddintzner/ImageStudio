@@ -35,6 +35,7 @@
 
 #include <KisRepaintDebugger.h>
 #include <KisUsageLogger.h>
+#include <KritaVersionWrapper.h>
 #include <kis_assert.h>
 #include <kis_config.h>
 #include <kis_debug.h>
@@ -907,6 +908,216 @@ struct DetectionDebug : public QDebug
 
 #define dbgDetection() DetectionDebug(&g_surfaceFormatDetectionLog)
 
+namespace {
+
+/**
+ * ImageStudio: the surface formats each renderer is tried with, in the order
+ * selectSurfaceConfig() tries them.
+ */
+std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> surfaceFormatSymbolPairs()
+{
+#if defined HAVE_HDR
+    return std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>>(
+        {
+            // TODO: check if we can use real sRGB space here
+            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
+            {KisSurfaceColorSpaceWrapper::scRGBColorSpace, 16},
+            {KisSurfaceColorSpaceWrapper::bt2020PQColorSpace, 10}
+        });
+#elif KRITA_USE_SURFACE_COLOR_MANAGEMENT_API
+    return std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>>(
+        {
+            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
+            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 10},
+        });
+#else
+    return std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>>(
+        {
+            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
+        });
+#endif
+}
+
+/**
+ * ImageStudio: startup probe cache.
+ *
+ * Probing every renderer (desktop OpenGL, ANGLE, WARP) and every surface
+ * format costs about two seconds at each launch on Windows. Once a
+ * configuration has been chosen, we remember which renderer and format it
+ * was, together with what the full probe found. On the next launch we probe
+ * only that one configuration; when it still works on the same GPU and
+ * driver, we use it and skip the rest.
+ *
+ * The cache is ignored, and a full probe runs, when the build, the user's
+ * renderer or surface settings, the GPU or the driver changes, or when the
+ * last session did not end with a working canvas.
+ */
+const char *probeCacheGroup = "ImageStudioOpenGLProbeCache";
+
+QString probeCacheKey(KisOpenGL::OpenGLRenderer preferredRenderer,
+                      KisConfig::RootSurfaceFormat preferredRootSurfaceFormat,
+                      KisConfig::CanvasSurfaceBitDepthMode preferredCanvasSurfaceBitMode,
+                      bool enableDebug)
+{
+    return QStringLiteral("%1|%2|%3|%4|%5")
+        .arg(KritaVersionWrapper::versionString(true))
+        .arg(int(preferredRenderer))
+        .arg(int(preferredRootSurfaceFormat))
+        .arg(int(preferredCanvasSurfaceBitMode))
+        .arg(enableDebug ? 1 : 0);
+}
+
+QString displayConfigPath()
+{
+    const QString configPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    return configPath + QStringLiteral("/imagestudiodisplayrc");
+}
+
+void clearProbeCache()
+{
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    kritarc.remove(probeCacheGroup);
+}
+
+boost::optional<KisOpenGL::RendererConfig>
+tryCachedSurfaceConfig(KisOpenGL::OpenGLRenderer preferredRenderer,
+                       KisConfig::RootSurfaceFormat preferredRootSurfaceFormat,
+                       KisConfig::CanvasSurfaceBitDepthMode preferredCanvasSurfaceBitMode,
+                       bool enableDebug,
+                       const std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> &formatSymbolPairs)
+{
+    if (preferredRenderer == KisOpenGL::RendererNone) return boost::none;
+    if (qEnvironmentVariableIsSet("IMAGESTUDIO_NO_OPENGL_PROBE_CACHE")) return boost::none;
+
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+
+    // A crash while painting leaves OPENGL_PAINT_STARTED behind, and a failed
+    // canvas leaves OPENGL_FAILED: probe everything again in those cases.
+    if (kritarc.value("canvasState").toString() != QLatin1String("OPENGL_SUCCESS")) {
+        return boost::none;
+    }
+
+    kritarc.beginGroup(probeCacheGroup);
+
+    if (kritarc.value("key").toString() !=
+        probeCacheKey(preferredRenderer, preferredRootSurfaceFormat, preferredCanvasSurfaceBitMode, enableDebug)) {
+        return boost::none;
+    }
+
+    bool ok = false;
+    const int renderer = kritarc.value("renderer").toInt(&ok);
+    if (!ok) return boost::none;
+    const int formatIndex = kritarc.value("formatIndex").toInt(&ok);
+    if (!ok || formatIndex < 0 || formatIndex >= int(formatSymbolPairs.size())) return boost::none;
+    const bool inhibitCompatibilityProfile = kritarc.value("inhibitCompatibilityProfile").toBool();
+    const int supportedRenderers = kritarc.value("supportedRenderers").toInt(&ok);
+    if (!ok) return boost::none;
+    const int preferredByQt = kritarc.value("preferredByQt").toInt(&ok);
+    if (!ok) return boost::none;
+    const QString rendererString = kritarc.value("rendererString").toString();
+    const QString driverVersionString = kritarc.value("driverVersionString").toString();
+
+    const QStringList detectedRendererStrings = kritarc.value("detectedRendererStrings").toStringList();
+    const QStringList detectedDriverStrings = kritarc.value("detectedDriverStrings").toStringList();
+    const QStringList detectedSupported = kritarc.value("detectedSupported").toStringList();
+    if (detectedRendererStrings.size() != detectedDriverStrings.size() ||
+        detectedRendererStrings.size() != detectedSupported.size()) {
+        return boost::none;
+    }
+
+    kritarc.endGroup();
+
+    const KisOpenGL::RendererConfig config =
+        generateSurfaceConfig(KisOpenGL::OpenGLRenderer(renderer),
+                              formatSymbolPairs[formatIndex],
+                              enableDebug,
+                              inhibitCompatibilityProfile);
+
+    const boost::optional<KisOpenGLModeProber::Result> info =
+        KisOpenGLModeProber::instance()->probeFormat(config);
+
+    if (!info || !info->isSupportedVersion() ||
+        info->rendererString() != rendererString ||
+        info->driverVersionString() != driverVersionString) {
+
+        dbgOpenGL << "Cached OpenGL configuration no longer matches, probing all renderers";
+        clearProbeCache();
+        return boost::none;
+    }
+
+    g_detectedRenderers.clear();
+    for (int i = 0; i < detectedRendererStrings.size(); i++) {
+        g_detectedRenderers << std::make_tuple(detectedRendererStrings[i],
+                                               detectedDriverStrings[i],
+                                               detectedSupported[i] == QLatin1String("1"));
+    }
+
+    overrideSupportedRenderers(KisOpenGL::OpenGLRenderers(supportedRenderers),
+                               KisOpenGL::OpenGLRenderer(preferredByQt));
+    overrideOpenGLWarningString({});
+
+    dbgOpenGL << "Using cached OpenGL configuration:" << config.format << config.rendererId();
+    return config;
+}
+
+void saveProbeCache(KisOpenGL::OpenGLRenderer preferredRenderer,
+                    KisConfig::RootSurfaceFormat preferredRootSurfaceFormat,
+                    KisConfig::CanvasSurfaceBitDepthMode preferredCanvasSurfaceBitMode,
+                    bool enableDebug,
+                    const std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> &formatSymbolPairs,
+                    const KisOpenGL::RendererConfig &resultConfig,
+                    bool inhibitCompatibilityProfile,
+                    const KisOpenGLModeProber::Result &resultInfo,
+                    KisOpenGL::OpenGLRenderers supportedRenderers,
+                    KisOpenGL::OpenGLRenderer preferredByQt)
+{
+    // Find which renderer and format produced the chosen configuration
+    const KisOpenGL::OpenGLRenderer renderer = resultConfig.rendererId();
+    int formatIndex = -1;
+    for (int i = 0; i < int(formatSymbolPairs.size()); i++) {
+        const KisOpenGL::RendererConfig candidate =
+            generateSurfaceConfig(renderer, formatSymbolPairs[i], enableDebug, inhibitCompatibilityProfile);
+        if (candidate.format == resultConfig.format &&
+            candidate.angleRenderer == resultConfig.angleRenderer) {
+            formatIndex = i;
+            break;
+        }
+    }
+
+    if (formatIndex < 0) {
+        clearProbeCache();
+        return;
+    }
+
+    QStringList detectedRendererStrings;
+    QStringList detectedDriverStrings;
+    QStringList detectedSupported;
+    Q_FOREACH (const DetectedRenderer &x, g_detectedRenderers) {
+        detectedRendererStrings << std::get<0>(x);
+        detectedDriverStrings << std::get<1>(x);
+        detectedSupported << (std::get<2>(x) ? QStringLiteral("1") : QStringLiteral("0"));
+    }
+
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    kritarc.remove(probeCacheGroup);
+    kritarc.beginGroup(probeCacheGroup);
+    kritarc.setValue("key", probeCacheKey(preferredRenderer, preferredRootSurfaceFormat,
+                                          preferredCanvasSurfaceBitMode, enableDebug));
+    kritarc.setValue("renderer", int(renderer));
+    kritarc.setValue("formatIndex", formatIndex);
+    kritarc.setValue("inhibitCompatibilityProfile", inhibitCompatibilityProfile);
+    kritarc.setValue("supportedRenderers", int(supportedRenderers));
+    kritarc.setValue("preferredByQt", int(preferredByQt));
+    kritarc.setValue("rendererString", resultInfo.rendererString());
+    kritarc.setValue("driverVersionString", resultInfo.driverVersionString());
+    kritarc.setValue("detectedRendererStrings", detectedRendererStrings);
+    kritarc.setValue("detectedDriverStrings", detectedDriverStrings);
+    kritarc.setValue("detectedSupported", detectedSupported);
+    kritarc.endGroup();
+}
+
+} // namespace
+
 KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRenderer preferredRenderer,
                                                          KisConfig::RootSurfaceFormat preferredRootSurfaceFormat,
                                                          KisConfig::CanvasSurfaceBitDepthMode preferredCanvasSurfaceBitMode,
@@ -930,26 +1141,17 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
         return {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8};
     };
 
-#if defined HAVE_HDR
-    std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> formatSymbolPairs(
-        {
-            // TODO: check if we can use real sRGB space here
-            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
-            {KisSurfaceColorSpaceWrapper::scRGBColorSpace, 16},
-            {KisSurfaceColorSpaceWrapper::bt2020PQColorSpace, 10}
-        });
-#elif KRITA_USE_SURFACE_COLOR_MANAGEMENT_API
-    std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> formatSymbolPairs(
-        {
-            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
-            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 10},
-        });
-#else
-    std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> formatSymbolPairs(
-        {
-            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
-        });
-#endif
+    const std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> formatSymbolPairs = surfaceFormatSymbolPairs();
+
+    // ImageStudio: reuse the mode that worked last time, if it still works
+    {
+        boost::optional<KisOpenGL::RendererConfig> cached =
+            tryCachedSurfaceConfig(preferredRenderer, preferredRootSurfaceFormat,
+                                   preferredCanvasSurfaceBitMode, enableDebug, formatSymbolPairs);
+        if (cached) {
+            return *cached;
+        }
+    }
 
     bool shouldInhibitCompatibilityProfile = false;
     KisOpenGL::RendererConfig defaultConfig = generateSurfaceConfig(KisOpenGL::RendererAuto,
@@ -1131,6 +1333,7 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
     }
 
     KisOpenGL::RendererConfig resultConfig = defaultConfig;
+    Info resultInfo;
 
     if (preferredRenderer != RendererNone) {
         Q_FOREACH (const KisOpenGL::RendererConfig &config, preferredConfigs) {
@@ -1157,6 +1360,7 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
                 dbgDetection() << "   " << config.rendererId();
 
                 resultConfig = config;
+                resultInfo = info;
                 break;
             }
         }
@@ -1184,6 +1388,17 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
 
     overrideSupportedRenderers(supportedRenderers, preferredByQt);
     overrideOpenGLWarningString(warningMessages);
+
+    // ImageStudio: remember a clean result, so the next launch can skip the
+    // full probe. Results that came with warnings are probed again each time,
+    // so the warnings keep showing.
+    if (resultInfo && warningMessages.isEmpty() && preferredRenderer != RendererNone) {
+        saveProbeCache(preferredRenderer, preferredRootSurfaceFormat, preferredCanvasSurfaceBitMode,
+                       enableDebug, formatSymbolPairs, resultConfig, shouldInhibitCompatibilityProfile,
+                       *resultInfo, supportedRenderers, preferredByQt);
+    } else {
+        clearProbeCache();
+    }
 
     return resultConfig;
 }
