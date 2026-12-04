@@ -23,6 +23,9 @@
 #include <brushengine/kis_paint_information.h>
 #include <brushengine/kis_paintop_settings.h>
 #include <brushengine/KisPerStrokeRandomSource.h>
+#include <brushengine/kis_paintop.h>
+#include <KisRunnableStrokeJobData.h>
+#include <KisRunnableStrokeJobsInterface.h>
 
 namespace
 {
@@ -36,6 +39,31 @@ QPointF wavePoint(qreal t, const QRectF &rect)
     const qreal x = rect.left() + t * rect.width();
     const qreal y = rect.center().y() - qSin(t * 2.0 * M_PI) * rect.height() * 0.5;
     return QPointF(x, y);
+}
+
+/**
+ * The pixel brush engine renders its dabs in a queue and only writes them
+ * to the layer when the stroke asks it to (during painting on the canvas,
+ * the freehand stroke does that every few milliseconds). Without this,
+ * strokes of the pixel brush, which most brushes use, come out empty.
+ * The painter's own job runner is synchronous, so each pass runs at once.
+ */
+void flushDabs(KisPainter &painter)
+{
+    KisPaintOp *paintOp = painter.paintOp();
+    if (!paintOp) return;
+
+    // more than enough for any stroke; it guards against an engine that
+    // keeps reporting work it never finishes
+    for (int pass = 0; pass < 256; pass++) {
+        QVector<KisRunnableStrokeJobData *> jobs;
+        const std::pair<int, bool> result = paintOp->doAsynchronousUpdate(jobs);
+        const bool moreDabs = result.second;
+        if (!jobs.isEmpty()) {
+            painter.runnableStrokeJobsInterface()->addRunnableJobs(jobs);
+        }
+        if (jobs.isEmpty() && !moreDabs) break;
+    }
 }
 
 /// pen pressure along the stroke: light at both ends, full in the middle
@@ -145,6 +173,7 @@ QImage BrushStrokeRenderer::render(KisPaintOpPresetSP preset, const QSize &reque
     if (mode == Tip) {
         const QPointF center(size.width() / 2.0, size.height() / 2.0);
         painter.paintAt(info(center, 1.0, 0.0), &distance);
+        flushDabs(painter);
     } else {
         const qreal margin = qMax(diameter * 0.6, size.width() * 0.04);
         const QRectF rect(margin, size.height() * 0.5 - (size.height() - diameter) * 0.3,
@@ -156,7 +185,10 @@ QImage BrushStrokeRenderer::render(KisPaintOpPresetSP preset, const QSize &reque
             KisPaintInformation next = info(wavePoint(t, rect), wavePressure(t), t * 600.0);
             painter.paintLine(previous, next, &distance);
             previous = next;
+            // keep the dab queue short on long strokes
+            if (i % 16 == 0) flushDabs(painter);
         }
+        flushDabs(painter);
     }
 
     return device->convertToQImage(nullptr, 0, 0, size.width(), size.height());

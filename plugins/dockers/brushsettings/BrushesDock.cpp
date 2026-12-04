@@ -371,7 +371,8 @@ QString BrushesDock::thumbnailFile(const QString &key) const
 {
     static const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/brush-thumbnails/";
     const QByteArray hash = QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Md5).toHex();
-    return dir + "v1-" + QString::fromLatin1(hash) + ".png";
+    // v2: v1 thumbnails of pixel-engine brushes were saved empty
+    return dir + "v2-" + QString::fromLatin1(hash) + ".png";
 }
 
 QImage BrushesDock::thumbnail(const BrushesPanelItem &item, const QSize &size, ThumbMode mode)
