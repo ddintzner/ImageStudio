@@ -166,10 +166,9 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
             style->drawPrimitive(QStyle::PE_PanelItemViewItem, &highlight, p, option.widget);
         }
 
-        bool shouldGrayOut = index.data(KisNodeModel::ShouldGrayOutRole).toBool();
-        if (shouldGrayOut) {
-            option.state &= ~QStyle::State_Enabled;
-        }
+        // ImageStudio: a hidden layer keeps its thumbnail and name at full
+        // strength, as in the classic editor; only its eye changes to an
+        // empty box (ShouldGrayOutRole is no longer used for drawing)
 
         drawFrame(p, option, index);
 
@@ -955,10 +954,8 @@ void NodeDelegate::drawVisibilityIcon(QPainter *p, const QStyleOptionViewItem &o
     // if we are not showing the layer, make the icon slightly transparent like other inactive icons
     const qreal oldOpacity = p->opacity();
 
-    if (!prop->state.toBool()) {
-        // ImageStudio: the hidden state is an empty box, so keep it readable
-        p->setOpacity(0.6);
-    }
+    // ImageStudio: the hidden state is a faint dark box (layer_hidden),
+    // drawn as is
 
     QPixmap pixmapIcon(icon.pixmap(scm.visibilitySize(), QIcon::Active));
     p->drawPixmap(fitRect.x(), fitRect.center().y() - scm.visibilitySize() / 2, pixmapIcon);
