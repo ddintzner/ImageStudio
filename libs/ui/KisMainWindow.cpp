@@ -895,8 +895,16 @@ static void applyImageStudioPanelLayout(QMainWindow *window)
     QStringList placed = keep;
     Q_FOREACH (const QStringList &group, groups) placed << group;
 
+    // Krita panels replaced by Photoshop-style ones: hidden wherever they
+    // are, floating or docked on any side. Krita's brush preset grid gave
+    // way to the Brushes panel (BrushesPanel), which opens from Window >
+    // Brushes as a tab beside Brush Settings.
+    const QStringList replaced = {QStringLiteral("PresetDocker")};
+
     Q_FOREACH (QDockWidget *dock, docks) {
-        if (!placed.contains(dock->objectName()) && !dock->isFloating()
+        if (replaced.contains(dock->objectName())) {
+            dock->hide();
+        } else if (!placed.contains(dock->objectName()) && !dock->isFloating()
             && window->dockWidgetArea(dock) == Qt::RightDockWidgetArea) {
             dock->hide();
         }
@@ -2329,8 +2337,10 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
         // after setAutoSaveSettings(), which restores the saved state, so the
         // saved state can't override it. Bump the version when the default
         // layout changes.
+        // 3: Krita's brush preset grid is hidden (Brushes panel replaces it)
         // 4: Layers, Channels and Paths get their own group again
-        const int panelLayoutVersion = 4;
+        // 5: both of the above, merged for the batched build
+        const int panelLayoutVersion = 5;
         if (d->windowStateConfig.readEntry("ImageStudioPanelLayout", 0) < panelLayoutVersion) {
             applyImageStudioPanelLayout(this);
             d->windowStateConfig.writeEntry("ImageStudioPanelLayout", panelLayoutVersion);
@@ -3530,7 +3540,7 @@ void KisMainWindow::updateWindowMenu()
         {QString(), i18nc("@action:inmenu Window menu panel", "Actions")},
         {QStringLiteral("ImageStudioAdjustmentsDocker"), i18nc("@action:inmenu Window menu panel", "Adjustments")},
         {QStringLiteral("BrushSettings"), i18nc("@action:inmenu Window menu panel", "Brush Settings")},
-        {QStringLiteral("PresetDocker"), i18nc("@action:inmenu Window menu panel", "Brushes")},
+        {QStringLiteral("BrushesPanel"), i18nc("@action:inmenu Window menu panel", "Brushes")},
         {QStringLiteral("ChannelDocker"), i18nc("@action:inmenu Window menu panel", "Channels")},
         {QStringLiteral("TextProperties"), i18nc("@action:inmenu Window menu panel", "Character")},
         {QString(), i18nc("@action:inmenu Window menu panel", "Character Styles")},
