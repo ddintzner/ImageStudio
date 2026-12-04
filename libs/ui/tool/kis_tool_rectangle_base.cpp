@@ -395,6 +395,14 @@ void KisToolRectangleBase::paintRectangle(QPainter &gc, const QRectF &imageRect)
     }
 
     getRotatedPath(path, viewRect.center(), getRotationAngle());
+
+    if (m_type == SELECT) {
+        // ImageStudio: selection marquees draw as marching ants while dragging,
+        // without the start/center markers
+        paintSelectionAnts(&gc, path);
+        return;
+    }
+
     path.addPath(drawX(pixelToView(m_dragStart)));
     path.addPath(drawX(pixelToView(m_dragCenter)));
     paintToolOutline(&gc, path);
