@@ -1154,6 +1154,13 @@ void KisLayerManager::layerStyle()
     SignalToFunctionProxy proxy(updateCall);
     connect(&dlg, SIGNAL(configChanged()), &proxy, SLOT(start()));
 
+    // ImageStudio: an effect picked in the Layers panel's fx menu is on as
+    // the dialog opens. Show it on the canvas now; the dialog's own change
+    // signal for it was sent before this connection existed.
+    if (dlg.changedOnOpen()) {
+        updateCall();
+    }
+
     if (dlg.exec() == QDialog::Accepted) {
         KisPSDLayerStyleSP newStyle =
             dlg.style()->cloneWithResourcesSnapshot(KisGlobalResourcesInterface::instance(),

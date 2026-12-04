@@ -49,14 +49,18 @@
 #include <KoFileDialog.h>
 #include <QMessageBox>
 #include <QMenu>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPolygonF>
 #include <QSlider>
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QToolButton>
 #include <kis_icon_utils.h>
 #include <kis_slider_spin_box.h>
+#include <kis_color_button.h>
+#include <QComboBox>
 #include <KisAngleSelector.h>
 #include "KisLayerStyleAngleSelector.h"
 #include <kis_image.h>
@@ -143,28 +147,78 @@ public:
         return QRect(row.right() - side - 8, row.center().y() - side / 2 + 1, side, side);
     }
 
+    /// the check box of a row, at the left after the indent
+    static QRect checkRect(const QRect &row, bool indent)
+    {
+        const int side = 14;
+        return QRect(row.left() + (indent ? 26 : 10), row.center().y() - side / 2 + 1, side, side);
+    }
+
+    static bool isCheckable(const QModelIndex &index)
+    {
+        return index.flags() & Qt::ItemIsUserCheckable;
+    }
+
+    /**
+     * ImageStudio: rows drawn like the classic editor: dark list, the selected
+     * row a lighter gray band with white text, an outlined check box, and the
+     * name after it. Styles and Blending Options start where the boxes do.
+     */
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
-        QStyleOptionViewItem opt(option);
-        opt.rect.adjust(index.data(EffectIndentRole).toBool() ? 22 : 6, 0, 0, 0);
-        // no focus frame, the classic editor only shades the selected row
-        opt.state &= ~QStyle::State_HasFocus;
+        const QRect row = option.rect;
+        const bool indent = index.data(EffectIndentRole).toBool();
+        const bool enabled = (option.state & QStyle::State_Enabled) && (index.flags() & Qt::ItemIsEnabled);
+        const bool selected = option.state & QStyle::State_Selected;
+        const QColor base = option.palette.color(QPalette::Base);
+        QColor text = option.palette.color(QPalette::Text);
 
         painter->save();
-        if (option.state & QStyle::State_Selected) {
-            painter->fillRect(option.rect, option.palette.color(QPalette::Window).lighter(128));
-        }
-        opt.state &= ~QStyle::State_Selected;
-        QStyledItemDelegate::paint(painter, opt, index);
+        painter->setRenderHint(QPainter::Antialiasing, false);
 
-        painter->setPen(QPen(option.palette.color(QPalette::Dark), 1));
-        painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
+        if (selected) {
+            // a lighter band, never the light theme highlight
+            painter->fillRect(row, base.lightness() < 128 ? base.lighter(145) : base.darker(115));
+            text = base.lightness() < 128 ? QColor(Qt::white) : QColor(Qt::black);
+        }
+        if (!enabled) text.setAlphaF(0.4);
+
+        // separator line under each row
+        painter->setPen(QPen(option.palette.color(QPalette::Window).darker(125), 1));
+        painter->drawLine(row.bottomLeft(), row.bottomRight());
+
+        int textLeft = row.left() + (indent ? 26 : 10);
+        if (isCheckable(index)) {
+            const QRect box = checkRect(row, indent);
+            QColor frame = text;
+            frame.setAlphaF(enabled ? 0.75 : 0.3);
+            painter->setPen(QPen(frame, 1));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRect(QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5));
+
+            if (index.data(Qt::CheckStateRole).toInt() == Qt::Checked) {
+                painter->setRenderHint(QPainter::Antialiasing, true);
+                painter->setPen(QPen(text, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                const QPointF o = box.topLeft();
+                QPolygonF tick;
+                tick << o + QPointF(3.0, 7.2) << o + QPointF(5.8, 10.2) << o + QPointF(11.0, 3.8);
+                painter->drawPolyline(tick);
+                painter->setRenderHint(QPainter::Antialiasing, false);
+            }
+            textLeft = box.right() + 9;
+        }
+
+        QFont font = option.font;
+        painter->setFont(font);
+        painter->setPen(text);
+        QRect textRect(textLeft, row.top(), row.right() - textLeft - 30, row.height());
+        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,
+                          option.fontMetrics.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideRight, textRect.width()));
 
         if (index.data(EffectPlusRole).toBool()) {
-            const QRectF r = QRectF(plusRect(option.rect)).adjusted(0.5, 0.5, -0.5, -0.5);
-            QColor c = option.palette.color(QPalette::Text);
+            const QRectF r = QRectF(plusRect(row)).adjusted(0.5, 0.5, -0.5, -0.5);
             painter->setRenderHint(QPainter::Antialiasing, true);
-            painter->setPen(QPen(c, 1.3));
+            painter->setPen(QPen(text, 1.3));
             painter->setBrush(Qt::NoBrush);
             painter->drawRoundedRect(r, 2, 2);
             const QPointF center = r.center();
@@ -183,24 +237,57 @@ public:
 
     bool editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index) override
     {
-        if (index.data(EffectPlusRole).toBool() &&
-            (event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::MouseButtonPress ||
-             event->type() == QEvent::MouseButtonDblClick)) {
-
-            QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
-            if (plusRect(option.rect).contains(mouseEvent->pos())) {
-                if (event->type() == QEvent::MouseButtonRelease && mouseEvent->button() == Qt::LeftButton) {
-                    const int kind = index.data(EffectKindRole).toInt();
-                    const int instance = index.data(EffectInstanceRole).toInt();
-                    // the list is rebuilt by the callback, call it once the
-                    // event has been handled
-                    auto callback = m_plusClicked;
-                    QTimer::singleShot(0, [callback, kind, instance] () { callback(kind, instance); });
-                }
+        const bool isMouse = event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::MouseButtonPress ||
+                             event->type() == QEvent::MouseButtonDblClick;
+        if (!isMouse) {
+            // Space toggles the selected row's check box
+            if (event->type() == QEvent::KeyPress && isCheckable(index) &&
+                static_cast<QKeyEvent*>(event)->key() == Qt::Key_Space) {
+                toggle(model, index);
                 return true;
             }
+            return false;
         }
-        return QStyledItemDelegate::editorEvent(event, model, option, index);
+
+        QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
+        if (mouseEvent->button() != Qt::LeftButton) return false;
+
+        if (index.data(EffectPlusRole).toBool() && plusRect(option.rect).contains(mouseEvent->pos())) {
+            if (event->type() == QEvent::MouseButtonRelease) {
+                const int kind = index.data(EffectKindRole).toInt();
+                const int instance = index.data(EffectInstanceRole).toInt();
+                // the list is rebuilt by the callback, call it once the
+                // event has been handled
+                auto callback = m_plusClicked;
+                QTimer::singleShot(0, [callback, kind, instance] () { callback(kind, instance); });
+            }
+            return true;
+        }
+
+        if (!isCheckable(index) || !(index.flags() & Qt::ItemIsEnabled)) return false;
+
+        const bool onBox = checkRect(option.rect, index.data(EffectIndentRole).toBool())
+                               .adjusted(-4, -4, 4, 4).contains(mouseEvent->pos());
+
+        if (event->type() == QEvent::MouseButtonRelease) {
+            if (onBox) {
+                // the box switches the effect on or off
+                toggle(model, index);
+            } else if (index.data(Qt::CheckStateRole).toInt() != Qt::Checked) {
+                // clicking the name of an effect that is off switches it on
+                // and shows its page, as in the classic editor
+                model->setData(index, Qt::Checked, Qt::CheckStateRole);
+            }
+        }
+        // presses select the row (the view does that); a double click on
+        // the box must not toggle twice
+        return onBox && event->type() == QEvent::MouseButtonDblClick;
+    }
+
+    static void toggle(QAbstractItemModel *model, const QModelIndex &index)
+    {
+        const bool checked = index.data(Qt::CheckStateRole).toInt() == Qt::Checked;
+        model->setData(index, checked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
     }
 
 private:
@@ -425,11 +512,9 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
             SIGNAL(currentItemChanged(QListWidgetItem*,QListWidgetItem*)),
              this, SLOT(changePage(QListWidgetItem*,QListWidgetItem*)));
 
-    // improve the checkbox visibility by altering the style sheet list a bit
-    // the dark themes make them hard to see
-    QPalette newPalette = palette();
-    newPalette.setColor(QPalette::Active, QPalette::Window, palette().text().color() );
-    wdgLayerStyles.lstStyleSelector->setPalette(newPalette);
+    // ImageStudio: the delegate draws its own check boxes and selected row,
+    // so the list keeps the theme's palette (Krita lightened the Window
+    // color here, which turned the selected row white)
 
 
     notifyPredefinedStyleSelected(layerStyle);
@@ -444,8 +529,12 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
         if (rcfg.readEntry("KisDlgLayerStyle::enableOnOpen", false)) {
             KisConfig(false).writeEntry("KisDlgLayerStyle::enableOnOpen", false);
             QListWidgetItem *item = currentEffectItem();
-            if (item && (item->flags() & Qt::ItemIsUserCheckable)) {
+            if (item && (item->flags() & Qt::ItemIsUserCheckable) && item->checkState() != Qt::Checked) {
                 item->setCheckState(Qt::Checked);
+                // the caller applies this to the canvas as soon as the dialog
+                // is created, without waiting for the change signal (it
+                // starts before the caller can connect to it)
+                m_changedOnOpen = true;
             }
         }
     }
@@ -1400,6 +1489,32 @@ void KisDlgLayerStyle::decoratePages()
             angle->angleSelector()->setWidgetsHeight(38);
         }
 
+        // ImageStudio: color chips sit right after the blend mode list, a
+        // flat swatch as in the classic editor, instead of a wide button
+        // pushed to the far edge of the page
+        Q_FOREACH (KisColorButton *color, page->findChildren<KisColorButton*>()) {
+            color->setProperty("imagestudioSwatch", true);
+            color->setAttribute(Qt::WA_Hover, true);
+            color->setFixedSize(40, 24);
+            color->setToolTip(i18n("Set the color"));
+
+            QList<QHBoxLayout*> rows = page->findChildren<QHBoxLayout*>();
+            Q_FOREACH (QHBoxLayout *rowLayout, rows) {
+                if (rowLayout->indexOf(color) < 0) continue;
+                for (int i = 0; i < rowLayout->count(); i++) {
+                    QComboBox *combo = qobject_cast<QComboBox*>(rowLayout->itemAt(i)->widget());
+                    if (combo) {
+                        combo->setSizePolicy(QSizePolicy::Fixed, combo->sizePolicy().verticalPolicy());
+                        combo->setFixedWidth(170);
+                    }
+                }
+                if (!rowLayout->itemAt(rowLayout->count() - 1)->spacerItem()) {
+                    rowLayout->addStretch(1);
+                }
+                break;
+            }
+        }
+
         // Make Default / Reset to Default under the page
         QVBoxLayout *layout = qobject_cast<QVBoxLayout*>(page->layout());
         if (layout) {
@@ -1433,6 +1548,11 @@ void KisDlgLayerStyle::setLayerName(const QString &name)
 QString KisDlgLayerStyle::layerName() const
 {
     return wdgLayerStyles.txtName->text();
+}
+
+bool KisDlgLayerStyle::changedOnOpen() const
+{
+    return m_changedOnOpen;
 }
 
 bool KisDlgLayerStyle::isPreviewEnabled() const
@@ -1870,7 +1990,9 @@ BlendingOptions::BlendingOptions(QWidget *parent)
     ui.setupUi(this);
 
     // FIXME: Blend options are not implemented yet
-    ui.grpBlendingOptions->setTitle(QString("%1 (%2)").arg(ui.grpBlendingOptions->title()).arg(i18n("Not Implemented Yet")));
+    // ImageStudio: the engine has no advanced blending yet; the page stays
+    // greyed out, with the reason in its tooltip instead of its title
+    ui.grpBlendingOptions->setToolTip(i18n("Blending options are not available yet."));
     ui.grpBlendingOptions->setEnabled(false);
 
 }
