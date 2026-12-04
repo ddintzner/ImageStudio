@@ -17,10 +17,10 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="file_close"/>
       <Action name="file_close_all"/>
       <Action name="is_planned_close_others"/>
-      <Separator/>
       <Action name="file_save"/>
       <Action name="file_save_as"/>
-      <Action name="revert"/>
+      <Action name="is_save_copy"/>
+      <Action name="is_revert"/>
       <Separator/>
       <Menu name="file_export_menu">
         <text>&amp;Export</text>
@@ -29,19 +29,12 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="is_planned_export_for_web"/>
         <Separator/>
         <Action name="file_export_advanced"/>
-        <Action name="file_export_pdf"/>
         <Action name="render_animation"/>
       </Menu>
       <Separator/>
       <Action name="import_layer_from_file"/>
       <Action name="is_planned_place_linked"/>
       <Separator/>
-      <Menu name="file_import_menu">
-        <text>&amp;Import</text>
-        <Action name="file_import_file"/>
-        <Action name="file_import_animation"/>
-        <Action name="file_import_video_animation"/>
-      </Menu>
       <Menu name="file_automate">
         <text>A&amp;utomate</text>
         <Action name="is_planned_batch"/>
@@ -51,6 +44,12 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Menu name="scripts">
         <text>S&amp;cripts</text>
       </Menu>
+      <Menu name="file_import_menu">
+        <text>&amp;Import</text>
+        <Action name="file_import_file"/>
+        <Action name="file_import_animation"/>
+        <Action name="file_import_video_animation"/>
+      </Menu>
       <Separator/>
       <Action name="file_documentinfo"/>
       <Separator/>
@@ -59,13 +58,11 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="file_more">
         <text>&amp;More</text>
-        <Action name="file_reload_file"/>
         <Action name="save_incremental_version"/>
         <Action name="save_incremental_backup"/>
         <Separator/>
         <Action name="file_sessions"/>
         <Action name="create_template"/>
-        <Action name="create_copy"/>
       </Menu>
       <Separator/>
       <Action name="file_quit"/>
@@ -268,7 +265,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="is_planned_trim"/>
       <Action name="is_planned_reveal_all"/>
       <Separator/>
-      <Action name="duplicate_image"/>
+      <Action name="create_copy"/>
       <Action name="is_planned_apply_image"/>
       <Action name="is_planned_calculations"/>
       <Separator/>
@@ -276,7 +273,6 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <text>&amp;More</text>
         <Action name="image_properties"/>
         <Action name="image_color"/>
-        <Action name="imageresolution"/>
         <Separator/>
         <Action name="trim_to_image"/>
         <Action name="resizeimagetolayer"/>

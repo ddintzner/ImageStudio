@@ -682,7 +682,6 @@ ki18n_wrap_ui(kritaui_LIB_SRCS
 
     imagesize/wdg_imagesize.ui
     imagesize/wdg_layersize.ui
-    imagesize/wdg_canvassize.ui
 )
 
 if(WIN32)

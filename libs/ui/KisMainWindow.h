@@ -384,6 +384,12 @@ private Q_SLOTS:
      */
     void slotExportFile();
 
+    /// ImageStudio: File > Save a Copy (Photoshop): save under a new name without renaming the open document.
+    void slotSaveCopy();
+
+    /// ImageStudio: File > Revert (Photoshop F12): reopen the last saved version of the file.
+    void slotRevert();
+
     void slotExportAdvance();
 
     /**

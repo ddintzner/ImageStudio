@@ -317,6 +317,7 @@ public:
     QScopedPointer<KisUndoActionsUpdateManager> undoActionsUpdateManager;
 
     QString lastExportLocation;
+    bool saveCopyMode {false}; // ImageStudio: saveDocument() runs for File > Save a Copy
 
     QMap<QString, QDockWidget *> dockWidgetsMap;
     QByteArray dockerStateBeforeHiding;
@@ -2136,6 +2137,33 @@ bool KisMainWindow::saveDocument(KisDocument *document, bool saveas, bool isExpo
             dialog.setMimeTypeFilters(mimeFilter, QString::fromLatin1(default_mime_type));
         }
 
+        if (d->saveCopyMode) {
+            // ImageStudio: Photoshop's Save a Copy proposes "<name> copy" in the
+            // document's own folder and format.
+            dialog.setCaption(i18n("Save a Copy"));
+            const QFileInfo docInfo(document->path());
+            QString copyDir = docInfo.absolutePath();
+            if (document->path().isEmpty() || !QFileInfo(copyDir).isDir()) {
+                copyDir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+            }
+            QString copyBase = docInfo.completeBaseName();
+            if (copyBase.isEmpty()) {
+                copyBase = document->documentInfo()->aboutInfo("title");
+            }
+            if (copyBase.isEmpty()) {
+                copyBase = i18n("Untitled");
+            }
+            const QString copyMime = document->mimeType().isEmpty()
+                    ? QString::fromLatin1(nativeFormat) : QString::fromLatin1(document->mimeType());
+            QString copySuffix = docInfo.suffix();
+            if (copySuffix.isEmpty()) {
+                const QStringList suffixes = KisMimeDatabase::suffixesForMimeType(copyMime);
+                copySuffix = suffixes.isEmpty() ? QStringLiteral("kra") : suffixes.first();
+            }
+            dialog.setDefaultDir(copyDir + "/" + i18nc("file name of a saved copy", "%1 copy", copyBase) + "." + copySuffix, true);
+            dialog.setMimeTypeFilters(mimeFilter, copyMime);
+        }
+
         QString newFilePath = dialog.filename();
 
         bool bOk = true;
@@ -2643,6 +2671,67 @@ void KisMainWindow::slotExportFile()
         Q_EMIT documentSaved();
     }
 }
+void KisMainWindow::slotSaveCopy()
+{
+    if (!d->activeView) return;
+    d->saveCopyMode = true;
+    const bool saved = saveDocument(d->activeView->document(), true, true, false);
+    d->saveCopyMode = false;
+    if (saved) {
+        Q_EMIT documentSaved();
+    }
+}
+
+void KisMainWindow::slotRevert()
+{
+    if (!d->activeView) return;
+    KisDocument *document = d->activeView->document();
+    if (!document) return;
+
+    const QString path = document->path();
+    if (path.isEmpty() || !QFileInfo::exists(path) || document->isRecovered()) {
+        QMessageBox::information(this, i18nc("@title:window", "ImageStudio"),
+                                 i18n("This document has not been saved yet, so there is no saved version to revert to."));
+        return;
+    }
+    if (!document->isModified()) {
+        return; // already the saved version
+    }
+
+    if (QMessageBox::question(this, i18nc("@title:window", "Revert"),
+                              i18n("Revert to the last saved version of \"%1\"?\nChanges made since then will be lost.",
+                                   QFileInfo(path).fileName()),
+                              QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes) != QMessageBox::Yes) {
+        return;
+    }
+
+    KisDelayedSaveDialog busyDialog(document->image(), KisDelayedSaveDialog::GeneralDialog, 0, this);
+    busyDialog.blockIfImageIsBusy();
+    if (busyDialog.result() == KisDelayedSaveDialog::Rejected) {
+        return;
+    }
+
+    // Open the saved file first, so a failed load leaves the current document alone.
+    QList<QMdiSubWindow*> oldWindows;
+    Q_FOREACH (QMdiSubWindow *subwindow, d->mdiArea->subWindowList()) {
+        KisView *view = qobject_cast<KisView*>(subwindow->widget());
+        if (view && view->document() == document) {
+            oldWindows << subwindow;
+        }
+    }
+
+    if (!openDocument(path, OpenFlags())) {
+        return;
+    }
+
+    // The reopened copy replaces this one: close the old views without asking to save.
+    document->setModified(false);
+    Q_FOREACH (QMdiSubWindow *subwindow, oldWindows) {
+        subwindow->close();
+    }
+    d->actionManager()->updateGUI();
+}
+
 void KisMainWindow::slotExportAdvance()
 {
     if (saveDocument(d->activeView->document(), true, true,true)) {
@@ -3990,6 +4079,11 @@ void KisMainWindow::createActions()
         intends to show data this entry should not have a trailing ellipses (...).  */
     d->showDocumentInfo  = actionManager->createAction("file_documentinfo");
     connect(d->showDocumentInfo, SIGNAL(triggered(bool)), this, SLOT(slotDocumentInfo()));
+
+    KisAction *saveCopy = actionManager->createAction("is_save_copy");
+    connect(saveCopy, SIGNAL(triggered(bool)), this, SLOT(slotSaveCopy()));
+    KisAction *revert = actionManager->createAction("is_revert");
+    connect(revert, SIGNAL(triggered(bool)), this, SLOT(slotRevert()));
 #ifndef Q_OS_HAIKU
     d->themeManager->setThemeMenuAction(new KActionMenu(i18nc("@action:inmenu", "&Themes"), this));
     d->themeManager->registerThemeActions(actionCollection());

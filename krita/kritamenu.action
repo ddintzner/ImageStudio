@@ -198,10 +198,10 @@
     </Action>
     <Action name="create_copy">
       <icon>create-copy-from-current</icon>
-      <text>Create Copy &amp;From Current Image</text>
+      <text>D&amp;uplicate</text>
       <whatsThis></whatsThis>
-      <toolTip>Create Copy From Current Image</toolTip>
-      <iconText>Create Copy From Current Image</iconText>
+      <toolTip>Open a copy of the image as a new document</toolTip>
+      <iconText>Duplicate</iconText>
       <activationFlags>1</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -210,10 +210,10 @@
     </Action>
     <Action name="file_documentinfo">
       <icon>document-information</icon>
-      <text>&amp;Document Information</text>
+      <text>File &amp;Info...</text>
       <whatsThis></whatsThis>
       <toolTip>Document Information</toolTip>
-      <iconText>Document Information</iconText>
+      <iconText>File Info</iconText>
       <activationFlags>1</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -1218,10 +1218,10 @@
     </Action>
     <Action name="resizeimagetoselection">
       <icon></icon>
-      <text>Trim to S&amp;election</text>
+      <text>&amp;Crop</text>
       <whatsThis></whatsThis>
-      <toolTip>Trim to Selection</toolTip>
-      <iconText>Trim to Selection</iconText>
+      <toolTip>Crop the image to the selection</toolTip>
+      <iconText>Crop</iconText>
       <activationFlags>100000000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -1230,10 +1230,10 @@
     </Action>
     <Action name="rotateimage">
       <icon></icon>
-      <text>&amp;Rotate Image...</text>
+      <text>&amp;Arbitrary...</text>
       <whatsThis></whatsThis>
       <toolTip>Rotate Image</toolTip>
-      <iconText>Rotate Image</iconText>
+      <iconText>Arbitrary</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -1242,10 +1242,10 @@
     </Action>
     <Action name="rotateImageCW90">
       <icon>object-rotate-right</icon>
-      <text>Rotate &amp;Image 90° to the Right</text>
+      <text>&amp;90° Clockwise</text>
       <whatsThis></whatsThis>
       <toolTip>Rotate Image 90° to the Right</toolTip>
-      <iconText>Rotate Image 90° to the Right</iconText>
+      <iconText>90° Clockwise</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -1254,10 +1254,10 @@
     </Action>
     <Action name="rotateImageCCW90">
       <icon>object-rotate-left</icon>
-      <text>Rotate Image &amp;90° to the Left</text>
+      <text>90° &amp;Counter Clockwise</text>
       <whatsThis></whatsThis>
       <toolTip>Rotate Image 90° to the Left</toolTip>
-      <iconText>Rotate Image 90° to the Left</iconText>
+      <iconText>90° Counter Clockwise</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -1266,10 +1266,10 @@
     </Action>
     <Action name="rotateImage180">
       <icon></icon>
-      <text>Rotate Image &amp;180°</text>
+      <text>&amp;180°</text>
       <whatsThis></whatsThis>
       <toolTip>Rotate Image 180°</toolTip>
-      <iconText>Rotate Image 180°</iconText>
+      <iconText>180°</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -1290,10 +1290,10 @@
     </Action>
     <Action name="mirrorImageHorizontal">
       <icon>symmetry-horizontal</icon>
-      <text>&amp;Mirror Image Horizontally</text>
+      <text>Flip Canvas &amp;Horizontal</text>
       <whatsThis></whatsThis>
       <toolTip>Mirror Image Horizontally</toolTip>
-      <iconText>Mirror Image Horizontally</iconText>
+      <iconText>Flip Canvas Horizontal</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -1302,10 +1302,10 @@
     </Action>
     <Action name="mirrorImageVertical">
       <icon>symmetry-vertical</icon>
-      <text>Mirror Image &amp;Vertically</text>
+      <text>Flip Canvas &amp;Vertical</text>
       <whatsThis></whatsThis>
       <toolTip>Mirror Image Vertically</toolTip>
-      <iconText>Mirror Image Vertically</iconText>
+      <iconText>Flip Canvas Vertical</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>
@@ -1314,10 +1314,10 @@
     </Action>
     <Action name="imagesize">
       <icon></icon>
-      <text>Scale Image To &amp;New Size...</text>
+      <text>&amp;Image Size...</text>
       <whatsThis></whatsThis>
-      <toolTip>Scale Image To New Size</toolTip>
-      <iconText>Scale Image To New Size</iconText>
+      <toolTip>Change the image size and resolution</toolTip>
+      <iconText>Image Size</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>Ctrl+Alt+I</shortcut>
@@ -1338,10 +1338,10 @@
     </Action>
     <Action name="canvassize">
       <icon></icon>
-      <text>R&amp;esize Canvas...</text>
+      <text>&amp;Canvas Size...</text>
       <whatsThis></whatsThis>
-      <toolTip>Resize Canvas</toolTip>
-      <iconText>Resize Canvas</iconText>
+      <toolTip>Add or remove canvas around the image</toolTip>
+      <iconText>Canvas Size</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>Ctrl+Alt+C</shortcut>
