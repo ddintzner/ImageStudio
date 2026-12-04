@@ -501,7 +501,7 @@ void KoToolBox::doLayout()
         } else if (d->orientation == Qt::Vertical) {
             // two columns: squares a little smaller than a tool cell, the
             // icons in the free corners, as in the classic desktop editor
-            side = qMin(d->breadth, KoToolBoxColorSwatch::cornerWidthForSquare(qRound(cell * 0.86)));
+            side = qMin(d->breadth, KoToolBoxColorSwatch::cornerWidthForSquare(qRound(cell * 0.96)));
             length = KoToolBoxColorSwatch::cornerHeightForWidth(side);
         }
         // a little air around the swatches, as in the classic editor

@@ -28,8 +28,8 @@ namespace
 // CORNER_ICON wide and sit over the free corners, a little outside the
 // squares, as in the classic desktop editor
 const qreal CORNER_OFFSET = 0.625;
-const qreal CORNER_ICON = 0.56;
-const qreal CORNER_MARGIN = 0.28;   // room each side for the icons
+const qreal CORNER_ICON = 0.62;
+const qreal CORNER_MARGIN = 0.30;   // room each side for the icons
 const qreal CORNER_TOP = 0.18;      // room above for the swap icon
 // stacked layout (one-column toolbox), as fractions of the widget width
 const qreal STACK_STRIP = 0.34;  // row of the small default/swap icons
