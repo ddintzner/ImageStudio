@@ -70,9 +70,9 @@ const QChar TOOL_SEP(',');
 // Bump when the default layout gains tools, so saved layouts are reset and
 // the new tools show up in their groups. 2: single row/column marquee and
 // the anchor point tools. 3: the Eraser tool. 4: Assistant and Reference
-// Images as two buttons so their block fills a two-column row. 5: the
-// Clone Stamp and Pattern Stamp tools.
-const int LAYOUT_VERSION = 5;
+// Images as two buttons so their block fills a two-column row. 5: Clone
+// Stamp. 6: Free Transform leaves the Move group.
+const int LAYOUT_VERSION = 6;
 }
 
 const QList<Family> &families()
@@ -82,7 +82,7 @@ const QList<Family> &families()
     // tools, knife, assistants, reference images) have none here either;
     // they can still be given one in the shortcut settings.
     static const QList<Family> list = {
-        {"move",       i18n("Move Tools"),             'V', {MOVE, TRANSFORM}},
+        {"move",       i18n("Move Tools"),             'V', {MOVE}},
         {"marquee",    i18n("Marquee Tools"),          'M', {RECT_SEL, ELLIPSE_SEL}},
         {"lasso",      i18n("Lasso Tools"),            'L', {LASSO, POLY_LASSO, MAG_LASSO, BEZIER_SEL}},
         {"wand",       i18n("Magic Wand Tools"),       'W', {WAND, SIMILAR_SEL}},
@@ -182,7 +182,9 @@ Layout defaultLayout()
     Layout l;
     l.blocks = {
         // selection and navigation of pixels
-        {{MOVE, TRANSFORM},
+        // Free Transform is a mode of the Move tool (Ctrl+T, or dragging a
+        // handle of the Move tool's box), not a tool of its own.
+        {{MOVE},
          {RECT_SEL, ELLIPSE_SEL, ROW_SEL, COLUMN_SEL},
          {LASSO, POLY_LASSO, MAG_LASSO, BEZIER_SEL},
          {WAND, SIMILAR_SEL},
@@ -213,6 +215,10 @@ Layout normalized(const Layout &layout, const QStringList &installedTools)
 {
     const QSet<QString> installed(installedTools.begin(), installedTools.end());
     QSet<QString> seen;
+
+    // Free Transform is reached through the Move tool and Ctrl+T, never
+    // through a toolbox button.
+    seen.insert(TRANSFORM);
 
     auto keep = [&](const QString &id) {
         if (!installed.contains(id) || seen.contains(id)) {

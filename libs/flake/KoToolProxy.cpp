@@ -349,6 +349,13 @@ void KoToolProxy::explicitUserStrokeEndRequest()
     }
 }
 
+void KoToolProxy::explicitUserStrokeCancelRequest()
+{
+    if (d->activeTool) {
+        d->activeTool->explicitUserStrokeCancelRequest();
+    }
+}
+
 QVariant KoToolProxy::inputMethodQuery(Qt::InputMethodQuery query) const
 {
     if (d->activeTool)

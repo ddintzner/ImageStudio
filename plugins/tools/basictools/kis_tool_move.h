@@ -9,6 +9,7 @@
 #ifndef KIS_TOOL_MOVE_H_
 #define KIS_TOOL_MOVE_H_
 
+#include <QPainterPath>
 #include <KisToolPaintFactoryBase.h>
 #include <kis_types.h>
 #include <kis_tool.h>
@@ -113,6 +114,7 @@ public Q_SLOTS:
     void slotHandlesRectCalculated(const QRect &handlesRect);
     void slotStrokeStartedEmpty();
     void slotStrokePickedLayers(const KisNodeList &nodes);
+    void slotFoundPixelsOutline(const QPainterPath &outline);
 
 Q_SIGNALS:
     void moveToolModeChanged();
@@ -129,6 +131,11 @@ private:
     void notifyGuiAfterMove(bool showFloatingMessage = true);
     bool tryEndPreviousStroke(const KisNodeList &nodes);
     void requestHandlesRectUpdate();
+
+    /// the box around the content, translated by the current move
+    QRectF currentHandlesRect() const;
+    /// true if the view point lies on one of the eight box handles
+    bool hitsTransformHandle(const QPointF &viewPoint) const;
 
 
 private Q_SLOTS:
@@ -162,6 +169,8 @@ private:
 
     QPoint m_dragPos;
     QRect m_handlesRect;
+    /// outline of the pixels a selection move picked up (image pixels)
+    QPainterPath m_foundPixelsOutline;
 
     KisToolChangesTracker m_changesTracker;
 

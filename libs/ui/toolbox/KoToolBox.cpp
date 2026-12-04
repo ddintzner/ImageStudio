@@ -712,6 +712,11 @@ void KoToolBox::setActiveTool(KoCanvasController *canvas)
     Q_UNUSED(canvas);
 
     const QString id = KoToolManager::instance()->activeToolId();
+    if (id == QLatin1String("KisToolTransform")) {
+        // Free Transform is a mode, as in the classic editor: the tool it was
+        // started from stays highlighted, and Enter or Esc returns to it.
+        return;
+    }
     if (const Family *f = familyOfTool(id)) {
         d->lastToolOfFamily.insert(f->id, id);
     }

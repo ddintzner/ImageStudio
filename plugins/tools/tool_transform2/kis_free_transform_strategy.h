@@ -33,6 +33,7 @@ public:
     bool shiftModifierIsUsed() const override;
 
     void paint(QPainter &gc) override;
+    void paintSizeReadout(QPainter &gc);
     QCursor getCurrentCursor() const override;
 
     void externalConfigChanged() override;

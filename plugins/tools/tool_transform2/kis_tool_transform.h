@@ -223,6 +223,11 @@ public Q_SLOTS:
     void requestRedoDuringStroke() override;
     void requestStrokeEnd() override;
     void requestStrokeCancellation() override;
+
+    // Free Transform is a mode, as in the classic editor: Enter commits and
+    // Esc cancels, and either one returns to the tool it was started from.
+    void explicitUserStrokeEndRequest() override;
+    void explicitUserStrokeCancelRequest() override;
     void canvasUpdateRequested();
     void cursorOutlineUpdateRequested(const QPointF &imagePos);
 
@@ -254,6 +259,7 @@ private:
     void initGuiAfterTransformMode();
 
     void initThumbnailImage(KisPaintDeviceSP previewDevice);
+    void returnToPreviousTool();
     void updateApplyResetAvailability();
 
 private:
