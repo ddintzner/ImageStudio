@@ -469,3 +469,5 @@ toggle_brush_settings=F5
 krita_filter_is_black_white=Ctrl+Alt+Shift+B
 toolfamily_eraser=E
 toolfamily_eraser_cycle=Shift+E
+toolfamily_stamp=S
+toolfamily_stamp_cycle=Shift+S

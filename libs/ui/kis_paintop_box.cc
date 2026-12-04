@@ -67,6 +67,10 @@
 #include <KoCanvasController.h>
 #include <QLabel>
 #include <QActionGroup>
+#include <QPainter>
+#include <QCheckBox>
+#include <QComboBox>
+#include "widgets/kis_pattern_chooser.h"
 #include <QtMath>
 #include "widgets/kis_tool_options_popup.h"
 #include "widgets/kis_paintop_presets_editor.h"
@@ -88,6 +92,12 @@
 #include "kis_acyclic_signal_connector.h"
 #include "KisMainWindow.h"
 
+
+namespace {
+// ImageStudio stamp tools (plugins/tools/basictools/kis_tool_brush.h)
+const QString CloneStampToolId = QStringLiteral("ImageStudioCloneStampTool");
+const QString PatternStampToolId = QStringLiteral("ImageStudioPatternStampTool");
+}
 
 KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const char *name)
     : QWidget(parent)
@@ -640,6 +650,17 @@ void KisPaintopBox::resourceSelected(KoResourceSP resource)
     m_presetsEditor->setCreatingBrushFromScratch(false); // show normal UI elements when we are not creating
 
     KisPaintOpPresetSP preset = resource.dynamicCast<KisPaintOpPreset>();
+
+    // ImageStudio: with a stamp tool, picking a brush keeps the stamp and
+    // only takes the brush's tip, as the classic editor does. A clone
+    // preset picked for the Clone Stamp is used as it is.
+    if (!m_stampTool.isEmpty() && preset && preset->valid()) {
+        const bool isClonePreset = preset->paintOp().id() == QLatin1String("duplicate");
+        if (!(m_stampTool == CloneStampToolId && isClonePreset)) {
+            setStampToolTip(preset);
+            return;
+        }
+    }
 
     if (preset && preset->valid() && preset != m_resourceProvider->currentPreset()) {
         if (!m_dirtyPresetsEnabled) {
@@ -1295,6 +1316,8 @@ void KisPaintopBox::slotToolChanged(KoCanvasController* canvas)
     QString  id   = KoToolManager::instance()->activeToolId();
     KisTool* tool = dynamic_cast<KisTool*>(KoToolManager::instance()->toolById(m_viewManager->canvasBase(), id));
 
+    applyStampTool(id);
+
     setSliderValue("opacity", m_resourceProvider->opacity());
 
     if (tool) {
@@ -1606,14 +1629,22 @@ namespace {
 const QString SmoothingPercentKey = QStringLiteral("ImageStudioSmoothingPercent");
 const QString PressureOpacityKey = QStringLiteral("PressureOpacity");
 const QString PressureSizeKey = QStringLiteral("PressureSize");
+// the clone engine's options (plugins/paintops/defaultpaintops/duplicate)
+const QString CloneResetSourceKey = QStringLiteral("Duplicateop/ResetSourcePoint");
+const QString CloneFromAllLayersKey = QStringLiteral("Duplicateop/CloneFromProjection");
+const QString CloneMoveSourceKey = QStringLiteral("Duplicateop/MoveSourcePoint");
+// the pixel brush's color source (plugins/paintops/libpaintop)
+const QString ColorSourceKey = QStringLiteral("ColorSource/Type");
 }
 
 void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
 {
     auto separator = [this, layout]() {
         layout->addSpacing(4);
-        layout->addWidget(KisOptionsBar::makeSeparator(this));
+        QWidget *sep = KisOptionsBar::makeSeparator(this);
+        layout->addWidget(sep);
         layout->addSpacing(4);
+        return sep;
     };
 
     m_obHome = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_home"), i18n("Home"), true);
@@ -1681,10 +1712,101 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     layout->addWidget(m_obAirbrush);
     separator();
 
+    // Clone Stamp: Aligned | Sample
+    {
+        m_obCloneGroup = new QWidget(this);
+        QHBoxLayout *l = new QHBoxLayout(m_obCloneGroup);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(layout->spacing());
+        m_obCloneAligned = new QCheckBox(i18n("Aligned"), m_obCloneGroup);
+        m_obCloneAligned->setToolTip(i18n("Keep the source moving with each stroke; when off, every stroke starts from the source point"));
+        connect(m_obCloneAligned, &QCheckBox::toggled, this, [this](bool on) {
+            setPresetOption(CloneMoveSourceKey, true);
+            setPresetOption(CloneResetSourceKey, !on);
+        });
+        l->addWidget(m_obCloneAligned);
+        l->addSpacing(4);
+        l->addWidget(KisOptionsBar::makeSeparator(m_obCloneGroup));
+        l->addSpacing(4);
+        l->addWidget(new QLabel(i18n("Sample:"), m_obCloneGroup));
+        m_obCloneSample = new QComboBox(m_obCloneGroup);
+        m_obCloneSample->addItem(i18n("Current Layer"));
+        m_obCloneSample->addItem(i18n("All Layers"));
+        m_obCloneSample->setFixedHeight(KisOptionsBar::ControlHeight - 2);
+        m_obCloneSample->setMinimumWidth(120);
+        connect(m_obCloneSample, qOverload<int>(&QComboBox::activated), this, [this](int index) {
+            setPresetOption(CloneFromAllLayersKey, index == 1);
+        });
+        l->addWidget(m_obCloneSample);
+        layout->addWidget(m_obCloneGroup);
+        m_obCloneGroup->hide();
+    }
+
+    // Pattern Stamp: pattern picker | Aligned
+    {
+        m_obPatternGroup = new QWidget(this);
+        QHBoxLayout *l = new QHBoxLayout(m_obPatternGroup);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(layout->spacing());
+        m_obPattern = new QToolButton(m_obPatternGroup);
+        m_obPattern->setAutoRaise(true);
+        m_obPattern->setToolTip(i18n("Pattern picker"));
+        m_obPattern->setPopupMode(QToolButton::InstantPopup);
+        m_obPattern->setIconSize(QSize(KisOptionsBar::ControlHeight - 6, KisOptionsBar::ControlHeight - 6));
+        m_obPattern->setFixedHeight(KisOptionsBar::ControlHeight + 2);
+        {
+            QMenu *menu = new QMenu(m_obPattern);
+            KisPatternChooser *chooser = new KisPatternChooser(menu);
+            chooser->setMinimumSize(360, 300);
+            QWidgetAction *wa = new QWidgetAction(menu);
+            wa->setDefaultWidget(chooser);
+            menu->addAction(wa);
+            connect(chooser, &KisPatternChooser::resourceSelected, this, [this, menu](KoResourceSP pattern) {
+                m_resourceProvider->slotPatternActivated(pattern);
+                menu->hide();
+            });
+            connect(menu, &QMenu::aboutToShow, this, [this, chooser]() {
+                KoPatternSP pattern = m_resourceProvider->currentPattern();
+                if (pattern) chooser->setCurrentPattern(pattern);
+            });
+            m_obPattern->setMenu(menu);
+        }
+        auto updatePatternIcon = [this](KoPatternSP pattern) {
+            if (!pattern) return;
+            const int side = KisOptionsBar::ControlHeight - 6;
+            QPixmap tile = QPixmap::fromImage(pattern->pattern());
+            QPixmap pix(side, side);
+            pix.fill(Qt::transparent);
+            QPainter p(&pix);
+            if (!tile.isNull()) p.drawTiledPixmap(pix.rect(), tile);
+            p.setPen(QColor(0, 0, 0, 160));
+            p.drawRect(pix.rect().adjusted(0, 0, -1, -1));
+            p.end();
+            m_obPattern->setIcon(QIcon(pix));
+        };
+        connect(m_resourceProvider, &KisCanvasResourceProvider::sigPatternChanged, this, updatePatternIcon);
+        updatePatternIcon(m_resourceProvider->currentPattern());
+        l->addWidget(m_obPattern);
+        l->addSpacing(4);
+        m_obPatternAligned = new QCheckBox(i18n("Aligned"), m_obPatternGroup);
+        m_obPatternAligned->setToolTip(i18n("Keep the pattern lined up with the image from stroke to stroke"));
+        connect(m_obPatternAligned, &QCheckBox::toggled, this, [this](bool on) {
+            KisPaintOpPresetSP preset = m_resourceProvider->currentPreset();
+            if (!preset || !preset->settings()) return;
+            preset->settings()->setProperty(ColorSourceKey, on ? QStringLiteral("lockedpattern") : QStringLiteral("pattern"));
+            m_presetsEditor->readOptionSetting(preset->settings());
+            m_presetsEditor->resourceSelected(preset);
+        });
+        l->addWidget(m_obPatternAligned);
+        layout->addWidget(m_obPatternGroup);
+        m_obPatternGroup->hide();
+    }
+
     m_obSmoothing = new KisOptionsBarField(i18n("Smoothing:"), QStringLiteral("%"), this);
     m_obSmoothing->setRange(0, 100);
     m_obSmoothing->onValueChanged = [this](qreal v) { setSmoothingPercent(v); };
     layout->addWidget(m_obSmoothing);
+    m_obBrushOnly << m_obSmoothing;
     {
         QToolButton *gear = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_settings"), i18n("Set more options for painting"));
         gear->setPopupMode(QToolButton::InstantPopup);
@@ -1722,8 +1844,9 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
         });
         gear->setMenu(menu);
         layout->addWidget(gear);
+        m_obBrushOnly << gear;
     }
-    separator();
+    m_obBrushOnly << separator();
 
     QLabel *angleIcon = new QLabel(this);
     angleIcon->setPixmap(KisIconUtils::loadIcon("optionsbar_angle").pixmap(KisOptionsBar::IconSize, KisOptionsBar::IconSize));
@@ -1736,13 +1859,14 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     m_obAngle->setScrubLabel(angleIcon);
     m_obAngle->onValueChanged = [this](qreal v) { m_resourceProvider->setBrushRotation(v < 0 ? v + 360.0 : v); };
     layout->addWidget(m_obAngle);
+    m_obBrushOnly << angleIcon << m_obAngle;
     separator();
 
     m_obPressureSize = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_pressure_size"),
                                                  i18n("Always use pressure for size"), true);
     connect(m_obPressureSize, &QToolButton::toggled, this, [this](bool on) { setPresetOption(PressureSizeKey, on); });
     layout->addWidget(m_obPressureSize);
-    separator();
+    m_obBrushOnly << separator();
 
     m_obSymmetry = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_symmetry"), i18n("Set paint symmetry options"));
     m_obSymmetry->setPopupMode(QToolButton::InstantPopup);
@@ -1781,6 +1905,7 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
         m_obSymmetry->setMenu(menu);
     }
     layout->addWidget(m_obSymmetry);
+    m_obBrushOnly << m_obSymmetry;
 
     // the field and the stroke engine must agree from the start: a fresh
     // config shows 10% but the engine would still run Krita's own default
@@ -1811,6 +1936,104 @@ void KisPaintopBox::syncOptionsBar()
         m_obPressureOpacity->setChecked(settings->getBool(PressureOpacityKey, false));
         m_obPressureSize->setChecked(settings->getBool(PressureSizeKey, false));
         m_obAirbrush->setChecked(settings->getBool(AIRBRUSH_ENABLED, false));
+    }
+    syncStampOptions();
+}
+
+// ---------------------------------------------------------------------------
+// ImageStudio Clone Stamp and Pattern Stamp tools
+
+KisPaintOpPresetSP KisPaintopBox::stampPreset(const QString &toolId)
+{
+    if (toolId == CloneStampToolId) {
+        const KoID clone(QStringLiteral("duplicate"));
+        if (!KisPaintOpRegistry::instance()->get(clone.id())) return KisPaintOpPresetSP();
+        return activePreset(clone);
+    }
+    if (toolId == PatternStampToolId) {
+        if (!m_patternStampPreset) {
+            const KoID pixel(QStringLiteral("paintbrush"));
+            if (!KisPaintOpRegistry::instance()->get(pixel.id())) return KisPaintOpPresetSP();
+            m_patternStampPreset = defaultPreset(pixel);
+            m_patternStampPreset->setName(i18n("Pattern Stamp"));
+            m_patternStampPreset->settings()->setProperty(ColorSourceKey, QStringLiteral("lockedpattern"));
+        }
+        return m_patternStampPreset;
+    }
+    return KisPaintOpPresetSP();
+}
+
+void KisPaintopBox::applyStampTool(const QString &toolId)
+{
+    const bool isStamp = toolId == CloneStampToolId || toolId == PatternStampToolId;
+    const QString newStamp = isStamp ? toolId : QString();
+    if (newStamp == m_stampTool) return;
+
+    if (m_stampTool.isEmpty()) {
+        m_presetBeforeStamp = m_resourceProvider->currentPreset();
+    }
+    m_stampTool = newStamp;
+
+    if (isStamp) {
+        KisPaintOpPresetSP preset = stampPreset(toolId);
+        if (preset) {
+            setCurrentPaintop(preset);
+        }
+    } else if (m_presetBeforeStamp) {
+        // the pattern stamp's brush must not become the pixel engine's
+        // remembered preset for the Brush tool
+        for (auto it = m_paintOpPresetMap.begin(); it != m_paintOpPresetMap.end();) {
+            if (m_patternStampPreset && it.value() == m_patternStampPreset) {
+                it = m_paintOpPresetMap.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        KisPaintOpPresetSP previous = m_presetBeforeStamp;
+        m_presetBeforeStamp.clear();
+        setCurrentPaintop(previous);
+    }
+    syncOptionsBar();
+}
+
+void KisPaintopBox::setStampToolTip(KisPaintOpPresetSP source)
+{
+    KisPaintOpPresetSP stamp = m_resourceProvider->currentPreset();
+    if (!source || !stamp || !stamp->settings() || !source->settings()) return;
+    const QString tip = source->settings()->getString(QStringLiteral("brush_definition"));
+    if (tip.isEmpty()) {
+        m_viewManager->showFloatingMessage(i18n("This brush has no tip the stamp tools can use"), QIcon());
+        return;
+    }
+    stamp->settings()->setProperty(QStringLiteral("brush_definition"), tip);
+    stamp->settings()->setPaintOpSize(source->settings()->paintOpSize());
+    m_presetsEditor->readOptionSetting(stamp->settings());
+    m_presetsEditor->resourceSelected(stamp);
+    syncOptionsBar();
+}
+
+void KisPaintopBox::syncStampOptions()
+{
+    if (!m_obCloneGroup) return;
+    const bool clone = m_stampTool == CloneStampToolId;
+    const bool pattern = m_stampTool == PatternStampToolId;
+    m_obCloneGroup->setVisible(clone);
+    m_obPatternGroup->setVisible(pattern);
+    for (QWidget *w : m_obBrushOnly) {
+        w->setVisible(!clone && !pattern);
+    }
+
+    KisPaintOpPresetSP preset = m_resourceProvider->currentPreset();
+    if (!preset || !preset->settings()) return;
+    KisPaintOpSettingsSP settings = preset->settings();
+    if (clone) {
+        KisSignalsBlocker b(m_obCloneAligned, m_obCloneSample);
+        m_obCloneAligned->setChecked(!settings->getBool(CloneResetSourceKey, false));
+        m_obCloneSample->setCurrentIndex(settings->getBool(CloneFromAllLayersKey, false) ? 1 : 0);
+    }
+    if (pattern) {
+        KisSignalsBlocker b(m_obPatternAligned);
+        m_obPatternAligned->setChecked(settings->getString(ColorSourceKey) != QLatin1String("pattern"));
     }
 }
 
