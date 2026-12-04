@@ -260,6 +260,12 @@
         <file>light_layer_row_folder.svg</file>
         <file>dark_layer_row_mask_link.svg</file>
         <file>light_layer_row_mask_link.svg</file>
+        <file>dark_layer_row_fx.svg</file>
+        <file>light_layer_row_fx.svg</file>
+        <file>dark_layer_row_fx_expanded.svg</file>
+        <file>light_layer_row_fx_expanded.svg</file>
+        <file>dark_layer_row_fx_collapsed.svg</file>
+        <file>light_layer_row_fx_collapsed.svg</file>
         <file>dark_layer_row_collapsed.svg</file>
         <file>light_layer_row_collapsed.svg</file>
         <file>dark_layer_row_expanded.svg</file>

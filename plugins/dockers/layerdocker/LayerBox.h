@@ -128,6 +128,19 @@ private Q_SLOTS:
     // ImageStudio: the right-click menu and the panel menu (≡), laid out
     // like the classic desktop editor; Krita's own items go under "More".
     void fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelIndex &index);
+    // ImageStudio: the classic editor's right-click menus
+    void fillLayerRowMenu(QMenu *menu, const QModelIndex &index);
+    void fillThumbnailMenu(QMenu *menu);
+    QAction *addBlendingOptionsAction(QMenu *menu);
+    void addColorLabelActions(QMenu *menu);
+    bool isBackgroundLayer(KisNodeSP node) const;
+    void layerFromBackground();
+    void mergeVisible();
+    void clearLayerStyle();
+    void collapseAllGroups();
+    void setThumbnailChoice(int size, bool hidden);
+    void setThumbnailClipToDocument(bool document);
+    bool eventFilter(QObject *watched, QEvent *event) override;
     QAction *addProxyAction(QMenu *menu, const QString &text, const QString &actionId);
     QAction *addPlannedAction(QMenu *menu, const QString &text);
     void showPanelOptions();

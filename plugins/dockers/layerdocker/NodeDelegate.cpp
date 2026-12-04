@@ -101,13 +101,22 @@ NodeDelegate::~NodeDelegate()
     delete d;
 }
 
+// ImageStudio: effects stack metrics (logical px)
+static constexpr int FX_ROW_H = 18;     // one line of the stack
+static constexpr int FX_EYE = 14;       // eye of an effects line
+static constexpr int FX_INDENT = 18;    // effects are indented under "Effects"
+static constexpr int FX_BADGE_W = 32;   // fx glyph and chevron at the row's right
+
 QSize NodeDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     KisNodeViewColorScheme scm;
+    // ImageStudio: an open effects stack makes the row taller, in every
+    // column, so the eye column keeps the same height
+    const int height = d->rowHeight + effectsRowCount(index) * FX_ROW_H;
     if (index.column() == NodeView::VISIBILITY_COL) {
-        return QSize(scm.visibilityColumnWidth(), d->rowHeight);
+        return QSize(scm.visibilityColumnWidth(), height);
     }
-    return QSize(option.rect.width(), d->rowHeight);
+    return QSize(option.rect.width(), height);
 }
 
 static constexpr int ROW_GAP = 2;
@@ -118,7 +127,8 @@ static constexpr int ROW_GAP = 2;
 static constexpr int GROUP_ARROW_W = 18;
 static constexpr int GROUP_FOLDER_W = 22;
 static constexpr int ROW_ICON_SIZE = 16;
-static constexpr int MASK_LINK_W = 14;
+static constexpr int MASK_LINK_W = 22;
+static constexpr int MASK_LINK_ICON = 20; // chain about the thumbnail's height, like the classic editor
 
 // a rect \p offset pixels from the start of the row (left, or right in RTL)
 static QRect rowRect(const QStyleOptionViewItem &option, int offset, int width, int top, int height)
@@ -147,7 +157,10 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
     p->save();
 
     {
-        QStyleOptionViewItem option = getOptions(o, index);
+        QStyleOptionViewItem fullOption = getOptions(o, index);
+        // ImageStudio: the layer's own row; an open effects stack is drawn
+        // in the rest of the item's height
+        QStyleOptionViewItem option = mainRowOption(fullOption);
         QStyle *style = option.widget ? option.widget->style() : QApplication::style();
 
         // ImageStudio: each layer row is a light gray tile with a small dark
@@ -157,8 +170,8 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
             const QColor gap = pal.color(QPalette::Window).darker(135);
             const QColor tile = KisPaintingTweaks::blendColors(pal.color(QPalette::Text),
                                                                pal.color(QPalette::Window), 0.10);
-            p->fillRect(option.rect, gap);
-            p->fillRect(option.rect.adjusted(0, 0, 0, -ROW_GAP), tile);
+            p->fillRect(fullOption.rect, gap);
+            p->fillRect(fullOption.rect.adjusted(0, 0, 0, -ROW_GAP), tile);
         }
         {
             QStyleOptionViewItem highlight = option;
@@ -173,7 +186,7 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
         drawFrame(p, option, index);
 
         if (index.column() == NodeView::SELECTED_COL) {
-            drawSelectedButton(p, o, index, style);
+            drawSelectedButton(p, option, index, style);
         } else if (index.column() == NodeView::VISIBILITY_COL) {
             drawVisibilityIcon(p, option, index); // TODO hide when dragging
         } else {
@@ -182,14 +195,174 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
             drawThumbnail(p, option, index);
             drawText(p, option, index); // BUG: Creating group moves things around (RTL-layout alignment)
             drawIcons(p, option, index);
+            drawFxBadge(p, option, index);
             drawDecoration(p, option, index);
             drawExpandButton(p, option, index);
             drawAnimatedDecoration(p, option, index);
 
             drawProgressBar(p, option, index);
+            drawEffects(p, fullOption, index);
         }
     }
     p->restore();
+}
+
+bool NodeDelegate::isThumbnailAt(const QStyleOptionViewItem &option, const QModelIndex &index, const QPoint &pos) const
+{
+    if (isGroupRow(index)) return false;
+    const QRect rc = thumbnailClickRect(mainRowOption(option), index);
+    return rc.isValid() && rc.contains(pos);
+}
+
+int NodeDelegate::effectsRowCount(const QModelIndex &index) const
+{
+    const QVariantList effects = index.data(KisNodeModel::LayerEffectsRole).toList();
+    if (effects.isEmpty() || !index.data(KisNodeModel::LayerEffectsExpandedRole).toBool()) return 0;
+    return 1 + effects.size();
+}
+
+QStyleOptionViewItem NodeDelegate::mainRowOption(const QStyleOptionViewItem &option) const
+{
+    QStyleOptionViewItem main = option;
+    main.rect.setHeight(qMin(option.rect.height(), d->rowHeight));
+    return main;
+}
+
+QRect NodeDelegate::fxBadgeRect(const QStyleOptionViewItem &mainOption, const QModelIndex &index) const
+{
+    if (index.data(KisNodeModel::LayerEffectsRole).toList().isEmpty()) return QRect();
+    QRect rc(0, mainOption.rect.top(), FX_BADGE_W, d->rowHeight - ROW_GAP);
+    if (mainOption.direction == Qt::RightToLeft) {
+        rc.moveLeft(mainOption.rect.left());
+    } else {
+        rc.moveRight(mainOption.rect.right());
+    }
+    return rc;
+}
+
+void NodeDelegate::drawFxBadge(QPainter *p, const QStyleOptionViewItem &mainOption, const QModelIndex &index) const
+{
+    const QRect rc = fxBadgeRect(mainOption, index);
+    if (!rc.isValid()) return;
+    const bool open = index.data(KisNodeModel::LayerEffectsExpandedRole).toBool();
+    const QIcon fx = KisIconUtils::loadIcon("layer_row_fx");
+    const QIcon chevron = KisIconUtils::loadIcon(open ? "layer_row_fx_expanded" : "layer_row_fx_collapsed");
+    const int cy = rc.center().y();
+    p->drawPixmap(QRect(rc.left() + 2, cy - 7, 16, 16), fx.pixmap(16, 16));
+    p->drawPixmap(QRect(rc.left() + 18, cy - 5, 12, 12), chevron.pixmap(12, 12));
+}
+
+QRect NodeDelegate::effectEyeRect(const QStyleOptionViewItem &option, const QModelIndex &index, int row) const
+{
+    // under the thumbnail, like the classic editor; effects one step in
+    const QStyleOptionViewItem main = mainRowOption(option);
+    const QRect thumb = thumbnailClickRect(main, index);
+    const int indent = row == 0 ? 0 : FX_INDENT;
+    const int top = option.rect.top() + d->rowHeight + row * FX_ROW_H;
+    QRect rc(0, top, FX_EYE + 4, FX_ROW_H);
+    if (option.direction == Qt::RightToLeft) {
+        rc.moveRight(thumb.right() - 2 - indent);
+    } else {
+        rc.moveLeft(thumb.left() + 2 + indent);
+    }
+    return rc;
+}
+
+void NodeDelegate::drawEffects(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    const int rows = effectsRowCount(index);
+    if (!rows) return;
+
+    const QVariantList effects = index.data(KisNodeModel::LayerEffectsRole).toList();
+    const bool styleOn = index.data(KisNodeModel::LayerEffectsEnabledRole).toBool();
+
+    // the stack joins its layer's tile without the gap between rows
+    {
+        const QPalette &pal = option.palette;
+        const QColor tile = KisPaintingTweaks::blendColors(pal.color(QPalette::Text),
+                                                           pal.color(QPalette::Window), 0.10);
+        p->fillRect(QRect(option.rect.left(), option.rect.top() + d->rowHeight - ROW_GAP,
+                          option.rect.width(), ROW_GAP), tile);
+    }
+
+    const QIcon eye = KisIconUtils::loadIcon("layer_visible");
+    QFont f = option.font;
+    p->setFont(f);
+    const QColor text = option.palette.color(QPalette::Text);
+    QColor dim = text;
+    dim.setAlphaF(0.45);
+
+    for (int row = 0; row < rows; ++row) {
+        const QRect eyeRect = effectEyeRect(option, index, row);
+        bool on;
+        QString name;
+        if (row == 0) {
+            on = styleOn;
+            name = i18n("Effects");
+        } else {
+            const QVariantMap m = effects[row - 1].toMap();
+            on = styleOn && m.value("enabled").toBool();
+            name = m.value("name").toString();
+        }
+        if (on) {
+            p->drawPixmap(QRect(eyeRect.left() + 2, eyeRect.center().y() - FX_EYE / 2 + 1, FX_EYE, FX_EYE),
+                          eye.pixmap(FX_EYE, FX_EYE));
+        }
+        QRect textRect(eyeRect.right() + 4, eyeRect.top(), option.rect.right() - eyeRect.right() - 4, FX_ROW_H);
+        if (option.direction == Qt::RightToLeft) {
+            textRect = QRect(option.rect.left(), eyeRect.top(), eyeRect.left() - 4 - option.rect.left(), FX_ROW_H);
+        }
+        p->setPen(on || row == 0 ? text : dim);
+        p->drawText(textRect, Qt::AlignVCenter | (option.direction == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft), name);
+    }
+}
+
+bool NodeDelegate::effectsEditorEvent(QMouseEvent *mouseEvent, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index)
+{
+    const QPoint pos = mouseEvent->pos();
+    const QStyleOptionViewItem main = mainRowOption(option);
+
+    // the fx badge opens and closes the stack
+    const QRect badge = fxBadgeRect(main, index);
+    if (badge.isValid() && badge.contains(pos)) {
+        if (mouseEvent->type() == QEvent::MouseButtonDblClick) {
+            // double-click on fx opens the Layer Style dialog, like the classic editor
+            d->view->setCurrentIndex(index);
+            Q_EMIT sigOpenLayerStyle();
+            return true;
+        }
+        const bool open = index.data(KisNodeModel::LayerEffectsExpandedRole).toBool();
+        model->setData(index, !open, KisNodeModel::LayerEffectsExpandedRole);
+        Q_EMIT sizeHintChanged(index);
+        return true;
+    }
+
+    const int rows = effectsRowCount(index);
+    if (!rows || pos.y() < option.rect.top() + d->rowHeight) return false;
+
+    const int row = (pos.y() - option.rect.top() - d->rowHeight) / FX_ROW_H;
+    if (row < 0 || row >= rows) return true;
+
+    if (effectEyeRect(option, index, row).contains(pos) && mouseEvent->type() == QEvent::MouseButtonPress) {
+        if (row == 0) {
+            const bool on = index.data(KisNodeModel::LayerEffectsEnabledRole).toBool();
+            model->setData(index, !on, KisNodeModel::LayerEffectsEnabledRole);
+        } else {
+            const QVariantMap m = index.data(KisNodeModel::LayerEffectsRole).toList().value(row - 1).toMap();
+            QVariantMap change;
+            change["key"] = m.value("key");
+            change["enabled"] = !m.value("enabled").toBool();
+            model->setData(index, change, KisNodeModel::LayerEffectEnabledRole);
+        }
+        return true;
+    }
+
+    // elsewhere on the stack: select the layer; double-click opens its style
+    d->view->setCurrentIndex(index);
+    if (mouseEvent->type() == QEvent::MouseButtonDblClick) {
+        Q_EMIT sigOpenLayerStyle();
+    }
+    return true;
 }
 
 void NodeDelegate::drawBranches(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -210,6 +383,8 @@ void NodeDelegate::drawBranches(QPainter *p, const QStyleOptionViewItem &option,
         if (d->view->selectionModel() && d->view->selectionModel()->isSelected(index)) {
             QStyleOptionViewItem highlight = option;
             highlight.rect = tileRect;
+            // ImageStudio: not over the layer's effects stack
+            highlight.rect.setHeight(qMin(tileRect.height(), d->rowHeight - ROW_GAP));
             highlight.state |= QStyle::State_Selected;
             highlight.showDecorationSelected = true;
             QStyle *style = option.widget ? option.widget->style() : QApplication::style();
@@ -297,6 +472,8 @@ QRect NodeDelegate::thumbnailClickRect(const QStyleOptionViewItem &option, const
 QRect NodeDelegate::maskThumbnailClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     if (!index.data(KisNodeModel::InlineMaskRole).toBool()) return QRect();
+    // "No Thumbnails": no mask thumbnail either
+    if (KisNodeViewColorScheme::instance()->thumbnailWidth() <= 0) return QRect();
 
     const int thumbEnd = isGroupRow(index) ? GROUP_ARROW_W + GROUP_FOLDER_W : d->thumbnailGeometry.width();
     return rowRect(option, thumbEnd + MASK_LINK_W, d->thumbnailGeometry.width(),
@@ -384,7 +561,7 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
     if (isGroupRow(index)) {
         // ImageStudio: a group shows a folder, not a thumbnail
         drawRowIcon("layer_row_folder", thumbRect, ROW_ICON_SIZE);
-    } else {
+    } else if (KisNodeViewColorScheme::instance()->thumbnailWidth() > 0) {
         const int thumbSizeHighRes = KisNodeViewColorScheme::instance()->thumbnailWidth()*devicePixelRatio;
         QImage img = index.data(int(KisNodeModel::BeginThumbnailRole) + thumbSizeHighRes).value<QImage>();
         drawImage(img, thumbRect, isActiveRow && !maskIsActive);
@@ -399,7 +576,7 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
         } else {
             link.moveRight(maskRect.left() - 1);
         }
-        drawRowIcon("layer_row_mask_link", link, 12);
+        drawRowIcon("layer_row_mask_link", link, qMin(MASK_LINK_ICON, link.height()));
 
         QImage maskImg = index.data(KisNodeModel::InlineMaskThumbnailRole).value<QImage>();
         drawImage(maskImg, maskRect, isActiveRow && maskIsActive);
@@ -420,10 +597,12 @@ QRect NodeDelegate::iconsRect(const QStyleOptionViewItem &option, const QModelIn
     // Move to current index
     fitRect.moveTop(option.rect.topLeft().y());
     // Move to correct location.
+    // ImageStudio: the fx badge sits at the very end of the row
+    const int badge = index.data(KisNodeModel::LayerEffectsRole).toList().isEmpty() ? 0 : FX_BADGE_W;
     if (option.direction == Qt::RightToLeft) {
-        fitRect.moveLeft(option.rect.topLeft().x());
+        fitRect.moveLeft(option.rect.topLeft().x() + badge);
     } else {
-        fitRect.moveRight(option.rect.topRight().x());
+        fitRect.moveRight(option.rect.topRight().x() - badge);
     }
 
     return fitRect;
@@ -1151,8 +1330,26 @@ NodeDelegate::Private::propForMousePos(const QModelIndex &index, const QPoint &m
     return boost::none;
 }
 
-bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index)
+bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &fullOption, const QModelIndex &index)
 {
+    // ImageStudio: the effects stack under the row and the fx badge
+    if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) &&
+        index.column() != NodeView::VISIBILITY_COL && index.column() != NodeView::SELECTED_COL) {
+        QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
+        if ((mouseEvent->button() == Qt::LeftButton) &&
+            effectsEditorEvent(mouseEvent, model, fullOption, index)) {
+            return true;
+        }
+    }
+    const QStyleOptionViewItem option = mainRowOption(fullOption);
+    if (event->type() != QEvent::ToolTip && (event->type() == QEvent::MouseButtonPress ||
+        event->type() == QEvent::MouseButtonDblClick || event->type() == QEvent::MouseButtonRelease)) {
+        QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
+        if (!option.rect.contains(mouseEvent->pos())) {
+            return false;
+        }
+    }
+
     //Explicitly handle mouse release events
     if (event->type() == QEvent::MouseButtonRelease &&index.flags() & Qt::ItemIsEnabled)  {
         //For some reason qt5 doesn't give us which button was released, From my testing i couldn't get a release event on rmb, so we assume that it's lmb

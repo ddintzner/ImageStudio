@@ -47,6 +47,10 @@
 #include "kis_signal_auto_connection.h"
 #include "kis_signal_compressor.h"
 #include "KisLayerThumbnailCache.h"
+#include "KisLayerEffectsList.h"
+#include "kis_psd_layer_style.h"
+#include "commands_new/kis_set_layer_style_command.h"
+#include "kis_processing_applicator.h"
 
 
 struct KisNodeModel::Private
@@ -674,6 +678,26 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
         return bool(mask && m_d->nodeSelectionAdapter &&
                     m_d->nodeSelectionAdapter->activeNode() == mask);
     }
+    case LayerEffectsRole: {
+        QVariantList list;
+        KisLayer *layer = qobject_cast<KisLayer*>(node.data());
+        if (!layer || !layer->layerStyle()) return list;
+        Q_FOREACH (const KisLayerEffectEntry &e, KisLayerEffectsList::entries(layer->layerStyle())) {
+            QVariantMap m;
+            m["key"] = e.key;
+            m["name"] = e.name;
+            m["enabled"] = e.enabled;
+            list << m;
+        }
+        return list;
+    }
+    case LayerEffectsExpandedRole: {
+        return !node->property("imagestudioEffectsCollapsed").toBool();
+    }
+    case LayerEffectsEnabledRole: {
+        KisLayer *layer = qobject_cast<KisLayer*>(node.data());
+        return bool(layer && layer->layerStyle() && layer->layerStyle()->isEnabled());
+    }
     case InlineMaskThumbnailRole: {
         KisNodeSP mask = inlineMaskOf(node);
         if (!mask || !belongsToIsolatedGroup(mask) || !mask->graphListener()) {
@@ -744,6 +768,41 @@ bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int 
     if (role == KisNodeModel::DropEnabled) {
         const QMimeData *mimeData = static_cast<const QMimeData*>(value.value<void*>());
         setDropEnabled(mimeData);
+        return true;
+    }
+
+    if (role == KisNodeModel::LayerEffectsExpandedRole) {
+        if (!m_d->dummiesFacade || !index.isValid()) return false;
+        KisNodeSP node = nodeFromIndex(index);
+        if (!node) return false;
+        // a view state, kept on the node for this session (not saved)
+        node->setProperty("imagestudioEffectsCollapsed", !value.toBool());
+        Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
+        return true;
+    }
+
+    if (role == KisNodeModel::LayerEffectsEnabledRole || role == KisNodeModel::LayerEffectEnabledRole) {
+        // ImageStudio: the eyes of the effects stack under a layer; each
+        // click is one undoable change of the layer style
+        if (!m_d->dummiesFacade || !index.isValid()) return false;
+        KisLayerSP layer = qobject_cast<KisLayer*>(nodeFromIndex(index).data());
+        KisImageSP image = m_d->image;
+        if (!layer || !layer->layerStyle() || !image) return false;
+
+        KisPSDLayerStyleSP oldStyle = layer->layerStyle();
+        KisPSDLayerStyleSP newStyle = oldStyle->clone().dynamicCast<KisPSDLayerStyle>();
+        if (!newStyle) return false;
+
+        if (role == KisNodeModel::LayerEffectsEnabledRole) {
+            newStyle->setEnabled(value.toBool());
+        } else {
+            const QVariantMap m = value.toMap();
+            if (!KisLayerEffectsList::setEnabled(newStyle, m.value("key").toString(), m.value("enabled").toBool())) {
+                return false;
+            }
+        }
+        KisProcessingApplicator::runSingleCommandStroke(image, new KisSetLayerStyleCommand(layer, oldStyle, newStyle));
+        Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
         return true;
     }
 

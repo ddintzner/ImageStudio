@@ -8,6 +8,8 @@
 #define KIS_DOCUMENT_SECTION_DELEGATE_H
 
 #include <QAbstractItemDelegate>
+#include <QStyleOptionViewItem>
+class QMouseEvent;
 class NodeView;
 
 class KisNodeModel;
@@ -40,8 +42,14 @@ public:
 
     void slotUpdateIcon();
 
+public:
+    /// ImageStudio: true if \p pos is on the layer thumbnail of \p index's row
+    bool isThumbnailAt(const QStyleOptionViewItem &option, const QModelIndex &index, const QPoint &pos) const;
+
 Q_SIGNALS:
     void resetVisibilityStasis();
+    /// ImageStudio: double-click on the fx badge or the effects stack
+    void sigOpenLayerStyle();
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -63,6 +71,15 @@ private:
     QRect maskThumbnailClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;
     /// ImageStudio: everything before the layer name (arrow, thumbnail or folder, mask)
     QRect leadingRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;
+
+    // ImageStudio: the layer's effects stack, drawn under its row
+    int effectsRowCount(const QModelIndex &index) const;
+    QStyleOptionViewItem mainRowOption(const QStyleOptionViewItem &option) const;
+    QRect fxBadgeRect(const QStyleOptionViewItem &mainOption, const QModelIndex &index) const;
+    QRect effectEyeRect(const QStyleOptionViewItem &option, const QModelIndex &index, int row) const;
+    void drawFxBadge(QPainter *p, const QStyleOptionViewItem &mainOption, const QModelIndex &index) const;
+    void drawEffects(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const;
+    bool effectsEditorEvent(QMouseEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index);
     void drawThumbnail(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const;
 
     QRect iconsRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;

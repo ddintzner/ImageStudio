@@ -81,6 +81,11 @@ int KisNodeViewColorScheme::visibilityMargin() const
 int KisNodeViewColorScheme::thumbnailSize() const
 {
     KisConfig cfg(true);
+    // ImageStudio: "No Thumbnails" (thumbnail right-click menu) keeps rows
+    // at the height of their icons
+    if (cfg.readEntry("ImageStudioLayerThumbnailsHidden", false)) {
+        return 16;
+    }
     // ImageStudio: the classic editor's rows top out at about 57px, so older
     // saved sizes from Krita's 20-80 slider are clamped to the new range
     return qBound(16, cfg.layerThumbnailSize(false), 48);
@@ -186,6 +191,9 @@ qreal KisNodeViewColorScheme::thumbnailAspectRatio()
 
 int KisNodeViewColorScheme::thumbnailWidth() const
 {
+    if (KisConfig(true).readEntry("ImageStudioLayerThumbnailsHidden", false)) {
+        return 0;
+    }
     const int height = thumbnailSize();
     const int maxWidth = qMax(100, height * 5 / 3);
     return qMin(maxWidth, qRound(height * qBound(1.0, s_thumbnailAspectRatio, 4.0)));
