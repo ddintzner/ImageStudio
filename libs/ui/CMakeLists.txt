@@ -81,6 +81,7 @@ set(kritaui_LIB_SRCS
     dialogs/KisProofingConfigModel.cpp
     dialogs/KisFrameRateLimitModel.cpp
     dialogs/KisDlgCreateNewDocument.cpp
+    dialogs/KisDlgLoadSaveSelection.cpp
     dialogs/KisNewDocumentDialog.cpp
     dialogs/KisNewDocumentDialog_create.cpp
 

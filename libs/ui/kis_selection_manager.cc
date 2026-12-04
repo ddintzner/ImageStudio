@@ -71,6 +71,7 @@
 #include "kis_figure_painting_tool_helper.h"
 #include "KisView.h"
 #include "dialogs/kis_dlg_stroke_selection_properties.h"
+#include "dialogs/KisDlgLoadSaveSelection.h"
 
 #include "actions/kis_selection_action_factories.h"
 #include "actions/KisPasteActionFactories.h"
@@ -134,6 +135,12 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
 
     m_reselect = actionManager->createAction("reselect");
     connect(m_reselect, SIGNAL(triggered()), this, SLOT(reselect()));
+
+    // Select > Load Selection / Save Selection (document alpha channels)
+    action = actionManager->createAction("is_load_selection");
+    connect(action, &QAction::triggered, this, [this]() { KisLoadSaveSelection::loadSelection(m_view); });
+    action = actionManager->createAction("is_save_selection");
+    connect(action, &QAction::triggered, this, [this]() { KisLoadSaveSelection::saveSelection(m_view); });
 
     m_invert = actionManager->createAction("invert_selection");
     m_invert->setOperationID("invertselection");

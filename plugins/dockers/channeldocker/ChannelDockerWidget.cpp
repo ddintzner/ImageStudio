@@ -45,6 +45,8 @@
 #include <kis_sequential_iterator.h>
 #include <tool/kis_selection_tool_helper.h>
 #include <KisSelectionTags.h>
+#include <KisAlphaChannels.h>
+#include <dialogs/KisDlgLoadSaveSelection.h>
 
 namespace {
 constexpr int ROW_HEIGHT = 56;
@@ -238,6 +240,7 @@ void ChannelDockerWidget::setCanvas(KisCanvas2 * canvas)
         m_imageConnections.addConnection(image.data(), SIGNAL(sigLayersChangedAsync()), &m_refreshCompressor, SLOT(start()));
         m_imageConnections.addConnection(image.data(), SIGNAL(sigNodeChanged(KisNodeSP)), &m_refreshCompressor, SLOT(start()));
         m_imageConnections.addConnection(image.data(), SIGNAL(sigRemoveNodeAsync(KisNodeSP)), &m_refreshCompressor, SLOT(start()));
+        m_imageConnections.addConnection(image.data(), SIGNAL(sigNodeAddedAsync(KisNodeSP, KisNodeAdditionFlags)), &m_refreshCompressor, SLOT(start()));
     }
     m_selectedRow = -1;
     refreshRows();
@@ -343,24 +346,22 @@ void ChannelDockerWidget::refreshRows()
             rows << r;
         }
 
-        // saved selections (selection masks) act as alpha channels
-        KisLayerUtils::recursiveApplyNodes(KisNodeSP(root), [&](KisNodeSP node) {
-            if (KisSelectionMask *mask = dynamic_cast<KisSelectionMask *>(node.data())) {
-                Row r;
-                r.type = Row::Alpha;
-                r.mask = node;
-                r.name = node->name();
-                r.shortcut = key <= 9 ? i18n("Ctrl+%1", key) : QString();
-                ++key;
-                if (KisSelectionSP sel = mask->selection()) {
-                    const QSize s = m_model->thumbnailSizeLimit();
-                    r.thumbnail = sel->pixelSelection()->createThumbnailUncached(s.width(), s.height(), image->bounds());
-                }
-                r.visible = node->visible();
-                r.active = node->visible() && mask->active();
-                rows << r;
+        // saved selections: the document's alpha channels
+        Q_FOREACH (KisSelectionMaskSP mask, KisAlphaChannels::channels(image)) {
+            Row r;
+            r.type = Row::Alpha;
+            r.mask = KisNodeSP(mask);
+            r.name = mask->name();
+            r.shortcut = key <= 9 ? i18n("Ctrl+%1", key) : QString();
+            ++key;
+            if (KisSelectionSP sel = mask->selection()) {
+                const QSize s = m_model->thumbnailSizeLimit();
+                r.thumbnail = sel->pixelSelection()->createThumbnailUncached(s.width(), s.height(), image->bounds());
             }
-        });
+            r.visible = mask->visible();
+            r.active = r.visible;
+            rows << r;
+        }
     }
 
     if (m_selectedRow >= rows.size()) m_selectedRow = -1;
@@ -408,7 +409,12 @@ void ChannelDockerWidget::rowClicked(int row, bool onEye, Qt::KeyboardModifiers 
     }
 
     if (modifiers & Qt::ControlModifier) {
-        loadAsSelection(row);
+        // Ctrl loads, Ctrl+Shift adds, Ctrl+Alt subtracts, Ctrl+Alt+Shift intersects
+        const bool shift = modifiers & Qt::ShiftModifier;
+        const bool alt = modifiers & Qt::AltModifier;
+        loadAsSelection(row, shift && alt ? SELECTION_INTERSECT
+                             : alt ? SELECTION_SUBTRACT
+                             : shift ? SELECTION_ADD : SELECTION_REPLACE);
         return;
     }
 
@@ -418,8 +424,6 @@ void ChannelDockerWidget::rowClicked(int row, bool onEye, Qt::KeyboardModifiers 
         if (onEye) {
             KisNodeSP mask = r.mask;
             mask->setVisible(!mask->visible());
-        } else if (m_canvas) {
-            m_canvas->viewManager()->nodeManager()->slotNonUiActivatedNode(r.mask);
         }
         refreshRows();
         return;
@@ -439,7 +443,7 @@ void ChannelDockerWidget::rowClicked(int row, bool onEye, Qt::KeyboardModifiers 
     }
 }
 
-void ChannelDockerWidget::loadAsSelection(int row)
+void ChannelDockerWidget::loadAsSelection(int row, SelectionAction action)
 {
     if (!m_canvas || !m_canvas->image()) return;
     const QVector<Row> &rows = m_view->rows;
@@ -451,9 +455,10 @@ void ChannelDockerWidget::loadAsSelection(int row)
 
     if (r.type == Row::Alpha) {
         KisNodeSP node = r.mask;
-        KisSelectionMask *mask = dynamic_cast<KisSelectionMask *>(node.data());
-        if (!mask || !mask->selection()) return;
-        selection = new KisPixelSelection(*mask->selection()->pixelSelection());
+        KisLoadSaveSelection::loadChannel(m_canvas->viewManager(),
+                                          KisSelectionMaskSP(dynamic_cast<KisSelectionMask *>(node.data())),
+                                          action);
+        return;
     } else {
         // brightness of one channel, or of the composite image
         image->waitForDone();
@@ -478,15 +483,13 @@ void ChannelDockerWidget::loadAsSelection(int row)
     }
 
     KisSelectionToolHelper helper(m_canvas, kundo2_i18n("Load Channel as Selection"));
-    helper.selectPixelSelection(selection, SELECTION_REPLACE);
+    helper.selectPixelSelection(selection, action);
 }
 
 void ChannelDockerWidget::saveSelectionAsChannel()
 {
     if (!m_canvas) return;
-    if (KisAction *a = m_canvas->viewManager()->actionManager()->actionByName("add_new_selection_mask")) {
-        a->trigger();
-    }
+    KisLoadSaveSelection::saveSelectionToNewChannel(m_canvas->viewManager());
     m_refreshCompressor.start();
 }
 

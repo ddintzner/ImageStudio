@@ -18,6 +18,8 @@
 #include <KoColorSpace.h>
 #include <kis_iterator_ng.h>
 #include <kis_paint_device.h>
+#include <kis_pixel_selection.h>
+#include <cstring>
 
 #include <asl/kis_asl_reader_utils.h>
 #include <compression.h>
@@ -131,7 +133,8 @@ bool PSDImageData::read(QIODevice &io, KisPaintDeviceSP dev)
     return true;
 }
 
-bool PSDImageData::write(QIODevice &io, KisPaintDeviceSP dev, bool hasAlpha, psd_compression_type compressionType)
+bool PSDImageData::write(QIODevice &io, KisPaintDeviceSP dev, bool hasAlpha, psd_compression_type compressionType,
+                         const QVector<KisPixelSelectionSP> &alphaChannels)
 {
     psdwrite(io, static_cast<quint16>(compressionType));
 
@@ -163,6 +166,121 @@ bool PSDImageData::write(QIODevice &io, KisPaintDeviceSP dev, bool hasAlpha, psd
         io.seek(io.pos() + rc.height() * sizeof(quint16));
     }
 
+    // RLE row-length tables of the alpha channels follow those of the color channels
+    QVector<qint64> alphaRleOffsets;
+    for (int i = 0; i < alphaChannels.size(); i++) {
+        alphaRleOffsets << io.pos();
+        io.seek(io.pos() + rc.height() * sizeof(quint16));
+    }
+
     PsdPixelUtils::writePixelDataCommon(io, dev, rc, colorMode, channelSize, false, false, writingInfoList, compressionType);
+
+    // alpha channel planes, big endian at the image's channel depth
+    const int numPixels = rc.width() * rc.height();
+    QByteArray bytes8(numPixels, 0);
+    QByteArray plane(numPixels * channelSize, 0);
+    for (int i = 0; i < alphaChannels.size(); i++) {
+        alphaChannels[i]->readBytes(reinterpret_cast<quint8 *>(bytes8.data()), rc);
+        const quint8 *src = reinterpret_cast<const quint8 *>(bytes8.constData());
+        quint8 *dst = reinterpret_cast<quint8 *>(plane.data());
+        for (int p = 0; p < numPixels; p++) {
+            const quint8 v = src[p];
+            if (channelSize == 1) {
+                dst[p] = v;
+            } else if (channelSize == 2) {
+                qToBigEndian<quint16>(quint16(v) * 257, dst + 2 * p);
+            } else {
+                const float f = v / 255.0f;
+                quint32 u;
+                memcpy(&u, &f, sizeof(u));
+                qToBigEndian<quint32>(u, dst + 4 * p);
+            }
+        }
+        try {
+            PsdPixelUtils::writeChannelDataRLE(io, dst, channelSize, rc, -1, alphaRleOffsets[i], false);
+        } catch (...) {
+            error = "Failed to write an alpha channel";
+            return false;
+        }
+    }
     return true;
+}
+
+QVector<QByteArray> PSDImageData::readExtraChannels(QIODevice &io, const PSDHeader &header, int first)
+{
+    QVector<QByteArray> planes;
+    const int count = int(header.nChannels) - first;
+    if (count <= 0 || first < 0) return planes;
+
+    quint16 compression = 0;
+    if (!psdread(io, compression)) return planes;
+
+    const int width = header.width;
+    const int height = header.height;
+    const int channelSize = header.channelDepth / 8;
+    if (channelSize != 1 && channelSize != 2 && channelSize != 4) return planes;
+    const int rowBytes = width * channelSize;
+
+    // per channel: the row lengths (RLE) and where its data starts
+    QVector<QVector<quint32>> rowLengths(header.nChannels);
+    QVector<qint64> starts(header.nChannels);
+    if (compression == 1) {
+        for (int c = 0; c < header.nChannels; c++) {
+            rowLengths[c].resize(height);
+            for (int r = 0; r < height; r++) {
+                if (header.version == 2) {
+                    quint32 len = 0;
+                    if (!psdread(io, len)) return planes;
+                    rowLengths[c][r] = len;
+                } else {
+                    quint16 len = 0;
+                    if (!psdread(io, len)) return planes;
+                    rowLengths[c][r] = len;
+                }
+            }
+        }
+        qint64 pos = io.pos();
+        for (int c = 0; c < header.nChannels; c++) {
+            starts[c] = pos;
+            for (quint32 len : rowLengths[c]) pos += len;
+        }
+    } else if (compression == 0) {
+        const qint64 base = io.pos();
+        for (int c = 0; c < header.nChannels; c++) {
+            starts[c] = base + qint64(c) * rowBytes * height;
+        }
+    } else {
+        return planes;
+    }
+
+    for (int c = first; c < header.nChannels; c++) {
+        QByteArray plane(width * height, 0);
+        quint8 *dst = reinterpret_cast<quint8 *>(plane.data());
+        if (!io.seek(starts[c])) return QVector<QByteArray>();
+        for (int r = 0; r < height; r++) {
+            QByteArray row;
+            if (compression == 1) {
+                row = Compression::uncompress(rowBytes, io.read(rowLengths[c][r]), psd_compression_type::RLE);
+            } else {
+                row = io.read(rowBytes);
+            }
+            if (row.size() < rowBytes) return QVector<QByteArray>();
+            const quint8 *src = reinterpret_cast<const quint8 *>(row.constData());
+            quint8 *out = dst + qint64(r) * width;
+            for (int x = 0; x < width; x++) {
+                if (channelSize == 1) {
+                    out[x] = src[x];
+                } else if (channelSize == 2) {
+                    out[x] = quint8((qFromBigEndian<quint16>(src + 2 * x) + 128) / 257);
+                } else {
+                    const quint32 u = qFromBigEndian<quint32>(src + 4 * x);
+                    float f;
+                    memcpy(&f, &u, sizeof(f));
+                    out[x] = quint8(qBound(0, qRound(f * 255.0f), 255));
+                }
+            }
+        }
+        planes << plane;
+    }
+    return planes;
 }

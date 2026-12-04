@@ -28,7 +28,14 @@ public:
     virtual ~PSDImageData();
 
     bool read(QIODevice &io, KisPaintDeviceSP dev);
-    bool write(QIODevice &io, KisPaintDeviceSP dev, bool hasAlpha, psd_compression_type compressionType);
+    /// @p alphaChannels are written after the color (and transparency)
+    /// channels as the document's alpha channels
+    bool write(QIODevice &io, KisPaintDeviceSP dev, bool hasAlpha, psd_compression_type compressionType,
+               const QVector<KisPixelSelectionSP> &alphaChannels = QVector<KisPixelSelectionSP>());
+
+    /// Reads channels @p first and up of the image data section at the
+    /// current position as 8-bit planes (width * height bytes each)
+    static QVector<QByteArray> readExtraChannels(QIODevice &io, const PSDHeader &header, int first);
 
     QString error;
 

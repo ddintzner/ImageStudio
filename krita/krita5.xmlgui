@@ -514,8 +514,8 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Action name="toggle_quick_mask"/>
       <Separator/>
-      <Action name="is_planned_load_selection"/>
-      <Action name="is_planned_save_selection"/>
+      <Action name="is_load_selection"/>
+      <Action name="is_save_selection"/>
       <Separator/>
       <Menu name="select_more">
         <text>&amp;More</text>

@@ -17,6 +17,7 @@
 #include <QPointer>
 #include <kis_canvas2.h>
 #include <kis_types.h>
+#include <KisSelectionTags.h>
 #include <kis_signal_compressor.h>
 #include <kis_signal_auto_connection.h>
 
@@ -34,7 +35,8 @@ class QToolButton;
  * holds Load Channel as Selection, Save Selection as Channel, New Channel
  * and Delete Channel.
  *
- * Saved selections are Krita selection masks; the transparency channel is
+ * Saved selections are the document's alpha channels (KisAlphaChannels:
+ * inactive selection masks on the root layer); the transparency channel is
  * not listed, as in the classic editor.
  */
 class ChannelDockerWidget : public KisWidgetWithIdleTask<QWidget> {
@@ -70,7 +72,7 @@ private:
 
     void rowClicked(int row, bool onEye, Qt::KeyboardModifiers modifiers);
     void setColorChannelsVisible(const QList<int> &visibleChannels);
-    void loadAsSelection(int row);
+    void loadAsSelection(int row, SelectionAction action = SELECTION_REPLACE);
     void saveSelectionAsChannel();
     void deleteChannel();
     void fillPanelMenu();
