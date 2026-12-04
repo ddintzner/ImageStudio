@@ -27,7 +27,7 @@ namespace
 // background square is shifted by CORNER_OFFSET, the default/swap icons are
 // CORNER_ICON wide and sit over the free corners, a little outside the
 // squares, as in the classic desktop editor
-const qreal CORNER_OFFSET = 0.625;
+const qreal CORNER_OFFSET = 0.72;
 const qreal CORNER_ICON = 0.62;
 const qreal CORNER_MARGIN = 0.30;   // room each side for the icons
 const qreal CORNER_TOP = 0.18;      // room above for the swap icon
@@ -111,7 +111,7 @@ void KoToolBoxColorSwatch::cornerGeometry(QRect &fg, QRect &bg, QRect &resetZone
     // top of the foreground square; default colors on the foreground
     // square's left edge, near the bottom of the background square
     swapZone = QRect(bg.right() + 1 - icon / 2 - qRound(side * 0.06), fg.top() - qRound(side * 0.12), icon, icon);
-    resetZone = QRect(fg.left() - icon / 2 + qRound(side * 0.12), bg.bottom() + 1 - icon + qRound(side * 0.03), icon, icon);
+    resetZone = QRect(fg.left() - icon / 2, bg.bottom() + 1 - icon + qRound(side * 0.03), icon, icon);
 }
 
 void KoToolBoxColorSwatch::iconZones(QRect &resetZone, QRect &swapZone) const
