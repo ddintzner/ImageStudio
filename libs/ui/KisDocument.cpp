@@ -1921,7 +1921,7 @@ QString KisDocument::generateAutoSaveFileName(const QString & path) const
                      .arg(KisAutoSaveRecoveryDialog::autoSaveLocation())
                      .arg('/')
                      .arg(prefix)
-                     .arg("krita")
+                     .arg("imagestudio")
                      .arg(qApp->applicationPid())
                      .arg(objectName())
                      .arg(extension);

@@ -574,7 +574,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
     KConfigGroup group(KSharedConfig::openConfig(), "theme");
 #ifndef Q_OS_HAIKU
     Digikam::ThemeManager themeManager;
-    themeManager.setCurrentTheme(group.readEntry("Theme", "Krita dark"));
+    themeManager.setCurrentTheme(group.readEntry("Theme", "Dark"));
 #endif
 
     ResetStarting resetStarting(d->splashScreen, args.filenames().count()); // remove the splash when done
@@ -1205,13 +1205,15 @@ void KisApplication::checkAutosaveFiles()
     // we want to offer a restore for every one. Including a nice thumbnail!
 
     // Hidden autosave files
-    QStringList filters = QStringList() << QString(".krita-*-*-autosave.kra");
+    // ImageStudio: our untitled autosaves are named imagestudio-*; krita-*
+    // files in the same folder belong to an installed copy of Krita.
+    QStringList filters = QStringList() << QString(".imagestudio-*-*-autosave.kra");
 
     // all autosave files for our application
     QStringList autosaveFiles = dir.entryList(filters, QDir::Files | QDir::Hidden);
 
     // Visible autosave files
-    filters = QStringList() << QString("krita-*-*-autosave.kra");
+    filters = QStringList() << QString("imagestudio-*-*-autosave.kra");
     autosaveFiles += dir.entryList(filters, QDir::Files);
 
     // Allow the user to make their selection

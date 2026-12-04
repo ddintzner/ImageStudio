@@ -120,6 +120,7 @@
 #include <KisUsageLogger.h>
 #include <brushengine/kis_paintop_settings.h>
 #include "dialogs/kis_about_application.h"
+#include "dialogs/KisHelpDialogs.h"
 #include "dialogs/kis_delayed_save_dialog.h"
 #include "dialogs/kis_dlg_preferences.h"
 #include "kis_action_manager.h"
@@ -978,7 +979,7 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     }
     KConfigGroup group( KSharedConfig::openConfig(), "theme");
 #ifndef Q_OS_HAIKU
-    d->themeManager = new Digikam::ThemeManager(group.readEntry("Theme", "Krita dark"), this);
+    d->themeManager = new Digikam::ThemeManager(group.readEntry("Theme", "Dark"), this);
 #endif
     d->windowStateConfig = KSharedConfig::openConfig()->group("MainWindow");
 
@@ -1195,6 +1196,15 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     QAction *helpAction = actionCollection()->action("help_contents");
     helpAction->disconnect();
     connect(helpAction, SIGNAL(triggered()), this, SLOT(showManual()));
+
+    // ImageStudio: bug reports go to our issue tracker, not to KDE's.
+    QAction *reportBugAction = actionCollection()->action("help_report_bug");
+    if (reportBugAction) {
+        reportBugAction->disconnect();
+        connect(reportBugAction, &QAction::triggered, this, []() {
+            QDesktopServices::openUrl(QUrl("https://github.com/ddintzner/ImageStudio/issues/new"));
+        });
+    }
 
 #if 0
     //check for colliding shortcuts
@@ -3767,7 +3777,7 @@ void KisMainWindow::configChanged()
 
     KConfigGroup group( KSharedConfig::openConfig(), "theme");
 #ifndef Q_OS_HAIKU
-    d->themeManager->setCurrentTheme(group.readEntry("Theme", "Krita dark"));
+    d->themeManager->setCurrentTheme(group.readEntry("Theme", "Dark"));
 #endif
     d->actionManager()->updateGUI();
 
@@ -3925,6 +3935,17 @@ void KisMainWindow::createActions()
 
     d->undoActionsUpdateManager.reset(new KisUndoActionsUpdateManager(d->undo, d->redo));
     d->undoActionsUpdateManager->setCurrentDocument(d->activeView ? d->activeView->document() : 0);
+
+    // ImageStudio: Help menu entries that Krita does not have.
+    KisAction *whatsNew = actionManager->createAction("help_whats_new");
+    connect(whatsNew, &QAction::triggered, this, [this]() { KisHelpDialogs::showWhatsNew(this); });
+    KisAction *gpuCompatibility = actionManager->createAction("help_gpu_compatibility");
+    connect(gpuCompatibility, &QAction::triggered, this, [this]() { KisHelpDialogs::showGpuCompatibility(this); });
+    KActionMenu *aboutPlugins = new KActionMenu(i18nc("@action:inmenu Help menu", "About Plugins"), this);
+    actionCollection()->addAction("help_about_plugins", aboutPlugins);
+    connect(aboutPlugins->menu(), &QMenu::aboutToShow, this, [this, aboutPlugins]() {
+        KisHelpDialogs::populateAboutPluginsMenu(aboutPlugins->menu(), this);
+    });
 
     d->importAnimation  = actionManager->createAction("file_import_animation");
     connect(d->importAnimation, SIGNAL(triggered()), this, SLOT(importAnimation()));
@@ -4122,7 +4143,8 @@ void KisMainWindow::initializeGeometry()
 
 void KisMainWindow::showManual()
 {
-    QDesktopServices::openUrl(QUrl("https://docs.krita.org"));
+    // ImageStudio has no manual yet; F1 opens the help page in our repository.
+    QDesktopServices::openUrl(QUrl("https://github.com/ddintzner/ImageStudio/blob/main/docs/help.md"));
 }
 
 void KisMainWindow::showDockerTitleBars(bool show)

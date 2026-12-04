@@ -75,12 +75,24 @@ public:
     KActionMenu*           themeMenuAction;
 };
 
+// ImageStudio: the bundled themes were renamed from "Krita dark" etc. to
+// "Dark" etc.; map names saved by older builds to the new ones.
+static QString migrateThemeName(const QString &name)
+{
+    if (name.startsWith(QLatin1String("Krita ")) && name.length() > 6) {
+        QString n = name.mid(6);
+        n[0] = n[0].toUpper();
+        return n;
+    }
+    return name;
+}
+
 ThemeManager::ThemeManager(const QString &theme, QObject *parent)
     : QObject(parent)
     , d(new ThemeManagerPriv)
 {
     //qDebug() << "Creating theme manager with theme" << theme;
-    d->currentThemeName = theme;
+    d->currentThemeName = migrateThemeName(theme);
     populateThemeMap();
 }
 
@@ -109,14 +121,15 @@ QString ThemeManager::currentThemeName() const
     }
     if (themeName.isEmpty()) {
         //qDebug() << "\tfallback";
-        themeName = "Krita dark";
+        themeName = "Dark";
     }
     //qDebug() << "\tresult" << themeName;
     return themeName;
 }
 
-void ThemeManager::setCurrentTheme(const QString& name)
+void ThemeManager::setCurrentTheme(const QString& themeName)
 {
+    const QString name = migrateThemeName(themeName);
     //qDebug() << "setCurrentTheme();" << d->currentThemeName << "to" << name;
     d->currentThemeName = name;
 

@@ -244,4 +244,31 @@
       <statusTip/>
     </Action>
   </Actions>
+  <Actions category="Help">
+    <text>Help</text>
+    <Action name="help_whats_new">
+      <icon/>
+      <text>What's &amp;New...</text>
+      <whatsThis/>
+      <toolTip>Show what changed in this version of ImageStudio</toolTip>
+      <iconText>What's New</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="help_gpu_compatibility">
+      <icon/>
+      <text>&amp;GPU Compatibility...</text>
+      <whatsThis/>
+      <toolTip>Show the graphics processor and whether GPU acceleration is on</toolTip>
+      <iconText>GPU Compatibility</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
 </ActionCollection>

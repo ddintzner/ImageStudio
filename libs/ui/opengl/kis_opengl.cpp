@@ -354,6 +354,27 @@ QString KisOpenGL::currentDriver()
     return QString();
 }
 
+QString KisOpenGL::currentRenderer()
+{
+    initialize();
+    return openGLCheckResult ? openGLCheckResult->rendererString() : QString();
+}
+
+QString KisOpenGL::currentVendor()
+{
+    initialize();
+    return openGLCheckResult ? openGLCheckResult->vendorString() : QString();
+}
+
+QString KisOpenGL::currentGLVersion()
+{
+    initialize();
+    if (!openGLCheckResult) return QString();
+    return QString("%1.%2%3").arg(openGLCheckResult->glMajorVersion())
+                             .arg(openGLCheckResult->glMinorVersion())
+                             .arg(openGLCheckResult->isOpenGLES() ? QStringLiteral(" ES") : QString());
+}
+
 // Check whether we can allow LoD on OpenGL3 without triggering
 // all of the other 3.2 functionality.
 bool KisOpenGL::supportsLoD()
