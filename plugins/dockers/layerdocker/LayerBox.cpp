@@ -238,11 +238,11 @@ LayerBox::LayerBox()
 
     connect(m_wdgLayerBox->cmbComposite, SIGNAL(activated(int)), SLOT(slotCompositeOpChanged(int)));
 
+    // ImageStudio: like the classic editor, the New Layer button only makes
+    // a new layer (Alt-click also opens its properties). Other layer types
+    // are in the Layer menu. The menu is still filled for the docker's
+    // own layer-type list but is not attached to the button.
     m_newLayerMenu = new QMenu(this);
-    m_wdgLayerBox->bnAdd->setMenu(m_newLayerMenu);
-    // ImageStudio: a click makes a new layer; the menu of layer types opens
-    // on click-and-hold, so the button is a plain square like its neighbours
-    m_wdgLayerBox->bnAdd->setPopupMode(QToolButton::DelayedPopup);
 
     m_opLayerMenu = new QMenu(this);
     m_wdgLayerBox->bnProperties->setMenu(m_opLayerMenu);
@@ -506,14 +506,18 @@ void expandNodesRecursively(KisNodeSP root, QPointer<KisNodeFilterProxyModel> fi
 void LayerBox::slotAddLayerBnClicked()
 {
     if (m_canvas) {
-        KisNodeList nodes = m_nodeManager->selectedNodes();
-
-        if (nodes.size() == 1) {
-            KisAction *action = m_canvas->viewManager()->actionManager()->actionByName("add_new_paint_layer");
+        // ImageStudio: always a new pixel layer above the active one, even
+        // with several layers selected (Krita grouped them instead)
+        KisActionManager *actions = m_canvas->viewManager()->actionManager();
+        if (KisAction *action = actions->actionByName("add_new_paint_layer")) {
             action->trigger();
-        } else {
-            KisAction *action = m_canvas->viewManager()->actionManager()->actionByName("create_quick_group");
-            action->trigger();
+        }
+        // Alt-click: name and set up the new layer straight away, as the
+        // classic editor's New Layer dialog does
+        if (QApplication::keyboardModifiers() & Qt::AltModifier) {
+            if (KisAction *props = actions->actionByName("layer_properties")) {
+                props->trigger();
+            }
         }
     }
 }
@@ -1634,7 +1638,7 @@ void LayerBox::setupPhotoshopLayout()
     m_bnAdjustment->setMenu(m_adjustmentMenu);
     m_bnAdjustment->setPopupMode(QToolButton::InstantPopup);
     m_bnGroup = makeBarButton("layer_group", i18n("Create a new group"));
-    ui->bnAdd->setToolTip(i18n("Create a new layer (hold for more layer types)"));
+    ui->bnAdd->setToolTip(i18n("Create a new layer (Alt-click to set its name and options)"));
     ui->bnDelete->setToolTip(i18n("Delete layer"));
 
     QHBoxLayout *bottomBar = new QHBoxLayout();
