@@ -36,8 +36,12 @@ Q_SIGNALS:
      * contents of the context menu and show it.
      */
     void contextMenuRequested(const QPoint &globalPos, const QModelIndex &index);
+    /// ImageStudio: double-click on a layer's fx badge or effects stack
+    void sigOpenLayerStyle();
     void selectionChanged(const QModelIndexList &);
 public:
+    /// ImageStudio: true if \p globalPos is on the layer thumbnail of \p index's row
+    bool isThumbnailAt(const QPoint &globalPos, const QModelIndex &index) const;
 
     enum ColumnIndex {
         DEFAULT_COL = 0,

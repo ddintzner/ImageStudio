@@ -49,6 +49,7 @@ KisPaintDeviceSP canvasThumbnailSource(KisNodeSP node)
 QImage createCanvasThumbnail(KisNodeSP node, int maxSize, const QRect &canvasRect)
 {
     KisPaintDeviceSP device = canvasThumbnailSource(node);
+    // canvasRect is empty for "Clip Thumbnails to Layer Bounds"
     if (!device || canvasRect.isEmpty()) {
         return node->createPreferredThumbnail(maxSize, maxSize, Qt::KeepAspectRatio);
     }
@@ -66,7 +67,7 @@ public:
     ThumbnailsStroke(KisImageSP image, int maxSize, const QMap<KisNodeWSP, ThumbnailRecord> &cache)
         : KisIdleTaskStrokeStrategy(QLatin1String("layer-thumbnails-stroke"), kundo2_i18n("Update layer thumbnails"))
         , m_root(image->root())
-        , m_canvasRect(image->bounds())
+        , m_canvasRect(KisConfig(true).readEntry("ImageStudioLayerThumbnailClipToDocument", true) ? image->bounds() : QRect())
         , m_maxSize(maxSize)
         , m_cache(cache)
     {
@@ -163,10 +164,13 @@ void KisLayerThumbnailCache::setIdleTaskManagerImpl(KisIdleTasksManager *manager
 {
     if (manager) {
         m_d->taskGuard = manager->addIdleTaskWithGuard([this] (KisImageSP image) {
-            if (image->bounds() != m_d->canvasRect) {
-                // a resize or crop moves every layer within the canvas
+            const QRect canvasRect = KisConfig(true).readEntry("ImageStudioLayerThumbnailClipToDocument", true)
+                ? image->bounds() : QRect();
+            if (canvasRect != m_d->canvasRect) {
+                // a resize or crop moves every layer within the canvas, and
+                // the clip option changes every thumbnail
                 m_d->cache.clear();
-                m_d->canvasRect = image->bounds();
+                m_d->canvasRect = canvasRect;
             }
             ThumbnailsStroke *stroke = new ThumbnailsStroke(image, m_d->maxSize, m_d->cache);
             connect(stroke, SIGNAL(sigThumbnailGenerated(KisNodeSP, int, int, QImage)), this, SLOT(slotThumbnailGenerated(KisNodeSP, int, int, QImage)));

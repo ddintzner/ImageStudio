@@ -124,6 +124,23 @@ public:
         // ImageStudio: the thumbnail (QImage) of the layer's inline mask
         InlineMaskThumbnailRole,
 
+        // ImageStudio: the layer style's effects for the stack under the
+        // layer's row, a QVariantList of QVariantMap {key, name, enabled}
+        // (see KisLayerEffectsList). Empty when the layer has no effects.
+        LayerEffectsRole,
+
+        // ImageStudio: whether the layer style as a whole is on (the eye of
+        // the "Effects" row). Settable.
+        LayerEffectsEnabledRole,
+
+        // ImageStudio: set with QVariantMap {key, enabled} to switch one
+        // effect on or off (the eye of an effect row)
+        LayerEffectEnabledRole,
+
+        // ImageStudio: whether the effects stack under the layer is open
+        // (the fx chevron). Open by default. Settable.
+        LayerEffectsExpandedRole,
+
         /// This is to ensure that we can extend the data role in the future, since it's not possible to add a role after BeginThumbnailRole (due to "Hack")
         ReservedRole = Qt::UserRole + 99,
 

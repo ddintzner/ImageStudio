@@ -84,6 +84,7 @@ NodeView::NodeView(QWidget *parent)
     , d(new Private(this))
 {
     setItemDelegate(&d->delegate);
+    connect(&d->delegate, SIGNAL(sigOpenLayerStyle()), this, SIGNAL(sigOpenLayerStyle()));
 
     setMouseTracking(true);
     setSelectionBehavior(SelectRows);
@@ -342,6 +343,12 @@ void NodeView::contextMenuEvent(QContextMenuEvent *e)
     if (model())
         i = model()->buddy(i);
     showContextMenu(e->globalPos(), i);
+}
+
+bool NodeView::isThumbnailAt(const QPoint &globalPos, const QModelIndex &index) const
+{
+    if (!index.isValid()) return false;
+    return d->delegate.isThumbnailAt(optionForIndex(index), index, viewport()->mapFromGlobal(globalPos));
 }
 
 void NodeView::showContextMenu(const QPoint &globalPos, const QModelIndex &index)
