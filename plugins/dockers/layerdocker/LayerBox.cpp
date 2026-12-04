@@ -112,6 +112,7 @@
 #include <functional>
 #include "kis_layer_properties_icons.h"
 #include <KisMainWindow.h>
+#include "KisDeleteGroupQuestion.h"
 #include <kis_coordinates_converter.h>
 #include <KoCanvasController.h>
 #include <kconfiggroup.h>
@@ -1589,9 +1590,34 @@ void LayerBox::showPanelOptions()
 void LayerBox::slotRmClicked()
 {
     if (!m_canvas) return;
+    const bool alt = QApplication::keyboardModifiers() & Qt::AltModifier;
+    // ImageStudio: a group with layers in it asks whether its layers go too
+    // (Group Only keeps them, moved up out of the group)
+    const KisNodeList selected = m_nodeManager->selectedNodes();
+    if (!alt && selected.size() == 1 && selected.first()->inherits("KisGroupLayer")) {
+        KisNodeSP group = selected.first();
+        bool hasLayers = false;
+        for (KisNodeSP child = group->firstChild(); child && !hasLayers; child = child->nextSibling()) {
+            hasLayers = child->inherits("KisLayer");
+        }
+        if (hasLayers) {
+            switch (KisDeleteGroupQuestion::ask(this, group->name())) {
+            case KisDeleteGroupQuestion::GroupAndContents:
+                m_nodeManager->removeNode();
+                break;
+            case KisDeleteGroupQuestion::GroupOnly:
+                if (m_nodeManager->activeNode() != group) m_nodeManager->slotNonUiActivatedNode(group);
+                m_nodeManager->quickUngroup();
+                break;
+            case KisDeleteGroupQuestion::Cancel:
+                break;
+            }
+            return;
+        }
+    }
     // ImageStudio: the trash button and Delete Layer ask first, as in the
     // classic editor; Alt-click deletes straight away
-    if (!(QApplication::keyboardModifiers() & Qt::AltModifier) && !confirmDeleteLayers()) {
+    if (!alt && !confirmDeleteLayers()) {
         return;
     }
     m_nodeManager->removeNode();
