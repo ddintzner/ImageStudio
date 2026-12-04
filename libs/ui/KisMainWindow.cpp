@@ -985,6 +985,12 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     setStandardToolBarMenuEnabled(true);
     setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
     setDockNestingEnabled(true);
+    // ImageStudio: like the classic editor, a panel's tab can be dragged
+    // out of its group (to float or to join another group), and tabs can
+    // be reordered. Without GroupedDragging Qt only undocks a panel from
+    // its title bar, which is hidden while the panel is tabbed. Set before
+    // the saved window state is restored, so floating groups come back.
+    setDockOptions(dockOptions() | QMainWindow::GroupedDragging);
     new DockTabBarStyler(this);
 #ifdef Q_OS_ANDROID
     // On Android, the animations for docks and menus are not only slow, but
