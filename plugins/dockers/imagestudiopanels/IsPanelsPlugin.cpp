@@ -1,5 +1,5 @@
 /*
- * ImageStudio: registers the Info, Properties and Adjustments panels.
+ * ImageStudio: registers the Info, Properties, Adjustments and Color panels.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <QObject>
@@ -11,6 +11,7 @@
 #include <KoDockRegistry.h>
 
 #include "IsAdjustmentsDock.h"
+#include "IsColorDock.h"
 #include "IsInfoDock.h"
 #include "IsPropertiesDock.h"
 
@@ -47,6 +48,7 @@ IsPanelsPlugin::IsPanelsPlugin(QObject *parent, const QVariantList &)
     KoDockRegistry::instance()->add(new IsDockFactory<IsInfoDock>(QStringLiteral("ImageStudioInfoDocker")));
     KoDockRegistry::instance()->add(new IsDockFactory<IsPropertiesDock>(QStringLiteral("ImageStudioPropertiesDocker")));
     KoDockRegistry::instance()->add(new IsDockFactory<IsAdjustmentsDock>(QStringLiteral("ImageStudioAdjustmentsDocker")));
+    KoDockRegistry::instance()->add(new IsDockFactory<IsColorDock>(QStringLiteral("ImageStudioColorDocker")));
 }
 
 #include "IsPanelsPlugin.moc"
