@@ -12,6 +12,7 @@
 
 #include <QMap>
 #include <QWidget>
+#include <QPointer>
 #include <QList>
 
 #include <KoResource.h>
@@ -28,6 +29,7 @@
 #include "kis_signal_compressor.h"
 
 class QMenu;
+class QAction;
 class QToolButton;
 class QString;
 class QHBoxLayout;
@@ -108,6 +110,15 @@ public:
     void newOptionWidgets(const QList<QPointer<QWidget> > & optionWidgetList);
 
     KisFavoriteResourceManager *favoriteResourcesManager() { return m_favoriteResourceManager; }
+
+    /**
+     * ImageStudio: put @p picker in place of the preset chooser that the
+     * brush tip of the options bar opens. The Brushes panel plugin gives its
+     * Photoshop-style picker here; the paintop box takes ownership.
+     */
+    void setPresetPicker(QWidget *picker);
+    /// close the picker of the options bar
+    void hidePresetPicker();
 
 public Q_SLOTS:
 
@@ -214,7 +225,8 @@ private:
     QToolButton*                        m_wrapAroundButton {0};
     KisToolOptionsPopup*                m_toolOptionsPopup {0};
     KisPaintOpPresetsEditor*            m_presetsEditor {0};
-    KisPaintOpPresetsChooserPopup*      m_presetsChooserPopup {0};
+    QPointer<KisPaintOpPresetsChooserPopup> m_presetsChooserPopup;
+    QAction *m_showPresetsAction {nullptr};
     KisViewManager*                     m_viewManager {0};
     KisPopupButton*                     m_workspaceWidget {0};
     KisWidgetChooser*                   m_sliderChooser[5];

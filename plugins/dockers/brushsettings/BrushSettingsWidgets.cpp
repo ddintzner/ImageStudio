@@ -541,6 +541,16 @@ void paint(QPainter *p, Kind kind, const QRectF &rect, const QColor &color)
         p->drawLine(QPointF(10, 7), QPointF(10, 13));
         p->drawLine(QPointF(7, 10), QPointF(13, 10));
         break;
+    case Gear: {
+        p->drawEllipse(QPointF(10, 10), 2.6, 2.6);
+        p->drawEllipse(QPointF(10, 10), 5.2, 5.2);
+        for (int i = 0; i < 8; i++) {
+            const qreal a = i * M_PI / 4.0;
+            p->drawLine(QPointF(10 + 5.2 * qCos(a), 10 + 5.2 * qSin(a)),
+                        QPointF(10 + 7.4 * qCos(a), 10 + 7.4 * qSin(a)));
+        }
+        break;
+    }
     case Delete:
         p->drawLine(QPointF(4.5, 6), QPointF(15.5, 6));
         p->drawPolyline(QPolygonF({QPointF(8, 6), QPointF(8, 4), QPointF(12, 4), QPointF(12, 6)}));
