@@ -137,8 +137,8 @@ jobs:
             $log = Get-Content build-krita.log -Raw
             $network = $log -match 'RemoteDisconnected|ConnectionError|ConnectTimeout|ReadTimeout|Max retries exceeded|50[234] Server Error'
             $compiling = $log -match '\[\d+/\d+\] Building'
-            if (-not $network -or $compiling -or $attempt -ge 6) { exit $code }
-            $wait = 60 * $attempt
+            if (-not $network -or $compiling -or $attempt -ge 15) { exit $code }
+            $wait = [Math]::Min(60 * $attempt, 300)
             Write-Host "Dependency download failed with a network error (attempt $attempt). Retrying in $wait s."
             Start-Sleep -Seconds $wait
           }
