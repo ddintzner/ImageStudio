@@ -15,6 +15,7 @@
 #include <QListWidgetItem>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QTreeWidget>
 #include <QUuid>
 #include <QWidget>
