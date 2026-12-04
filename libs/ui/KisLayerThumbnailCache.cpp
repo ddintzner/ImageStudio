@@ -38,7 +38,8 @@ KisPaintDeviceSP canvasThumbnailSource(KisNodeSP node)
 {
     if (KisMask *mask = dynamic_cast<KisMask*>(node.data())) {
         KisSelectionSP selection = mask->selection();
-        return selection ? selection->projection() : KisPaintDeviceSP();
+        if (!selection) return KisPaintDeviceSP();
+        return KisPaintDeviceSP(selection->projection());
     }
     if (KisLayer *layer = dynamic_cast<KisLayer*>(node.data())) {
         return layer->original();
