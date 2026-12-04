@@ -108,8 +108,12 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
     setButtons(Ok | Cancel);
     setDefaultButton(Ok);
 
+    // ImageStudio: show the first change on the canvas at once, then at most
+    // about four previews a second while a slider is dragged. Krita waited
+    // for one second without changes (POSTPONE), so the preview seemed stuck
+    // until the user stopped and clicked somewhere else.
     m_configChangedCompressor =
-        new KisSignalCompressor(1000, KisSignalCompressor::POSTPONE, this);
+        new KisSignalCompressor(250, KisSignalCompressor::FIRST_ACTIVE, this);
     connect(m_configChangedCompressor, SIGNAL(timeout()), SIGNAL(configChanged()));
 
     QWidget *page = new QWidget(this);
