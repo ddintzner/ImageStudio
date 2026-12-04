@@ -5,6 +5,7 @@
  */
 
 #include "KoPathAnchorTool.h"
+#include "KoDocumentPathHook.h"
 
 #include <QAction>
 #include <QMetaObject>
@@ -107,8 +108,27 @@ void KoPathAnchorTool::updateHoverCursor(const QPointF &documentPoint)
     }
 }
 
+namespace {
+KoDocumentPathHook::Mode hookMode(KoPathAnchorTool::Mode mode)
+{
+    switch (mode) {
+    case KoPathAnchorTool::AddAnchor: return KoDocumentPathHook::AddAnchorMode;
+    case KoPathAnchorTool::DeleteAnchor: return KoDocumentPathHook::DeleteAnchorMode;
+    case KoPathAnchorTool::ConvertPoint: break;
+    }
+    return KoDocumentPathHook::ConvertPointMode;
+}
+}
+
 void KoPathAnchorTool::mousePressEvent(KoPointerEvent *event)
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->mousePress(canvas(), hookMode(m_mode), event);
+            return;
+        }
+    }
     m_swallowRelease = false;
 
     if (event->button() == Qt::LeftButton) {
@@ -153,6 +173,12 @@ void KoPathAnchorTool::mousePressEvent(KoPointerEvent *event)
 
 void KoPathAnchorTool::mouseMoveEvent(KoPointerEvent *event)
 {
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->mouseMove(canvas(), hookMode(m_mode), event);
+            return;
+        }
+    }
     if (m_swallowRelease) {
         event->accept();
         return;
@@ -165,6 +191,12 @@ void KoPathAnchorTool::mouseMoveEvent(KoPointerEvent *event)
 
 void KoPathAnchorTool::mouseReleaseEvent(KoPointerEvent *event)
 {
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->mouseRelease(canvas(), hookMode(m_mode), event);
+            return;
+        }
+    }
     if (m_swallowRelease) {
         m_swallowRelease = false;
         event->accept();

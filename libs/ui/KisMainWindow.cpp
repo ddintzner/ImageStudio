@@ -116,6 +116,7 @@
 #endif
 
 #include <KisScopedPerformanceLogger.h>
+#include <KisStartupTimer.h>
 #include <KisUsageLogger.h>
 #include <brushengine/kis_paintop_settings.h>
 #include "dialogs/kis_about_application.h"
@@ -895,8 +896,16 @@ static void applyImageStudioPanelLayout(QMainWindow *window)
     QStringList placed = keep;
     Q_FOREACH (const QStringList &group, groups) placed << group;
 
+    // Krita panels replaced by Photoshop-style ones: hidden wherever they
+    // are, floating or docked on any side. Krita's brush preset grid gave
+    // way to the Brushes panel (BrushesPanel), which opens from Window >
+    // Brushes as a tab beside Brush Settings.
+    const QStringList replaced = {QStringLiteral("PresetDocker")};
+
     Q_FOREACH (QDockWidget *dock, docks) {
-        if (!placed.contains(dock->objectName()) && !dock->isFloating()
+        if (replaced.contains(dock->objectName())) {
+            dock->hide();
+        } else if (!placed.contains(dock->objectName()) && !dock->isFloating()
             && window->dockWidgetArea(dock) == Qt::RightDockWidgetArea) {
             dock->hide();
         }
@@ -963,7 +972,10 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     connect(d->workspacemodel, SIGNAL(rowsInserted(QModelIndex,int,int)), this, SLOT(updateWindowMenu()));
     connect(d->workspacemodel, SIGNAL(rowsRemoved(QModelIndex,int,int)), this, SLOT(updateWindowMenu()));
 
-    d->viewManager = new KisViewManager(this, actionCollection());
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: view manager"));
+        d->viewManager = new KisViewManager(this, actionCollection());
+    }
     KConfigGroup group( KSharedConfig::openConfig(), "theme");
 #ifndef Q_OS_HAIKU
     d->themeManager = new Digikam::ThemeManager(group.readEntry("Theme", "Krita dark"), this);
@@ -991,10 +1003,16 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     connect(KisConfigNotifier::instance(), SIGNAL(configChanged()), this, SLOT(configChanged()));
 
     actionCollection()->addAssociatedWidget(this);
-    KoPluginLoader::instance()->load("Krita/ViewPlugin", KoPluginLoader::PluginsConfig(), d->viewManager, false);
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: view plugins"));
+        KoPluginLoader::instance()->load("Krita/ViewPlugin", KoPluginLoader::PluginsConfig(), d->viewManager, false);
+    }
 
     // Load the per-application plugins (Right now, only Python) We do this only once, when the first mainwindow is being created.
-    KoPluginLoader::instance()->load("Krita/ApplicationPlugin", KoPluginLoader::PluginsConfig(), qApp, true);
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: Python and its add-ons"));
+        KoPluginLoader::instance()->load("Krita/ApplicationPlugin", KoPluginLoader::PluginsConfig(), qApp, true);
+    }
 
     KoToolBoxFactory toolBoxFactory;
     QDockWidget *toolbox = createDockWidget(&toolBoxFactory);
@@ -1014,10 +1032,13 @@ KisMainWindow::KisMainWindow(QUuid uuid)
         dockwidgetActions[toolbox->toggleViewAction()->text()] = toolbox->toggleViewAction();
     }
 
-    for (KoDockFactoryBase *factory : KoDockRegistry::instance()->sortedDockWidgetFactories()) {
-        QDockWidget *dw = createDockWidget(factory);
-        if (dw) {
-            dockwidgetActions[dw->toggleViewAction()->text()] = dw->toggleViewAction();
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: all panels (slow ones listed below)"));
+        for (KoDockFactoryBase *factory : KoDockRegistry::instance()->sortedDockWidgetFactories()) {
+            QDockWidget *dw = createDockWidget(factory);
+            if (dw) {
+                dockwidgetActions[dw->toggleViewAction()->text()] = dw->toggleViewAction();
+            }
         }
     }
 
@@ -1076,8 +1097,11 @@ KisMainWindow::KisMainWindow(QUuid uuid)
 
     // Load all the actions from the tool plugins
     // ToolBoxDocker needs them when at setViewManager()
-    Q_FOREACH(KoToolFactoryBase *toolFactory, KoToolRegistry::instance()->values()) {
-        toolFactory->createActions(actionCollection());
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: tool actions"));
+        Q_FOREACH(KoToolFactoryBase *toolFactory, KoToolRegistry::instance()->values()) {
+            toolFactory->createActions(actionCollection());
+        }
     }
 
 
@@ -1101,7 +1125,10 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     d->mdiArea->setTabsClosable(true);
     d->mdiArea->setAcceptDrops(true);
 
-    themeChanged(); // updates icon styles
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: theme and icons"));
+        themeChanged(); // updates icon styles
+    }
 
     setCentralWidget(d->widgetStack);
     d->widgetStack->setCurrentIndex(0);
@@ -1113,7 +1140,10 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     d->canvasWindow = new KisCanvasWindow(this);
     actionCollection()->addAssociatedWidget(d->canvasWindow);
 
-    createActions();
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: menu actions"));
+        createActions();
+    }
 
     // the welcome screen needs to grab actions...so make sure this line goes after the createAction() so they exist
     d->welcomePage->setMainWindow(this);
@@ -1200,7 +1230,10 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     setLocalXMLFile(KoResourcePaths::locateLocal("data", "krita5.xmlgui"));
     setXMLFile(":/kxmlgui5/krita5.xmlgui");
 
-    guiFactory()->addClient(this);
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: menus and toolbars"));
+        guiFactory()->addClient(this);
+    }
     applyActionIconOverridesFromLocalXML();
     connect(guiFactory(), SIGNAL(makingChanges(bool)), SLOT(slotXmlGuiMakingChanges(bool)));
 
@@ -1225,8 +1258,11 @@ KisMainWindow::KisMainWindow(QUuid uuid)
 
     applyToolBarLayout();
 
-    d->viewManager->updateGUI();
-    d->viewManager->updateIcons();
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: update GUI and icons"));
+        d->viewManager->updateGUI();
+        d->viewManager->updateIcons();
+    }
 
     QTimer::singleShot(1000, Qt::CoarseTimer, this, SLOT(checkSanity()));
 
@@ -1295,8 +1331,10 @@ KisMainWindow::KisMainWindow(QUuid uuid)
         tabBar->installEventFilter(new TabBarFilter(d->mdiArea));
     }
 
-    applyMainWindowSettings(d->windowStateConfig);
-
+    {
+        KisStartupTimer::Scope t(QStringLiteral("Main window: restore panel layout"));
+        applyMainWindowSettings(d->windowStateConfig);
+    }
 }
 
 KisMainWindow::~KisMainWindow()
@@ -2329,8 +2367,10 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
         // after setAutoSaveSettings(), which restores the saved state, so the
         // saved state can't override it. Bump the version when the default
         // layout changes.
+        // 3: Krita's brush preset grid is hidden (Brushes panel replaces it)
         // 4: Layers, Channels and Paths get their own group again
-        const int panelLayoutVersion = 4;
+        // 5: both of the above, merged for the batched build
+        const int panelLayoutVersion = 5;
         if (d->windowStateConfig.readEntry("ImageStudioPanelLayout", 0) < panelLayoutVersion) {
             applyImageStudioPanelLayout(this);
             d->windowStateConfig.writeEntry("ImageStudioPanelLayout", panelLayoutVersion);
@@ -3149,6 +3189,7 @@ QDockWidget* KisMainWindow::createDockWidget(KoDockFactoryBase* factory)
 
     if (!d->dockWidgetsMap.contains(factory->id())) {
         KisScopedPerformanceLogger perfLog(QStringLiteral("KisMainWindow::createDockWidget(%1)").arg(factory->id()));
+        KisStartupTimer::Scope startupTimer(QStringLiteral("Panel: %1").arg(factory->id()), 20);
         dockWidget = factory->createDockWidget();
         KAcceleratorManager::setNoAccel(dockWidget);
 
@@ -3530,7 +3571,7 @@ void KisMainWindow::updateWindowMenu()
         {QString(), i18nc("@action:inmenu Window menu panel", "Actions")},
         {QStringLiteral("ImageStudioAdjustmentsDocker"), i18nc("@action:inmenu Window menu panel", "Adjustments")},
         {QStringLiteral("BrushSettings"), i18nc("@action:inmenu Window menu panel", "Brush Settings")},
-        {QStringLiteral("PresetDocker"), i18nc("@action:inmenu Window menu panel", "Brushes")},
+        {QStringLiteral("BrushesPanel"), i18nc("@action:inmenu Window menu panel", "Brushes")},
         {QStringLiteral("ChannelDocker"), i18nc("@action:inmenu Window menu panel", "Channels")},
         {QStringLiteral("TextProperties"), i18nc("@action:inmenu Window menu panel", "Character")},
         {QString(), i18nc("@action:inmenu Window menu panel", "Character Styles")},

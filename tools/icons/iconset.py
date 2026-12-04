@@ -118,11 +118,11 @@ def icon(name, label):
 
 @icon("krita_tool_move", "Move")
 def _():
-    arrow = '<path fill="C" d="M4 2v17.5l4.2-4 2.7 6.2 2.7-1.2-2.7-6.1H17Z"/>'
-    cross = '<path d="M23 17.5v11M17.5 23h11" fill="none" stroke="C" stroke-width="2"/>'
-    heads = ('<path fill="C" d="M23 15l3.2 3.6h-6.4ZM23 31l3.2-3.6h-6.4Z'
-             'M15 23l3.6-3.2v6.4ZM31 23l-3.6-3.2v6.4Z"/>')
-    return arrow + cross + heads
+    # a four-way cross with solid heads: reads as "move", not as a pointer
+    cross = '<path d="M16 7v18M7 16h18" fill="none" stroke="C" stroke-width="2.6"/>'
+    heads = ('<path fill="C" d="M16 1.5l5.5 6.5h-11ZM16 30.5l5.5-6.5h-11Z'
+             'M1.5 16l6.5-5.5v11ZM30.5 16l-6.5-5.5v11Z"/>')
+    return cross + heads
 
 
 @icon("tool_rect_selection", "Rectangular Marquee")
@@ -728,16 +728,18 @@ def _():
 
 @icon("toolbox_default_colors", "Default Colors (D)")
 def _():
-    return ('<rect x="12" y="12" width="15" height="15" fill="none" stroke="C" stroke-width="2"/>'
-            '<rect x="4" y="4" width="15" height="15" fill="C"/>')
+    # fixed black over white on every theme, as in the classic editor, with
+    # a mid-gray edge so both squares read on light and dark toolbars
+    return ('<rect x="11.5" y="11.5" width="19" height="19" fill="#ffffff" stroke="#8c8c8c" stroke-width="3"/>'
+            '<rect x="1.5" y="1.5" width="19" height="19" fill="#000000" stroke="#bdbdbd" stroke-width="3"/>')
 
 
 @icon("toolbox_swap_colors", "Swap Colors (X)")
 def _():
     # the bend sits top-right; one head points left at the foreground
     # square, the other points down at the background square
-    return ('<path d="M8 7h11a6 6 0 0 1 6 6v11" fill="none" stroke="C" stroke-width="2.2"/>'
-            '<path fill="C" d="M2.5 7 8.5 2.5v9ZM25 29.5 20.5 23.5h9Z"/>')
+    return ('<path d="M9 8h9a7 7 0 0 1 7 7v9" fill="none" stroke="C" stroke-width="3.4"/>'
+            '<path fill="C" d="M1 8 10 1v14ZM25 31l-7-9h14Z"/>')
 
 
 @icon("toolbox_quick_mask", "Quick Mask (Q)")

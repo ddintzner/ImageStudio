@@ -9,6 +9,10 @@
 #include <QByteArray>
 #include <QHash>
 #include <QList>
+#include <QPair>
+#include <QPointF>
+#include <QRectF>
+#include <QSet>
 #include <QObject>
 #include <QPainterPath>
 #include <QSize>
@@ -39,7 +43,42 @@ struct KRITAIMAGE_EXPORT KisImagePath {
     }
 };
 
+/// One anchor point of a path with its two direction points (equal to the
+/// anchor when the point has no direction line on that side)
+struct KRITAIMAGE_EXPORT KisImagePathKnot {
+    QPointF in, anchor, out;
+    bool operator==(const KisImagePathKnot &rhs) const {
+        return in == rhs.in && anchor == rhs.anchor && out == rhs.out;
+    }
+};
+
+/// One path component (subpath): its anchor points in order
+struct KRITAIMAGE_EXPORT KisImagePathComponent {
+    QList<KisImagePathKnot> knots;
+    bool closed {false};
+    bool operator==(const KisImagePathComponent &rhs) const {
+        return knots == rhs.knots && closed == rhs.closed;
+    }
+};
+
+/// Which parts of the active path the path selection tools have selected
+struct KRITAIMAGE_EXPORT KisImagePathSelection {
+    QSet<int> components;               ///< components showing their anchor points
+    QSet<QPair<int, int>> knots;        ///< (component, knot) anchors drawn solid
+    bool isEmpty() const { return components.isEmpty() && knots.isEmpty(); }
+    bool operator==(const KisImagePathSelection &rhs) const {
+        return components == rhs.components && knots == rhs.knots;
+    }
+    bool operator!=(const KisImagePathSelection &rhs) const { return !(*this == rhs); }
+};
+
 namespace KisImagePaths {
+
+/// The components of @p path as anchor points with direction points
+KRITAIMAGE_EXPORT QList<KisImagePathComponent> components(const QPainterPath &path);
+
+/// The path made of @p components
+KRITAIMAGE_EXPORT QPainterPath fromComponents(const QList<KisImagePathComponent> &components);
 
 /// Annotation type prefix; the Work Path uses "<prefix>work", saved paths "<prefix><n>"
 KRITAIMAGE_EXPORT extern const QString annotationPrefix;
@@ -50,6 +89,10 @@ KRITAIMAGE_EXPORT QList<KisImagePath> paths(KisImageSP image);
 /// Replaces all paths. With @p undoText set, the change goes on the undo stack.
 KRITAIMAGE_EXPORT void setPaths(KisImageSP image, const QList<KisImagePath> &paths,
                                 const KUndo2MagicString &undoText);
+
+/// Like setPaths, with the state to restore on undo given explicitly
+KRITAIMAGE_EXPORT void setPaths(KisImageSP image, const QList<KisImagePath> &before,
+                                const QList<KisImagePath> &paths, const KUndo2MagicString &undoText);
 
 /// PSD path records for @p path, coordinates relative to @p imageSize
 KRITAIMAGE_EXPORT QByteArray toPsdPathRecords(const QPainterPath &path, const QSize &imageSize);
@@ -73,12 +116,36 @@ public:
     /// The path the Paths panel has selected in @p image, by name ("" for none).
     /// The Pen tool adds to it; with none selected it replaces the Work Path.
     QString activePath(const KisImage *image) const { return m_active.value(image); }
-    void setActivePath(const KisImage *image, const QString &name) { m_active.insert(image, name); }
+    void setActivePath(const KisImage *image, const QString &name);
+
+    /// The anchor points the Path Selection and Direct Selection tools selected
+    KisImagePathSelection selection(const KisImage *image) const { return m_selection.value(image); }
+    void setSelection(const KisImage *image, const KisImagePathSelection &selection);
+
+    /// While a path selection tool drags, the active path as it will be when
+    /// the drag ends; the canvas shows it instead of the stored path
+    bool hasPreview(const KisImage *image) const { return m_preview.contains(image); }
+    QPainterPath preview(const KisImage *image) const { return m_preview.value(image); }
+    void setPreview(const KisImage *image, const QPainterPath &path);
+    void clearPreview(const KisImage *image);
+
+    /// The marquee a path selection tool is dragging, in image pixels (empty for none)
+    QRectF marquee(const KisImage *image) const { return m_marquee.value(image); }
+    void setMarquee(const KisImage *image, const QRectF &rect);
+
+    /// Forget everything kept for @p image (it is closing)
+    void forget(const KisImage *image);
+
 Q_SIGNALS:
     void pathsChanged(KisImage *image);
+    /// The selection or preview changed: the canvas needs repainting
+    void selectionChanged(KisImage *image);
 
 private:
     QHash<const KisImage *, QString> m_active;
+    QHash<const KisImage *, KisImagePathSelection> m_selection;
+    QHash<const KisImage *, QPainterPath> m_preview;
+    QHash<const KisImage *, QRectF> m_marquee;
 };
 
 #endif

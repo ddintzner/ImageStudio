@@ -103,7 +103,7 @@
 #include "ui_WdgLayerBox.h"
 #include "NodeView.h"
 #include "SyncButtonAndAction.h"
-#include "PopupSliderField.h"
+#include "widgets/KisPopupSliderField.h"
 #include "KisMenuStyleDontCloseOnAlt.h"
 
 // ImageStudio panel metrics: 20px icons on 32x30 buttons
@@ -1610,7 +1610,7 @@ void LayerBox::setupPhotoshopLayout()
     QLabel *fillLabel = new QLabel(i18n("Fill:"), this);
     lockRow->addWidget(fillLabel);
     lockRow->addSpacing(4);
-    m_fillOpacity = new PopupSliderField(this);
+    m_fillOpacity = new KisPopupSliderField(this);
     m_fillOpacity->setRange(0, 100, 0);
     m_fillOpacity->setSuffix(i18nc("percent sign after a number", "%"));
     m_fillOpacity->setValue(100);

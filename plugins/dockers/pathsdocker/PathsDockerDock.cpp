@@ -24,6 +24,8 @@
 
 #include <KoCanvasResourceProvider.h>
 #include <KoColor.h>
+#include <KoToolManager.h>
+#include <KoCanvasController.h>
 #include <KisViewManager.h>
 #include <KisView.h>
 #include <kis_canvas2.h>
@@ -69,7 +71,10 @@ QImage pathThumbnail(const QPainterPath &path, const QSize &imageSize, const QSi
 }
 }
 
-/// Draws the selected path on the canvas as a thin line
+/// Draws the selected path on the canvas as a thin blue line. With the Pen
+/// tool its anchor points show hollow; with the Path Selection and Direct
+/// Selection tools the selected components show their anchor points, solid
+/// when selected, with the direction lines of selected anchors.
 class PathsDecoration : public KisCanvasDecoration
 {
 public:
@@ -80,20 +85,90 @@ public:
     QPainterPath path;
 
 protected:
-    void drawDecoration(QPainter &gc, const QRectF &, const KisCoordinatesConverter *converter, KisCanvas2 *) override {
-        if (path.isEmpty()) return;
-        const QPainterPath widgetPath = converter->imageToWidgetTransform().map(path);
+    void drawDecoration(QPainter &gc, const QRectF &, const KisCoordinatesConverter *converter, KisCanvas2 *canvas) override {
+        if (!canvas) return;
+        KisImageSP image = canvas->image().toStrongRef();
+        if (!image) return;
+        KisImagePathsNotifier *notifier = KisImagePathsNotifier::instance();
+        // read the stored path here rather than waiting for the panel to
+        // refresh, so a finished drag never flashes the old outline
+        QPainterPath shown;
+        if (notifier->hasPreview(image.data())) {
+            shown = notifier->preview(image.data());
+        } else if (!path.isEmpty()) {
+            const QString active = notifier->activePath(image.data());
+            for (const KisImagePath &p : KisImagePaths::paths(image)) {
+                if (p.name == active) { shown = p.path; break; }
+            }
+        }
+        const QRectF marquee = notifier->marquee(image.data());
+        if (shown.isEmpty() && marquee.isNull()) return;
+
+        const QTransform toWidget = converter->imageToWidgetTransform();
+        const QColor blue(0x2f, 0x8c, 0xff);
         gc.save();
         gc.setRenderHint(QPainter::Antialiasing);
-        QPen under(QColor(255, 255, 255, 160), 2);
-        under.setCosmetic(true);
-        gc.setPen(under);
-        gc.setBrush(Qt::NoBrush);
-        gc.drawPath(widgetPath);
-        QPen line(QColor(0x20, 0x20, 0x20), 1);
+
+        QPen line(blue, 1);
         line.setCosmetic(true);
         gc.setPen(line);
-        gc.drawPath(widgetPath);
+        gc.setBrush(Qt::NoBrush);
+        gc.drawPath(toWidget.map(shown));
+
+        const QString tool = KoToolManager::instance()->activeToolId();
+        // the Pen and anchor point tools show every anchor; the selection
+        // tools only those of the components they selected
+        const bool anchorTool = tool == QLatin1String("PathAddAnchorTool")
+            || tool == QLatin1String("PathDeleteAnchorTool") || tool == QLatin1String("PathConvertPointTool");
+        const bool pen = tool == QLatin1String("KisToolPath");
+        const bool componentTool = tool == QLatin1String("InteractionTool");
+        const bool selecting = componentTool || tool == QLatin1String("PathTool") || anchorTool;
+        if (pen || selecting) {
+            const QList<KisImagePathComponent> comps = KisImagePaths::components(shown);
+            const KisImagePathSelection sel = notifier->selection(image.data());
+            gc.setRenderHint(QPainter::Antialiasing, false);
+            for (int c = 0; c < comps.size(); ++c) {
+                if (selecting && !anchorTool && !sel.components.contains(c)) continue;
+                const QList<KisImagePathKnot> &knots = comps[c].knots;
+                // direction lines first, so the anchors sit on top
+                for (int k = 0; k < knots.size(); ++k) {
+                    if (!sel.knots.contains(qMakePair(c, k)) || !selecting) continue;
+                    if (componentTool) continue;
+                    const QPointF a = toWidget.map(knots[k].anchor);
+                    for (const QPointF &h : {knots[k].in, knots[k].out}) {
+                        if (h == knots[k].anchor) continue;
+                        const QPointF w = toWidget.map(h);
+                        gc.setRenderHint(QPainter::Antialiasing, true);
+                        gc.setPen(line);
+                        gc.drawLine(a, w);
+                        gc.setPen(Qt::NoPen);
+                        gc.setBrush(blue);
+                        gc.drawEllipse(w, 3.0, 3.0);
+                        gc.setBrush(Qt::NoBrush);
+                        gc.setRenderHint(QPainter::Antialiasing, false);
+                    }
+                }
+                for (int k = 0; k < knots.size(); ++k) {
+                    const QPointF a = toWidget.map(knots[k].anchor);
+                    const bool solid = selecting && sel.knots.contains(qMakePair(c, k));
+                    const QRectF box(qRound(a.x()) - 3, qRound(a.y()) - 3, 6, 6);
+                    gc.setPen(QPen(blue, 1));
+                    gc.setBrush(solid ? QBrush(blue) : QBrush(Qt::white));
+                    gc.drawRect(box);
+                }
+            }
+        }
+
+        if (!marquee.isNull()) {
+            gc.setRenderHint(QPainter::Antialiasing, false);
+            QPen dash(QColor(0x20, 0x20, 0x20), 1, Qt::DashLine);
+            dash.setCosmetic(true);
+            gc.setBrush(Qt::NoBrush);
+            gc.setPen(QPen(QColor(255, 255, 255, 200), 1));
+            gc.drawPolygon(toWidget.map(QPolygonF(marquee)));
+            gc.setPen(dash);
+            gc.drawPolygon(toWidget.map(QPolygonF(marquee)));
+        }
         gc.restore();
     }
 };
@@ -258,6 +333,14 @@ PathsDockerDock::PathsDockerDock()
             if (!active.isEmpty() && paths[i].name == active) { m_selectedRow = i; break; }
         }
         refreshRows();
+    });
+
+    // anchor points follow the tool and the path selection tools' picks
+    connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::selectionChanged, this, [this](KisImage *image) {
+        if (m_canvas && m_canvas->image() && m_canvas->image().data() == image) m_canvas->updateCanvasDecorations();
+    });
+    connect(KoToolManager::instance(), &KoToolManager::changedTool, this, [this]() {
+        if (m_canvas) m_canvas->updateCanvasDecorations();
     });
 
     refreshRows();

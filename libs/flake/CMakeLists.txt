@@ -170,6 +170,7 @@ set(kritaflake_SRCS
     tools/KoPathToolFactory.cpp
     tools/KoPathAnchorTool.cpp
     tools/KoPathTool.cpp
+    tools/KoDocumentPathHook.cpp
     tools/KoPathToolSelection.cpp
     tools/KoPathToolHandle.cpp
     tools/PathToolOptionWidget.cpp

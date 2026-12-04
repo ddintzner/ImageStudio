@@ -4,20 +4,12 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "KisOptionsBarWidgets.h"
+#include "KisPopupSliderField.h"
 
-#include <QDoubleValidator>
-#include <QEvent>
-#include <QGuiApplication>
-#include <QKeyEvent>
 #include <QHBoxLayout>
-#include <QLineEdit>
-#include <QMenu>
-#include <QMouseEvent>
 #include <QPainter>
-#include <QSlider>
 #include <QStyle>
 #include <QStyleOptionToolButton>
-#include <QWidgetAction>
 #include <QtMath>
 
 QToolButton *KisOptionsBar::makeButton(QWidget *parent, const QIcon &icon, const QString &toolTip, bool checkable)
@@ -46,151 +38,75 @@ QFrame *KisOptionsBar::makeSeparator(QWidget *parent)
 
 KisOptionsBarField::KisOptionsBarField(const QString &label, const QString &suffix, QWidget *parent)
     : QWidget(parent)
-    , m_suffix(suffix)
 {
     QHBoxLayout *l = new QHBoxLayout(this);
     l->setContentsMargins(0, 0, 0, 0);
     l->setSpacing(4);
 
+    m_field = new KisPopupSliderField(this);
+    m_field->setSuffix(suffix);
+    m_field->setFieldHeight(KisOptionsBar::FieldHeight);
+    m_field->setFieldWidth(KisOptionsBar::FieldWidth);
+    m_field->setRange(m_min, m_max, m_decimals);
+
     if (!label.isEmpty()) {
         m_label = new QLabel(label, this);
-        m_label->setCursor(Qt::SizeHorCursor);
-        m_label->setToolTip(QString());
-        m_label->installEventFilter(this);
         l->addWidget(m_label);
+        m_field->setScrubLabel(m_label);
     }
+    l->addWidget(m_field);
 
-    QWidget *box = new QWidget(this);
-    QHBoxLayout *bl = new QHBoxLayout(box);
-    bl->setContentsMargins(0, 0, 0, 0);
-    bl->setSpacing(0);
-
-    m_edit = new QLineEdit(box);
-    m_edit->setFixedHeight(KisOptionsBar::ControlHeight - 2);
-    m_edit->setFixedWidth(46);
-    m_edit->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    m_edit->installEventFilter(this);
-    connect(m_edit, &QLineEdit::editingFinished, this, [this]() {
-        QString t = m_edit->text().trimmed();
-        if (!m_suffix.isEmpty() && t.endsWith(m_suffix)) t.chop(m_suffix.size());
-        bool ok = false;
-        const qreal v = t.trimmed().toDouble(&ok);
-        if (ok) commit(v);
-        else syncText();
+    QObject::connect(m_field, &KisPopupSliderField::valueChanged, this, [this](qreal v) {
+        if (m_settingValue) return;
+        // the field repeats its value when a drag ends; report changes only
+        if (qFuzzyCompare(1.0 + v, 1.0 + m_lastValue)) return;
+        m_lastValue = v;
+        if (onValueChanged) onValueChanged(v);
     });
-    bl->addWidget(m_edit);
+}
 
-    m_chevron = new QToolButton(box);
-    m_chevron->setAutoRaise(true);
-    m_chevron->setArrowType(Qt::DownArrow);
-    m_chevron->setFixedSize(16, KisOptionsBar::ControlHeight - 2);
-    m_chevron->setFocusPolicy(Qt::NoFocus);
-    connect(m_chevron, &QToolButton::clicked, this, [this]() { showSlider(); });
-    bl->addWidget(m_chevron);
-
-    l->addWidget(box);
-    syncText();
+qreal KisOptionsBarField::value() const
+{
+    return m_field->value();
 }
 
 void KisOptionsBarField::setRange(qreal min, qreal max)
 {
     m_min = min;
     m_max = max;
-    m_value = qBound(m_min, m_value, m_max);
-    syncText();
+    m_settingValue = true;
+    m_field->setRange(m_min, m_max, m_decimals);
+    m_settingValue = false;
+    m_lastValue = m_field->value();
 }
 
 void KisOptionsBarField::setDecimals(int decimals)
 {
     m_decimals = decimals;
-    syncText();
+    setRange(m_min, m_max);
 }
 
 void KisOptionsBarField::setValue(qreal value)
 {
-    m_value = qBound(m_min, value, m_max);
-    syncText();
+    m_settingValue = true;
+    m_field->setValue(value);
+    m_settingValue = false;
+    m_lastValue = m_field->value();
 }
 
 void KisOptionsBarField::setFieldWidth(int px)
 {
-    m_edit->setFixedWidth(px);
+    m_field->setFieldWidth(px);
 }
 
-void KisOptionsBarField::commit(qreal value)
+void KisOptionsBarField::setChevronVisible(bool visible)
 {
-    value = qBound(m_min, value, m_max);
-    const qreal step = qPow(10.0, -m_decimals);
-    value = qRound64(value / step) * step;
-    const bool changed = !qFuzzyCompare(1.0 + value, 1.0 + m_value);
-    m_value = value;
-    syncText();
-    if (changed && onValueChanged) onValueChanged(m_value);
+    m_field->setChevronVisible(visible);
 }
 
-void KisOptionsBarField::syncText()
+void KisOptionsBarField::setScrubLabel(QLabel *label)
 {
-    if (!m_edit) return;
-    m_edit->setText(QString::number(m_value, 'f', m_decimals) + m_suffix);
-}
-
-void KisOptionsBarField::scrubBy(int dx)
-{
-    // one unit per pixel for small ranges, faster for big ones, Shift for 10x
-    const qreal range = m_max - m_min;
-    qreal step = range > 400 ? range / 400.0 : (m_decimals > 0 ? qPow(10.0, -m_decimals) : 1.0);
-    if (QGuiApplication::keyboardModifiers() & Qt::ShiftModifier) step *= 10;
-    commit(m_value + dx * step);
-}
-
-bool KisOptionsBarField::eventFilter(QObject *watched, QEvent *event)
-{
-    if (watched == m_label) {
-        if (event->type() == QEvent::MouseButtonPress) {
-            QMouseEvent *e = static_cast<QMouseEvent *>(event);
-            if (e->button() == Qt::LeftButton) {
-                m_scrubbing = true;
-                m_scrubX = e->globalPosition().toPoint().x();
-                return true;
-            }
-        } else if (event->type() == QEvent::MouseMove && m_scrubbing) {
-            QMouseEvent *e = static_cast<QMouseEvent *>(event);
-            const int x = e->globalPosition().toPoint().x();
-            if (x != m_scrubX) {
-                scrubBy(x - m_scrubX);
-                m_scrubX = x;
-            }
-            return true;
-        } else if (event->type() == QEvent::MouseButtonRelease && m_scrubbing) {
-            m_scrubbing = false;
-            return true;
-        }
-    } else if (watched == m_edit && event->type() == QEvent::KeyPress) {
-        QKeyEvent *e = static_cast<QKeyEvent *>(event);
-        const qreal step = (e->modifiers() & Qt::ShiftModifier) ? 10 : 1;
-        if (e->key() == Qt::Key_Up) { commit(m_value + step); return true; }
-        if (e->key() == Qt::Key_Down) { commit(m_value - step); return true; }
-    }
-    return QWidget::eventFilter(watched, event);
-}
-
-void KisOptionsBarField::showSlider()
-{
-    QMenu menu(this);
-    QWidgetAction *wa = new QWidgetAction(&menu);
-    QWidget *holder = new QWidget(&menu);
-    QHBoxLayout *hl = new QHBoxLayout(holder);
-    hl->setContentsMargins(10, 8, 10, 8);
-    QSlider *slider = new QSlider(Qt::Horizontal, holder);
-    slider->setFixedWidth(160);
-    const int scale = qRound(qPow(10.0, m_decimals));
-    slider->setRange(qRound(m_min * scale), qRound(m_max * scale));
-    slider->setValue(qRound(m_value * scale));
-    connect(slider, &QSlider::valueChanged, this, [this, scale](int v) { commit(qreal(v) / scale); });
-    hl->addWidget(slider);
-    wa->setDefaultWidget(holder);
-    menu.addAction(wa);
-    menu.exec(m_edit->mapToGlobal(QPoint(0, m_edit->height())));
+    m_field->setScrubLabel(label);
 }
 
 KisOptionsBarBrushTip::KisOptionsBarBrushTip(QWidget *parent)

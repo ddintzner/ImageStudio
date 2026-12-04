@@ -210,6 +210,7 @@ set(kritaui_LIB_SRCS
     tool/kis_tool_freehand_helper.cpp
     tool/kis_tool_multihand_helper.cpp
     tool/kis_figure_painting_tool_helper.cpp
+    tool/KisDocumentPathEditor.cpp
     tool/KisAsynchronousStrokeUpdateHelper.cpp
     tool/kis_tool_paint.cc
     tool/kis_tool_shape.cc
@@ -269,6 +270,7 @@ set(kritaui_LIB_SRCS
     widgets/kis_filter_selector_widget.cc
     widgets/kis_iconwidget.cc
     widgets/KisOptionsBarWidgets.cpp
+    widgets/KisPopupSliderField.cpp
     widgets/kis_mask_widgets.cpp
     widgets/kis_meta_data_merge_strategy_chooser_widget.cc
     widgets/kis_multi_bool_filter_widget.cc

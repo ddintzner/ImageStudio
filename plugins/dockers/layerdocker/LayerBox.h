@@ -56,7 +56,7 @@ class KisScreenMigrationTracker;
 class QLabel;
 class QLineEdit;
 class QToolButton;
-class PopupSliderField;
+class KisPopupSliderField;
 
 /**
  * A widget that shows a visualization of the layer structure.
@@ -222,7 +222,7 @@ private:
     QToolButton *m_lockPixels {nullptr};
     QToolButton *m_lockPosition {nullptr};
     QToolButton *m_lockAll {nullptr};
-    PopupSliderField *m_fillOpacity {nullptr};
+    KisPopupSliderField *m_fillOpacity {nullptr};
     QToolButton *m_bnLink {nullptr};
     QToolButton *m_bnStyle {nullptr};
     QToolButton *m_bnMask {nullptr};

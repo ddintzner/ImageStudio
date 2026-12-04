@@ -83,6 +83,7 @@ private:
     void addToImagePaths(KoPathShape *pathShape);
 
     ToolMode m_toolMode {PathMode};
+    int m_autoMode {-1};    ///< a KoDocumentPathHook::Mode while the press adds or deletes a point
 };
 
 class KisToolPathFactory : public KisToolPaintFactoryBase

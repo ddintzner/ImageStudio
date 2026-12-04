@@ -33,9 +33,7 @@ enum Selector : quint16 {
     InitialFill = 8,
 };
 
-struct Knot {
-    QPointF in, anchor, out;
-};
+using Knot = KisImagePathKnot;
 
 qint32 toFixed(qreal fraction)
 {
@@ -172,7 +170,13 @@ QList<KisImagePath> KisImagePaths::paths(KisImageSP image)
 void KisImagePaths::setPaths(KisImageSP image, const QList<KisImagePath> &paths, const KUndo2MagicString &undoText)
 {
     if (!image) return;
-    const QList<KisImagePath> before = KisImagePaths::paths(image);
+    setPaths(image, KisImagePaths::paths(image), paths, undoText);
+}
+
+void KisImagePaths::setPaths(KisImageSP image, const QList<KisImagePath> &before,
+                             const QList<KisImagePath> &paths, const KUndo2MagicString &undoText)
+{
+    if (!image) return;
     if (undoText.isEmpty()) {
         applyPaths(image, paths);
         return;
@@ -263,6 +267,37 @@ QPainterPath KisImagePaths::fromPsdPathRecords(const QByteArray &records, const 
     return path;
 }
 
+QList<KisImagePathComponent> KisImagePaths::components(const QPainterPath &path)
+{
+    QList<KisImagePathComponent> result;
+    for (const auto &sub : subpathsOf(path)) {
+        KisImagePathComponent c;
+        c.knots = sub.first;
+        c.closed = sub.second;
+        result << c;
+    }
+    return result;
+}
+
+QPainterPath KisImagePaths::fromComponents(const QList<KisImagePathComponent> &components)
+{
+    QPainterPath path;
+    auto segment = [&](const Knot &a, const Knot &b) {
+        if (a.out == a.anchor && b.in == b.anchor) path.lineTo(b.anchor);
+        else path.cubicTo(a.out, b.in, b.anchor);
+    };
+    for (const KisImagePathComponent &c : components) {
+        if (c.knots.isEmpty()) continue;
+        path.moveTo(c.knots.first().anchor);
+        for (int i = 1; i < c.knots.size(); ++i) segment(c.knots[i - 1], c.knots[i]);
+        if (c.closed && c.knots.size() > 1) {
+            segment(c.knots.last(), c.knots.first());
+            path.closeSubpath();
+        }
+    }
+    return path;
+}
+
 QString KisImagePaths::nextPathName(const QList<KisImagePath> &existing)
 {
     int n = 1;
@@ -270,6 +305,51 @@ QString KisImagePaths::nextPathName(const QList<KisImagePath> &existing)
     for (const KisImagePath &p : existing) names << p.name;
     while (names.contains(i18n("Path %1", n))) ++n;
     return i18n("Path %1", n);
+}
+
+void KisImagePathsNotifier::setActivePath(const KisImage *image, const QString &name)
+{
+    if (m_active.value(image) == name && m_active.contains(image)) return;
+    m_active.insert(image, name);
+    // a different path: its points start unselected
+    m_selection.remove(image);
+    m_preview.remove(image);
+    Q_EMIT selectionChanged(const_cast<KisImage *>(image));
+}
+
+void KisImagePathsNotifier::setSelection(const KisImage *image, const KisImagePathSelection &selection)
+{
+    if (m_selection.value(image) == selection) return;
+    if (selection.isEmpty()) m_selection.remove(image);
+    else m_selection.insert(image, selection);
+    Q_EMIT selectionChanged(const_cast<KisImage *>(image));
+}
+
+void KisImagePathsNotifier::setPreview(const KisImage *image, const QPainterPath &path)
+{
+    m_preview.insert(image, path);
+    Q_EMIT selectionChanged(const_cast<KisImage *>(image));
+}
+
+void KisImagePathsNotifier::clearPreview(const KisImage *image)
+{
+    if (m_preview.remove(image)) Q_EMIT selectionChanged(const_cast<KisImage *>(image));
+}
+
+void KisImagePathsNotifier::setMarquee(const KisImage *image, const QRectF &rect)
+{
+    if (m_marquee.value(image) == rect) return;
+    if (rect.isNull()) m_marquee.remove(image);
+    else m_marquee.insert(image, rect);
+    Q_EMIT selectionChanged(const_cast<KisImage *>(image));
+}
+
+void KisImagePathsNotifier::forget(const KisImage *image)
+{
+    m_marquee.remove(image);
+    m_active.remove(image);
+    m_selection.remove(image);
+    m_preview.remove(image);
 }
 
 KisImagePathsNotifier *KisImagePathsNotifier::instance()
