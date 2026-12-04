@@ -20,6 +20,7 @@
 #include <KConfigGroup>
 
 #include <KisUsageLogger.h>
+#include <KisStartupTimer.h>
 
 #include "config.h"
 #include "version_checker.h"
@@ -325,6 +326,7 @@ void PythonPluginManager::loadModule(PythonPlugin &plugin)
     KIS_SAFE_ASSERT_RECOVER_RETURN(plugin.isEnabled() && !plugin.isBroken());
 
     QString module_name = plugin.moduleName();
+    KisStartupTimer::Scope startupTimer(QStringLiteral("Python add-on: %1").arg(module_name));
     KisUsageLogger::writeSysInfo("\t" + module_name);
     dbgScript << "Loading module: " << module_name;
 

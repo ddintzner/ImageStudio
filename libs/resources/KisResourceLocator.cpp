@@ -41,6 +41,7 @@
 #include <KoMD5Generator.h>
 #include <KoResourceLoadResult.h>
 #include <KisResourceThumbnailCache.h>
+#include <KisStartupTimer.h>
 
 #include "ResourceDebug.h"
 
@@ -1239,8 +1240,12 @@ bool KisResourceLocator::synchronizeDb()
     }
 
 
-    findStorages();
+    {
+        KisStartupTimer::Scope startupTimer(QStringLiteral("Resources: find libraries"));
+        findStorages();
+    }
     Q_FOREACH(const KisResourceStorageSP storage, d->storages) {
+        KisStartupTimer::Scope startupTimer(QStringLiteral("Resources: %1").arg(QFileInfo(storage->location()).fileName()), 20);
         if (!KisResourceCacheDb::synchronizeStorage(storage)) {
             d->errorMessages.append(i18n("Could not synchronize %1 with the database", storage->location()));
         } else {
