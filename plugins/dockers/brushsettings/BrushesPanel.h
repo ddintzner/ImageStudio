@@ -216,4 +216,57 @@ private:
     QSlider *m_thumbSlider {nullptr};
 };
 
+class BrushTipAngleWidget;
+
+/**
+ * The brush picker of the options bar, as in Photoshop: the tip with its
+ * angle and roundness, Size and Hardness, the gear menu and New Brush,
+ * then search, recent brushes and the brush groups, and the thumbnail
+ * size at the bottom. Shows the same groups as the Brushes panel.
+ */
+class BrushPresetPicker : public QWidget
+{
+    Q_OBJECT
+public:
+    BrushPresetPicker(QWidget *parent = nullptr);
+
+    BrushTipAngleWidget *angleWidget() const { return m_angle; }
+    BrushSettingsSlider *sizeSlider() const { return m_size; }
+    BrushSettingsSlider *hardnessSlider() const { return m_hardness; }
+    QToolButton *menuButton() const { return m_menuButton; }
+    QLineEdit *searchField() const { return m_search; }
+    BrushRecentStrip *recentStrip() const { return m_recent; }
+    BrushGroupView *groupView() const { return m_view; }
+    QSlider *thumbnailSlider() const { return m_thumbSlider; }
+
+    void setSearchVisible(bool visible);
+    void setRecentVisible(bool visible);
+    /// Hardness and roundness only apply to round tips; image tips grey them out
+    void setTipControlsEnabled(bool hardness, bool angle);
+
+    /// the size the picker opens at: the size it was last resized to
+    void setPreferredSize(const QSize &size) { m_preferredSize = size; updateGeometry(); }
+    QSize sizeHint() const override;
+
+Q_SIGNALS:
+    void newBrushRequested();
+    /// the user is done: a double-click on a brush, or Enter
+    void closeRequested();
+
+protected:
+    void keyPressEvent(QKeyEvent *event) override;
+
+private:
+    BrushTipAngleWidget *m_angle {nullptr};
+    BrushSettingsSlider *m_size {nullptr};
+    BrushSettingsSlider *m_hardness {nullptr};
+    QToolButton *m_menuButton {nullptr};
+    QWidget *m_searchRow {nullptr};
+    QLineEdit *m_search {nullptr};
+    BrushRecentStrip *m_recent {nullptr};
+    BrushGroupView *m_view {nullptr};
+    QSlider *m_thumbSlider {nullptr};
+    QSize m_preferredSize {430, 520};
+};
+
 #endif // BRUSHES_PANEL_H

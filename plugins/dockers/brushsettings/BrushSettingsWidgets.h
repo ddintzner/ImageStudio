@@ -37,6 +37,7 @@ enum Kind {
     BrushTool,      ///< the tool badge of a brush
     EraserTool,
     SmudgeTool,
+    Gear,           ///< a cog: the menu of the brush picker
 };
 void paint(QPainter *painter, Kind kind, const QRectF &rect, const QColor &color);
 QIcon icon(Kind kind, const QColor &color, int size = 14);

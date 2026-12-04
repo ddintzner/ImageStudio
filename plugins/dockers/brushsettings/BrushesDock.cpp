@@ -5,11 +5,13 @@
  */
 
 #include "BrushesDock.h"
+#include "BrushSettingsDock.h"
 
 #include <QActionGroup>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEvent>
 #include <QFileInfo>
 #include <QInputDialog>
 #include <QLineEdit>
@@ -176,6 +178,8 @@ void BrushesDock::setViewManager(KisViewManager *viewManager)
     KisCanvasResourceProvider *provider = viewManager->canvasResourceProvider();
     connect(provider, &KisCanvasResourceProvider::sigPaintOpPresetChanged, this, &BrushesDock::slotPresetChanged);
     slotPresetChanged(provider->currentPreset());
+
+    setupPicker();
 }
 
 void BrushesDock::setCanvas(KoCanvasBase *canvas)
@@ -281,6 +285,10 @@ void BrushesDock::slotRebuild()
     if (m_preset) {
         m_panel->groupView()->setCurrentResource(m_preset->resourceId());
     }
+    if (m_picker) {
+        m_picker->groupView()->setContent(content);
+        if (m_preset) m_picker->groupView()->setCurrentResource(m_preset->resourceId());
+    }
     updateRecent();
 }
 
@@ -302,6 +310,7 @@ void BrushesDock::slotPresetChanged(KisPaintOpPresetSP preset)
                                      this, &BrushesDock::slotPresetSettingsChanged);
     }
     m_panel->groupView()->setCurrentResource(preset->resourceId());
+    if (m_picker) m_picker->groupView()->setCurrentResource(preset->resourceId());
     slotPresetSettingsChanged();
 
     // newest first, one entry per brush
@@ -322,6 +331,7 @@ void BrushesDock::slotPresetSettingsChanged()
 {
     if (m_settingSize || !m_preset || !m_preset->settings()) return;
     m_panel->sizeSlider()->setValue(qRound(m_preset->settings()->paintOpSize()));
+    if (m_picker) m_picker->sizeSlider()->setValue(qRound(m_preset->settings()->paintOpSize()));
 }
 
 void BrushesDock::slotSizeEdited(int size)
@@ -363,6 +373,7 @@ void BrushesDock::updateRecent()
         entries << entry;
     }
     m_panel->recentStrip()->setEntries(entries);
+    if (m_picker) m_picker->recentStrip()->setEntries(entries);
 }
 
 // ---- thumbnails ---------------------------------------------------------------------
@@ -430,6 +441,10 @@ void BrushesDock::slotRenderPending()
     if (painted) {
         m_panel->groupView()->thumbnailsChanged();
         m_panel->recentStrip()->update();
+        if (m_picker) {
+            m_picker->groupView()->thumbnailsChanged();
+            m_picker->recentStrip()->update();
+        }
     }
     if (!m_pendingOrder.isEmpty()) {
         m_renderTimer->start();
@@ -694,6 +709,17 @@ void BrushesDock::saveViewState() const
         recentList << entry.first + ':' + QString::number(entry.second);
     }
     group.writeEntry("recent", recentList);
+
+    if (m_picker) {
+        group.writeEntry("pickerOpenGroups", QStringList(m_picker->groupView()->expandedGroups().values()));
+        group.writeEntry("pickerThumbnailHeight", m_picker->thumbnailSlider()->value());
+        group.writeEntry("pickerView", m_picker->groupView()->viewMode() == BrushGroupView::NameView ? "names" : "strokes");
+        group.writeEntry("pickerShowSearch", !m_picker->searchField()->parentWidget()->isHidden());
+        group.writeEntry("pickerShowRecent", !m_picker->recentStrip()->isHidden());
+        if (m_picker->window() != m_picker && m_picker->width() > 100 && m_picker->height() > 100) {
+            group.writeEntry("pickerSize", m_picker->size());
+        }
+    }
 }
 
 void BrushesDock::loadViewState()
@@ -721,4 +747,200 @@ void BrushesDock::loadViewState()
         if (colon > 0) m_recent << qMakePair(entry.left(colon), entry.mid(colon + 1).toInt());
     }
     m_loadingState = false;
+}
+
+// ---- the brush picker of the options bar ----------------------------------------------
+
+void BrushesDock::setupPicker()
+{
+    if (m_picker || !m_viewManager) return;
+    KisPaintopBox *box = m_viewManager->paintOpBox();
+    if (!box) return;
+
+    m_picker = new BrushPresetPicker();
+    BrushGroupView *view = m_picker->groupView();
+    view->setThumbnailProvider([this](const BrushesPanelItem &item, const QSize &size) {
+        return thumbnail(item, size, StrokeThumb);
+    });
+    m_picker->recentStrip()->setTipProvider([this](const BrushesPanelItem &item, const QSize &size) {
+        return thumbnail(item, size, TipThumb);
+    });
+
+    connect(view, &BrushGroupView::brushActivated, this, &BrushesDock::slotBrushActivated);
+    connect(view, &BrushGroupView::brushDropped, this, &BrushesDock::slotBrushDropped);
+    connect(view, &BrushGroupView::expandedGroupsChanged, this, [this]() { saveViewState(); });
+    connect(view, &BrushGroupView::groupRenameRequested, this, [this](int group) {
+        hidePicker();
+        slotRenameGroup(group);
+    });
+    connect(view, &BrushGroupView::contextMenuRequested, this, &BrushesDock::slotContextMenu);
+    connect(m_picker->recentStrip(), &BrushRecentStrip::brushActivated, this, &BrushesDock::slotBrushActivated);
+    connect(m_picker->sizeSlider(), &BrushSettingsSlider::valueChanged, this, &BrushesDock::slotSizeEdited);
+    connect(m_picker->thumbnailSlider(), &QSlider::valueChanged, this, [this]() { saveViewState(); });
+    connect(m_picker, &BrushPresetPicker::closeRequested, this, &BrushesDock::hidePicker);
+    connect(m_picker, &BrushPresetPicker::newBrushRequested, this, [this]() {
+        hidePicker();
+        slotNewBrush();
+    });
+
+    BrushTipAngleWidget *angle = m_picker->angleWidget();
+    connect(angle, &BrushTipAngleWidget::angleChanged, this, [this](qreal degrees) {
+        if (m_settingTip) return;
+        if (BrushSettingsDock *dock = settingsDock()) dock->setTipValue(QStringLiteral("Angl"), degrees);
+    });
+    connect(angle, &BrushTipAngleWidget::roundnessChanged, this, [this](qreal percent) {
+        if (m_settingTip) return;
+        if (BrushSettingsDock *dock = settingsDock()) dock->setTipValue(QStringLiteral("Rndn"), percent);
+    });
+    connect(m_picker->hardnessSlider(), &BrushSettingsSlider::valueChanged, this, [this](int percent) {
+        if (m_settingTip) return;
+        if (BrushSettingsDock *dock = settingsDock()) dock->setTipValue(QStringLiteral("Hrdn"), percent);
+    });
+
+    buildPickerMenu();
+
+    // view state of the picker, kept apart from the panel's
+    {
+        m_loadingState = true;
+        const KConfigGroup group = KSharedConfig::openConfig()->group(ConfigGroup);
+        const QStringList open = group.readEntry("pickerOpenGroups", group.readEntry("openGroups", QStringList()));
+        view->setExpandedGroups(QSet<QString>(open.begin(), open.end()));
+        m_picker->thumbnailSlider()->setValue(group.readEntry("pickerThumbnailHeight", 45));
+        const bool names = group.readEntry("pickerView", QString("strokes")) == QLatin1String("names");
+        view->setViewMode(names ? BrushGroupView::NameView : BrushGroupView::StrokeView);
+        if (QAction *a = m_pickerMenu->findChild<QAction *>(names ? "viewNames" : "viewStrokes")) a->setChecked(true);
+        const bool showSearch = group.readEntry("pickerShowSearch", true);
+        const bool showRecent = group.readEntry("pickerShowRecent", true);
+        if (QAction *a = m_pickerMenu->findChild<QAction *>("showSearch")) a->setChecked(showSearch);
+        if (QAction *a = m_pickerMenu->findChild<QAction *>("showRecent")) a->setChecked(showRecent);
+        m_picker->setSearchVisible(showSearch);
+        m_picker->setRecentVisible(showRecent);
+        const QSize size = group.readEntry("pickerSize", m_picker->sizeHint());
+        m_picker->setPreferredSize(size.expandedTo(QSize(300, 300)));
+        m_loadingState = false;
+    }
+
+    m_picker->installEventFilter(this);
+    box->setPresetPicker(m_picker);
+
+    slotRebuild();
+    if (m_preset) {
+        view->setCurrentResource(m_preset->resourceId());
+        slotPresetSettingsChanged();
+    }
+}
+
+void BrushesDock::buildPickerMenu()
+{
+    m_pickerMenu = new QMenu(m_picker);
+    m_pickerMenu->addAction(i18n("New Brush Preset..."), this, [this]() {
+        hidePicker();
+        slotNewBrush();
+    });
+    m_pickerMenu->addAction(i18n("New Brush Group..."), this, [this]() {
+        hidePicker();
+        slotNewGroup();
+    });
+    m_pickerMenu->addAction(i18n("Rename Brush..."), this, [this]() {
+        hidePicker();
+        if (m_preset) slotRenameBrush(m_preset->resourceId());
+    });
+    m_pickerMenu->addAction(i18n("Delete Brush"), this, [this]() {
+        hidePicker();
+        slotDeleteCurrent();
+    });
+    m_pickerMenu->addSeparator();
+
+    QActionGroup *views = new QActionGroup(m_pickerMenu);
+    QAction *names = m_pickerMenu->addAction(i18n("Brush Name"));
+    QAction *strokes = m_pickerMenu->addAction(i18n("Brush Stroke"));
+    Q_FOREACH (QAction *a, QList<QAction *>({names, strokes})) {
+        a->setCheckable(true);
+        views->addAction(a);
+    }
+    strokes->setChecked(true);
+    names->setObjectName("viewNames");
+    strokes->setObjectName("viewStrokes");
+    connect(names, &QAction::triggered, this, [this]() {
+        m_picker->groupView()->setViewMode(BrushGroupView::NameView);
+        saveViewState();
+    });
+    connect(strokes, &QAction::triggered, this, [this]() {
+        m_picker->groupView()->setViewMode(BrushGroupView::StrokeView);
+        saveViewState();
+    });
+    m_pickerMenu->addSeparator();
+
+    QAction *search = m_pickerMenu->addAction(i18n("Show Search Bar"));
+    search->setCheckable(true);
+    search->setChecked(true);
+    search->setObjectName("showSearch");
+    connect(search, &QAction::toggled, this, [this](bool on) {
+        m_picker->setSearchVisible(on);
+        saveViewState();
+    });
+    QAction *recent = m_pickerMenu->addAction(i18n("Show Recent Brushes"));
+    recent->setCheckable(true);
+    recent->setChecked(true);
+    recent->setObjectName("showRecent");
+    connect(recent, &QAction::toggled, this, [this](bool on) {
+        m_picker->setRecentVisible(on);
+        saveViewState();
+    });
+    m_pickerMenu->addSeparator();
+    m_pickerMenu->addAction(i18n("Import Brushes..."), this, [this]() {
+        hidePicker();
+        slotImportBrushes();
+    });
+
+    m_picker->menuButton()->setMenu(m_pickerMenu);
+}
+
+void BrushesDock::hidePicker()
+{
+    if (m_picker && m_picker->isVisible()) saveViewState();
+    if (m_viewManager && m_viewManager->paintOpBox()) {
+        m_viewManager->paintOpBox()->hidePresetPicker();
+    }
+}
+
+BrushSettingsDock *BrushesDock::settingsDock() const
+{
+    if (!m_viewManager || !m_viewManager->mainWindow()) return nullptr;
+    return qobject_cast<BrushSettingsDock *>(m_viewManager->mainWindow()->dockWidget(BrushSettingsDockId));
+}
+
+void BrushesDock::slotPickerTipChanged()
+{
+    if (!m_picker) return;
+    BrushSettingsDock *dock = settingsDock();
+    const QVariantMap tip = dock ? dock->currentTip() : QVariantMap();
+    const bool round = tip.value("_class").toString() == QLatin1String("computedBrush");
+
+    m_settingTip = true;
+    m_picker->setTipControlsEnabled(round, !tip.isEmpty());
+    m_picker->angleWidget()->setAngle(tip.value("Angl", 0.0).toDouble());
+    m_picker->angleWidget()->setRoundness(tip.value("Rndn", 100.0).toDouble());
+    m_picker->hardnessSlider()->setValue(round ? qRound(tip.value("Hrdn", 100.0).toDouble()) : 100);
+    m_settingTip = false;
+}
+
+bool BrushesDock::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_picker) {
+        if (event->type() == QEvent::Show) {
+            // the Brush Settings dock exists by now: follow its tip
+            BrushSettingsDock *dock = settingsDock();
+            if (dock && dock != m_tipSource) {
+                if (m_tipSource) disconnect(m_tipSource, nullptr, this, nullptr);
+                m_tipSource = dock;
+                connect(dock, &BrushSettingsDock::tipChanged, this, &BrushesDock::slotPickerTipChanged);
+            }
+            slotPickerTipChanged();
+            if (m_preset) m_picker->groupView()->setCurrentResource(m_preset->resourceId());
+        } else if (event->type() == QEvent::Hide) {
+            saveViewState();
+        }
+    }
+    return QDockWidget::eventFilter(watched, event);
 }

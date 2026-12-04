@@ -239,6 +239,7 @@ void BrushSettingsDock::loadPreset(bool keepLockedSections)
     if (!m_preset || !m_preset->settings()) {
         m_panel->setAvailable(false, i18n("Pick a brush to edit its settings."));
         m_hasModel = false;
+        Q_EMIT tipChanged();
         return;
     }
 
@@ -247,6 +248,7 @@ void BrushSettingsDock::loadPreset(bool keepLockedSections)
                                           "\"%1\" uses the %2 engine; edit it in the brush editor.",
                                           m_preset->name(), m_preset->paintOp().name()));
         m_hasModel = false;
+        Q_EMIT tipChanged();
         return;
     }
 
@@ -292,6 +294,7 @@ void BrushSettingsDock::loadPreset(bool keepLockedSections)
 
     m_preview->setCurrentPreset(m_preset);
     m_preview->requestUpdateStroke();
+    Q_EMIT tipChanged();
 }
 
 void BrushSettingsDock::slotModelEdited(const QVariantMap &model)
@@ -329,6 +332,26 @@ void BrushSettingsDock::applyModel(const QVariantMap &model)
     m_model = model;
     m_preview->setCurrentPreset(m_preset);
     m_preview->requestUpdateStroke();
+}
+
+QVariantMap BrushSettingsDock::currentTip() const
+{
+    if (!m_hasModel) return QVariantMap();
+    const QVariantMap model = m_pendingModel.isEmpty() ? m_model : m_pendingModel;
+    return model.value("Brsh").toMap();
+}
+
+void BrushSettingsDock::setTipValue(const QString &key, qreal value)
+{
+    if (!m_hasModel) return;
+    QVariantMap model = m_pendingModel.isEmpty() ? m_model : m_pendingModel;
+    QVariantMap tip = model.value("Brsh").toMap();
+    if (!tip.contains(key) && key != QLatin1String("Hrdn")) return;
+    if (key == QLatin1String("Hrdn") && tip.value("_class").toString() != QLatin1String("computedBrush")) return;
+    tip[key] = value;
+    model["Brsh"] = tip;
+    m_panel->setModel(model);
+    slotModelEdited(model);
 }
 
 void BrushSettingsDock::slotBrushesButtonClicked()
