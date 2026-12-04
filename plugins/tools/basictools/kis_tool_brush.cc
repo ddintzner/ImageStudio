@@ -23,6 +23,7 @@
 
 #include <kis_action_registry.h>
 #include "kis_cursor.h"
+#include <KoPointerEvent.h>
 #include "kis_config.h"
 #include "kis_slider_spin_box.h"
 #include "kundo2magicstring.h"
@@ -643,4 +644,59 @@ void KisToolEraser::deactivate()
 {
     canvas()->resourceManager()->setResource(KoCanvasResource::EraserMode, m_previousEraserMode);
     KisToolBrush::deactivate();
+}
+
+
+KisToolCloneStamp::KisToolCloneStamp(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_clone_stamp");
+}
+
+bool KisToolCloneStamp::isSourceAction(AlternateAction action)
+{
+    return action == SampleFgNode || action == SampleBgNode
+        || action == SampleFgImage || action == SampleBgImage;
+}
+
+void KisToolCloneStamp::beginPrimaryAction(KoPointerEvent *event)
+{
+    KisPaintOpPresetSP preset = currentPaintOpPreset();
+    if (preset && preset->settings() && preset->settings()->needsSourcePoint()) {
+        KisCanvas2 *kiscanvas = dynamic_cast<KisCanvas2*>(canvas());
+        if (kiscanvas && kiscanvas->viewManager()) {
+            kiscanvas->viewManager()->showFloatingMessage(
+                i18n("Alt-click to define a source point to clone from"), QIcon());
+        }
+        event->ignore();
+        return;
+    }
+    KisToolBrush::beginPrimaryAction(event);
+}
+
+void KisToolCloneStamp::activateAlternateAction(AlternateAction action)
+{
+    // Alt sets the clone source here, so show a crosshair, not the
+    // color sampler.
+    if (isSourceAction(action)) {
+        useCursor(KisCursor::crossCursor());
+        return;
+    }
+    KisToolBrush::activateAlternateAction(action);
+}
+
+void KisToolCloneStamp::deactivateAlternateAction(AlternateAction action)
+{
+    if (isSourceAction(action)) {
+        resetCursorStyle();
+        return;
+    }
+    KisToolBrush::deactivateAlternateAction(action);
+}
+
+
+KisToolPatternStamp::KisToolPatternStamp(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_pattern_stamp");
 }

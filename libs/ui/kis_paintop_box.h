@@ -31,6 +31,8 @@ class QMenu;
 class QToolButton;
 class QString;
 class QHBoxLayout;
+class QCheckBox;
+class QComboBox;
 
 class KoColorSpace;
 class KoCanvasController;
@@ -184,6 +186,13 @@ private Q_SLOTS:
     void setPresetOption(const QString &property, bool on);
     void setSmoothingPercent(qreal percent);
 
+    /// ImageStudio: the Clone Stamp and Pattern Stamp tools paint with
+    /// their own presets, and the previous brush comes back afterwards
+    void applyStampTool(const QString &toolId);
+    KisPaintOpPresetSP stampPreset(const QString &toolId);
+    void setStampToolTip(KisPaintOpPresetSP source);
+    void syncStampOptions();
+
     void togglePresetEditor();
     void updatePresetConfig();
 
@@ -235,6 +244,16 @@ private:
     QToolButton*        m_obAirbrush {0};
     QToolButton*        m_obPressureSize {0};
     QToolButton*        m_obSymmetry {0};
+    QWidget*            m_obCloneGroup {0};
+    QWidget*            m_obPatternGroup {0};
+    QCheckBox*          m_obCloneAligned {0};
+    QComboBox*          m_obCloneSample {0};
+    QToolButton*        m_obPattern {0};
+    QCheckBox*          m_obPatternAligned {0};
+    QList<QWidget*>     m_obBrushOnly;
+    QString             m_stampTool;
+    KisPaintOpPresetSP  m_presetBeforeStamp;
+    KisPaintOpPresetSP  m_patternStampPreset;
     KisAction* m_hMirrorAction {0};
     KisAction* m_vMirrorAction {0};
 

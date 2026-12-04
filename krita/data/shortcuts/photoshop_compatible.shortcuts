@@ -483,3 +483,5 @@ activate_preset_6=none
 activate_preset_7=none
 activate_preset_8=none
 activate_preset_9=none
+toolfamily_stamp=S
+toolfamily_stamp_cycle=Shift+S

@@ -206,4 +206,72 @@ public:
 };
 
 
+/**
+ * ImageStudio: the classic editor's Clone Stamp tool (S). The options bar
+ * puts the clone brush engine on while it is active. Alt-click sets the
+ * source point; painting before that asks for one instead of painting.
+ */
+class KisToolCloneStamp : public KisToolBrush
+{
+    Q_OBJECT
+public:
+    KisToolCloneStamp(KoCanvasBase *canvas);
+
+protected:
+    void beginPrimaryAction(KoPointerEvent *event) override;
+    void activateAlternateAction(AlternateAction action) override;
+    void deactivateAlternateAction(AlternateAction action) override;
+
+private:
+    static bool isSourceAction(AlternateAction action);
+};
+
+class KisToolCloneStampFactory : public KisToolPaintFactoryBase
+{
+public:
+    KisToolCloneStampFactory()
+        : KisToolPaintFactoryBase("ImageStudioCloneStampTool")
+    {
+        setToolTip(i18n("Clone Stamp Tool"));
+        setSection(ToolBoxSection::Shape);
+        setIconName(koIconNameCStr("tool_clone_stamp"));
+        setPriority(2);
+        setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
+    }
+
+    KoToolBase *createTool(KoCanvasBase *canvas) override {
+        return new KisToolCloneStamp(canvas);
+    }
+};
+
+/**
+ * ImageStudio: the Pattern Stamp tool (S). It paints the current pattern
+ * with the current brush tip; the options bar sets up the brush for it.
+ */
+class KisToolPatternStamp : public KisToolBrush
+{
+    Q_OBJECT
+public:
+    KisToolPatternStamp(KoCanvasBase *canvas);
+};
+
+class KisToolPatternStampFactory : public KisToolPaintFactoryBase
+{
+public:
+    KisToolPatternStampFactory()
+        : KisToolPaintFactoryBase("ImageStudioPatternStampTool")
+    {
+        setToolTip(i18n("Pattern Stamp Tool"));
+        setSection(ToolBoxSection::Shape);
+        setIconName(koIconNameCStr("tool_pattern_stamp"));
+        setPriority(3);
+        setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
+    }
+
+    KoToolBase *createTool(KoCanvasBase *canvas) override {
+        return new KisToolPatternStamp(canvas);
+    }
+};
+
+
 #endif // KIS_TOOL_BRUSH_H_

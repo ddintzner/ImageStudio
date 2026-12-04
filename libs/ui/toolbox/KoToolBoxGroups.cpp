@@ -38,6 +38,8 @@ const QString BRUSH = QStringLiteral("KritaShape/KisToolBrush");
 const QString DYNA = QStringLiteral("KritaShape/KisToolDyna");
 const QString MULTI = QStringLiteral("KritaShape/KisToolMultiBrush");
 const QString ERASER = QStringLiteral("ImageStudioEraserTool");
+const QString CLONE_STAMP = QStringLiteral("ImageStudioCloneStampTool");
+const QString PATTERN_STAMP = QStringLiteral("ImageStudioPatternStampTool");
 const QString GRADIENT = QStringLiteral("KritaFill/KisToolGradient");
 const QString FILL = QStringLiteral("KritaFill/KisToolFill");
 const QString ENCLOSE = QStringLiteral("KisToolEncloseAndFill");
@@ -68,8 +70,9 @@ const QChar TOOL_SEP(',');
 // Bump when the default layout gains tools, so saved layouts are reset and
 // the new tools show up in their groups. 2: single row/column marquee and
 // the anchor point tools. 3: the Eraser tool. 4: Assistant and Reference
-// Images as two buttons so their block fills a two-column row.
-const int LAYOUT_VERSION = 4;
+// Images as two buttons so their block fills a two-column row. 5: the
+// Clone Stamp and Pattern Stamp tools.
+const int LAYOUT_VERSION = 5;
 }
 
 const QList<Family> &families()
@@ -87,6 +90,7 @@ const QList<Family> &families()
         {"eyedropper", i18n("Eyedropper Tools"),       'I', {SAMPLER, MEASURE}},
         {"healing",    i18n("Healing Tools"),          'J', {HEAL}},
         {"brush",      i18n("Brush Tools"),            'B', {BRUSH, DYNA, MULTI}},
+        {"stamp",      i18n("Stamp Tools"),            'S', {CLONE_STAMP, PATTERN_STAMP}},
         {"eraser",     i18n("Eraser Tools"),           'E', {ERASER}},
         {"gradient",   i18n("Gradient and Fill Tools"),'G', {GRADIENT, FILL, ENCLOSE, COLORIZE}},
         {"pen",        i18n("Pen Tools"),              'P', {PEN, FREEFORM_PEN, CALLIGRAPHY}},
@@ -118,6 +122,8 @@ QString displayName(const QString &toolId)
         {SAMPLER,       i18n("Eyedropper Tool")},
         {MEASURE,       i18n("Ruler Tool")},
         {BRUSH,         i18n("Brush Tool")},
+        {CLONE_STAMP,   i18n("Clone Stamp Tool")},
+        {PATTERN_STAMP, i18n("Pattern Stamp Tool")},
         {ERASER,        i18n("Eraser Tool")},
         {GRADIENT,      i18n("Gradient Tool")},
         {FILL,          i18n("Paint Bucket Tool")},
@@ -185,6 +191,7 @@ Layout defaultLayout()
         // painting and retouching
         {{HEAL},
          {BRUSH, DYNA, MULTI},
+         {CLONE_STAMP, PATTERN_STAMP},
          {ERASER},
          {GRADIENT, FILL, ENCLOSE, COLORIZE}},
         // vectors and type

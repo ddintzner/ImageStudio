@@ -43,6 +43,7 @@ public:
      * and if the tool is supposed to use the event, return false.
      */
     bool mouseReleaseEvent() override;
+    bool needsSourcePoint() const override;
     void activate() override;
 
     void fromXML(const QDomElement& elt) override;
@@ -65,6 +66,7 @@ public:
     bool m_duringPaintingStroke; // true if the stroke is begin painted now, false otherwise
     QPointF m_position; // Give the position of the last alt-click
     KisNodeWSP m_sourceNode; // Give the node of the source point (origin)
+    bool m_sourceIsSet {false}; // ImageStudio: a source point was picked in this session
     QList<KisUniformPaintOpPropertyWSP> m_uniformProperties;
 };
 
