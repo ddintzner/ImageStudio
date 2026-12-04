@@ -108,10 +108,13 @@ void KoToolBoxColorSwatch::cornerGeometry(QRect &fg, QRect &bg, QRect &resetZone
     bg = QRect(left + offset, top + offset, side, side);
     const int icon = qMax(8, qRound(side * CORNER_ICON));
     // swap arrow centered on the background square's right edge, near the
-    // top of the foreground square; default colors on the foreground
-    // square's left edge, near the bottom of the background square
+    // top of the foreground square; default colors tucked under the
+    // foreground square's left edge, dropping a little below the
+    // background square
     swapZone = QRect(bg.right() + 1 - icon / 2 - qRound(side * 0.06), fg.top() - qRound(side * 0.12), icon, icon);
-    resetZone = QRect(fg.left() - icon / 2, bg.bottom() + 1 - icon + qRound(side * 0.03), icon, icon);
+    const int resetIcon = qMax(8, qRound(side * 0.55));
+    resetZone = QRect(fg.left() - qRound(side * 0.05), bg.bottom() + 1 - resetIcon + qRound(side * 0.10),
+                      resetIcon, resetIcon);
 }
 
 void KoToolBoxColorSwatch::iconZones(QRect &resetZone, QRect &swapZone) const
