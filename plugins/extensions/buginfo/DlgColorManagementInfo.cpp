@@ -60,7 +60,7 @@ QString DlgColorManagementInfo::originalFileName()
 
 QString DlgColorManagementInfo::defaultNewFileName()
 {
-    return "KritaColorManagementInformation.txt";
+    return "ImageStudioColorManagementInformation.txt";
 }
 
 QString DlgColorManagementInfo::captionText()

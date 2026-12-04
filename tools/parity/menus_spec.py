@@ -162,8 +162,8 @@ EDIT = M("edit", "&Edit", [
         RAW('<Merge name="StandardToolBarMenuHandler" />'),
         A("lock_toolbars"),
         SEP,
-        A("manage_supporter_bundles"), A("manage_donations"), A("manage_subscriptions"),
-        SEP,
+        # Krita's supporter bundles, donations and subscriptions are left out:
+        # they raise money for Krita, not ImageStudio.
         A("reset_configurations"),
     ]),
     SEP,
@@ -407,8 +407,8 @@ SELECT = M("Select", "&Select", [
     SEP,
     A("toggle_quick_mask"),
     SEP,
-    P("load_selection", "&Load Selection..."),
-    P("save_selection", "Sa&ve Selection..."),
+    A("is_load_selection"),
+    A("is_save_selection"),
     SEP,
     M("select_more", "&More", [
         M("selectopaquemenu", "Select &Opaque", [
@@ -533,15 +533,19 @@ VIEW = M("view", "&View", [
 ])
 
 HELP = M("help", "&Help", [
-    A("help_contents"), A("help_whats_this"),
+    # Photoshop 2019/2025 Help menu, own names. Account, sign-out, generative
+    # AI and Updates items are left out on purpose (Dk, 2026-12-04).
+    A("help_contents"),
+    P("hands_on_tutorials", "Hands-on Tutorials..."),
+    A("help_whats_new"),
+    A("help_about_app"),
+    A("help_about_plugins"),
+    SEP,
+    A("sysinfo"), A("help_gpu_compatibility"),
     SEP,
     RAW("<MergeLocal/>"),
-    A("help_show_tip"),
-    SEP,
-    A("help_report_bug"), A("buginfo"), A("sysinfo"), A("color_management_report"),
-    A("logcatdump"), A("crashlog"),
-    SEP,
-    A("help_about_app"), A("help_about_kde"),
+    A("help_report_bug"), A("buginfo"), A("crashlog"), A("color_management_report"),
+    A("logcatdump"),
 ])
 
 # The Window menu is built in code (KisMainWindow::updateWindowMenu).

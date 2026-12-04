@@ -557,6 +557,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_hands_on_tutorials">
+      <icon/>
+      <text>Hands-on Tutorials...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Hands-on Tutorials...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_hdr_toning">
       <icon/>
       <text>HDR Toning...</text>

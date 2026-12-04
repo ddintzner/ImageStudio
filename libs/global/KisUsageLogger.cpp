@@ -105,8 +105,8 @@ QString KisUsageLogger::basicSystemInfo()
     // NOTE: This is intentionally not translated!
 
     // Krita version info
-    systemInfo.append("Krita\n");
-    systemInfo.append("\n Version: ").append(KritaVersionWrapper::versionString(true));
+    systemInfo.append("ImageStudio\n");
+    systemInfo.append("\n Version (Krita base): ").append(KritaVersionWrapper::versionString(true));
 #ifdef Q_OS_WIN
     {
         using namespace KisWindowsPackageUtils;
@@ -267,7 +267,7 @@ void KisUsageLogger::writeHeader()
     s_instance->d->logFile.write(sessionHeader.toUtf8());
 
     QString KritaAndQtVersion;
-    KritaAndQtVersion.append("Krita Version: ").append(KritaVersionWrapper::versionString(true))
+    KritaAndQtVersion.append("ImageStudio Version (Krita base): ").append(KritaVersionWrapper::versionString(true))
             .append(", Qt version compiled: ").append(QT_VERSION_STR)
             .append(", loaded: ").append(qVersion())
             .append(". Process ID: ")

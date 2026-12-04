@@ -92,6 +92,10 @@ public:
     static QStringList getOpenGLWarnings();
 
     static QString currentDriver();
+    /// ImageStudio: GPU Compatibility window
+    static QString currentRenderer();
+    static QString currentVendor();
+    static QString currentGLVersion();
     static bool supportsLoD();
     static bool hasOpenGL3();
     static bool hasOpenGLES();

@@ -177,10 +177,6 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Merge name="StandardToolBarMenuHandler" />
         <Action name="lock_toolbars"/>
         <Separator/>
-        <Action name="manage_supporter_bundles"/>
-        <Action name="manage_donations"/>
-        <Action name="manage_subscriptions"/>
-        <Separator/>
         <Action name="reset_configurations"/>
       </Menu>
       <Separator/>
@@ -721,20 +717,20 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
     <Menu name="help">
       <text>&amp;Help</text>
       <Action name="help_contents"/>
-      <Action name="help_whats_this"/>
+      <Action name="is_planned_hands_on_tutorials"/>
+      <Action name="help_whats_new"/>
+      <Action name="help_about_app"/>
+      <Action name="help_about_plugins"/>
+      <Separator/>
+      <Action name="sysinfo"/>
+      <Action name="help_gpu_compatibility"/>
       <Separator/>
       <MergeLocal/>
-      <Action name="help_show_tip"/>
-      <Separator/>
       <Action name="help_report_bug"/>
       <Action name="buginfo"/>
-      <Action name="sysinfo"/>
+      <Action name="crashlog"/>
       <Action name="color_management_report"/>
       <Action name="logcatdump"/>
-      <Action name="crashlog"/>
-      <Separator/>
-      <Action name="help_about_app"/>
-      <Action name="help_about_kde"/>
     </Menu>
   </MenuBar>
   <ToolBar name="mainToolBar" fullWidth="false" noMerge="1">
