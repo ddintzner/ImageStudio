@@ -7,6 +7,10 @@
 
 #include "kis_layer_manager.h"
 
+#include <QDockWidget>
+#include <KisGlobalResourcesInterface.h>
+#include "KisImageStudioAdjustments.h"
+
 #include <QRect>
 #include <QApplication>
 #include <QCursor>
@@ -262,6 +266,16 @@ void KisLayerManager::layerProperties()
     KisAdjustmentLayerSP adjustmentLayer = KisAdjustmentLayerSP(dynamic_cast<KisAdjustmentLayer*>(layer.data()));
     KisGeneratorLayerSP generatorLayer = KisGeneratorLayerSP(dynamic_cast<KisGeneratorLayer*>(layer.data()));
     KisFileLayerSP fileLayer = KisFileLayerSP(dynamic_cast<KisFileLayer*>(layer.data()));
+
+    if (adjustmentLayer && !multipleLayersSelected && m_view->mainWindow()) {
+        // ImageStudio: an adjustment is edited in the Properties panel, as in
+        // Photoshop, not in Krita's filter dialog
+        if (QDockWidget *dock = m_view->mainWindow()->findChild<QDockWidget *>(QStringLiteral("ImageStudioPropertiesDocker"))) {
+            if (!dock->isVisible()) dock->show();
+            dock->raise();
+            return;
+        }
+    }
 
     if (adjustmentLayer && !multipleLayersSelected) {
         KisPaintDeviceSP dev = adjustmentLayer->projection();
@@ -740,6 +754,33 @@ KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode, const QStrin
     KisImageWSP image = m_view->image();
 
     KisSelectionSP selection = m_view->selection();
+
+    // ImageStudio: like Photoshop, a named adjustment is added at once, with
+    // default settings, named "Curves 1" and so on. An active selection
+    // becomes its mask (painting on the layer paints the mask), and the
+    // Properties panel opens on it. Krita's filter dialog is only used when
+    // no adjustment was named.
+    if (!filterId.isEmpty()) {
+        KisFilterSP filter = KisFilterRegistry::instance()->value(filterId);
+        if (!filter) return KisNodeSP();
+        KisFilterConfigurationSP config = filter->defaultConfiguration(KisGlobalResourcesInterface::instance());
+        const QString title = KisImageStudioAdjustments::title(filterId);
+        const QString name = KisImageStudioAdjustments::nextLayerName(image.toStrongRef(), title);
+
+        KisProcessingApplicator applicator(image, 0, KisProcessingApplicator::NONE,
+                                           KisImageSignalVector(),
+                                           kundo2_i18n("%1 Layer", title));
+        KisAdjustmentLayerSP adjl = addAdjustmentLayer(activeNode, name, config, selection, &applicator);
+        applicator.end();
+
+        if (m_view->mainWindow()) {
+            if (QDockWidget *dock = m_view->mainWindow()->findChild<QDockWidget *>(QStringLiteral("ImageStudioPropertiesDocker"))) {
+                if (!dock->isVisible()) dock->show();
+                dock->raise();
+            }
+        }
+        return adjl;
+    }
 
     KisProcessingApplicator applicator(image, 0, KisProcessingApplicator::NONE,
                                        KisImageSignalVector(),

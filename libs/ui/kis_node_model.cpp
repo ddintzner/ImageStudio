@@ -51,6 +51,9 @@
 #include "kis_psd_layer_style.h"
 #include "commands_new/kis_set_layer_style_command.h"
 #include "kis_processing_applicator.h"
+#include <kis_adjustment_layer.h>
+#include <kis_pixel_selection.h>
+#include <filter/kis_filter_configuration.h>
 
 
 struct KisNodeModel::Private
@@ -78,6 +81,11 @@ struct KisNodeModel::Private
     bool showGlobalSelection = false;
     int dummyColumns {0};
     QPersistentModelIndex activeNodeIndex;
+
+    // ImageStudio: cached mask thumbnails of adjustment layers, keyed by
+    // node, with the selection's sequence number they were made from
+    struct AdjMaskThumb { int sequence = -1; QImage image; };
+    mutable QHash<const KisNode *, AdjMaskThumb> adjMaskThumbs;
 
     QPointer<KisNodeDummy> parentOfRemovedNode = 0;
 
@@ -118,6 +126,16 @@ QModelIndex KisNodeModel::indexFromNode(KisNodeSP node) const
     if(dummy)
         return m_d->indexConverter->indexFromDummy(dummy);
     return QModelIndex();
+}
+
+// ImageStudio: an adjustment layer's own selection is its layer mask, like
+// Photoshop's (painting on the layer paints it). It is shown on the row
+// unless the layer also has a transparency mask, which takes that place.
+static KisAdjustmentLayer *adjustmentWithOwnMask(KisNodeSP node)
+{
+    KisAdjustmentLayer *adj = dynamic_cast<KisAdjustmentLayer *>(node.data());
+    if (!adj || KisNodeModel::inlineMaskOf(node)) return nullptr;
+    return adj;
 }
 
 KisNodeSP KisNodeModel::inlineMaskOf(KisNodeSP node)
@@ -340,6 +358,7 @@ void KisNodeModel::setDummiesFacade(KisDummiesFacadeBase *dummiesFacade,
     }
 
     m_d->image = image;
+    m_d->adjMaskThumbs.clear();
     m_d->dummiesFacade = dummiesFacade;
     m_d->parentOfRemovedNode = 0;
     m_d->thumbnalCache.setImage(image);
@@ -671,9 +690,19 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
         return bool(node->inherits("KisGroupLayer"));
     }
     case InlineMaskRole: {
-        return bool(inlineMaskOf(node));
+        return bool(inlineMaskOf(node)) || adjustmentWithOwnMask(node);
+    }
+    case AdjustmentFilterIdRole: {
+        KisAdjustmentLayer *adj = dynamic_cast<KisAdjustmentLayer *>(node.data());
+        if (!adj) return QString();
+        KisFilterConfigurationSP cfg = adj->filter();
+        return cfg ? cfg->name() : QString();
     }
     case InlineMaskActiveRole: {
+        if (adjustmentWithOwnMask(node)) {
+            // which of the two the row frames (and Properties shows)
+            return node->property("imagestudioMaskActive").toBool();
+        }
         KisNodeSP mask = inlineMaskOf(node);
         return bool(mask && m_d->nodeSelectionAdapter &&
                     m_d->nodeSelectionAdapter->activeNode() == mask);
@@ -699,6 +728,20 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
         return bool(layer && layer->layerStyle() && layer->layerStyle()->isEnabled());
     }
     case InlineMaskThumbnailRole: {
+        if (KisAdjustmentLayer *adj = adjustmentWithOwnMask(node)) {
+            KisSelectionSP sel = adj->internalSelection();
+            KisImageSP image = m_d->image.toStrongRef();
+            if (!sel || !image) return QVariant();
+            KisPixelSelectionSP pix = sel->pixelSelection();
+            Private::AdjMaskThumb &t = m_d->adjMaskThumbs[node.data()];
+            if (t.sequence != pix->sequenceNumber() || t.image.isNull()) {
+                // over the whole canvas, at its aspect ratio, like the
+                // other thumbnails; an empty selection is all white
+                t.image = pix->createThumbnailUncached(160, 96, image->bounds());
+                t.sequence = pix->sequenceNumber();
+            }
+            return t.image;
+        }
         KisNodeSP mask = inlineMaskOf(node);
         if (!mask || !belongsToIsolatedGroup(mask) || !mask->graphListener()) {
             return QVariant();
@@ -810,6 +853,11 @@ bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int 
         if (!m_d->dummiesFacade || !index.isValid()) return false;
 
         KisNodeSP layer = nodeFromIndex(index);
+        if (adjustmentWithOwnMask(layer)) {
+            // the layer stays active either way; the flag only says which
+            // one is framed and shown in Properties
+            layer->setProperty("imagestudioMaskActive", value.toBool());
+        }
         KisNodeSP mask = inlineMaskOf(layer);
         KisNodeSP target = (value.toBool() && mask) ? mask : layer;
 

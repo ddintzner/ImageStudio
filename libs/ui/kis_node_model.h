@@ -141,6 +141,11 @@ public:
         // (the fx chevron). Open by default. Settable.
         LayerEffectsExpandedRole,
 
+        // ImageStudio: for an adjustment layer, its Photoshop-style filter id
+        // (QString, e.g. "perchannel"); the row draws the adjustment's icon
+        // in place of a thumbnail. Empty for other layers.
+        AdjustmentFilterIdRole,
+
         /// This is to ensure that we can extend the data role in the future, since it's not possible to add a role after BeginThumbnailRole (due to "Hack")
         ReservedRole = Qt::UserRole + 99,
 

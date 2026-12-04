@@ -20,6 +20,8 @@
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QEvent>
+#include <QDynamicPropertyChangeEvent>
 #include <QtMath>
 
 #include <klocalizedstring.h>
@@ -129,15 +131,36 @@ IsPropertiesDock::IsPropertiesDock()
     QHBoxLayout *hh = new QHBoxLayout(m_header);
     hh->setContentsMargins(13, 8, 13, 8);
     hh->setSpacing(10);
-    m_headerIcon = new QLabel(m_header);
-    m_headerIcon->setFixedSize(32, 32);
-    m_headerIcon->setAlignment(Qt::AlignCenter);
-    m_headerIcon->setStyleSheet("QLabel { border: 1px solid rgba(255,255,255,40); border-radius: 2px; background: rgba(0,0,0,30); }");
+    // Photoshop's header: the adjustment (or layer type) icon, then for an
+    // adjustment layer its mask icon; the one being shown is framed, and
+    // clicking switches between the adjustment's settings and its mask
+    const QString headerButtonStyle = QStringLiteral(
+        "QToolButton { border: 1px solid transparent; border-radius: 2px; background: transparent; padding: 0px; }"
+        "QToolButton:checked { border: 1px solid rgba(255,255,255,40); background: rgba(0,0,0,40); }"
+        "QToolButton:hover:!checked { border: 1px solid rgba(255,255,255,25); }");
+    m_headerIcon = new QToolButton(m_header);
+    m_headerIcon->setFixedSize(30, 30);
+    m_headerIcon->setIconSize(QSize(20, 20));
+    m_headerIcon->setCheckable(true);
+    m_headerIcon->setStyleSheet(headerButtonStyle);
+    m_headerMask = new QToolButton(m_header);
+    m_headerMask->setFixedSize(30, 30);
+    m_headerMask->setIconSize(QSize(20, 20));
+    m_headerMask->setCheckable(true);
+    m_headerMask->setStyleSheet(headerButtonStyle);
+    m_headerMask->setIcon(IsPanel::icon("mask", this));
+    m_headerMask->setToolTip(i18n("Mask"));
+    m_headerMask->setVisible(false);
+    connect(m_headerIcon, &QToolButton::clicked, this, [this]() { setAdjustmentMaskActive(false); });
+    connect(m_headerMask, &QToolButton::clicked, this, [this]() { setAdjustmentMaskActive(true); });
     m_headerTitle = new QLabel(m_header);
     QFont tf = m_headerTitle->font();
     tf.setPointSizeF(tf.pointSizeF() + 1.0);
     m_headerTitle->setFont(tf);
+    hh->setSpacing(4);
     hh->addWidget(m_headerIcon);
+    hh->addWidget(m_headerMask);
+    hh->addSpacing(6);
     hh->addWidget(m_headerTitle, 1);
     m_pageLayout->addWidget(m_header);
     m_pageLayout->addWidget(hline(page));
@@ -198,7 +221,9 @@ void IsPropertiesDock::setCanvas(KoCanvasBase *canvas)
             }
         }
         KisViewManager *v = view();
+        if (m_node) m_node->removeEventFilter(this);
         m_node = v && v->nodeManager() ? v->nodeManager()->activeNode() : KisNodeSP();
+        if (m_node) m_node->installEventFilter(this);
     }
     rebuild();
 }
@@ -209,6 +234,7 @@ void IsPropertiesDock::unsetCanvas()
     for (const QMetaObject::Connection &c : qAsConst(m_imageConnections)) disconnect(c);
     m_imageConnections.clear();
     m_canvas = nullptr;
+    if (m_node) m_node->removeEventFilter(this);
     m_node = nullptr;
     rebuild();
 }
@@ -220,7 +246,9 @@ void IsPropertiesDock::slotNodeActivated(KisNodeSP node)
         return;
     }
     slotCommitFilterChange();
+    if (m_node) m_node->removeEventFilter(this);
     m_node = node;
+    if (m_node) m_node->installEventFilter(this);
     rebuild();
 }
 
@@ -246,8 +274,61 @@ void IsPropertiesDock::triggerAction(const QString &name)
 
 void IsPropertiesDock::setHeader(const QString &icon, const QString &title)
 {
-    m_headerIcon->setPixmap(IsPanel::icon(icon, this).pixmap(22, 22));
+    m_headerIcon->setIcon(IsPanel::icon(icon, this));
+    m_headerIcon->setChecked(true);
+    m_headerIcon->setEnabled(true);
+    m_headerIcon->setToolTip(QString());
+    m_headerMask->setVisible(false);
     m_headerTitle->setText(title);
+}
+
+void IsPropertiesDock::setAdjustmentHeader(const QString &icon, const QString &title, bool maskActive)
+{
+    m_headerIcon->setIcon(IsPanel::icon(icon, this));
+    m_headerIcon->setChecked(!maskActive);
+    m_headerIcon->setToolTip(i18n("Adjustment settings"));
+    m_headerMask->setVisible(true);
+    m_headerMask->setChecked(maskActive);
+    m_headerTitle->setText(maskActive ? i18n("Masks") : title);
+}
+
+bool IsPropertiesDock::adjustmentMaskActive() const
+{
+    return m_node && dynamic_cast<const KisAdjustmentLayer *>(m_node.data()) &&
+        m_node->property("imagestudioMaskActive").toBool();
+}
+
+void IsPropertiesDock::setAdjustmentMaskActive(bool on)
+{
+    if (!m_node || !dynamic_cast<KisAdjustmentLayer *>(m_node.data())) {
+        // not an adjustment layer: the icon only shows what this is
+        m_headerIcon->setChecked(true);
+        return;
+    }
+    if (adjustmentMaskActive() == on) {
+        rebuild();
+        return;
+    }
+    slotCommitFilterChange();
+    // same flag the Layers panel sets when its mask thumbnail is clicked;
+    // nodeChanged() repaints the row's frame. The event filter rebuilds.
+    m_node->setProperty("imagestudioMaskActive", on);
+    if (KisImageSP image = m_node->image().toStrongRef()) {
+        image->nodeChanged(m_node.data());
+    }
+    QTimer::singleShot(0, this, [this]() { rebuild(); });
+}
+
+bool IsPropertiesDock::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::DynamicPropertyChange && m_node && watched == m_node.data()) {
+        QDynamicPropertyChangeEvent *e = static_cast<QDynamicPropertyChangeEvent *>(event);
+        if (e->propertyName() == "imagestudioMaskActive") {
+            slotCommitFilterChange();
+            QTimer::singleShot(0, this, [this]() { rebuild(); });
+        }
+    }
+    return QDockWidget::eventFilter(watched, event);
 }
 
 // --------------------------------------------------------------- build
@@ -300,7 +381,15 @@ void IsPropertiesDock::rebuild()
         break;
     }
     case Adjustment:
-        v->addWidget(buildAdjustment(content));
+        if (adjustmentMaskActive()) {
+            // the adjustment layer's mask (its own selection), as in PS
+            KisNodeFilterInterface *fi = dynamic_cast<KisNodeFilterInterface *>(m_node.data());
+            const QString id = fi && fi->filter() ? fi->filter()->name() : QString();
+            setAdjustmentHeader(IsPanel::adjustmentIconName(id), IsPanel::adjustmentTitle(id), true);
+            v->addWidget(buildMask(content, true));
+        } else {
+            v->addWidget(buildAdjustment(content));
+        }
         break;
     case Mask:
         setHeader("mask", i18n("Masks"));
@@ -773,7 +862,11 @@ QWidget *IsPropertiesDock::buildAdjustment(QWidget *parent)
     KisFilterSP filter = config ? KisFilterRegistry::instance()->get(config->name()) : KisFilterSP();
 
     const QString id = filter ? filter->id() : QString();
-    setHeader(IsPanel::adjustmentIconName(id), filter ? IsPanel::adjustmentTitle(id) : i18n("Adjustment"));
+    if (dynamic_cast<KisAdjustmentLayer *>(m_node.data())) {
+        setAdjustmentHeader(IsPanel::adjustmentIconName(id), filter ? IsPanel::adjustmentTitle(id) : i18n("Adjustment"), false);
+    } else {
+        setHeader(IsPanel::adjustmentIconName(id), filter ? IsPanel::adjustmentTitle(id) : i18n("Adjustment"));
+    }
 
     if (filter && config) {
         KisPaintDeviceSP dev = m_node->original();
@@ -790,10 +883,8 @@ QWidget *IsPropertiesDock::buildAdjustment(QWidget *parent)
             m_filterWidget->blockSignals(false);
             connect(m_filterWidget, SIGNAL(sigConfigurationUpdated()), SLOT(slotFilterConfigChanged()));
             v->addWidget(m_filterWidget);
-        } else {
-            QLabel *l = new QLabel(i18n("This adjustment has no settings."), box);
-            v->addWidget(l);
         }
+        // no settings (Invert): like PS, the panel shows only the header
         m_configAtEditStart = config->cloneWithResourcesSnapshot();
         m_previousConfig = config->cloneWithResourcesSnapshot();
     }
@@ -876,7 +967,7 @@ void IsPropertiesDock::slotCommitFilterChange()
 
 // ---------------------------------------------------------------- mask
 
-QWidget *IsPropertiesDock::buildMask(QWidget *parent)
+QWidget *IsPropertiesDock::buildMask(QWidget *parent, bool adjustmentMask)
 {
     QWidget *box = new QWidget(parent);
     QVBoxLayout *v = new QVBoxLayout(box);
@@ -939,6 +1030,12 @@ QWidget *IsPropertiesDock::buildMask(QWidget *parent)
     connect(eye, &QToolButton::clicked, this, [this]() { triggerAction("toggle_layer_visibility"); });
     QToolButton *del = barButton(nullptr, "trash", i18n("Delete mask"));
     connect(del, &QToolButton::clicked, this, [this]() { triggerAction("remove_layer"); });
+    if (adjustmentMask) {
+        // the mask is the adjustment layer's own: deleting or hiding it
+        // would take the whole adjustment with it
+        eye->setEnabled(false);
+        del->setEnabled(false);
+    }
     m_bottom = bottomBar(widget(), {load, apply, eye, del});
     m_pageLayout->addWidget(m_bottom);
     return box;
@@ -950,6 +1047,14 @@ void IsPropertiesDock::slotRefreshValues()
 {
     KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
     if (!image) return;
+
+    // the Layers panel switched an adjustment layer between its settings
+    // and its mask (backup for when the node's events can't be filtered)
+    if (m_context == Adjustment && m_headerMask->isVisible() &&
+        m_headerMask->isChecked() != adjustmentMaskActive()) {
+        QTimer::singleShot(0, this, [this]() { rebuild(); });
+        return;
+    }
     m_updating = true;
 
     if (m_context == Document && m_canvasW) {

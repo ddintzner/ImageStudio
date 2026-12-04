@@ -7,6 +7,8 @@
 */
 #include "kis_config.h"
 #include "NodeDelegate.h"
+
+#include <KisImageStudioAdjustments.h>
 #include "kis_node_model.h"
 #include "NodeToolTip.h"
 #include "NodeView.h"
@@ -561,6 +563,23 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
     if (isGroupRow(index)) {
         // ImageStudio: a group shows a folder, not a thumbnail
         drawRowIcon("layer_row_folder", thumbRect, ROW_ICON_SIZE);
+    } else if (!index.data(KisNodeModel::AdjustmentFilterIdRole).toString().isEmpty()) {
+        // ImageStudio: an adjustment layer shows its adjustment's icon in
+        // place of a thumbnail, framed while the adjustment (not its mask)
+        // is being edited
+        const QString filterId = index.data(KisNodeModel::AdjustmentFilterIdRole).toString();
+        const QColor fg = option.palette.color(QPalette::Active, QPalette::Text);
+        const QColor bg = option.palette.color(QPalette::Active, QPalette::Base);
+        const QIcon icon = KisImageStudioAdjustments::icon(filterId, fg, bg);
+        const int size = qMin(20, thumbRect.height() - 2);
+        const QRect iconRect = centeredSquare(thumbRect, size);
+        const qreal oldOpacity = p->opacity();
+        if (!enabled) p->setOpacity(0.35);
+        p->drawPixmap(iconRect, icon.pixmap(size, size));
+        p->setOpacity(oldOpacity);
+        if (isActiveRow && !maskIsActive) {
+            KritaUtils::renderExactRect(p, kisGrowRect(iconRect, 2), QColor(Qt::white));
+        }
     } else if (KisNodeViewColorScheme::instance()->thumbnailWidth() > 0) {
         const int thumbSizeHighRes = KisNodeViewColorScheme::instance()->thumbnailWidth()*devicePixelRatio;
         QImage img = index.data(int(KisNodeModel::BeginThumbnailRole) + thumbSizeHighRes).value<QImage>();
