@@ -113,10 +113,35 @@ jobs:
           python -u krita-deps-management/tools/generate-deps-file.py -s branch-corrected-deps.yml -o .kde-ci.yml
           Get-Content .kde-ci.yml
 
+      # Downloaded dependency packages are kept between runs, so a build
+      # mostly needs KDE's package registry for its index, not the archives.
+      - name: Cache dependency downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\kdeci-cache
+          key: kdeci-${{ env.DEPS_BRANCH }}-${{ hashFiles('.kde-ci.yml') }}
+          restore-keys: |
+            kdeci-${{ env.DEPS_BRANCH }}-
+
+      # KDE's package registry (invent.kde.org) sometimes drops connections.
+      # When a run fails with a network error before compiling starts, wait
+      # and try again instead of failing the whole build.
       - name: Download dependencies and build
         run: |
-          python -u krita-deps-management/ci-utilities/run-ci-build.py --project krita --branch master --platform Windows/Qt6/Shared --skip-publishing 2>&1 | Tee-Object -FilePath build-krita.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $attempt = 0
+          while ($true) {
+            $attempt++
+            python -u krita-deps-management/ci-utilities/run-ci-build.py --project krita --branch master --platform Windows/Qt6/Shared --skip-publishing 2>&1 | Tee-Object -FilePath build-krita.log
+            $code = $LASTEXITCODE
+            if ($code -eq 0) { break }
+            $log = Get-Content build-krita.log -Raw
+            $network = $log -match 'RemoteDisconnected|ConnectionError|ConnectTimeout|ReadTimeout|Max retries exceeded|50[234] Server Error'
+            $compiling = $log -match '\[\d+/\d+\] Building'
+            if (-not $network -or $compiling -or $attempt -ge 6) { exit $code }
+            $wait = 60 * $attempt
+            Write-Host "Dependency download failed with a network error (attempt $attempt). Retrying in $wait s."
+            Start-Sleep -Seconds $wait
+          }
 
       - name: Package (zip and installer)
         run: |
