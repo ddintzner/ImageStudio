@@ -4,6 +4,7 @@
  */
 #include "IsColorDock.h"
 
+#include <QMenu>
 #include <QVariant>
 
 #include <kconfiggroup.h>
@@ -27,7 +28,8 @@ IsColorDock::IsColorDock()
     m_panel = new IsColorPanel(this);
     setWidget(m_panel);
     // The tab strip's menu button shows the panel menu.
-    setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(m_panel->panelMenu()));
+    QObject *panelMenu = m_panel->panelMenu();
+    setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(panelMenu));
 
     KConfigGroup cfg = KSharedConfig::openConfig()->group("ImageStudioColorPanel");
     m_panel->setView(cfg.readEntry("view", int(IsColorPanel::HueCube)));
