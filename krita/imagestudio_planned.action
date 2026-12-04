@@ -605,18 +605,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_load_selection">
-      <icon/>
-      <text>&amp;Load Selection...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Load Selection...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_mask_apply">
       <icon/>
       <text>&amp;Apply</text>
@@ -1091,18 +1079,6 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Reverse</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_save_selection">
-      <icon/>
-      <text>Sa&amp;ve Selection...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Save Selection...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
