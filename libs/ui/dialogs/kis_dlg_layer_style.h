@@ -269,6 +269,9 @@ public:
      */
     KisPSDLayerStyleSP previewStyle() const;
     bool isPreviewEnabled() const;
+    /// true when the dialog switched an effect on as it opened (the Layers
+    /// panel fx menu); the caller shows that on the canvas right away
+    bool changedOnOpen() const;
 
     /// ImageStudio: the Name field at the top shows and renames the layer
     void setLayerName(const QString &name);
@@ -392,6 +395,7 @@ private:
     mutable QHash<int, int> m_currentInstance;
     bool m_showUsedEffectsOnly {false};
     bool m_rebuildingList {false};
+    bool m_changedOnOpen {false};
     KisSignalCompressor *m_previewSwatchCompressor {nullptr};
 };
 

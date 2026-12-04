@@ -10,6 +10,8 @@
 KisCmbContour::KisCmbContour(QWidget *parent) :
     QComboBox(parent)
 {
-    addItem(i18n("Not Implemented Yet"));
+    // ImageStudio: only the linear contour is supported for now
+    addItem(i18nc("layer style contour", "Linear"));
+    setToolTip(i18n("Contour curves are not available yet."));
     setEnabled(false);
 }
