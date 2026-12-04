@@ -4,31 +4,50 @@
 
 !define CURRENT_LANG ${LANG_ENGLISH}
 
-# Strings to show in the installation log:
-LangString RemovingOldVer ${CURRENT_LANG} "Removing previous version of ImageStudio..."
-LangString RemoveOldVerFailed ${CURRENT_LANG} "Failed to remove previous version of ImageStudio."
-LangString RemoveOldVerDone ${CURRENT_LANG} "Previous version of ImageStudio removed."
+# Status line on the progress page
+LangString RemovingOldVer ${CURRENT_LANG} "Removing the previous version"
+LangString RemoveOldVerFailed ${CURRENT_LANG} "The previous version of ImageStudio could not be removed."
+LangString StatusPreparing ${CURRENT_LANG} "Preparing"
+LangString StatusCopying ${CURRENT_LANG} "Copying program files"
+LangString StatusShortcuts ${CURRENT_LANG} "Adding shortcuts"
+LangString StatusDone ${CURRENT_LANG} "Finishing up"
+LangString UnStatusRemoving ${CURRENT_LANG} "Removing program files"
+LangString UnStatusSettings ${CURRENT_LANG} "Removing your settings"
 
-# Strings for the component selection dialog:
-LangString SectionRemoveOldVer ${CURRENT_LANG} "Remove Old Version"
-LangString SectionRemoveOldVerDesc ${CURRENT_LANG} "Remove previously installed ImageStudio $PrevVersion ($PrevBitness-bit). Other programs, such as Krita, are not affected."
-LangString SectionFileAssoc ${CURRENT_LANG} "Add to Open With"
-LangString SectionFileAssocDesc ${CURRENT_LANG} "Offer ImageStudio in the Explorer 'Open with' menu for image files. Your default programs (for example Krita for .kra files) are not changed."
-LangString SectionMainDesc ${CURRENT_LANG} "${IS_PRODUCTNAME} ${KRITA_VERSION_DISPLAY}$\r$\n$\r$\nVersion: ${KRITA_VERSION}"
+# Headings
+LangString HeadingInstalling ${CURRENT_LANG} "Installing ImageStudio${U+2026}"
+LangString HeadingUpdating ${CURRENT_LANG} "Updating ImageStudio${U+2026}"
+LangString HeadingUninstalling ${CURRENT_LANG} "Uninstalling ImageStudio${U+2026}"
 
-# Main dialog strings:
-LangString ConfirmInstallPageHeader ${CURRENT_LANG} "Confirm Installation"
-LangString ConfirmInstallPageDesc ${CURRENT_LANG} "Confirm installation of ${IS_PRODUCTNAME} ${KRITA_VERSION_DISPLAY}."
-LangString DesktopIconPageDesc2 ${CURRENT_LANG} "You can choose whether to create a shortcut icon on the desktop for launching ImageStudio:"
-LangString DesktopIconPageCheckbox ${CURRENT_LANG} "Create a desktop icon"
-LangString ConfirmInstallPageDesc2 ${CURRENT_LANG} "Setup is ready to install ${IS_PRODUCTNAME} ${KRITA_VERSION_DISPLAY}. You may go back to review the install options before you continue.$\r$\n$\r$\n$_CLICK"
+# Ready page
+LangString LabelInstallLocation ${CURRENT_LANG} "Install location"
+LangString LabelDesktopShortcut ${CURRENT_LANG} "Create a desktop shortcut"
+LangString LinkLicense ${CURRENT_LANG} "Free software, GPL v3  ${U+00B7}  View license"
+LangString ChooseFolder ${CURRENT_LANG} "Choose where to install ImageStudio"
+LangString ButtonChange ${CURRENT_LANG} "Change${U+2026}"
+LangString ButtonInstall ${CURRENT_LANG} "Install"
+LangString ButtonUpdate ${CURRENT_LANG} "Update"
+LangString MsgCloseToContinue ${CURRENT_LANG} "ImageStudio is open. Close it, then click Install again."
 
-# Misc. message prompts:
-LangString MsgRequireWin7 ${CURRENT_LANG} "${IS_PRODUCTNAME} ${KRITA_VERSION_DISPLAY} requires Windows 7 or above."
+# Done pages
+LangString ButtonClose ${CURRENT_LANG} "Close"
+LangString ButtonLaunch ${CURRENT_LANG} "Launch"
+LangString DoneInstalledHeading ${CURRENT_LANG} "ImageStudio is installed"
+LangString DoneInstalledText ${CURRENT_LANG} "You can find it in the Start menu."
+LangString DoneUninstalledHeading ${CURRENT_LANG} "ImageStudio was uninstalled"
+LangString DoneUninstalledText ${CURRENT_LANG} "Thanks for trying it."
+
+# Uninstall confirm page
+LangString UnConfirmHeading ${CURRENT_LANG} "Uninstall ImageStudio?"
+LangString UnConfirmText ${CURRENT_LANG} "This removes the app from this computer. Your images are not touched."
+LangString UnRemoveSettings ${CURRENT_LANG} "Also remove my settings and brushes"
+LangString ButtonCancel ${CURRENT_LANG} "Cancel"
+LangString ButtonUninstall ${CURRENT_LANG} "Uninstall"
+LangString MsgCloseToUninstall ${CURRENT_LANG} "ImageStudio is open. Close it, then click Uninstall again."
+
+# Message boxes
+LangString MsgRequireWin7 ${CURRENT_LANG} "ImageStudio ${KRITA_VERSION_DISPLAY} requires Windows 7 or above."
 LangString Msg64bitOn32bit ${CURRENT_LANG} "You are running 32-bit Windows, but this installer installs the 64-bit version of ImageStudio, which can only be installed on 64-bit Windows."
-LangString MsgSameVerReinstall ${CURRENT_LANG} "It appears that ${IS_PRODUCTNAME} ${KRITA_VERSION_DISPLAY} is already installed.$\nThis setup will reinstall it."
-LangString MsgNewerAlreadyInstalled ${CURRENT_LANG} "It appears that a newer version of ImageStudio ($PrevVersion) is currently installed. If you want to downgrade ImageStudio to ${KRITA_VERSION_DISPLAY}, please uninstall the newer version manually before running this setup."
-LangString MsgAppRunning ${CURRENT_LANG} "ImageStudio appears to be running. Please close ImageStudio before running this installer."
-LangString MsgUninstallAppRunning ${CURRENT_LANG} "ImageStudio appears to be running. Please close ImageStudio before uninstalling."
+LangString MsgNewerAlreadyInstalled ${CURRENT_LANG} "A newer version of ImageStudio ($PrevVersion) is already installed. To go back to ${KRITA_VERSION_DISPLAY}, uninstall the newer version first."
 
 !undef CURRENT_LANG
