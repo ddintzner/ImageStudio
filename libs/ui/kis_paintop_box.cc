@@ -1782,8 +1782,12 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     }
     layout->addWidget(m_obSymmetry);
 
+    // the field and the stroke engine must agree from the start: a fresh
+    // config shows 10% but the engine would still run Krita's own default
     KisConfig cfg(true);
-    m_obSmoothing->setValue(cfg.readEntry(SmoothingPercentKey, 10.0));
+    const qreal smoothing = cfg.readEntry(SmoothingPercentKey, 10.0);
+    m_obSmoothing->setValue(smoothing);
+    setSmoothingPercent(smoothing);
 }
 
 void KisPaintopBox::syncOptionsBar()
@@ -1821,8 +1825,12 @@ void KisPaintopBox::setPresetOption(const QString &property, bool on)
 
 void KisPaintopBox::setSmoothingPercent(qreal percent)
 {
-    // 0% paints the raw stroke; higher values average more of the stroke,
-    // up to a 300 px window at 100%
+    // 0% paints the raw stroke; higher values average more of the stroke.
+    // The window grows with the square of the percentage so the low end
+    // stays close to the pen like the classic editor's: 10% is 3 px,
+    // 50% is 75 px, 100% is 300 px. A wide window makes the stroke trail
+    // the cursor, which reads as lag.
+    const qreal window = 300.0 * (percent / 100.0) * (percent / 100.0);
     KisConfig cfg(false);
     cfg.writeEntry(SmoothingPercentKey, percent);
     if (percent <= 0) {
@@ -1831,8 +1839,8 @@ void KisPaintopBox::setSmoothingPercent(qreal percent)
         if (!(cfg.lineSmoothingType() == KisSmoothingOptions::STABILIZER && cfg.lineSmoothingUseDelayDistance())) {
             cfg.setLineSmoothingType(KisSmoothingOptions::WEIGHTED_SMOOTHING);
         }
-        cfg.setLineSmoothingDistanceMin(percent * 3.0);
-        cfg.setLineSmoothingDistanceMax(percent * 3.0);
+        cfg.setLineSmoothingDistanceMin(window);
+        cfg.setLineSmoothingDistanceMax(window);
         cfg.setLineSmoothingDelayDistance(qMax(5.0, percent));
     }
     KisSmoothingOptions::reloadAllFromConfig();

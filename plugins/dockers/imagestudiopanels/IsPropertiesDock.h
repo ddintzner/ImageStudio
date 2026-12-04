@@ -52,6 +52,9 @@ private Q_SLOTS:
     void slotAngleEdited();
     void slotCanvasSizeEdited();
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     enum Context { NoImage, Document, Layer, Adjustment, Mask };
 

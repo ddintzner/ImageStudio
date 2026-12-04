@@ -53,6 +53,9 @@ private Q_SLOTS:
     void slotToolChanged();
     void slotPanelOptions();
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     QMenu *createReadoutMenu(int which);
     QMenu *createUnitsMenu();

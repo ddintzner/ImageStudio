@@ -205,6 +205,14 @@ IsInfoDock::IsInfoDock()
     m_statusTimer.setInterval(400);
     connect(&m_statusTimer, SIGNAL(timeout()), SLOT(slotUpdateStatus()));
 
+    // pointer readouts refresh at most ~30 times a second: relaying out the
+    // labels on every tablet event steals time from the canvas while painting
+    m_pointerTimer.setSingleShot(true);
+    m_pointerTimer.setInterval(33);
+    connect(&m_pointerTimer, &QTimer::timeout, this, [this]() {
+        if (isVisible()) updateLabels();
+    });
+
     connect(KoToolManager::instance(), SIGNAL(changedTool(KoCanvasController*)), SLOT(slotToolChanged()));
 
     loadSettings();
@@ -606,7 +614,14 @@ void IsInfoDock::slotPointerMoved(const QPointF &documentPos)
     if (!image) return;
     m_lastPos = image->documentToPixel(documentPos);
     m_hasPos = true;
-    if (isVisible()) updateLabels();
+    if (isVisible() && !m_pointerTimer.isActive()) m_pointerTimer.start();
+}
+
+void IsInfoDock::showEvent(QShowEvent *event)
+{
+    QDockWidget::showEvent(event);
+    updateLabels();
+    slotUpdateStatus();
 }
 
 void IsInfoDock::slotSelectionChanged()
@@ -622,7 +637,8 @@ void IsInfoDock::slotSelectionChanged()
 
 void IsInfoDock::slotImageChanged()
 {
-    m_statusTimer.start();
+    // a hidden panel catches up in showEvent
+    if (isVisible()) m_statusTimer.start();
 }
 
 static QString megabytes(qint64 bytes)
@@ -650,7 +666,9 @@ void IsInfoDock::slotUpdateStatus()
         KisLayerUtils::recursiveApplyNodes(image->root(), [&layered](KisNodeSP node) {
             KisPaintDeviceSP dev = node->paintDevice();
             if (!dev || !node->parent()) return;
-            const QRect r = dev->exactBounds();
+            // extent() is tile-aligned but free; exactBounds() scans pixels
+            // and ran on the GUI thread after every stroke
+            const QRect r = dev->extent();
             layered += qint64(r.width()) * r.height() * dev->pixelSize();
         });
         lines << i18n("Doc: %1/%2", megabytes(flat), megabytes(layered));
