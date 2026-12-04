@@ -76,6 +76,10 @@ private:
     void saveSelectionAsChannel();
     void deleteChannel();
     void fillPanelMenu();
+    /// ImageStudio: Ctrl+2.. selects a channel, Ctrl+Alt+2.. loads it as a
+    /// selection; the number is the one shown on the channel's row
+    void createChannelActions();
+    void channelKey(int number, bool load);
     QToolButton *makeBarButton(const QString &icon, const QString &toolTip);
 
 private:
@@ -89,6 +93,7 @@ private:
     QMenu *m_panelMenu {nullptr};
     QImage m_compositeThumbnail;
     int m_selectedRow {-1};
+    bool m_actionsCreated {false};
     KisSignalCompressor m_refreshCompressor;
     KisSignalAutoConnectionsStore m_imageConnections;
 };

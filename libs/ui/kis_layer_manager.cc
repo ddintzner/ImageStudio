@@ -187,6 +187,12 @@ void KisLayerManager::setup(KisActionManager* actionManager)
 
     m_pasteLayerStyle = actionManager->createAction("paste_layer_style");
     connect(m_pasteLayerStyle, SIGNAL(triggered()), this, SLOT(pasteLayerStyle()));
+
+    action = actionManager->createAction("is_merge_visible");
+    connect(action, SIGNAL(triggered()), this, SLOT(mergeVisible()));
+
+    action = actionManager->createAction("is_new_layer");
+    connect(action, SIGNAL(triggered()), this, SLOT(newLayerWithDialog()));
 }
 
 void KisLayerManager::updateGUI()
@@ -934,6 +940,45 @@ bool tryFlattenGroupLayer(KisNodeSP currentNode, KisImageSP image)
     }
 
     return result;
+}
+
+void KisLayerManager::mergeVisible()
+{
+    KisImageSP image = m_view->image();
+    if (!image) return;
+    if (!m_view->blockUntilOperationsFinished(image)) return;
+
+    // the visible layers of the document; hidden ones are kept, as in Photoshop
+    KisNodeList visible;
+    for (KisNodeSP child = image->root()->firstChild(); child; child = child->nextSibling()) {
+        if (child->inherits("KisLayer") && child->visible()) {
+            visible << child;
+        }
+    }
+    if (visible.size() < 2) {
+        if (visible.size() == 1 && visible.first()->inherits("KisGroupLayer")) {
+            image->flattenLayer(qobject_cast<KisLayer *>(visible.first().data()));
+        }
+        return;
+    }
+
+    // the result takes the place (and name) of the target layer
+    KisNodeSP target = m_view->activeNode();
+    while (target && target->parent() != image->root()) target = target->parent();
+    if (!target || !visible.contains(target)) target = visible.last();
+
+    image->mergeMultipleLayers(visible, target);
+}
+
+void KisLayerManager::newLayerWithDialog()
+{
+    if (!m_view || !m_view->image()) return;
+    // the same new layer as the Layers panel's New Layer button, then its
+    // properties so it can be named
+    KisAction *add = m_view->actionManager()->actionByName("add_new_paint_layer");
+    if (!add) return;
+    add->trigger();
+    layerProperties();
 }
 
 void KisLayerManager::mergeLayer()

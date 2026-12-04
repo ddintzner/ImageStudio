@@ -161,18 +161,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_bring_to_front">
-      <icon/>
-      <text>Bring to &amp;Front</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Bring to Front</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Shift+]</shortcut>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_browse_files">
       <icon/>
       <text>&amp;Browse Files...</text>
@@ -737,18 +725,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_merge_visible">
-      <icon/>
-      <text>Merge Visible</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Merge Visible</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Shift+E</shortcut>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_mode_16bit">
       <icon/>
       <text>16 Bits/Channel</text>
@@ -1121,18 +1097,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_send_to_back">
-      <icon/>
-      <text>Send to &amp;Back</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Send to Back</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Shift+[</shortcut>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_shadows_highlights">
       <icon/>
       <text>Shadows/Highlights...</text>
@@ -1154,18 +1118,6 @@
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_show_target_path">
-      <icon/>
-      <text>&amp;Target Path</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Target Path</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Shift+H</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

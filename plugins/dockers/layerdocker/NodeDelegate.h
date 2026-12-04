@@ -39,6 +39,8 @@ public:
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex& index) const override;
 
     void toggleSolo(const QModelIndex &index);
+    /// ImageStudio: show or hide one layer, as a plain click on its eye
+    void toggleVisible(const QModelIndex &index);
 
     void slotUpdateIcon();
 
@@ -50,6 +52,15 @@ Q_SIGNALS:
     void resetVisibilityStasis();
     /// ImageStudio: double-click on the fx badge or the effects stack
     void sigOpenLayerStyle();
+    /// ImageStudio: double-click on a layer mask: show the Properties panel
+    void sigOpenProperties();
+    /// ImageStudio: double-click on a layer thumbnail (Layer Style, or the
+    /// Properties panel for an adjustment or fill layer)
+    void sigThumbnailDoubleClicked();
+    /// ImageStudio: a modifier-click on a layer mask (Qt::KeyboardModifiers)
+    void sigMaskClicked(int modifiers);
+    /// ImageStudio: Alt-click on a layer row
+    void sigFitLayerToScreen();
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;

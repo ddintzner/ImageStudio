@@ -98,6 +98,12 @@ private Q_SLOTS:
 
     void layerStyle();
 
+    /// ImageStudio: Layer > Merge Visible (Ctrl+Shift+E)
+    void mergeVisible();
+    /// ImageStudio: Layer > New > Layer... (Ctrl+Shift+N) names the new
+    /// layer straight away; Ctrl+Alt+Shift+N adds it without the dialog
+    void newLayerWithDialog();
+
     void changeCloneSource();
 
     void copyLayerStyle();

@@ -7,6 +7,7 @@
 
 #include "ChannelDockerWidget.h"
 
+#include <QApplication>
 #include <QDockWidget>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -178,7 +179,17 @@ ChannelDockerWidget::ChannelDockerWidget(QWidget *parent, const char *name)
     m_bnNew->setEnabled(false);
     m_bnDelete = makeBarButton("layer_delete", i18n("Delete current channel"));
     connect(m_bnLoad, &QToolButton::clicked, this, [this]() { loadAsSelection(m_selectedRow >= 0 ? m_selectedRow : 0); });
-    connect(m_bnSave, &QToolButton::clicked, this, &ChannelDockerWidget::saveSelectionAsChannel);
+    connect(m_bnSave, &QToolButton::clicked, this, [this]() {
+        // Alt-click sets the options first, in the Save Selection dialog
+        if ((QApplication::keyboardModifiers() & Qt::AltModifier) && m_canvas) {
+            if (KisAction *save = m_canvas->viewManager()->actionManager()->actionByName("is_save_selection")) {
+                save->trigger();
+                m_refreshCompressor.start();
+                return;
+            }
+        }
+        saveSelectionAsChannel();
+    });
     connect(m_bnDelete, &QToolButton::clicked, this, &ChannelDockerWidget::deleteChannel);
 
     QHBoxLayout *bar = new QHBoxLayout();
@@ -244,6 +255,34 @@ void ChannelDockerWidget::setCanvas(KisCanvas2 * canvas)
     }
     m_selectedRow = -1;
     refreshRows();
+    createChannelActions();
+}
+
+void ChannelDockerWidget::createChannelActions()
+{
+    if (m_actionsCreated || !m_canvas) return;
+    KisActionManager *manager = m_canvas->viewManager()->actionManager();
+    if (!manager) return;
+    m_actionsCreated = true;
+    for (int number = 2; number <= 9; ++number) {
+        KisAction *select = manager->createAction(QStringLiteral("is_channel_%1").arg(number));
+        connect(select, &QAction::triggered, this, [this, number]() { channelKey(number, false); });
+        KisAction *load = manager->createAction(QStringLiteral("is_channel_load_%1").arg(number));
+        connect(load, &QAction::triggered, this, [this, number]() { channelKey(number, true); });
+    }
+}
+
+void ChannelDockerWidget::channelKey(int number, bool load)
+{
+    if (!m_canvas) return;
+    refreshRows();
+    const int row = number - 2; // the first row is Ctrl+2
+    if (row < 0 || row >= m_view->rows.size()) return;
+    if (load) {
+        loadAsSelection(row, SELECTION_REPLACE);
+    } else {
+        rowClicked(row, false, Qt::NoModifier);
+    }
 }
 
 void ChannelDockerWidget::startUpdateCanvasProjection()

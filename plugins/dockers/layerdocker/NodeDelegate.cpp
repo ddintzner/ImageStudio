@@ -827,7 +827,9 @@ void NodeDelegate::Private::toggleProperty(KisBaseNode::PropertyList &props, con
         // Open the properties dialog for the layer's fast color overlay mask.
         view->model()->setData(index, QVariant() /* unused */, KisNodeModel::LayerColorOverlayPropertiesRole);
 
-    } else if ((modifier & Qt::ShiftModifier) == Qt::ShiftModifier && clickedProperty->canHaveStasis) {
+    } else if ((modifier & Qt::AltModifier) == Qt::AltModifier && clickedProperty->canHaveStasis) {
+        // ImageStudio: Alt-click on the eye shows only this layer (and
+        // Alt-click again brings the others back), as in the classic editor
         bool mode = true;
 
         OptionalProperty prop = findProperty(props, clickedProperty);
@@ -842,7 +844,7 @@ void NodeDelegate::Private::toggleProperty(KisBaseNode::PropertyList &props, con
         shiftClickedIndexes.push_back(index);
 
         QList<QModelIndex> items;
-        if (modifier == (Qt::ControlModifier | Qt::ShiftModifier)) {
+        if (modifier == (Qt::ControlModifier | Qt::AltModifier)) {
             mode = false; // inverted mode
             items.insert(0, index); // important!
             getSiblingsIndex(items, index);
@@ -1430,8 +1432,37 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
             filterRect.isValid() &&
             filterRect.contains(mouseEvent->pos());
 
+        // ImageStudio: double-clicks as in the classic editor. The name
+        // renames (the view's own edit trigger); a layer mask or an
+        // adjustment layer's thumbnail opens the Properties panel; anywhere
+        // else on the row opens the Layer Style dialog.
+        if (leftButton && event->type() == QEvent::MouseButtonDblClick && !decorationClicked) {
+            if (textRect(option, index).contains(mouseEvent->pos())) {
+                return false;
+            }
+            d->view->setCurrentIndex(index);
+            if (maskClicked) {
+                model->setData(index, true, KisNodeModel::InlineMaskActiveRole);
+                Q_EMIT sigOpenProperties();
+            } else if (thumbnailClicked) {
+                Q_EMIT sigThumbnailDoubleClicked();
+            } else {
+                Q_EMIT sigOpenLayerStyle();
+            }
+            return true;
+        }
+
         if (leftButton) {
             if (maskClicked) {
+                const Qt::KeyboardModifiers mods = mouseEvent->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier);
+                if (mods != Qt::NoModifier) {
+                    // ImageStudio: Ctrl loads the mask as a selection (Shift
+                    // adds, Alt subtracts, both intersect), Shift turns the
+                    // mask off and on, Alt shows the mask on its own
+                    d->view->setCurrentIndex(index);
+                    Q_EMIT sigMaskClicked(int(mods));
+                    return true;
+                }
                 // edit the mask, like clicking the mask thumbnail in the
                 // classic editor
                 d->view->setCurrentIndex(index);
@@ -1485,8 +1516,11 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
 
                 if (!clickedProperty) {
                     if (altButton) {
+                        // ImageStudio: Alt-click on a layer fits its content
+                        // to the window, as in the classic editor (Krita
+                        // isolated the layer instead)
                         d->view->setCurrentIndex(index);
-                        model->setData(index, true, KisNodeModel::AlternateActiveRole);
+                        Q_EMIT sigFitLayerToScreen();
 
                         return true;
                     }
@@ -1573,7 +1607,14 @@ void NodeDelegate::updateEditorGeometry(QWidget *widget, const QStyleOptionViewI
 void NodeDelegate::toggleSolo(const QModelIndex &index) {
     KisBaseNode::PropertyList props = index.data(KisNodeModel::PropertiesRole).value<KisBaseNode::PropertyList>();
     OptionalProperty visibilityProperty = d->findVisibilityProperty(props);
-    d->toggleProperty(props, visibilityProperty, Qt::ShiftModifier, index);
+    d->toggleProperty(props, visibilityProperty, Qt::AltModifier, index);
+}
+
+void NodeDelegate::toggleVisible(const QModelIndex &index) {
+    KisBaseNode::PropertyList props = index.data(KisNodeModel::PropertiesRole).value<KisBaseNode::PropertyList>();
+    OptionalProperty visibilityProperty = d->findVisibilityProperty(props);
+    if (!visibilityProperty) return;
+    d->toggleProperty(props, visibilityProperty, Qt::NoModifier, index);
 }
 
 

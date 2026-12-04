@@ -72,6 +72,7 @@
 #include "KisView.h"
 #include "dialogs/kis_dlg_stroke_selection_properties.h"
 #include "dialogs/KisDlgLoadSaveSelection.h"
+#include <KisImagePaths.h>
 
 #include "actions/kis_selection_action_factories.h"
 #include "actions/KisPasteActionFactories.h"
@@ -177,6 +178,18 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
     m_toggleDisplaySelection  = actionManager->createAction("toggle_display_selection");
     connect(m_toggleDisplaySelection, SIGNAL(triggered()), this, SLOT(toggleDisplaySelection()));
     m_toggleDisplaySelection->setChecked(true);
+
+    // ImageStudio: View > Show > Target Path (Ctrl+Shift+H) shows or hides
+    // the outline of the path selected in the Paths panel
+    {
+        KisAction *targetPath = actionManager->createAction("is_show_target_path");
+        targetPath->setCheckable(true);
+        targetPath->setChecked(KisImagePathsNotifier::instance()->targetPathShown());
+        connect(targetPath, &QAction::toggled, KisImagePathsNotifier::instance(), &KisImagePathsNotifier::setTargetPathShown);
+        connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::targetPathShownChanged, targetPath, [targetPath](bool shown) {
+            if (targetPath->isChecked() != shown) targetPath->setChecked(shown);
+        });
+    }
 
     m_imageResizeToSelection  = actionManager->createAction("resizeimagetoselection");
     connect(m_imageResizeToSelection, SIGNAL(triggered()), this, SLOT(imageResizeToSelection()));

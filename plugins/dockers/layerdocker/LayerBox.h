@@ -100,6 +100,10 @@ private Q_SLOTS:
 
     // from the layerbox to the node manager
     void slotRmClicked();
+    /// ImageStudio: Photoshop's question before deleting layers
+    bool confirmDeleteLayers();
+    /// ImageStudio: Ctrl- and Alt-clicks on the New Layer and New Group buttons
+    void afterNewLayerButton(Qt::KeyboardModifiers mods);
     void slotRaiseClicked();
     void slotLowerClicked();
     void slotPropertiesClicked();
