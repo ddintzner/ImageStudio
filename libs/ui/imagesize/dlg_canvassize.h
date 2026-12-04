@@ -1,7 +1,7 @@
 /*
- *
  *  SPDX-FileCopyrightText: 2009 Edward Apap <schumifer@hotmail.com>
  *  SPDX-FileCopyrightText: 2013 Juan Palacios <jpalaciosdev@gmail.com>
+ *  SPDX-FileCopyrightText: 2026 ImageStudio contributors
  *
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -9,88 +9,67 @@
 #ifndef DLG_CANVASSIZE
 #define DLG_CANVASSIZE
 
-#include <KoDialog.h>
-#include <QIcon>
+#include <QDialog>
 
-#include "ui_wdg_canvassize.h"
+class QLabel;
+class QGroupBox;
+class QLineEdit;
+class QComboBox;
+class QCheckBox;
+class QToolButton;
 
-class KisDocumentAwareSpinBoxUnitManager;
-
-class WdgCanvasSize : public QWidget, public Ui::WdgCanvasSize
+/**
+ * Image > Canvas Size, laid out like Photoshop's dialog: Current Size,
+ * New Size with Relative and the 3x3 anchor, canvas extension color.
+ */
+class DlgCanvasSize : public QDialog
 {
     Q_OBJECT
 
 public:
-    WdgCanvasSize(QWidget *parent) : QWidget(parent) {
-        setupUi(this);
-    }
-};
+    enum anchor { NORTH_WEST = 0, NORTH, NORTH_EAST, WEST, CENTER, EAST, SOUTH_WEST, SOUTH, SOUTH_EAST, NONE };
 
-
-
-class DlgCanvasSize: public KoDialog
-{
-
-    Q_OBJECT
-
-public:
-    enum anchor { NORTH_WEST = 0, NORTH, NORTH_EAST, WEST, CENTER, EAST, SOUTH_WEST, SOUTH, SOUTH_EAST, NONE};
-
-    static const QString PARAM_PREFIX;
-    static const QString PARAM_WIDTH_UNIT;
-    static const QString PARAM_HEIGHT_UNIT;
-    static const QString PARAM_XOFFSET_UNIT;
-    static const QString PARAM_YOFFSET_UNIT;
-
-    DlgCanvasSize(QWidget * parent, int width, int height, double resolution);
+    /// @param resolution in pixels per point, as KisImage stores it.
+    DlgCanvasSize(QWidget *parent, int width, int height, double resolution, double bytesPerPixel = 3.0);
     ~DlgCanvasSize() override;
 
-    qint32 width();
-    qint32 height();
-    qint32 xOffset();
-    qint32 yOffset();
-    WdgCanvasSize * m_page;
+    qint32 width() const;
+    qint32 height() const;
+    /// Where the old image's top-left corner lands on the new canvas.
+    qint32 xOffset() const;
+    qint32 yOffset() const;
 
 private Q_SLOTS:
-    void slotAspectChanged(bool keep);
-    void slotAnchorButtonClicked(int);
-
-    void slotWidthChanged(double v);
-    void slotHeightChanged(double v);
-
-    void slotXOffsetChanged(double v);
-    void slotYOffsetChanged(double v);
-
-    void slotCanvasPreviewXOffsetChanged(int v);
-    void slotCanvasPreviewYOffsetChanged(int v);
-
-    void updatexOffsetIcon(bool v);
-    void updateyOffsetIcon(bool v);
+    void slotWidthEdited();
+    void slotHeightEdited();
+    void slotWidthUnitChanged(int index);
+    void slotHeightUnitChanged(int index);
+    void slotRelativeToggled(bool on);
+    void slotAnchorClicked();
 
 private:
+    void refreshFields(QLineEdit *skip = nullptr);
+    void updateAnchorButtons();
 
-    void loadAnchorIcons();
-    void updateAnchorIcons(int id);
-    void updateButtons(int forceId);
-    void updateOffset(int id);
-    void expectedOffset(int id, double &xOffset, double &yOffset);
+    const int m_origWidth;
+    const int m_origHeight;
+    const double m_ppi;
+    const double m_bytesPerPixel;
 
-    bool m_keepAspect;
-    const double m_aspectRatio;
-    const double m_resolution;
-    const int m_originalWidth, m_originalHeight;
-    int m_newWidth, m_newHeight;
-    int m_xOffset, m_yOffset;
+    double m_widthPx;
+    double m_heightPx;
+    int m_widthUnit;
+    int m_heightUnit;
+    int m_anchor {CENTER};
+    bool m_updating {false};
 
-    QIcon m_anchorIcons[9];
-    QButtonGroup *m_group;
-
-    KisDocumentAwareSpinBoxUnitManager* _widthUnitManager;
-    KisDocumentAwareSpinBoxUnitManager* _heightUnitManager;
-
-    KisDocumentAwareSpinBoxUnitManager* _xOffsetUnitManager;
-    KisDocumentAwareSpinBoxUnitManager* _yOffsetUnitManager;
+    QGroupBox *m_newSizeGroup {nullptr};
+    QLineEdit *m_widthEdit {nullptr};
+    QLineEdit *m_heightEdit {nullptr};
+    QComboBox *m_widthUnitCombo {nullptr};
+    QComboBox *m_heightUnitCombo {nullptr};
+    QCheckBox *m_relative {nullptr};
+    QToolButton *m_anchorButtons[9];
 };
-
 
 #endif // DLG_CANVASSIZE

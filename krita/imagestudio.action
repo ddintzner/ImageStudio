@@ -298,4 +298,31 @@
       <statusTip/>
     </Action>
   </Actions>
+  <Actions category="File">
+    <text>File</text>
+    <Action name="is_save_copy">
+      <icon/>
+      <text>Save a &amp;Copy...</text>
+      <whatsThis/>
+      <toolTip>Save a copy of the image under a new name; the open document keeps its name</toolTip>
+      <iconText>Save a Copy</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+S</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_revert">
+      <icon/>
+      <text>Re&amp;vert</text>
+      <whatsThis/>
+      <toolTip>Go back to the last saved version of the file</toolTip>
+      <iconText>Revert</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>F12</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
 </ActionCollection>
