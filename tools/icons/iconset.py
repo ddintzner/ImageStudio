@@ -728,8 +728,10 @@ def _():
 
 @icon("toolbox_default_colors", "Default Colors (D)")
 def _():
-    return ('<rect x="12" y="12" width="15" height="15" fill="none" stroke="C" stroke-width="2"/>'
-            '<rect x="4" y="4" width="15" height="15" fill="C"/>')
+    # fixed black over white on every theme, as in the classic editor, with
+    # a mid-gray edge so both squares read on light and dark toolbars
+    return ('<rect x="12.5" y="12.5" width="16" height="16" fill="#ffffff" stroke="#8c8c8c" stroke-width="2"/>'
+            '<rect x="3.5" y="3.5" width="16" height="16" fill="#000000" stroke="#8c8c8c" stroke-width="2"/>')
 
 
 @icon("toolbox_swap_colors", "Swap Colors (X)")

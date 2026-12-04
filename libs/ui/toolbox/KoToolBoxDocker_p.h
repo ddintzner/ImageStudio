@@ -37,6 +37,7 @@ public:
 protected:
     void resizeEvent(QResizeEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
+    bool event(QEvent *event) override;
 
 protected Q_SLOTS:
     void updateToolBoxOrientation(Qt::DockWidgetArea area);
@@ -45,6 +46,7 @@ protected Q_SLOTS:
 
 private:
     void setToolBoxOrientation(Qt::Orientation orientation);
+    void applyLook();
     void updateLayoutDir();
     void changeLayoutDir(Qt::LayoutDirection);
 

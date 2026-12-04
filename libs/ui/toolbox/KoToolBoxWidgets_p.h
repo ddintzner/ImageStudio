@@ -36,6 +36,11 @@ public:
     int heightForWidth(int w) const override;
     bool hasHeightForWidth() const override;
 
+    /// height and width of a two-column slot whose squares have the given
+    /// side; there the icons go in the free corners
+    static int cornerHeightForWidth(int w);
+    static int cornerWidthForSquare(int side);
+
 protected:
     void metrics(QRect &foregroundRect, QRect &backgroundRect) override;
     void paintEvent(QPaintEvent *event) override;
@@ -47,6 +52,8 @@ protected:
 private:
     bool stackedLayout() const;
     void stackedGeometry(QRect &fg, QRect &bg, QRect &resetZone, QRect &swapZone) const;
+    void cornerGeometry(QRect &fg, QRect &bg, QRect &resetZone, QRect &swapZone) const;
+    void iconZones(QRect &resetZone, QRect &swapZone) const;
 
     QString m_swapShortcut;
     QString m_resetShortcut;

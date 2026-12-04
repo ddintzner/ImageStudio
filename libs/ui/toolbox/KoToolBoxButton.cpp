@@ -6,6 +6,7 @@
  */
 
 #include "KoToolBoxButton_p.h"
+#include "KoToolBoxLook_p.h"
 
 #include <KoToolManager.h>
 #include <KoIcon.h>
@@ -24,6 +25,8 @@
 #include <QScreen>
 #include <QStyle>
 #include <QStyleOptionMenuItem>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QTimer>
 
 namespace
@@ -300,16 +303,10 @@ void KoToolBoxButton::updateToolTip()
 
 void KoToolBoxButton::setHighlightColor()
 {
-    QPalette p = qApp->palette();
-    if (isChecked()) {
-        QPalette palette_highlight(p);
-        QColor c = p.color(QPalette::Highlight);
-        palette_highlight.setColor(QPalette::Button, c);
-        setPalette(palette_highlight);
-    }
-    else {
-        setPalette(p);
-    }
+    // The active tool gets a dark box drawn in paintEvent instead of the
+    // theme's highlight color; the button keeps the toolbox palette.
+    setPalette(QPalette());
+    update();
 }
 
 bool KoToolBoxButton::hasFlyout() const
@@ -324,7 +321,22 @@ void KoToolBoxButton::nextCheckState()
 
 void KoToolBoxButton::paintEvent(QPaintEvent *event)
 {
-    QToolButton::paintEvent(event);
+    Q_UNUSED(event);
+    {
+        QStylePainter sp(this);
+        QStyleOptionToolButton opt;
+        initStyleOption(&opt);
+        if (isChecked()) {
+            // the active tool sits in a flat dark box, without the style's
+            // pressed or hover panel on top
+            sp.setRenderHint(QPainter::Antialiasing, true);
+            sp.setPen(Qt::NoPen);
+            sp.setBrush(KoToolBoxLook::active(qApp->palette()));
+            sp.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 3, 3);
+            opt.state &= ~(QStyle::State_On | QStyle::State_Sunken | QStyle::State_MouseOver | QStyle::State_Raised);
+        }
+        sp.drawComplexControl(QStyle::CC_ToolButton, opt);
+    }
 
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
