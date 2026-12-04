@@ -13,6 +13,7 @@
 #include <canvas/kis_canvas2.h>
 #include <kis_canvas_resource_provider.h>
 #include <KisImagePaths.h>
+#include <KoDocumentPathHook.h>
 #include <kis_image.h>
 #include <kundo2magicstring.h>
 #include <klocalizedstring.h>
@@ -115,6 +116,21 @@ void KisToolPath::beginAlternateAction(KoPointerEvent *event, AlternateAction ac
 
 void KisToolPath::beginPrimaryAction(KoPointerEvent* event)
 {
+    m_autoMode = -1;
+    // ImageStudio: like the classic editor's Auto Add/Delete, clicking a
+    // segment of the selected path adds a point there and clicking one of
+    // its points removes it
+    if (m_toolMode == PathMode && !localTool()->pathStarted()) {
+        if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+            if (hook->isActive(canvas())) {
+                m_autoMode = hook->penAutoMode(canvas(), event);
+                if (m_autoMode >= 0) {
+                    hook->mousePress(canvas(), KoDocumentPathHook::Mode(m_autoMode), event);
+                    return;
+                }
+            }
+        }
+    }
     // a path belongs to the document, so it can be drawn over any layer
     if (m_toolMode != PathMode && !nodeEditable()) return;
     DelegatedPathTool::mousePressEvent(event);
@@ -122,11 +138,24 @@ void KisToolPath::beginPrimaryAction(KoPointerEvent* event)
 
 void KisToolPath::continuePrimaryAction(KoPointerEvent *event)
 {
+    if (m_autoMode >= 0) {
+        if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+            hook->mouseMove(canvas(), KoDocumentPathHook::Mode(m_autoMode), event);
+        }
+        return;
+    }
     mouseMoveEvent(event);
 }
 
 void KisToolPath::endPrimaryAction(KoPointerEvent *event)
 {
+    if (m_autoMode >= 0) {
+        if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+            hook->mouseRelease(canvas(), KoDocumentPathHook::Mode(m_autoMode), event);
+        }
+        m_autoMode = -1;
+        return;
+    }
     mouseReleaseEvent(event);
 }
 
