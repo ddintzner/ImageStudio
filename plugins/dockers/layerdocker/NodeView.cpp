@@ -290,6 +290,7 @@ bool NodeView::viewportEvent(QEvent *e)
             }
         } break;
         case QEvent::Leave: {
+            viewport()->unsetCursor();
             QEvent e(QEvent::Leave);
             d->delegate.editorEvent(&e, model(), optionForIndex(d->hovered), d->hovered);
             d->hovered = QModelIndex();
@@ -313,6 +314,13 @@ bool NodeView::viewportEvent(QEvent *e)
                     d->delegate.editorEvent(&e, model(), optionForIndex(hovered), hovered);
                 }
                 d->hovered = hovered;
+                // ImageStudio: a pointing hand over the layer rows, the arrow
+                // over the empty space below them, as in the classic editor
+                if (hovered.isValid()) {
+                    viewport()->setCursor(Qt::PointingHandCursor);
+                } else {
+                    viewport()->unsetCursor();
+                }
             }
             /* This is a workaround for a bug in QTreeView that immediately begins a dragging action
             when the mouse lands on the decoration/icon of a different index and moves 1 pixel or more */

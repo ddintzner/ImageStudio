@@ -1436,7 +1436,8 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
         // renames (the view's own edit trigger); a layer mask or an
         // adjustment layer's thumbnail opens the Properties panel; anywhere
         // else on the row opens the Layer Style dialog.
-        if (leftButton && event->type() == QEvent::MouseButtonDblClick && !decorationClicked) {
+        const bool expanderClicked = decorationClicked && model->hasChildren(index);
+        if (leftButton && event->type() == QEvent::MouseButtonDblClick && !expanderClicked) {
             if (textRect(option, index).contains(mouseEvent->pos())) {
                 return false;
             }
@@ -1469,12 +1470,12 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
                 model->setData(index, true, KisNodeModel::InlineMaskActiveRole);
                 return true;
 
-            } else if (decorationClicked) {
-                bool isExpandable = model->hasChildren(index);
-                if (isExpandable) {
-                    bool isExpanded = d->view->isExpanded(index);
-                    d->view->setExpanded(index, !isExpanded);
-                }
+            } else if (expanderClicked) {
+                // ImageStudio: only a row that can open and close takes the
+                // click here. On a plain layer this strip is the gap between
+                // the thumbnail and the name, and a click there selects the
+                // layer like anywhere else on the row.
+                d->view->setExpanded(index, !d->view->isExpanded(index));
                 return true;
 
             } else if (thumbnailClicked) {
