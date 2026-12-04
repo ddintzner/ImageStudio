@@ -238,11 +238,10 @@ LayerBox::LayerBox()
 
     connect(m_wdgLayerBox->cmbComposite, SIGNAL(activated(int)), SLOT(slotCompositeOpChanged(int)));
 
+    // ImageStudio: the button only makes a new layer, like the classic
+    // editor's; other layer types live in the Layer > New menu and the
+    // adjustment button. The menu is kept off the button on purpose.
     m_newLayerMenu = new QMenu(this);
-    m_wdgLayerBox->bnAdd->setMenu(m_newLayerMenu);
-    // ImageStudio: a click makes a new layer; the menu of layer types opens
-    // on click-and-hold, so the button is a plain square like its neighbours
-    m_wdgLayerBox->bnAdd->setPopupMode(QToolButton::DelayedPopup);
 
     m_opLayerMenu = new QMenu(this);
     m_wdgLayerBox->bnProperties->setMenu(m_opLayerMenu);
@@ -508,13 +507,10 @@ void LayerBox::slotAddLayerBnClicked()
     if (m_canvas) {
         KisNodeList nodes = m_nodeManager->selectedNodes();
 
-        if (nodes.size() == 1) {
-            KisAction *action = m_canvas->viewManager()->actionManager()->actionByName("add_new_paint_layer");
-            action->trigger();
-        } else {
-            KisAction *action = m_canvas->viewManager()->actionManager()->actionByName("create_quick_group");
-            action->trigger();
-        }
+        Q_UNUSED(nodes);
+        // ImageStudio: always a new layer, even with several layers selected
+        KisAction *action = m_canvas->viewManager()->actionManager()->actionByName("add_new_paint_layer");
+        if (action) action->trigger();
     }
 }
 
@@ -1634,7 +1630,7 @@ void LayerBox::setupPhotoshopLayout()
     m_bnAdjustment->setMenu(m_adjustmentMenu);
     m_bnAdjustment->setPopupMode(QToolButton::InstantPopup);
     m_bnGroup = makeBarButton("layer_group", i18n("Create a new group"));
-    ui->bnAdd->setToolTip(i18n("Create a new layer (hold for more layer types)"));
+    ui->bnAdd->setToolTip(i18n("Create a new layer"));
     ui->bnDelete->setToolTip(i18n("Delete layer"));
 
     QHBoxLayout *bottomBar = new QHBoxLayout();
