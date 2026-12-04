@@ -24,7 +24,8 @@ public:
     };
 
 public:
-    KisLsOverlayFilter(Mode mode);
+    // ImageStudio: instance picks which copy of a repeatable effect to draw
+    KisLsOverlayFilter(Mode mode, int instance = 0);
 
     KisLayerStyleFilter* clone() const override;
 
@@ -51,6 +52,7 @@ private:
 
 private:
     Mode m_mode;
+    int m_instance;
 };
 
 #endif

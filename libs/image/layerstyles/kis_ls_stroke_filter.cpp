@@ -63,13 +63,15 @@ int borderSize(psd_stroke_position position, int size)
 }
 
 
-KisLsStrokeFilter::KisLsStrokeFilter()
+KisLsStrokeFilter::KisLsStrokeFilter(int instance)
     : KisLayerStyleFilter(KoID("lsstroke", i18n("Stroke (style)")))
+    , m_instance(instance)
 {
 }
 
 KisLsStrokeFilter::KisLsStrokeFilter(const KisLsStrokeFilter &rhs)
     : KisLayerStyleFilter(rhs)
+    , m_instance(rhs.m_instance)
 {
 }
 
@@ -141,7 +143,7 @@ void KisLsStrokeFilter::processDirectly(KisPaintDeviceSP src,
     Q_UNUSED(env);
     KIS_ASSERT_RECOVER_RETURN(style);
 
-    const psd_layer_effects_stroke *config = style->stroke();
+    const psd_layer_effects_stroke *config = style->stroke(m_instance);
     if (!KisLsUtils::checkEffectEnabled(config, dst)) return;
 
     KisLsUtils::LodWrapper<psd_layer_effects_stroke> w(env->currentLevelOfDetail(), config);
@@ -150,7 +152,7 @@ void KisLsStrokeFilter::processDirectly(KisPaintDeviceSP src,
 
 QRect KisLsStrokeFilter::neededRect(const QRect &rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const
 {
-    const psd_layer_effects_stroke *config = style->stroke();
+    const psd_layer_effects_stroke *config = style->stroke(m_instance);
     if (!config->effectEnabled()) return rect;
 
     KisLsUtils::LodWrapper<psd_layer_effects_stroke> w(env->currentLevelOfDetail(), config);
@@ -164,7 +166,7 @@ QRect KisLsStrokeFilter::changedRect(const QRect &rect, KisPSDLayerStyleSP style
 
 KritaUtils::ThresholdMode KisLsStrokeFilter::sourcePlaneOpacityThresholdRequirement(KisPSDLayerStyleSP style) const
 {
-    const psd_layer_effects_stroke *config = style->stroke();
+    const psd_layer_effects_stroke *config = style->stroke(m_instance);
 
     if (!config->effectEnabled()) return KritaUtils::ThresholdNone;
 

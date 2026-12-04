@@ -136,6 +136,9 @@ public:
     psd_fill_type fillType {psd_fill_solid_color};
     QDomDocument fillConfig;
 
+    // ImageStudio: every copy of repeated layer effects, written as 'lmfx'
+    QDomDocument stylesMultiXmlDoc;
+
     psd_vector_mask vectorMask;
     psd_layer_type_shape textShape;
     QDomDocument vectorStroke;
