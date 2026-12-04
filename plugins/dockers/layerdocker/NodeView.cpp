@@ -24,6 +24,9 @@
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QMenu>
+#include <klocalizedstring.h>
+#include <kis_layer_properties_icons.h>
+#include <kis_base_node.h>
 #include <QDrag>
 #include <QMouseEvent>
 #include <QPersistentModelIndex>
@@ -85,6 +88,10 @@ NodeView::NodeView(QWidget *parent)
 {
     setItemDelegate(&d->delegate);
     connect(&d->delegate, SIGNAL(sigOpenLayerStyle()), this, SIGNAL(sigOpenLayerStyle()));
+    connect(&d->delegate, SIGNAL(sigOpenProperties()), this, SIGNAL(sigOpenProperties()));
+    connect(&d->delegate, SIGNAL(sigThumbnailDoubleClicked()), this, SIGNAL(sigThumbnailDoubleClicked()));
+    connect(&d->delegate, SIGNAL(sigMaskClicked(int)), this, SIGNAL(sigMaskClicked(int)));
+    connect(&d->delegate, SIGNAL(sigFitLayerToScreen()), this, SIGNAL(sigFitLayerToScreen()));
 
     setMouseTracking(true);
     setSelectionBehavior(SelectRows);
@@ -339,6 +346,29 @@ bool NodeView::viewportEvent(QEvent *e)
 void NodeView::contextMenuEvent(QContextMenuEvent *e)
 {
     QTreeView::contextMenuEvent(e);
+    {
+        // ImageStudio: right-click on an eye, as in the classic editor
+        const QModelIndex eye = QTreeView::indexAt(e->pos());
+        if (eye.isValid() && eye.column() == VISIBILITY_COL) {
+            const QModelIndex row = eye.siblingAtColumn(0);
+            bool visible = true;
+            const KisBaseNode::PropertyList props = row.data(KisNodeModel::PropertiesRole).value<KisBaseNode::PropertyList>();
+            Q_FOREACH (const KisBaseNode::Property &p, props) {
+                if (p.id == KisLayerPropertiesIcons::visible.id()) visible = p.state.toBool();
+            }
+            QMenu menu(this);
+            QAction *one = menu.addAction(visible ? i18n("Hide this layer") : i18n("Show this layer"));
+            QAction *others = menu.addAction(i18n("Show/Hide all other layers"));
+            QAction *picked = menu.exec(e->globalPos());
+            if (picked == one) {
+                d->delegate.toggleVisible(eye);
+            } else if (picked == others) {
+                d->delegate.toggleSolo(eye);
+            }
+            e->accept();
+            return;
+        }
+    }
     QModelIndex i = indexAt(e->pos());
     if (model())
         i = model()->buddy(i);
@@ -508,6 +538,11 @@ void NodeView::drawBranches(QPainter *painter, const QRect &rect,
 
 void NodeView::dropEvent(QDropEvent *ev)
 {
+    // ImageStudio: inside the panel, Alt-drag copies the layers and a plain
+    // drag (Ctrl included) moves them, as in the classic editor
+    if (ev->source() == this) {
+        ev->setDropAction((QApplication::keyboardModifiers() & Qt::AltModifier) ? Qt::CopyAction : Qt::MoveAction);
+    }
     QTreeView::dropEvent(ev);
     DRAG_WHILE_DRAG_WORKAROUND_STOP();
 }
@@ -549,6 +584,10 @@ void NodeView::dragMoveEvent(QDragMoveEvent *ev)
 {
     DRAG_WHILE_DRAG_WORKAROUND_START();
     QTreeView::dragMoveEvent(ev);
+    if (ev->source() == this && ev->isAccepted()) {
+        ev->setDropAction((QApplication::keyboardModifiers() & Qt::AltModifier) ? Qt::CopyAction : Qt::MoveAction);
+        ev->accept();
+    }
 }
 
 void NodeView::dragLeaveEvent(QDragLeaveEvent *e)
@@ -558,6 +597,27 @@ void NodeView::dragLeaveEvent(QDragLeaveEvent *e)
 }
 
 void NodeView::mousePressEvent(QMouseEvent *e) {
+    // ImageStudio: Alt-click on the line between two layers clips the upper
+    // one to the one below it (or releases it), as in the classic editor
+    if (e->button() == Qt::LeftButton && e->modifiers() == Qt::AltModifier) {
+        const QModelIndex at = QTreeView::indexAt(e->pos());
+        if (at.isValid() && at.column() != VISIBILITY_COL) {
+            const QRect r = visualRect(at);
+            const int edge = 3;
+            QModelIndex upper;
+            if (e->pos().y() <= r.top() + edge) {
+                upper = indexAbove(at);
+            } else if (e->pos().y() >= r.bottom() - edge && indexBelow(at).isValid()) {
+                upper = at;
+            }
+            if (upper.isValid()) {
+                setCurrentIndex(upper.siblingAtColumn(0));
+                Q_EMIT sigToggleClipping();
+                e->accept();
+                return;
+            }
+        }
+    }
     if (!(e->modifiers() & Qt::ControlModifier)) {
         QTreeView::mousePressEvent(e);
         return;

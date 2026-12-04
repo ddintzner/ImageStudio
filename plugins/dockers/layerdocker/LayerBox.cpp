@@ -111,6 +111,14 @@
 #include <QActionGroup>
 #include <functional>
 #include "kis_layer_properties_icons.h"
+#include <KisMainWindow.h>
+#include <kis_coordinates_converter.h>
+#include <KoCanvasController.h>
+#include <kconfiggroup.h>
+#include <ksharedconfig.h>
+#include <QMessageBox>
+#include "kis_selection_manager.h"
+#include <KisSelectionTags.h>
 #include "kis_paint_layer.h"
 
 #include "ui_WdgLayerBox.h"
@@ -259,6 +267,56 @@ LayerBox::LayerBox()
     connect(m_wdgLayerBox->listLayers, &NodeView::sigOpenLayerStyle, this, [this]() {
         if (KisAction *style = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName("layer_style") : nullptr) {
             style->trigger();
+        }
+    });
+    // ImageStudio: double-click on a thumbnail or a layer mask
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigThumbnailDoubleClicked, this, [this]() {
+        KisNodeSP node = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+        const bool adjustment = node && (node->inherits("KisAdjustmentLayer") || node->inherits("KisGeneratorLayer"));
+        if (KisAction *a = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName(adjustment ? "layer_properties" : "layer_style") : nullptr) {
+            a->trigger();
+        }
+    });
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigMaskClicked, this, [this](int modifiers) {
+        const Qt::KeyboardModifiers mods(modifiers);
+        KisNodeSP layer = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+        while (layer && !layer->inherits("KisLayer")) layer = layer->parent();
+        KisNodeSP mask = KisNodeModel::inlineMaskOf(layer);
+        if (!mask || !m_canvas || !m_image) return;
+        if (mods & Qt::ControlModifier) {
+            const bool shift = mods & Qt::ShiftModifier;
+            const bool alt = mods & Qt::AltModifier;
+            m_canvas->viewManager()->selectionManager()->selectOpaqueOnNode(mask,
+                shift && alt ? SELECTION_INTERSECT : alt ? SELECTION_SUBTRACT : shift ? SELECTION_ADD : SELECTION_REPLACE);
+        } else if (mods == Qt::ShiftModifier) {
+            KisLayerPropertiesIcons::setNodePropertyAutoUndo(mask, KisLayerPropertiesIcons::visible, !mask->visible(), m_image);
+        } else if (mods == Qt::AltModifier) {
+            // view the mask on its own (Alt-click again to go back)
+            m_nodeManager->slotNonUiActivatedNode(mask);
+            if (KisAction *isolate = m_canvas->viewManager()->actionManager()->actionByName("isolate_active_layer")) {
+                isolate->toggle();
+            }
+        }
+    });
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigFitLayerToScreen, this, [this]() {
+        KisNodeSP node = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+        if (!node || !m_canvas || !m_canvas->canvasController()) return;
+        QRect bounds = node->exactBounds();
+        if (bounds.isEmpty() && m_image) bounds = m_image->bounds();
+        if (bounds.isEmpty()) return;
+        const QRectF widgetRect = m_canvas->coordinatesConverter()->imageToWidget(QRectF(bounds));
+        m_canvas->canvasController()->zoomTo(widgetRect.toAlignedRect());
+    });
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigToggleClipping, this, [this]() {
+        if (KisAction *clip = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName("toggle_layer_inherit_alpha") : nullptr) {
+            clip->trigger();
+        }
+    });
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigOpenProperties, this, [this]() {
+        if (!m_canvas || !m_canvas->viewManager()->mainWindow()) return;
+        if (QDockWidget *dock = m_canvas->viewManager()->mainWindow()->findChild<QDockWidget *>(QStringLiteral("ImageStudioPropertiesDocker"))) {
+            if (!dock->isVisible()) dock->show();
+            dock->raise();
         }
     });
     connect(m_wdgLayerBox->listLayers,
@@ -567,15 +625,26 @@ void LayerBox::slotAddLayerBnClicked()
         // ImageStudio: always a new pixel layer above the active one, even
         // with several layers selected (Krita grouped them instead)
         KisActionManager *actions = m_canvas->viewManager()->actionManager();
+        const Qt::KeyboardModifiers mods = QApplication::keyboardModifiers();
         if (KisAction *action = actions->actionByName("add_new_paint_layer")) {
             action->trigger();
         }
-        // Alt-click: name and set up the new layer straight away, as the
-        // classic editor's New Layer dialog does
-        if (QApplication::keyboardModifiers() & Qt::AltModifier) {
-            if (KisAction *props = actions->actionByName("layer_properties")) {
-                props->trigger();
-            }
+        afterNewLayerButton(mods);
+    }
+}
+
+void LayerBox::afterNewLayerButton(Qt::KeyboardModifiers mods)
+{
+    if (!m_canvas || !m_nodeManager) return;
+    // Ctrl-click: the new layer goes below the active one
+    if (mods & Qt::ControlModifier) {
+        m_nodeManager->lowerNode();
+    }
+    // Alt-click: name and set up the new layer straight away, as the
+    // classic editor's New Layer dialog does
+    if (mods & Qt::AltModifier) {
+        if (KisAction *props = m_canvas->viewManager()->actionManager()->actionByName("layer_properties")) {
+            props->trigger();
         }
     }
 }
@@ -583,6 +652,18 @@ void LayerBox::slotAddLayerBnClicked()
 void LayerBox::setViewManager(KisViewManager* kisview)
 {
     m_nodeManager = kisview->nodeManager();
+
+    // ImageStudio: F7 shows or hides the Layers panel, as in the classic editor
+    if (KisAction *toggle = kisview->actionManager()->createAction("is_toggle_layers_panel")) {
+        connect(toggle, &QAction::triggered, this, [this]() {
+            if (isVisible() && !visibleRegion().isEmpty()) {
+                hide();
+            } else {
+                show();
+                raise();
+            }
+        });
+    }
 
     if (m_nodeManager) {
         connect(m_nodeManager, SIGNAL(sigNodeActivated(KisNodeSP)), SLOT(slotForgetAboutSavedNodeBeforeEditSelectionMode()));
@@ -638,7 +719,16 @@ void LayerBox::setViewManager(KisViewManager* kisview)
 
     // ImageStudio bottom bar
     connectActionToButton(kisview, m_bnMask, "add_new_transparency_mask");
-    connectActionToButton(kisview, m_bnGroup, "add_new_group_layer");
+    if (KisAction *group = actionManager->actionByName("add_new_group_layer")) {
+        // ImageStudio: Ctrl-click adds the group below the active layer,
+        // Alt-click names it straight away, as in the classic editor
+        connect(m_bnGroup, &QAbstractButton::clicked, this, [this, group]() {
+            const Qt::KeyboardModifiers mods = QApplication::keyboardModifiers();
+            group->trigger();
+            afterNewLayerButton(mods);
+        });
+        connect(group, SIGNAL(sigEnableSlaves(bool)), m_bnGroup, SLOT(setEnabled(bool)));
+    }
 
     // fx: each entry opens Layer Style on that effect and switches it on.
     // The numbers are the rows of the Layer Style dialog's effect list.
@@ -1353,7 +1443,8 @@ bool LayerBox::eventFilter(QObject *watched, QEvent *event)
         // run after the drag has finished
         QTimer::singleShot(0, this, [this, button, actions]() {
             if (button == m_wdgLayerBox->bnDelete) {
-                slotRmClicked();
+                // dragging to the trash never asks
+                if (m_canvas) m_nodeManager->removeNode();
             } else if (KisAction *a = actions->actionByName(button == m_bnGroup ? "create_quick_group" : "duplicatelayer")) {
                 a->trigger();
             }
@@ -1497,7 +1588,35 @@ void LayerBox::showPanelOptions()
 void LayerBox::slotRmClicked()
 {
     if (!m_canvas) return;
+    // ImageStudio: the trash button and Delete Layer ask first, as in the
+    // classic editor; Alt-click deletes straight away
+    if (!(QApplication::keyboardModifiers() & Qt::AltModifier) && !confirmDeleteLayers()) {
+        return;
+    }
     m_nodeManager->removeNode();
+}
+
+bool LayerBox::confirmDeleteLayers()
+{
+    KConfigGroup cfg = KSharedConfig::openConfig()->group("ImageStudio");
+    if (cfg.readEntry("DontAskDeleteLayer", false)) return true;
+    const KisNodeList nodes = m_nodeManager->selectedNodes();
+    if (nodes.isEmpty()) return true;
+    const QString text = nodes.size() == 1
+        ? (nodes.first()->inherits("KisGroupLayer")
+           ? i18n("Delete the group \"%1\"?", nodes.first()->name())
+           : i18n("Delete the layer \"%1\"?", nodes.first()->name()))
+        : i18n("Delete the selected layers?");
+    QMessageBox box(QMessageBox::NoIcon, i18nc("@title:window", "ImageStudio"), text,
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.setDefaultButton(QMessageBox::Yes);
+    QCheckBox *dontAsk = new QCheckBox(i18n("Don't show again"), &box);
+    box.setCheckBox(dontAsk);
+    const bool yes = box.exec() == QMessageBox::Yes;
+    if (yes && dontAsk->isChecked()) {
+        cfg.writeEntry("DontAskDeleteLayer", true);
+    }
+    return yes;
 }
 
 void LayerBox::slotRaiseClicked()

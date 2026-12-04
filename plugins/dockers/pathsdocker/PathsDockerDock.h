@@ -12,6 +12,7 @@
 #include <KoCanvasObserverBase.h>
 #include <KisImagePaths.h>
 #include <kis_canvas2.h>
+#include <KisSelectionTags.h>
 
 class PathRowsView;
 class PathsDecoration;
@@ -47,7 +48,8 @@ private:
 
     void fillPath();
     void strokePath();
-    void loadAsSelection();
+    void loadAsSelection(SelectionAction action = SELECTION_REPLACE);
+    void createPathActions();
     void makeWorkPathFromSelection();
     void newPath();
     void deletePath();
@@ -69,6 +71,7 @@ private:
     QToolButton *m_bnNew {nullptr};
     QToolButton *m_bnDelete {nullptr};
     int m_selectedRow {-1};
+    bool m_actionsCreated {false};
 };
 
 #endif

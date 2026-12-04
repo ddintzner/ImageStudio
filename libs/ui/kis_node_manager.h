@@ -264,6 +264,16 @@ public Q_SLOTS:
     void selectInvisibleNodes();
     void selectUnlockedNodes();
 
+    /// ImageStudio: Photoshop's layer selection keys (Alt+. / Alt+, and
+    /// Shift+Alt+] / Shift+Alt+[)
+    void selectTopLayer();
+    void selectBottomLayer();
+    void addLayerAboveToSelection();
+    void addLayerBelowToSelection();
+    /// ImageStudio: Layer > Arrange > Bring to Front / Send to Back
+    void bringToFront();
+    void sendToBack();
+
 private Q_SLOTS:
 
     friend class KisNodeActivationActionCreatorVisitor;
@@ -274,6 +284,9 @@ private Q_SLOTS:
 
 
 public:
+    /// ImageStudio: the layers in the order the Layers panel shows them,
+    /// top to bottom (groups before their contents, masks left out)
+    KisNodeList layersInPanelOrder() const;
     void removeSingleNode(KisNodeSP node);
     KisLayerSP createPaintLayer();
 

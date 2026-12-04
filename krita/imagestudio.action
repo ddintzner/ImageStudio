@@ -271,6 +271,339 @@
       <statusTip/>
     </Action>
   </Actions>
+  <Actions category="Layers">
+    <text>Layers</text>
+    <Action name="is_new_layer">
+      <icon/>
+      <text>&amp;Layer...</text>
+      <whatsThis/>
+      <toolTip>New layer, then its name and settings</toolTip>
+      <iconText>Layer...</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+N</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_select_top_layer">
+      <icon/>
+      <text>Select Top Layer</text>
+      <whatsThis/>
+      <toolTip>Select the top layer</toolTip>
+      <iconText>Select Top Layer</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Alt+.</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_select_bottom_layer">
+      <icon/>
+      <text>Select Bottom Layer</text>
+      <whatsThis/>
+      <toolTip>Select the bottom layer</toolTip>
+      <iconText>Select Bottom Layer</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Alt+,</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_add_layer_above_to_selection">
+      <icon/>
+      <text>Add Layer Above to Selection</text>
+      <whatsThis/>
+      <toolTip>Add the layer above to the selected layers</toolTip>
+      <iconText>Add Layer Above to Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Alt+Shift+]</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_add_layer_below_to_selection">
+      <icon/>
+      <text>Add Layer Below to Selection</text>
+      <whatsThis/>
+      <toolTip>Add the layer below to the selected layers</toolTip>
+      <iconText>Add Layer Below to Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Alt+Shift+[</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_bring_to_front">
+      <icon/>
+      <text>Bring to &amp;Front</text>
+      <whatsThis/>
+      <toolTip>Move the selected layers to the top of their group</toolTip>
+      <iconText>Bring to Front</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+]</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_send_to_back">
+      <icon/>
+      <text>Send to &amp;Back</text>
+      <whatsThis/>
+      <toolTip>Move the selected layers to the bottom of their group</toolTip>
+      <iconText>Send to Back</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+[</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_merge_visible">
+      <icon/>
+      <text>Merge Visible</text>
+      <whatsThis/>
+      <toolTip>Merge the visible layers into one; hidden layers stay</toolTip>
+      <iconText>Merge Visible</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+E</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_toggle_layers_panel">
+      <icon/>
+      <text>Layers Panel</text>
+      <whatsThis/>
+      <toolTip>Show or hide the Layers panel</toolTip>
+      <iconText>Layers Panel</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>F7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+  <Actions category="Channels">
+    <text>Channels</text>
+    <Action name="is_channel_2">
+      <icon/>
+      <text>Select Channel 2</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+2 in the Channels panel</toolTip>
+      <iconText>Select Channel 2</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+2</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_3">
+      <icon/>
+      <text>Select Channel 3</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+3 in the Channels panel</toolTip>
+      <iconText>Select Channel 3</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+3</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_4">
+      <icon/>
+      <text>Select Channel 4</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+4 in the Channels panel</toolTip>
+      <iconText>Select Channel 4</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+4</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_5">
+      <icon/>
+      <text>Select Channel 5</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+5 in the Channels panel</toolTip>
+      <iconText>Select Channel 5</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+5</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_6">
+      <icon/>
+      <text>Select Channel 6</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+6 in the Channels panel</toolTip>
+      <iconText>Select Channel 6</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+6</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_7">
+      <icon/>
+      <text>Select Channel 7</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+7 in the Channels panel</toolTip>
+      <iconText>Select Channel 7</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_8">
+      <icon/>
+      <text>Select Channel 8</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+8 in the Channels panel</toolTip>
+      <iconText>Select Channel 8</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+8</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_9">
+      <icon/>
+      <text>Select Channel 9</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+9 in the Channels panel</toolTip>
+      <iconText>Select Channel 9</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+9</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_2">
+      <icon/>
+      <text>Load Channel 2 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+2 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 2 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+2</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_3">
+      <icon/>
+      <text>Load Channel 3 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+3 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 3 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+3</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_4">
+      <icon/>
+      <text>Load Channel 4 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+4 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 4 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+4</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_5">
+      <icon/>
+      <text>Load Channel 5 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+5 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 5 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+5</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_6">
+      <icon/>
+      <text>Load Channel 6 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+6 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 6 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+6</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_7">
+      <icon/>
+      <text>Load Channel 7 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+7 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 7 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_8">
+      <icon/>
+      <text>Load Channel 8 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+8 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 8 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+8</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_9">
+      <icon/>
+      <text>Load Channel 9 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+9 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 9 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+9</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+  <Actions category="Paths">
+    <text>Paths</text>
+    <Action name="is_show_target_path">
+      <icon/>
+      <text>&amp;Target Path</text>
+      <whatsThis/>
+      <toolTip>Show or hide the outline of the path selected in the Paths panel</toolTip>
+      <iconText>Target Path</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+H</shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_path_to_selection">
+      <icon/>
+      <text>Load Path as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the selected path (or the Work Path) as a selection</toolTip>
+      <iconText>Load Path as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Return</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
   <Actions category="Help">
     <text>Help</text>
     <Action name="help_whats_new">

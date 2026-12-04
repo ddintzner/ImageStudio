@@ -254,7 +254,7 @@ IMAGE = M("Image", "&Image", [
 
 LAYER = M("Layer", "&Layer", [
     M("LayerNew", "&New", [
-        A("add_new_paint_layer"),
+        A("is_new_layer"),
         P("background_from_layer", "&Background from Layer"),
         A("add_new_group_layer"),
         A("create_quick_group"),
@@ -299,7 +299,7 @@ LAYER = M("Layer", "&Layer", [
         A("add_new_fast_color_overlay_mask"),
     ]),
     P("vector_mask", "&Vector Mask"),
-    A("create_quick_clipping_group"),
+    A("toggle_layer_inherit_alpha"),
     SEP,
     M("layer_embedded_objects", "Embedded Ob&jects", [
         P("convert_to_embedded_object", "&Convert to Embedded Object"),
@@ -311,9 +311,9 @@ LAYER = M("Layer", "&Layer", [
     A("toggle_layer_visibility"),
     SEP,
     M("layer_arrange", "&Arrange", [
-        P("bring_to_front", "Bring to &Front", "Ctrl+Shift+]"),
+        A("is_bring_to_front"),
         A("move_layer_up"), A("move_layer_down"),
-        P("send_to_back", "Send to &Back", "Ctrl+Shift+["),
+        A("is_send_to_back"),
         SEP,
         P("reverse_layers", "&Reverse"),
     ]),
@@ -336,7 +336,7 @@ LAYER = M("Layer", "&Layer", [
     P("select_linked_layers", "Select Linked Layers"),
     SEP,
     A("merge_layer"),
-    P("merge_visible", "Merge Visible", "Ctrl+Shift+E"),
+    A("is_merge_visible"),
     A("flatten_image"),
     SEP,
     M("layer_matting", "Matting", [
@@ -487,7 +487,7 @@ VIEW = M("view", "&View", [
     M("view_show", "S&how", [
         P("show_layer_edges", "&Layer Edges"),
         A("toggle_display_selection"),
-        P("show_target_path", "&Target Path", "Ctrl+Shift+H"),
+        A("is_show_target_path"),
         A("view_grid"), A("view_show_guides"), A("view_pixel_grid"),
         SEP,
         A("view_toggle_painting_assistants"), A("view_toggle_assistant_previews"),

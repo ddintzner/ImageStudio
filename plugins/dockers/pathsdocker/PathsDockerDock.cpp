@@ -40,6 +40,8 @@
 #include <tool/kis_figure_painting_tool_helper.h>
 #include <tool/kis_selection_tool_helper.h>
 #include <KisSelectionTags.h>
+#include <kis_action.h>
+#include <kis_action_manager.h>
 
 namespace {
 constexpr int ROW_HEIGHT = 56;
@@ -292,7 +294,11 @@ PathsDockerDock::PathsDockerDock()
     connect(m_bnStroke, &QToolButton::clicked, this, [this]() { strokePath(); });
     connect(m_bnLoad, &QToolButton::clicked, this, [this]() { loadAsSelection(); });
     connect(m_bnFromSelection, &QToolButton::clicked, this, [this]() { makeWorkPathFromSelection(); });
-    connect(m_bnNew, &QToolButton::clicked, this, [this]() { newPath(); });
+    connect(m_bnNew, &QToolButton::clicked, this, [this]() {
+        newPath();
+        // Alt-click names the new path straight away
+        if (QApplication::keyboardModifiers() & Qt::AltModifier) renamePath(m_selectedRow);
+    });
     connect(m_bnDelete, &QToolButton::clicked, this, [this]() { deletePath(); });
 
     QHBoxLayout *bar = new QHBoxLayout();
@@ -381,6 +387,28 @@ void PathsDockerDock::setCanvas(KoCanvasBase *canvas)
     }
     setEnabled(bool(m_canvas));
     refreshRows();
+    createPathActions();
+}
+
+void PathsDockerDock::createPathActions()
+{
+    if (m_actionsCreated || !m_canvas) return;
+    KisActionManager *manager = m_canvas->viewManager()->actionManager();
+    if (!manager) return;
+    m_actionsCreated = true;
+    // Ctrl+Enter loads the selected path as a selection
+    KisAction *load = manager->createAction(QStringLiteral("is_path_to_selection"));
+    connect(load, &QAction::triggered, this, [this]() {
+        // with no path selected, the Work Path the Pen tool just drew
+        if (m_selectedRow < 0) {
+            const QList<KisImagePath> paths = currentPaths();
+            for (int i = 0; i < paths.size(); ++i) {
+                if (paths[i].isWorkPath) { m_selectedRow = i; refreshRows(); break; }
+            }
+        }
+        loadAsSelection();
+    });
+    connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::targetPathShownChanged, this, [this]() { refreshRows(); });
 }
 
 void PathsDockerDock::unsetCanvas()
@@ -442,7 +470,8 @@ void PathsDockerDock::refreshRows()
     m_bnDelete->setEnabled(hasPath);
 
     if (m_decoration) {
-        const QPainterPath shown = hasPath ? paths[m_selectedRow].path : QPainterPath();
+        const bool targetShown = KisImagePathsNotifier::instance()->targetPathShown();
+        const QPainterPath shown = hasPath && targetShown ? paths[m_selectedRow].path : QPainterPath();
         if (shown != m_decoration->path) {
             m_decoration->path = shown;
             m_canvas->updateCanvasDecorations();
@@ -452,10 +481,16 @@ void PathsDockerDock::refreshRows()
 
 void PathsDockerDock::selectRow(int row)
 {
-    if ((QApplication::keyboardModifiers() & Qt::ControlModifier) && row >= 0) {
+    const Qt::KeyboardModifiers mods = QApplication::keyboardModifiers();
+    if ((mods & Qt::ControlModifier) && row >= 0) {
+        // Ctrl loads, Ctrl+Shift adds, Ctrl+Alt subtracts, Ctrl+Shift+Alt intersects
+        const bool shift = mods & Qt::ShiftModifier;
+        const bool alt = mods & Qt::AltModifier;
         m_selectedRow = row;
         refreshRows();
-        loadAsSelection();
+        loadAsSelection(shift && alt ? SELECTION_INTERSECT
+                        : alt ? SELECTION_SUBTRACT
+                        : shift ? SELECTION_ADD : SELECTION_REPLACE);
         return;
     }
     m_selectedRow = row;
@@ -555,7 +590,7 @@ void PathsDockerDock::strokePath()
     helper.paintPainterPath(path.path);
 }
 
-void PathsDockerDock::loadAsSelection()
+void PathsDockerDock::loadAsSelection(SelectionAction action)
 {
     KisImagePath path;
     if (!m_canvas || !selectedPath(&path)) return;
@@ -573,7 +608,7 @@ void PathsDockerDock::loadAsSelection()
     }
     selection->invalidateOutlineCache();
     KisSelectionToolHelper helper(m_canvas, kundo2_i18n("Load Path as Selection"));
-    helper.selectPixelSelection(selection, SELECTION_REPLACE);
+    helper.selectPixelSelection(selection, action);
 }
 
 void PathsDockerDock::makeWorkPathFromSelection()

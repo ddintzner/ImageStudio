@@ -136,7 +136,13 @@ public:
     /// Forget everything kept for @p image (it is closing)
     void forget(const KisImage *image);
 
+    /// View > Show > Target Path (Ctrl+Shift+H): whether the selected
+    /// path's outline is drawn on the canvas
+    bool targetPathShown() const { return m_targetPathShown; }
+    void setTargetPathShown(bool shown) { if (shown != m_targetPathShown) { m_targetPathShown = shown; Q_EMIT targetPathShownChanged(shown); } }
+
 Q_SIGNALS:
+    void targetPathShownChanged(bool shown);
     void pathsChanged(KisImage *image);
     /// The selection or preview changed: the canvas needs repainting
     void selectionChanged(KisImage *image);
@@ -146,6 +152,7 @@ private:
     QHash<const KisImage *, KisImagePathSelection> m_selection;
     QHash<const KisImage *, QPainterPath> m_preview;
     QHash<const KisImage *, QRectF> m_marquee;
+    bool m_targetPathShown {true};
 };
 
 #endif

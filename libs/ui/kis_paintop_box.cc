@@ -337,6 +337,32 @@ KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const
     m_cmbCompositeOp = new KisCompositeOpComboBox();
     m_cmbCompositeOp->setFixedHeight(buttonsize);
     m_cmbCompositeOp->connectBlendmodeActions(m_viewManager->actionManager());
+    // ImageStudio: with a tool that does not paint (Move, selections, ...)
+    // the blending mode keys set the active layer's mode, as in Photoshop
+    m_cmbCompositeOp->setBlendmodeActionRedirect([this]() {
+        if (!m_viewManager->canvasBase()) return false;
+        const QString id = KoToolManager::instance()->activeToolId();
+        KisTool *tool = dynamic_cast<KisTool *>(KoToolManager::instance()->toolById(m_viewManager->canvasBase(), id));
+        return !tool || !(tool->flags() & KisTool::FLAG_USES_CUSTOM_PRESET);
+    });
+    m_cmbCompositeOp->setBlendmodeActionHandler([this](const KoID &requested) {
+        KisNodeManager *nodes = m_viewManager->nodeManager();
+        KisNodeSP node = nodes ? nodes->activeNode() : KisNodeSP();
+        if (!node || !node->inherits("KisLayer") || !node->compositeOp()) return true; // nothing to change
+        KoID op = requested;
+        if (requested.id() == QLatin1String("is-next") || requested.id() == QLatin1String("is-previous")) {
+            const KoID current = KoCompositeOpRegistry::instance().getKoID(node->compositeOpId());
+            op = m_cmbCompositeOp->neighbourOf(current, requested.id() == QLatin1String("is-next"));
+        }
+        // Behind and Clear are brush-only modes in Photoshop
+        if (op.id() == COMPOSITE_BEHIND || op.id() == COMPOSITE_CLEAR) return true;
+        const KoCompositeOp *composite = node->colorSpace()->compositeOp(op.id());
+        if (!composite || composite->id() != op.id()) return true;
+        nodes->nodeCompositeOpChanged(composite);
+        m_viewManager->showFloatingMessage(i18n("Layer blending mode: %1", op.name()), QIcon(), 1000,
+                                           KisFloatingMessage::High, Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
+        return true;
+    });
 
     // Workspace Button
     m_workspaceWidget = new KisPopupButton(this);

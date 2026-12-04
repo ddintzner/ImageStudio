@@ -292,7 +292,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <text>&amp;Layer</text>
       <Menu name="LayerNew">
         <text>&amp;New</text>
-        <Action name="add_new_paint_layer"/>
+        <Action name="is_new_layer"/>
         <Action name="is_planned_background_from_layer"/>
         <Action name="add_new_group_layer"/>
         <Action name="create_quick_group"/>
@@ -348,7 +348,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="add_new_fast_color_overlay_mask"/>
       </Menu>
       <Action name="is_planned_vector_mask"/>
-      <Action name="create_quick_clipping_group"/>
+      <Action name="toggle_layer_inherit_alpha"/>
       <Separator/>
       <Menu name="layer_embedded_objects">
         <text>Embedded Ob&amp;jects</text>
@@ -365,10 +365,10 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="layer_arrange">
         <text>&amp;Arrange</text>
-        <Action name="is_planned_bring_to_front"/>
+        <Action name="is_bring_to_front"/>
         <Action name="move_layer_up"/>
         <Action name="move_layer_down"/>
-        <Action name="is_planned_send_to_back"/>
+        <Action name="is_send_to_back"/>
         <Separator/>
         <Action name="is_planned_reverse_layers"/>
       </Menu>
@@ -400,7 +400,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="is_planned_select_linked_layers"/>
       <Separator/>
       <Action name="merge_layer"/>
-      <Action name="is_planned_merge_visible"/>
+      <Action name="is_merge_visible"/>
       <Action name="flatten_image"/>
       <Separator/>
       <Menu name="layer_matting">
@@ -647,7 +647,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <text>S&amp;how</text>
         <Action name="is_planned_show_layer_edges"/>
         <Action name="toggle_display_selection"/>
-        <Action name="is_planned_show_target_path"/>
+        <Action name="is_show_target_path"/>
         <Action name="view_grid"/>
         <Action name="view_show_guides"/>
         <Action name="view_pixel_grid"/>

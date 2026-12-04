@@ -130,11 +130,13 @@ endif()
 # tools/parity/build_menus.py) and the BrushesAndStuff toolbar replaced by the
 # options bar (all systems). 547: Help menu in Photoshop order.
 # 548: Help menu merged with Select > Load/Save Selection.
-set(KRITA5_XMLGUI_VERSION 548)
+# 550: Layer menu: New Layer..., Bring to Front, Send to Back, Merge Visible,
+# Create/Release Clipping Mask; View > Show > Target Path.
+set(KRITA5_XMLGUI_VERSION 550)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "2f9152717083c09730fbd717e7a8243f")
+set(krita5_xmlgui_hash_expected "f0796f5155ffc3c563597e64fadd63d9")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================

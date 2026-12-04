@@ -240,142 +240,183 @@ void KisCompositeOpComboBox::hidePopup()
 
 void KisCompositeOpComboBox::slotNextBlendingMode()
 {
+    if (m_actionRedirect && m_actionHandler && m_actionRedirect()) {
+        m_actionHandler(KoID(QStringLiteral("is-next")));
+        return;
+    }
     selectNeighbouringBlendMode(true);
 }
 
 void KisCompositeOpComboBox::slotPreviousBlendingMode()
 {
+    if (m_actionRedirect && m_actionHandler && m_actionRedirect()) {
+        m_actionHandler(KoID(QStringLiteral("is-previous")));
+        return;
+    }
     selectNeighbouringBlendMode(false);
+}
+
+void KisCompositeOpComboBox::setBlendmodeActionHandler(std::function<bool(const KoID &)> handler)
+{
+    m_actionHandler = handler;
+}
+
+void KisCompositeOpComboBox::setBlendmodeActionRedirect(std::function<bool()> redirect)
+{
+    m_actionRedirect = redirect;
+}
+
+void KisCompositeOpComboBox::selectFromAction(const KoID &op)
+{
+    if (m_actionRedirect && m_actionHandler && m_actionRedirect() && m_actionHandler(op)) {
+        return;
+    }
+    selectCompositeOp(op);
+}
+
+KoID KisCompositeOpComboBox::neighbourOf(const KoID &op, bool down) const
+{
+    const int rowCount = m_model->rowCount();
+    int row = m_model->indexOf(op).row();
+    if (row < 0) return op;
+    KoID found;
+    do {
+        row += down ? 1 : -1;
+    } while (row >= 0 && row < rowCount &&
+             (!(m_model->flags(m_model->index(row, 0)) & Qt::ItemIsEnabled) ||
+              !m_model->entryAt(found, m_model->index(row, 0))));
+    if (row < 0 || row >= rowCount) return op;
+    return found;
 }
 
 void KisCompositeOpComboBox::slotNormal()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_OVER));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_OVER));
 }
 
 void KisCompositeOpComboBox::slotDissolve()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DISSOLVE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DISSOLVE));
 }
 
 void KisCompositeOpComboBox::slotBehind()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_BEHIND));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_BEHIND));
 }
 
 void KisCompositeOpComboBox::slotClear()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_CLEAR));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_CLEAR));
 }
 
 void KisCompositeOpComboBox::slotDarken()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DARKEN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DARKEN));
 }
 
 void KisCompositeOpComboBox::slotMultiply()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_MULT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_MULT));
 }
 
 void KisCompositeOpComboBox::slotColorBurn()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_BURN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_BURN));
 }
 
 void KisCompositeOpComboBox::slotLinearBurn()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_BURN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_BURN));
 }
 
 void KisCompositeOpComboBox::slotLighten()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LIGHTEN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LIGHTEN));
 }
 
 void KisCompositeOpComboBox::slotScreen()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SCREEN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SCREEN));
 }
 
 void KisCompositeOpComboBox::slotColorDodge()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DODGE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DODGE));
 }
 
 void KisCompositeOpComboBox::slotLinearDodge()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_DODGE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_DODGE));
 }
 
 void KisCompositeOpComboBox::slotOverlay()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_OVERLAY));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_OVERLAY));
 }
 
 void KisCompositeOpComboBox::slotHardOverlay()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_OVERLAY));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_OVERLAY));
 }
 
 void KisCompositeOpComboBox::slotSoftLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SOFT_LIGHT_PHOTOSHOP));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SOFT_LIGHT_PHOTOSHOP));
 }
 
 void KisCompositeOpComboBox::slotHardLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_LIGHT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_LIGHT));
 }
 
 void KisCompositeOpComboBox::slotVividLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_VIVID_LIGHT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_VIVID_LIGHT));
 }
 
 void KisCompositeOpComboBox::slotLinearLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_LIGHT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_LIGHT));
 }
 
 void KisCompositeOpComboBox::slotPinLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_PIN_LIGHT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_PIN_LIGHT));
 }
 
 void KisCompositeOpComboBox::slotHardMix()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_MIX_PHOTOSHOP));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_MIX_PHOTOSHOP));
 }
 
 void KisCompositeOpComboBox::slotDifference()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DIFF));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DIFF));
 }
 
 void KisCompositeOpComboBox::slotExclusion()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_EXCLUSION));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_EXCLUSION));
 }
 
 void KisCompositeOpComboBox::slotHue()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HUE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HUE));
 }
 
 void KisCompositeOpComboBox::slotSaturation()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SATURATION));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SATURATION));
 }
 
 void KisCompositeOpComboBox::slotColor()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_COLOR));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_COLOR));
 }
 
 void KisCompositeOpComboBox::slotLuminosity()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LUMINIZE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LUMINIZE));
 }
 
 void KisCompositeOpComboBox::selectNeighbouringBlendMode(bool down)

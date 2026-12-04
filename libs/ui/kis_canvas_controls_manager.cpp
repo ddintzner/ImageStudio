@@ -17,6 +17,11 @@
 #include "KisViewManager.h"
 #include "kis_canvas2.h"
 #include "kis_canvas_resource_provider.h"
+#include "kis_node_manager.h"
+#include "widgets/kis_floating_message.h"
+#include "tool/kis_tool.h"
+#include <KoToolManager.h>
+#include <kis_node.h>
 
 #include <brushengine/kis_locked_properties_proxy.h>
 #include <brushengine/kis_locked_properties_server.h>
@@ -130,6 +135,23 @@ void KisCanvasControlsManager::quickValue(int digit, bool shifted)
     }
     m_lastDigitTime = now;
     m_lastDigitShifted = shifted;
+
+    // ImageStudio: with a tool that does not paint (Move, selections, ...)
+    // the number keys set the active layer's opacity, as in Photoshop
+    {
+        const QString id = KoToolManager::instance()->activeToolId();
+        KisTool *tool = dynamic_cast<KisTool *>(KoToolManager::instance()->toolById(m_view->canvasBase(), id));
+        if (!tool || !(tool->flags() & KisTool::FLAG_USES_CUSTOM_PRESET)) {
+            if (shifted) return; // Shift+number sets Fill in Photoshop; Fill is not built yet
+            KisNodeSP node = m_view->nodeManager() ? m_view->nodeManager()->activeNode() : KisNodeSP();
+            if (!node || !node->inherits("KisLayer")) return;
+            const qint32 opacity = qRound(qBound(0, percent, 100) * 255 / 100.0);
+            m_view->nodeManager()->setNodeOpacity(node, opacity);
+            m_view->showFloatingMessage(i18n("Layer Opacity: %1%", qBound(0, percent, 100)), QIcon(), 1000, KisFloatingMessage::High,
+                                        Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
+            return;
+        }
+    }
 
     bool airbrush = false;
     KisPaintOpPresetSP preset = m_view->canvasResourceProvider()->currentPreset();

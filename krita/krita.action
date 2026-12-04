@@ -2887,10 +2887,10 @@
     </Action>
     <Action name="toggle_layer_inherit_alpha">
       <icon>transparency-enabled</icon>
-      <text>Toggle layer alpha &amp;inheritance</text>
+      <text>Create/Release &amp;Clipping Mask</text>
       <whatsThis/>
-      <toolTip>Toggle layer alpha inheritance</toolTip>
-      <iconText>Toggle layer alpha inheritance</iconText>
+      <toolTip>Clip the layer to the layers below it, or release it</toolTip>
+      <iconText>Create/Release Clipping Mask</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>

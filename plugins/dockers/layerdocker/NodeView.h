@@ -38,6 +38,17 @@ Q_SIGNALS:
     void contextMenuRequested(const QPoint &globalPos, const QModelIndex &index);
     /// ImageStudio: double-click on a layer's fx badge or effects stack
     void sigOpenLayerStyle();
+    /// ImageStudio: double-click on a layer mask: show the Properties panel
+    void sigOpenProperties();
+    /// ImageStudio: double-click on a layer thumbnail (Layer Style, or the
+    /// Properties panel for an adjustment or fill layer)
+    void sigThumbnailDoubleClicked();
+    /// ImageStudio: a modifier-click on a layer mask (Qt::KeyboardModifiers)
+    void sigMaskClicked(int modifiers);
+    /// ImageStudio: Alt-click on a layer row
+    void sigFitLayerToScreen();
+    /// ImageStudio: Alt-click on the line between two layers
+    void sigToggleClipping();
     void selectionChanged(const QModelIndexList &);
 public:
     /// ImageStudio: true if \p globalPos is on the layer thumbnail of \p index's row
