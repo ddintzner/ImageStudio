@@ -118,6 +118,8 @@ public Q_SLOTS:
     void slotUpdateIcons();
     void slotScrollerStateChanged(QScroller::State state);
     void slotConfigurationChanged();
+    /// Puts the eye column first and sizes the columns to the viewport
+    void syncColumns();
 
 protected Q_SLOTS:
     void currentChanged(const QModelIndex &current, const QModelIndex &previous) override;

@@ -913,7 +913,6 @@ static void applyImageStudioPanelLayout(QMainWindow *window)
         }
     }
 
-    QDockWidget *previous = nullptr;
     QList<QDockWidget *> firsts;
     Q_FOREACH (const QStringList &group, groups) {
         QList<QDockWidget *> members;
@@ -924,10 +923,12 @@ static void applyImageStudioPanelLayout(QMainWindow *window)
 
         QDockWidget *first = members.first();
         first->setFloating(false);
-        window->addDockWidget(Qt::RightDockWidgetArea, first);
-        if (previous) {
-            window->splitDockWidget(previous, first, Qt::Vertical);
-        }
+        // Stack each group under the previous one. Not splitDockWidget():
+        // a dock taken out with removeDockWidget() keeps a placeholder in
+        // its old tab group, and splitDockWidget() then puts it back into
+        // that group as a tab, so a layout where every panel was tabbed
+        // together stayed that way (the Nov 30 build).
+        window->addDockWidget(Qt::RightDockWidgetArea, first, Qt::Vertical);
         first->show();
         for (int i = 1; i < members.size(); ++i) {
             members[i]->setFloating(false);
@@ -935,7 +936,6 @@ static void applyImageStudioPanelLayout(QMainWindow *window)
             members[i]->show();
         }
         first->raise();
-        previous = first;
         firsts << first;
     }
 
@@ -2329,7 +2329,8 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
         // after setAutoSaveSettings(), which restores the saved state, so the
         // saved state can't override it. Bump the version when the default
         // layout changes.
-        const int panelLayoutVersion = 2;
+        // 4: Layers, Channels and Paths get their own group again
+        const int panelLayoutVersion = 4;
         if (d->windowStateConfig.readEntry("ImageStudioPanelLayout", 0) < panelLayoutVersion) {
             applyImageStudioPanelLayout(this);
             d->windowStateConfig.writeEntry("ImageStudioPanelLayout", panelLayoutVersion);
