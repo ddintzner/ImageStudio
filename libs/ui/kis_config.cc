@@ -1269,29 +1269,36 @@ void KisConfig::saveSnapConfig(const KisSnapConfig &config)
     m_cfg.writeEntry("globalSnapToPixel", config.toPixel());
 }
 
+// ImageStudio: the transparency checkerboard follows Photoshop's defaults:
+// "Medium" 8 px squares in white and light gray (204), a constant size on
+// screen at every zoom level, and anchored to the image so the pattern moves
+// with it when panning or scrolling (it no longer stays fixed to the window
+// like a mask). The settings use new keys so that values Krita saved earlier
+// do not override these defaults.
+
 qint32 KisConfig::checkSize(bool defaultValue) const
 {
-    qint32 size = (defaultValue ? 32 : m_cfg.readEntry("checksize", 32));
-    if (size == 0) size = 32;
+    qint32 size = (defaultValue ? 8 : m_cfg.readEntry("isCheckerSize", 8));
+    if (size <= 0) size = 8;
     return size;
 }
 
 void KisConfig::setCheckSize(qint32 checksize) const
 {
-    if (checksize == 0) {
-        checksize = 32;
+    if (checksize <= 0) {
+        checksize = 8;
     }
-    m_cfg.writeEntry("checksize", checksize);
+    m_cfg.writeEntry("isCheckerSize", checksize);
 }
 
 bool KisConfig::scrollCheckers(bool defaultValue) const
 {
-    return (defaultValue ? false : m_cfg.readEntry("scrollingcheckers", false));
+    return (defaultValue ? true : m_cfg.readEntry("isCheckersMoveWithImage", true));
 }
 
 void KisConfig::setScrollingCheckers(bool sc) const
 {
-    m_cfg.writeEntry("scrollingcheckers", sc);
+    m_cfg.writeEntry("isCheckersMoveWithImage", sc);
 }
 
 QColor KisConfig::canvasBorderColor(bool defaultValue) const
@@ -1327,23 +1334,23 @@ void KisConfig::setScrollbarZoomEnabled(bool enabled) const
 
 QColor KisConfig::checkersColor1(bool defaultValue) const
 {
-    QColor col(220, 220, 220);
-    return (defaultValue ? col : m_cfg.readEntry("checkerscolor", col));
+    QColor col(204, 204, 204);
+    return (defaultValue ? col : m_cfg.readEntry("isCheckersColor1", col));
 }
 
 void KisConfig::setCheckersColor1(const QColor & v) const
 {
-    m_cfg.writeEntry("checkerscolor", v);
+    m_cfg.writeEntry("isCheckersColor1", v);
 }
 
 QColor KisConfig::checkersColor2(bool defaultValue) const
 {
-    return (defaultValue ? QColor(Qt::white) : m_cfg.readEntry("checkerscolor2", QColor(Qt::white)));
+    return (defaultValue ? QColor(Qt::white) : m_cfg.readEntry("isCheckersColor2", QColor(Qt::white)));
 }
 
 void KisConfig::setCheckersColor2(const QColor & v) const
 {
-    m_cfg.writeEntry("checkerscolor2", v);
+    m_cfg.writeEntry("isCheckersColor2", v);
 }
 
 bool KisConfig::antialiasCurves(bool defaultValue) const
