@@ -18,7 +18,8 @@ struct psd_layer_effects_stroke;
 class KRITAIMAGE_EXPORT KisLsStrokeFilter : public KisLayerStyleFilter
 {
 public:
-    KisLsStrokeFilter();
+    // ImageStudio: instance picks which copy of the Stroke effect to draw
+    KisLsStrokeFilter(int instance = 0);
 
     KisLayerStyleFilter* clone() const override;
 
@@ -44,6 +45,9 @@ private:
                      const psd_layer_effects_stroke *config,
                      KisResourcesInterfaceSP resourcesInterface,
                      KisLayerStyleFilterEnvironment *env) const;
+
+private:
+    int m_instance;
 };
 
 #endif

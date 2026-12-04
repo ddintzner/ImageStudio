@@ -31,7 +31,8 @@ struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
     QVector<KisLayerStyleFilterProjectionPlaneSP> stylesBefore;
     QVector<KisLayerStyleFilterProjectionPlaneSP> stylesAfter;
     QVector<KisLayerStyleFilterProjectionPlaneSP> stylesOverlay;
-    KisStrokeLayerStyleFilterProjectionPlaneSP strokeStyle;
+    // ImageStudio: one plane per Stroke copy, bottom copy first
+    QVector<KisStrokeLayerStyleFilterProjectionPlaneSP> strokeStyles;
 
     KisCachedPaintDevice cachedPaintDevice;
     KisCachedSelection cachedSelection;
@@ -54,7 +55,9 @@ struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
         QVector<KisLayerStyleFilterProjectionPlaneSP> result;
         result << stylesBefore;
         result << stylesOverlay;
-        result << strokeStyle;
+        Q_FOREACH (KisStrokeLayerStyleFilterProjectionPlaneSP plane, strokeStyles) {
+            result << plane;
+        }
         result << stylesAfter;
         return result;
     }
@@ -76,7 +79,9 @@ struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
             if (!plane->knockoutBlower()->isEmpty()) return true;
         }
 
-        if (!strokeStyle->knockoutBlower()->isEmpty()) return true;
+        Q_FOREACH (KisStrokeLayerStyleFilterProjectionPlaneSP plane, strokeStyles) {
+            if (!plane->knockoutBlower()->isEmpty()) return true;
+        }
 
         return false;
     }
@@ -121,7 +126,9 @@ KisLayerStyleProjectionPlane::KisLayerStyleProjectionPlane(const KisLayerStylePr
         m_d->stylesOverlay << toQShared(new KisLayerStyleFilterProjectionPlane(*plane, sourceLayer, m_d->style));
     }
 
-    m_d->strokeStyle.reset(new KisStrokeLayerStyleFilterProjectionPlane(*rhs.m_d->strokeStyle, sourceLayer, m_d->style));
+    Q_FOREACH (KisStrokeLayerStyleFilterProjectionPlaneSP plane, rhs.m_d->strokeStyles) {
+        m_d->strokeStyles << toQShared(new KisStrokeLayerStyleFilterProjectionPlane(*plane, sourceLayer, m_d->style));
+    }
 }
 
 // for testing purposes only!
@@ -137,74 +144,51 @@ void KisLayerStyleProjectionPlane::init(KisLayer *sourceLayer, KisPSDLayerStyleS
     m_d->initSourcePlane(sourceLayer);
     m_d->style = style;
 
-    {
-        KisLayerStyleFilterProjectionPlane *dropShadow =
+    /**
+     * ImageStudio: Drop Shadow, Inner Shadow, Stroke, Color Overlay and
+     * Gradient Overlay can have several copies. Copy 0 is the top row in the
+     * Layer Style dialog and is drawn above the others, so the planes of each
+     * effect are added from the last copy to the first.
+     */
+    auto addPlane = [sourceLayer, style] (QVector<KisLayerStyleFilterProjectionPlaneSP> &planes,
+                                          KisLayerStyleFilter *filter) {
+        KisLayerStyleFilterProjectionPlane *plane =
             new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        dropShadow->setStyle(new KisLsDropShadowFilter(KisLsDropShadowFilter::DropShadow), style);
-        m_d->stylesBefore << toQShared(dropShadow);
+        plane->setStyle(filter, style);
+        planes << toQShared(plane);
+    };
+
+    for (int i = style->dropShadowCount() - 1; i >= 0; i--) {
+        addPlane(m_d->stylesBefore, new KisLsDropShadowFilter(KisLsDropShadowFilter::DropShadow, i));
     }
 
-    {
-        KisLayerStyleFilterProjectionPlane *outerGlow =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        outerGlow->setStyle(new KisLsDropShadowFilter(KisLsDropShadowFilter::OuterGlow), style);
-        m_d->stylesAfter << toQShared(outerGlow);
-    }
+    addPlane(m_d->stylesAfter, new KisLsDropShadowFilter(KisLsDropShadowFilter::OuterGlow));
 
-    {
+    for (int i = style->strokeCount() - 1; i >= 0; i--) {
         KisStrokeLayerStyleFilterProjectionPlane *stroke =
             new KisStrokeLayerStyleFilterProjectionPlane(sourceLayer);
-        stroke->setStyle(new KisLsStrokeFilter(), style);
-        m_d->strokeStyle.reset(stroke);
+        stroke->setStyle(new KisLsStrokeFilter(i), style);
+        m_d->strokeStyles << toQShared(stroke);
     }
 
-    {
-        KisLayerStyleFilterProjectionPlane *bevelEmboss =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        bevelEmboss->setStyle(new KisLsBevelEmbossFilter(), style);
-        m_d->stylesAfter << toQShared(bevelEmboss);
+    addPlane(m_d->stylesAfter, new KisLsBevelEmbossFilter());
+
+    addPlane(m_d->stylesOverlay, new KisLsOverlayFilter(KisLsOverlayFilter::Pattern));
+
+    for (int i = style->gradientOverlayCount() - 1; i >= 0; i--) {
+        addPlane(m_d->stylesOverlay, new KisLsOverlayFilter(KisLsOverlayFilter::Gradient, i));
     }
 
-    {
-        KisLayerStyleFilterProjectionPlane *patternOverlay =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        patternOverlay->setStyle(new KisLsOverlayFilter(KisLsOverlayFilter::Pattern), style);
-        m_d->stylesOverlay << toQShared(patternOverlay);
+    for (int i = style->colorOverlayCount() - 1; i >= 0; i--) {
+        addPlane(m_d->stylesOverlay, new KisLsOverlayFilter(KisLsOverlayFilter::Color, i));
     }
 
-    {
-        KisLayerStyleFilterProjectionPlane *gradientOverlay =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        gradientOverlay->setStyle(new KisLsOverlayFilter(KisLsOverlayFilter::Gradient), style);
-        m_d->stylesOverlay << toQShared(gradientOverlay);
-    }
+    addPlane(m_d->stylesOverlay, new KisLsSatinFilter());
 
-    {
-        KisLayerStyleFilterProjectionPlane *colorOverlay =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        colorOverlay->setStyle(new KisLsOverlayFilter(KisLsOverlayFilter::Color), style);
-        m_d->stylesOverlay << toQShared(colorOverlay);
-    }
+    addPlane(m_d->stylesOverlay, new KisLsDropShadowFilter(KisLsDropShadowFilter::InnerGlow));
 
-    {
-        KisLayerStyleFilterProjectionPlane *satin =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        satin->setStyle(new KisLsSatinFilter(), style);
-        m_d->stylesOverlay << toQShared(satin);
-    }
-
-    {
-        KisLayerStyleFilterProjectionPlane *innerGlow =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        innerGlow->setStyle(new KisLsDropShadowFilter(KisLsDropShadowFilter::InnerGlow), style);
-        m_d->stylesOverlay << toQShared(innerGlow);
-    }
-
-    {
-        KisLayerStyleFilterProjectionPlane *innerShadow =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        innerShadow->setStyle(new KisLsDropShadowFilter(KisLsDropShadowFilter::InnerShadow), style);
-        m_d->stylesOverlay << toQShared(innerShadow);
+    for (int i = style->innerShadowCount() - 1; i >= 0; i--) {
+        addPlane(m_d->stylesOverlay, new KisLsDropShadowFilter(KisLsDropShadowFilter::InnerShadow, i));
     }
 }
 
@@ -271,10 +255,14 @@ void KisLayerStyleProjectionPlane::apply(KisPainter *painter, const QRect &rect)
                 m_d->applyComplexPlane(painter, plane, rect, originalClone);
             }
 
-            KritaUtils::ThresholdMode sourceThresholdMode =
-                !m_d->strokeStyle->isEmpty() ?
-                m_d->strokeStyle->sourcePlaneOpacityThresholdRequirement() :
-                KritaUtils::ThresholdNone;
+            // ImageStudio: the top Stroke copy decides the threshold
+            KritaUtils::ThresholdMode sourceThresholdMode = KritaUtils::ThresholdNone;
+            for (int i = m_d->strokeStyles.size() - 1; i >= 0; i--) {
+                if (!m_d->strokeStyles[i]->isEmpty()) {
+                    sourceThresholdMode = m_d->strokeStyles[i]->sourcePlaneOpacityThresholdRequirement();
+                    break;
+                }
+            }
 
             if (m_d->hasOverlayStyles()) {
                 KisCachedSelection::Guard s1(m_d->cachedSelection);
@@ -305,8 +293,10 @@ void KisLayerStyleProjectionPlane::apply(KisPainter *painter, const QRect &rect)
                 sourcePlane->applyMaxOutAlpha(painter, rect, sourceThresholdMode);
             }
 
-            if (!m_d->strokeStyle->isEmpty()) {
-                m_d->applyComplexPlane(painter, m_d->strokeStyle, rect, originalClone);
+            Q_FOREACH (KisStrokeLayerStyleFilterProjectionPlaneSP plane, m_d->strokeStyles) {
+                if (!plane->isEmpty()) {
+                    m_d->applyComplexPlane(painter, plane, rect, originalClone);
+                }
             }
 
             Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, m_d->stylesAfter) {

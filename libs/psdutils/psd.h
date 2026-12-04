@@ -256,6 +256,30 @@ public:
     void setEffectEnabled(bool value)
     {
         m_effectEnabled = value;
+        if (value) m_effectPresent = true;
+    }
+
+    /**
+     * ImageStudio: an effect is "present" when it belongs to the layer's style,
+     * even with its eye switched off in the Layers panel. Present effects are
+     * saved; effects that were never added (or were unticked in the Layer
+     * Style dialog) are not.
+     */
+    void setEffectPresent(bool value)
+    {
+        m_effectPresent = value;
+    }
+
+    bool effectPresent() const
+    {
+        return m_effectPresent || m_effectEnabled;
+    }
+
+    /// used by the file readers: a stored effect is present whatever its state
+    void setEffectEnabledFromFile(bool value)
+    {
+        m_effectEnabled = value;
+        m_effectPresent = true;
     }
 
     bool effectEnabled() const
@@ -481,6 +505,7 @@ private:
 
 private:
     bool m_effectEnabled; // Effect enabled
+    bool m_effectPresent {false}; // ImageStudio: part of the style, see effectPresent()
 
     QString m_blendMode; // already in Krita format!
     KoColor m_color;

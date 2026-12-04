@@ -25,7 +25,8 @@ public:
         InnerGlow
     };
 
-    KisLsDropShadowFilter(Mode mode = DropShadow);
+    // ImageStudio: instance picks which copy of a repeatable effect to draw
+    KisLsDropShadowFilter(Mode mode = DropShadow, int instance = 0);
 
     KisLayerStyleFilter* clone() const override;
 
@@ -52,6 +53,7 @@ private:
 
 private:
     const Mode m_mode;
+    const int m_instance;
 };
 
 #endif

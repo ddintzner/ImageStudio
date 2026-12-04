@@ -34,15 +34,17 @@
 
 
 
-KisLsOverlayFilter::KisLsOverlayFilter(Mode mode)
+KisLsOverlayFilter::KisLsOverlayFilter(Mode mode, int instance)
     : KisLayerStyleFilter(KoID("lsoverlay", i18n("Overlay (style)"))),
-      m_mode(mode)
+      m_mode(mode),
+      m_instance(instance)
 {
 }
 
 KisLsOverlayFilter::KisLsOverlayFilter(const KisLsOverlayFilter &rhs)
     : KisLayerStyleFilter(rhs),
-      m_mode(rhs.m_mode)
+      m_mode(rhs.m_mode),
+      m_instance(rhs.m_instance)
 {
 }
 
@@ -78,9 +80,9 @@ KisLsOverlayFilter::getOverlayStruct(KisPSDLayerStyleSP style) const
     const psd_layer_effects_overlay_base *config = 0;
 
     if (m_mode == Color) {
-        config = style->colorOverlay();
+        config = style->colorOverlay(m_instance);
     } else if (m_mode == Gradient) {
-        config = style->gradientOverlay();
+        config = style->gradientOverlay(m_instance);
     } else if (m_mode == Pattern) {
         config = style->patternOverlay();
     }

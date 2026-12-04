@@ -32,15 +32,17 @@
 
 
 
-KisLsDropShadowFilter::KisLsDropShadowFilter(Mode mode)
+KisLsDropShadowFilter::KisLsDropShadowFilter(Mode mode, int instance)
     : KisLayerStyleFilter(KoID("lsdropshadow", i18n("Drop Shadow (style)")))
     , m_mode(mode)
+    , m_instance(instance)
 {
 }
 
 KisLsDropShadowFilter::KisLsDropShadowFilter(const KisLsDropShadowFilter &rhs)
     : KisLayerStyleFilter(rhs),
-      m_mode(rhs.m_mode)
+      m_mode(rhs.m_mode),
+      m_instance(rhs.m_instance)
 {
 }
 
@@ -237,9 +239,9 @@ KisLsDropShadowFilter::getShadowStruct(KisPSDLayerStyleSP style) const
     const psd_layer_effects_shadow_base *config = 0;
 
     if (m_mode == DropShadow) {
-        config = style->dropShadow();
+        config = style->dropShadow(m_instance);
     } else if (m_mode == InnerShadow) {
-        config = style->innerShadow();
+        config = style->innerShadow(m_instance);
     } else if (m_mode == OuterGlow) {
         config = style->outerGlow();
     } else if (m_mode == InnerGlow) {
