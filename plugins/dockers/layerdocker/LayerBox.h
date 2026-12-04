@@ -56,6 +56,7 @@ class KisScreenMigrationTracker;
 class QLabel;
 class QLineEdit;
 class QToolButton;
+class PopupSliderField;
 
 /**
  * A widget that shows a visualization of the layer structure.
@@ -140,6 +141,7 @@ private Q_SLOTS:
 
     void slotUpdateThumbnailIconSize();
     void slotSyncThumbnailIconSize();
+    void slotUpdateThumbnailAspectRatio();
     void slotUpdateTreeIndentation();
     void slotUpdateLayerInfoTextStyle();
     void slotUpdateLayerInfoTextOpacity();
@@ -220,7 +222,7 @@ private:
     QToolButton *m_lockPixels {nullptr};
     QToolButton *m_lockPosition {nullptr};
     QToolButton *m_lockAll {nullptr};
-    KisDoubleSliderSpinBox *m_fillOpacity {nullptr};
+    PopupSliderField *m_fillOpacity {nullptr};
     QToolButton *m_bnLink {nullptr};
     QToolButton *m_bnStyle {nullptr};
     QToolButton *m_bnMask {nullptr};

@@ -112,6 +112,36 @@ QSize NodeDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelInd
 
 static constexpr int ROW_GAP = 2;
 
+// ImageStudio: row layout like the classic editor's Layers panel. A group
+// row starts with a disclosure arrow and a folder; a layer row with its
+// thumbnail. A layer mask is drawn on its layer's row, after a link icon.
+static constexpr int GROUP_ARROW_W = 18;
+static constexpr int GROUP_FOLDER_W = 22;
+static constexpr int ROW_ICON_SIZE = 16;
+static constexpr int MASK_LINK_W = 14;
+
+// a rect \p offset pixels from the start of the row (left, or right in RTL)
+static QRect rowRect(const QStyleOptionViewItem &option, int offset, int width, int top, int height)
+{
+    QRect rc(0, top, width, height);
+    if (option.direction == Qt::RightToLeft) {
+        rc.moveRight(option.rect.right() - offset);
+    } else {
+        rc.moveLeft(option.rect.left() + offset);
+    }
+    return rc;
+}
+
+static bool isGroupRow(const QModelIndex &index)
+{
+    return index.data(KisNodeModel::IsGroupRole).toBool();
+}
+
+static QRect centeredSquare(const QRect &rc, int size)
+{
+    return QRect(rc.center().x() - size / 2 + 1, rc.center().y() - size / 2 + 1, size, size);
+}
+
 void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &index) const
 {
     p->save();
@@ -165,62 +195,29 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
 
 void NodeDelegate::drawBranches(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
+    // ImageStudio: a group's layers are only indented, without tree lines,
+    // as in the classic editor. The indent is part of the row: the same
+    // tile, and the selection highlight when the row is selected.
     p->save();
-    drawFrame(p, option, index);
-    p->restore();
+    {
+        const QPalette &pal = option.palette;
+        const QColor gap = pal.color(QPalette::Window).darker(135);
+        const QColor tile = KisPaintingTweaks::blendColors(pal.color(QPalette::Text),
+                                                           pal.color(QPalette::Window), 0.10);
+        p->fillRect(option.rect, gap);
+        const QRect tileRect = option.rect.adjusted(0, 0, 0, -ROW_GAP);
+        p->fillRect(tileRect, tile);
 
-    QModelIndex tmp = index.parent();
-
-    // there is no indentation if we have no parent group, so don't draw a branch
-    if (!tmp.isValid()) return;
-
-    const KisNodeViewColorScheme &scm = *KisNodeViewColorScheme::instance();
-
-    int rtlNum = (option.direction == Qt::RightToLeft) ? 1 : -1;
-    QPoint nodeCorner = (option.direction == Qt::RightToLeft) ? option.rect.topLeft() : option.rect.topRight();
-    int branchSpacing = rtlNum * d->view->indentation();
-
-    QPoint base = nodeCorner + 0.5 * QPoint(branchSpacing, option.rect.height()) + QPoint(0, scm.iconSize()/4);
-
-    QColor color = scm.gridColor(option, d->view);
-    QColor bgColor = option.state & QStyle::State_Selected ?
-        qApp->palette().color(QPalette::Base) :
-        qApp->palette().color(QPalette::Text);
-    color = KisPaintingTweaks::blendColors(color, bgColor, 0.9);
-
-    // TODO: if we are a mask type, use dotted lines for the branch style
-    // p->setPen(QPen(p->pen().color(), 2, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin));
-    p->setPen(QPen(color, 0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-
-    QPoint p2 = base - QPoint(rtlNum*(qMin(d->view->indentation(), scm.iconSize())/2), 0);
-    QPoint p3 = base - QPoint(0, scm.iconSize()/2);
-    p->drawLine(base, p2);
-    p->drawLine(base, p3);
-
-    // draw parent lines (keep drawing until x position is less than 0
-    QPoint parentBase1 = base + QPoint(branchSpacing, 0);
-    QPoint parentBase2 = p3 + QPoint(branchSpacing, 0);
-
-    // indent lines needs to be very subtle to avoid making the docker busy looking
-    color = KisPaintingTweaks::blendColors(color, bgColor, 0.9); // makes it a little lighter than L lines
-    p->setPen(QPen(color, 0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-
-
-    int levelRowIndex = tmp.row();
-    tmp = tmp.parent(); // Ignore the first group as it was already painted
-
-    while (tmp.isValid()) {
-        bool moreSiblings = index.model()->rowCount(tmp) > (levelRowIndex + 1);
-        if (moreSiblings) {
-            p->drawLine(parentBase1, parentBase2);
+        if (d->view->selectionModel() && d->view->selectionModel()->isSelected(index)) {
+            QStyleOptionViewItem highlight = option;
+            highlight.rect = tileRect;
+            highlight.state |= QStyle::State_Selected;
+            highlight.showDecorationSelected = true;
+            QStyle *style = option.widget ? option.widget->style() : QApplication::style();
+            style->drawPrimitive(QStyle::PE_PanelItemViewItem, &highlight, p, option.widget);
         }
-
-        parentBase1 += QPoint(branchSpacing, 0);
-        parentBase2 += QPoint(branchSpacing, 0);
-
-        levelRowIndex = tmp.row();
-        tmp = tmp.parent();
     }
+    p->restore();
 }
 
 void NodeDelegate::drawColorLabel(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -278,7 +275,11 @@ void NodeDelegate::drawFrame(QPainter *p, const QStyleOptionViewItem &option, co
 
 QRect NodeDelegate::thumbnailClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    Q_UNUSED(index);
+    // ImageStudio: a group shows a folder after its disclosure arrow instead
+    // of a thumbnail
+    if (isGroupRow(index)) {
+        return rowRect(option, GROUP_ARROW_W, GROUP_FOLDER_W, option.rect.top(), d->rowHeight);
+    }
 
     QRect rc = d->thumbnailGeometry;
 
@@ -294,47 +295,116 @@ QRect NodeDelegate::thumbnailClickRect(const QStyleOptionViewItem &option, const
     return rc;
 }
 
+QRect NodeDelegate::maskThumbnailClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    if (!index.data(KisNodeModel::InlineMaskRole).toBool()) return QRect();
+
+    const int thumbEnd = isGroupRow(index) ? GROUP_ARROW_W + GROUP_FOLDER_W : d->thumbnailGeometry.width();
+    return rowRect(option, thumbEnd + MASK_LINK_W, d->thumbnailGeometry.width(),
+                   option.rect.top(), d->thumbnailGeometry.height());
+}
+
+QRect NodeDelegate::leadingRect(const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    // everything before the layer name: arrow, thumbnail or folder, mask and
+    // the decoration column
+    QRect rc = thumbnailClickRect(option, index) | decorationClickRect(option, index);
+    const QRect maskRect = maskThumbnailClickRect(option, index);
+    if (maskRect.isValid()) {
+        rc |= maskRect;
+    }
+    return rc;
+}
+
 void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     KisNodeViewColorScheme scm;
 
     const qreal devicePixelRatio = p->device()->devicePixelRatioF();
-    const int thumbSizeHighRes = KisNodeViewColorScheme::instance()->thumbnailWidth()*devicePixelRatio;
+    const bool enabled = option.state & QStyle::State_Enabled;
+    const bool isActiveRow = index.data(KisNodeModel::ActiveRole).toBool();
+    const bool maskIsActive = index.data(KisNodeModel::InlineMaskActiveRole).toBool();
 
-    const qreal oldOpacity = p->opacity(); // remember previous opacity
-
-    QImage img = index.data(int(KisNodeModel::BeginThumbnailRole) + thumbSizeHighRes).value<QImage>();
-    img.setDevicePixelRatio(devicePixelRatio);
-    if (!(option.state & QStyle::State_Enabled)) {
-        p->setOpacity(0.35);
-    }
-
-    QRect fitRect = thumbnailClickRect(option, index);
-    // Shrink to icon rect
-    fitRect = kisGrowRect(fitRect, -(scm.thumbnailMargin()+scm.border()));
-
-    // ImageStudio: the box is wider than tall, so a tall thumbnail is scaled
-    // down to the box height
-    if (!img.isNull() && img.height() > fitRect.height() * devicePixelRatio) {
-        img = img.scaledToHeight(qRound(fitRect.height() * devicePixelRatio), Qt::SmoothTransformation);
+    // Draws a thumbnail image centered in its box over a checkerboard. The
+    // edited one (layer or mask) of the active row gets a white frame, as in
+    // the classic editor.
+    auto drawImage = [&](QImage img, const QRect &box, bool framed) {
         img.setDevicePixelRatio(devicePixelRatio);
+
+        const qreal oldOpacity = p->opacity(); // remember previous opacity
+        if (!enabled) {
+            p->setOpacity(0.35);
+        }
+
+        // Shrink to icon rect
+        const QRect fitRect = kisGrowRect(box, -(scm.thumbnailMargin()+scm.border()));
+
+        // the box can be wider than tall, so a tall thumbnail is scaled down
+        // to the box height (and a wide one to its width)
+        if (!img.isNull() && img.height() > fitRect.height() * devicePixelRatio) {
+            img = img.scaledToHeight(qRound(fitRect.height() * devicePixelRatio), Qt::SmoothTransformation);
+            img.setDevicePixelRatio(devicePixelRatio);
+        }
+        if (!img.isNull() && img.width() > fitRect.width() * devicePixelRatio) {
+            img = img.scaledToWidth(qRound(fitRect.width() * devicePixelRatio), Qt::SmoothTransformation);
+            img.setDevicePixelRatio(devicePixelRatio);
+        }
+
+        QPoint offset;
+        offset.setX((fitRect.width() - img.width()/devicePixelRatio) / 2);
+        offset.setY((fitRect.height() - img.height()/devicePixelRatio) / 2);
+        offset += fitRect.topLeft();
+
+        QBrush brush(d->checkers);
+        p->setBrushOrigin(offset);
+        QRect imageRectLowRes = QRect(img.rect().topLeft(), img.rect().size()/devicePixelRatio);
+        p->fillRect(imageRectLowRes.translated(offset), brush);
+
+        p->drawImage(offset, img);
+        p->setOpacity(oldOpacity); // restore old opacity
+
+        QRect borderRect = kisGrowRect(imageRectLowRes, 1).translated(offset);
+        KritaUtils::renderExactRect(p, borderRect, scm.gridColor(option, d->view));
+        if (framed) {
+            KritaUtils::renderExactRect(p, kisGrowRect(borderRect, 1), QColor(Qt::white));
+        }
+    };
+
+    auto drawRowIcon = [&](const QString &name, const QRect &box, int size) {
+        const qreal oldOpacity = p->opacity();
+        if (!enabled) {
+            p->setOpacity(0.35);
+        }
+        const QIcon icon = KisIconUtils::loadIcon(name);
+        p->drawPixmap(centeredSquare(box, size), icon.pixmap(size, size));
+        p->setOpacity(oldOpacity);
+    };
+
+    const QRect thumbRect = thumbnailClickRect(option, index);
+
+    if (isGroupRow(index)) {
+        // ImageStudio: a group shows a folder, not a thumbnail
+        drawRowIcon("layer_row_folder", thumbRect, ROW_ICON_SIZE);
+    } else {
+        const int thumbSizeHighRes = KisNodeViewColorScheme::instance()->thumbnailWidth()*devicePixelRatio;
+        QImage img = index.data(int(KisNodeModel::BeginThumbnailRole) + thumbSizeHighRes).value<QImage>();
+        drawImage(img, thumbRect, isActiveRow && !maskIsActive);
     }
 
-    QPoint offset;
-    offset.setX((fitRect.width() - img.width()/devicePixelRatio) / 2);
-    offset.setY((fitRect.height() - img.height()/devicePixelRatio) / 2);
-    offset += fitRect.topLeft();
+    // ImageStudio: the layer mask, on the layer's own row after a link icon
+    const QRect maskRect = maskThumbnailClickRect(option, index);
+    if (maskRect.isValid()) {
+        QRect link(0, maskRect.top(), MASK_LINK_W, maskRect.height());
+        if (option.direction == Qt::RightToLeft) {
+            link.moveLeft(maskRect.right() + 1);
+        } else {
+            link.moveRight(maskRect.left() - 1);
+        }
+        drawRowIcon("layer_row_mask_link", link, 12);
 
-    QBrush brush(d->checkers);
-    p->setBrushOrigin(offset);
-    QRect imageRectLowRes = QRect(img.rect().topLeft(), img.rect().size()/devicePixelRatio);
-    p->fillRect(imageRectLowRes.translated(offset), brush);
-
-    p->drawImage(offset, img);
-    p->setOpacity(oldOpacity); // restore old opacity
-
-    QRect borderRect = kisGrowRect(imageRectLowRes, 1).translated(offset);
-    KritaUtils::renderExactRect(p, borderRect, scm.gridColor(option, d->view));
+        QImage maskImg = index.data(KisNodeModel::InlineMaskThumbnailRole).value<QImage>();
+        drawImage(maskImg, maskRect, isActiveRow && maskIsActive);
+    }
 }
 
 QRect NodeDelegate::iconsRect(const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -371,7 +441,7 @@ QRect NodeDelegate::textRect(const QStyleOptionViewItem &option, const QModelInd
         minbearing = option.fontMetrics.minLeftBearing() + option.fontMetrics.minRightBearing();
     }
 
-    const QRect decoRect = decorationClickRect(option, index);
+    const QRect decoRect = leadingRect(option, index);
     const QRect iconRect = iconsRect(option, index);
 
     QRect rc = QRect((option.direction == Qt::RightToLeft) ? iconRect.topRight() : decoRect.topRight(),
@@ -852,22 +922,20 @@ QRect NodeDelegate::visibilityClickRect(const QStyleOptionViewItem &option, cons
 
 QRect NodeDelegate::decorationClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    Q_UNUSED(index);
     KisNodeViewColorScheme scm;
 
-    QRect rc = scm.relDecorationRect();
-
-    // Move to current index
-    rc.moveTop(option.rect.topLeft().y());
-    rc.setHeight(d->rowHeight);
-    // Move to correct location.
-    if (option.direction == Qt::RightToLeft) {
-        rc.moveRight(option.rect.right() - d->thumbnailGeometry.width());
-    } else {
-        rc.moveLeft(option.rect.left() + d->thumbnailGeometry.width());
+    // ImageStudio: a group's disclosure arrow comes first in its row
+    if (isGroupRow(index)) {
+        return rowRect(option, 0, GROUP_ARROW_W, option.rect.top(), d->rowHeight);
     }
 
-    return rc;
+    // after the thumbnail, and after the mask when the layer has one
+    int offset = d->thumbnailGeometry.width();
+    if (index.data(KisNodeModel::InlineMaskRole).toBool()) {
+        offset += MASK_LINK_W + d->thumbnailGeometry.width();
+    }
+
+    return rowRect(option, offset, scm.relDecorationRect().width(), option.rect.top(), d->rowHeight);
 }
 
 void NodeDelegate::drawVisibilityIcon(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -920,9 +988,10 @@ void NodeDelegate::drawDecoration(QPainter *p, const QStyleOptionViewItem &optio
     KisNodeViewColorScheme scm;
     QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
 
-    // ImageStudio: like the classic editor, only groups show a type icon; a
-    // layer's thumbnail already says what it is
-    if (!index.model()->hasChildren(index)) {
+    // ImageStudio: a layer's thumbnail already says what it is, and a group
+    // draws its folder in place of a thumbnail; only a layer with child rows
+    // (filter masks) keeps its type icon over the disclosure arrow
+    if (isGroupRow(index) || !index.model()->hasChildren(index)) {
         return;
     }
 
@@ -960,14 +1029,22 @@ void NodeDelegate::drawExpandButton(QPainter *p, const QStyleOptionViewItem &opt
     // Shrink to icon rect
     rc = kisGrowRect(rc, -(scm.decorationMargin()+scm.border()));
 
-    if (!(option.state & QStyle::State_Children)) return;
+    // ImageStudio: a group always shows its arrow, even when empty
+    const bool isGroup = isGroupRow(index);
+    if (!(option.state & QStyle::State_Children) && !isGroup) return;
 
-    QString iconName = option.state & QStyle::State_Open ?
-        "arrow-down" : ((option.direction == Qt::RightToLeft) ? "arrow-left" : "arrow-right");
-    QIcon icon = KisIconUtils::loadIcon(iconName);
-    QPixmap pixmap = icon.pixmap(rc.width(),
-                                 (option.state & QStyle::State_Enabled) ?
-                                 QIcon::Normal : QIcon::Disabled);
+    const bool isOpen = (option.state & QStyle::State_Open) && (option.state & QStyle::State_Children);
+    const QIcon icon = KisIconUtils::loadIcon(isOpen ? "layer_row_expanded" : "layer_row_collapsed");
+    const QIcon::Mode mode = (option.state & QStyle::State_Enabled) ? QIcon::Normal : QIcon::Disabled;
+
+    if (isGroup) {
+        // centered in the arrow column at the start of the row
+        const QRect arrowRect = decorationClickRect(option, index);
+        p->drawPixmap(centeredSquare(arrowRect, ROW_ICON_SIZE), icon.pixmap(ROW_ICON_SIZE, ROW_ICON_SIZE, mode));
+        return;
+    }
+
+    QPixmap pixmap = icon.pixmap(rc.width(), mode);
     p->drawPixmap(rc.bottomLeft()-QPoint(0, scm.decorationSize()-1), pixmap);
 }
 
@@ -1130,6 +1207,10 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
         const bool decorationClicked = decorationRect.isValid() &&
             decorationRect.contains(mouseEvent->pos());
 
+        // ImageStudio: the layer mask on the layer's row
+        const QRect maskRect = maskThumbnailClickRect(option, index);
+        const bool maskClicked = maskRect.isValid() && maskRect.contains(mouseEvent->pos());
+
         const QRect filterRect = filterColorClickRect(option, index);
         const bool filterColorClicked =
             (index.data(KisNodeModel::FilterMaskColorRole).isNull() == false) &&
@@ -1137,7 +1218,14 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
             filterRect.contains(mouseEvent->pos());
 
         if (leftButton) {
-            if (decorationClicked) {
+            if (maskClicked) {
+                // edit the mask, like clicking the mask thumbnail in the
+                // classic editor
+                d->view->setCurrentIndex(index);
+                model->setData(index, true, KisNodeModel::InlineMaskActiveRole);
+                return true;
+
+            } else if (decorationClicked) {
                 bool isExpandable = model->hasChildren(index);
                 if (isExpandable) {
                     bool isExpanded = d->view->isExpanded(index);
@@ -1167,6 +1255,11 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
                     model->setData(index, QVariant(int(action)), KisNodeModel::SelectOpaqueRole);
                 } else {
                     d->view->setCurrentIndex(index);
+                    // ImageStudio: clicking the layer thumbnail goes back to
+                    // editing the layer when its mask was being edited
+                    if (index.data(KisNodeModel::InlineMaskActiveRole).toBool()) {
+                        model->setData(index, false, KisNodeModel::InlineMaskActiveRole);
+                    }
                 }
                 return hasCorrectModifier; //If not here then the item is !expanded when reaching return false;
 
@@ -1257,8 +1350,11 @@ void NodeDelegate::setModelData(QWidget *widget, QAbstractItemModel *model, cons
 
 void NodeDelegate::updateEditorGeometry(QWidget *widget, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    Q_UNUSED(index);
-    widget->setGeometry(option.rect);
+    // ImageStudio: the name is edited in place, as in the classic editor
+    QRect rc = textRect(option, index);
+    rc.setTop(option.rect.top() + (d->rowHeight - widget->sizeHint().height()) / 2);
+    rc.setHeight(widget->sizeHint().height());
+    widget->setGeometry(rc.isValid() ? rc : option.rect);
 }
 
 void NodeDelegate::toggleSolo(const QModelIndex &index) {

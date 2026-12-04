@@ -7,6 +7,7 @@ set(kritalayerdocker_static_SRCS
     NodeToolTip.cpp
     NodeView.cpp
     NodeViewVisibilityDelegate.cpp
+    PopupSliderField.cpp
 )
 
 ki18n_wrap_ui(kritalayerdocker_static_SRCS

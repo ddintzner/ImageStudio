@@ -31,6 +31,9 @@ public:
 
     int thumbnailSize() const;
     int thumbnailWidth() const;
+    /// ImageStudio: the document's width / height, which sets thumbnailWidth()
+    static void setThumbnailAspectRatio(qreal aspectRatio);
+    static qreal thumbnailAspectRatio();
     int thumbnailMargin() const;
 
     int decorationSize() const;

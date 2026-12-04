@@ -256,5 +256,15 @@
         <file>light_layer_lock_transparent.svg</file>
         <file>light_layer_mask.svg</file>
         <file>light_layer_new.svg</file>
+        <file>dark_layer_row_folder.svg</file>
+        <file>light_layer_row_folder.svg</file>
+        <file>dark_layer_row_mask_link.svg</file>
+        <file>light_layer_row_mask_link.svg</file>
+        <file>dark_layer_row_collapsed.svg</file>
+        <file>light_layer_row_collapsed.svg</file>
+        <file>dark_layer_row_expanded.svg</file>
+        <file>light_layer_row_expanded.svg</file>
+        <file>dark_field_slider_popup.svg</file>
+        <file>light_field_slider_popup.svg</file>
     </qresource>
 </RCC>

@@ -115,6 +115,9 @@ bool KisNodeFilterProxyModel::filterAcceptsRow(int source_row, const QModelIndex
 
     KisNodeSP node = m_d->nodeModel->nodeFromIndex(index);
 
+    // ImageStudio: a layer mask is drawn on its layer's row, not as a row
+    if (KisNodeModel::isInlineMask(node)) return false;
+
     return !node ||
         (m_d->acceptedColorLabels.isEmpty() && !m_d->activeTextFilter && !m_d->acceptedKinds) ||
         m_d->checkIndexAllowedRecursively(index);
@@ -131,6 +134,11 @@ KisNodeSP KisNodeFilterProxyModel::nodeFromIndex(const QModelIndex &index) const
 QModelIndex KisNodeFilterProxyModel::indexFromNode(KisNodeSP node) const
 {
     KIS_ASSERT_RECOVER(m_d->nodeModel) { return QModelIndex(); }
+
+    // ImageStudio: an inline mask is shown on its layer's row
+    if (KisNodeModel::isInlineMask(node)) {
+        node = node->parent();
+    }
 
     QModelIndex srcIndex = m_d->nodeModel->indexFromNode(node);
     return mapFromSource(srcIndex);

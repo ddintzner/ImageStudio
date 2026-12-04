@@ -103,6 +103,7 @@
 #include "ui_WdgLayerBox.h"
 #include "NodeView.h"
 #include "SyncButtonAndAction.h"
+#include "PopupSliderField.h"
 #include "KisMenuStyleDontCloseOnAlt.h"
 
 // ImageStudio panel metrics: 20px icons on 32x30 buttons
@@ -225,15 +226,12 @@ LayerBox::LayerBox()
     m_wdgLayerBox->bnLower->setEnabled(false);
     m_wdgLayerBox->bnRaise->setEnabled(false);
 
+    // ImageStudio: "Opacity:" is a label outside the value box, as in the
+    // classic editor; the box's arrow opens a slider and dragging the label
+    // changes the value
     m_wdgLayerBox->doubleOpacity->setRange(0, 100, 0);
-    if (cfg.sliderLabels()) {
-        m_wdgLayerBox->opacityLabel->hide();
-        KisSpinBoxI18nHelper::setText(m_wdgLayerBox->doubleOpacity,
-                                      i18nc("{n} is the number value, % is the percent sign", "Opacity: {n}%"));
-    } else {
-        KisSpinBoxI18nHelper::setText(m_wdgLayerBox->doubleOpacity,
-                                      i18nc("{n} is the number value, % is the percent sign", "{n}%"));
-    }
+    m_wdgLayerBox->doubleOpacity->setSuffix(i18nc("percent sign after a number", "%"));
+    m_wdgLayerBox->doubleOpacity->setScrubLabel(m_wdgLayerBox->opacityLabel);
 
     connect(m_wdgLayerBox->doubleOpacity, SIGNAL(valueChanged(qreal)), SLOT(slotOpacitySliderMoved(qreal)));
     connect(&m_nodeOpacityCompressor, SIGNAL(timeout()), SLOT(slotOpacityChanged()));
@@ -718,6 +716,9 @@ void LayerBox::setCanvas(KoCanvasBase *canvas)
         }
 
         connect(m_image, SIGNAL(sigAboutToBeDeleted()), SLOT(notifyImageDeleted()));
+        // ImageStudio: thumbnails take the document's shape
+        connect(m_image, SIGNAL(sigSizeChanged(QPointF,QPointF)), SLOT(slotUpdateThumbnailAspectRatio()));
+        slotUpdateThumbnailAspectRatio();
         connect(m_image, SIGNAL(sigNodeCollapsedChanged()), SLOT(slotNodeCollapsedChanged()));
 
         // cold start
@@ -806,6 +807,11 @@ void LayerBox::updateUI()
     if (!m_nodeManager) return;
 
     KisNodeSP activeNode = m_nodeManager->activeNode();
+    // ImageStudio: while a layer's mask is being edited, the blending mode
+    // and Opacity still show and change the layer, as in the classic editor
+    if (KisNodeModel::isInlineMask(activeNode)) {
+        activeNode = activeNode->parent();
+    }
 
     if (activeNode != m_activeNode) {
         m_activeNodeConnections.clear();
@@ -1580,8 +1586,7 @@ void LayerBox::setupPhotoshopLayout()
     blendRow->addWidget(ui->cmbComposite, 3);
     ui->opacityLabel->setText(i18n("Opacity:"));
     blendRow->addWidget(ui->opacityLabel);
-    ui->doubleOpacity->setMaximumWidth(62);
-    blendRow->addWidget(ui->doubleOpacity, 2);
+    blendRow->addWidget(ui->doubleOpacity);
     blendRow->addStretch(1);
 
     // ---- Lock row and Fill -------------------------------------------------
@@ -1605,15 +1610,15 @@ void LayerBox::setupPhotoshopLayout()
     QLabel *fillLabel = new QLabel(i18n("Fill:"), this);
     lockRow->addWidget(fillLabel);
     lockRow->addSpacing(4);
-    m_fillOpacity = new KisDoubleSliderSpinBox(this);
+    m_fillOpacity = new PopupSliderField(this);
     m_fillOpacity->setRange(0, 100, 0);
+    m_fillOpacity->setSuffix(i18nc("percent sign after a number", "%"));
     m_fillOpacity->setValue(100);
-    KisSpinBoxI18nHelper::setText(m_fillOpacity, i18nc("{n} is the number value, % is the percent sign", "{n}%"));
+    m_fillOpacity->setScrubLabel(fillLabel);
     m_fillOpacity->setToolTip(i18n("Fill opacity (not available yet)"));
     m_fillOpacity->setEnabled(false);
     fillLabel->setEnabled(false);
-    m_fillOpacity->setMaximumWidth(62);
-    lockRow->addWidget(m_fillOpacity, 2);
+    lockRow->addWidget(m_fillOpacity);
     lockRow->addStretch(1);
 
     // ---- bottom bar ------------------------------------------------------
@@ -1654,10 +1659,12 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- assemble ----------------------------------------------------------
     // taller fields, like the classic editor's header rows
-    Q_FOREACH (QWidget *w, QList<QWidget *>({m_filterTypeCombo, ui->cmbComposite, ui->doubleOpacity, m_fillOpacity})) {
+    Q_FOREACH (QWidget *w, QList<QWidget *>({m_filterTypeCombo, ui->cmbComposite})) {
         w->setMinimumHeight(FIELD_HEIGHT);
         w->setMaximumHeight(FIELD_HEIGHT);
     }
+    ui->doubleOpacity->setFieldHeight(FIELD_HEIGHT);
+    m_fillOpacity->setFieldHeight(FIELD_HEIGHT);
     {
         QFont f = main->font();
         f.setPixelSize(PANEL_FONT_PX);
@@ -1892,13 +1899,26 @@ void LayerBox::slotUpdateThumbnailIconSize()
     KisConfig cfg(false);
     cfg.setLayerThumbnailSize(thumbnailSizeSlider->value());
 
-    m_nodeModel->setPreferredThumnalSize(thumbnailSizeSlider->value() * 5 / 3 * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_nodeModel->setPreferredThumnalSize(KisNodeViewColorScheme::instance()->thumbnailWidth() * m_wdgLayerBox->listLayers->devicePixelRatioF());
     m_wdgLayerBox->listLayers->slotConfigurationChanged();
+}
+
+void LayerBox::slotUpdateThumbnailAspectRatio()
+{
+    if (!m_image || m_image->height() <= 0) return;
+
+    const qreal aspectRatio = qreal(m_image->width()) / m_image->height();
+    if (qFuzzyCompare(aspectRatio, KisNodeViewColorScheme::thumbnailAspectRatio())) return;
+
+    KisNodeViewColorScheme::setThumbnailAspectRatio(aspectRatio);
+    m_nodeModel->setPreferredThumnalSize(KisNodeViewColorScheme::instance()->thumbnailWidth() * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_wdgLayerBox->listLayers->slotConfigurationChanged();
+    m_wdgLayerBox->listLayers->viewport()->update();
 }
 
 void LayerBox::slotSyncThumbnailIconSize()
 {
-    m_nodeModel->setPreferredThumnalSize(thumbnailSizeSlider->value() * 5 / 3 * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_nodeModel->setPreferredThumnalSize(KisNodeViewColorScheme::instance()->thumbnailWidth() * m_wdgLayerBox->listLayers->devicePixelRatioF());
 }
 
 void LayerBox::slotUpdateTreeIndentation()

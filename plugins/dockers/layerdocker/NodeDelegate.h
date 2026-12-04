@@ -59,6 +59,10 @@ private:
     void drawFrame(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const;
 
     QRect thumbnailClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;
+    /// ImageStudio: the layer mask's thumbnail on its layer's row, or an invalid rect
+    QRect maskThumbnailClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;
+    /// ImageStudio: everything before the layer name (arrow, thumbnail or folder, mask)
+    QRect leadingRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;
     void drawThumbnail(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const;
 
     QRect iconsRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;

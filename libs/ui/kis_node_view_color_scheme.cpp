@@ -6,6 +6,8 @@
 
 #include "kis_node_view_color_scheme.h"
 
+#include <cmath>
+
 #include <QTreeView>
 #include <QStyle>
 
@@ -137,7 +139,10 @@ int KisNodeViewColorScheme::indentation() const
 {
     KisConfig cfg(true);
     int percentage = cfg.layerTreeIndentation();
-    int absoluteMax = 2 * thumbnailMargin() + thumbnailSize() + border();
+    // ImageStudio: a fixed step like the classic editor's, so a group's
+    // layers start under the group's folder whatever the thumbnail size;
+    // the default 50% gives 38px
+    const int absoluteMax = 76;
 
     return qMax(8, percentage*absoluteMax/100);
 }
@@ -162,9 +167,28 @@ QRect KisNodeViewColorScheme::relThumbnailRect() const
                  thumbnailSize() + 2 * thumbnailMargin() + 1 * border());
 }
 
+// ImageStudio: thumbnails take the document's shape, as in the classic
+// editor, from square up to four times as wide as tall, and never wider
+// than 100px (or the old 5:3 box for small sizes)
+static qreal s_thumbnailAspectRatio = 5.0 / 3.0;
+
+void KisNodeViewColorScheme::setThumbnailAspectRatio(qreal aspectRatio)
+{
+    if (aspectRatio > 0.0 && std::isfinite(aspectRatio)) {
+        s_thumbnailAspectRatio = aspectRatio;
+    }
+}
+
+qreal KisNodeViewColorScheme::thumbnailAspectRatio()
+{
+    return s_thumbnailAspectRatio;
+}
+
 int KisNodeViewColorScheme::thumbnailWidth() const
 {
-    return thumbnailSize() * 5 / 3;
+    const int height = thumbnailSize();
+    const int maxWidth = qMax(100, height * 5 / 3);
+    return qMin(maxWidth, qRound(height * qBound(1.0, s_thumbnailAspectRatio, 4.0)));
 }
 
 QRect KisNodeViewColorScheme::relDecorationRect() const
