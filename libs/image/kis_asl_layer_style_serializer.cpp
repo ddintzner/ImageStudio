@@ -266,19 +266,19 @@ QVector<KoResourceSignature> KisAslLayerStyleSerializer::fetchAllPatternLinks(co
 {
     QVector<KoResourceSignature> allPatternLinks;
 
-    if (style->patternOverlay()->effectEnabled()) {
+    if (style->patternOverlay()->effectPresent()) {
         allPatternLinks << style->patternOverlay()->patternLink();
     }
 
     for (int i = 0; i < style->strokeCount(); i++) {
-        if (style->stroke(i)->effectEnabled() &&
+        if (style->stroke(i)->effectPresent() &&
             style->stroke(i)->fillType() == psd_fill_pattern) {
 
             allPatternLinks << style->stroke(i)->patternLink();
         }
     }
 
-    if(style->bevelAndEmboss()->effectEnabled() &&
+    if(style->bevelAndEmboss()->effectPresent() &&
        style->bevelAndEmboss()->textureEnabled()) {
 
         allPatternLinks << style->bevelAndEmboss()->texturePatternLink();
@@ -387,8 +387,6 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
                 Q_FOREACH (int i, written) {
                     w.enterDescriptor("", "", key);
                     writeBody(i);
-                    w.writeBoolean("present", true);
-                    w.writeBoolean("showInDialog", true);
                     w.leaveDescriptor();
                 }
                 w.leaveList();
@@ -399,12 +397,14 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
         writeRepeatable("DrSh", "dropShadowMulti", style->dropShadowCount(),
             [&] (int index) {
                 const psd_layer_effects_drop_shadow *dropShadow = style->dropShadow(index);
-                return dropShadow->effectEnabled();
+                return dropShadow->effectPresent();
             },
             [&] (int index) {
                 const psd_layer_effects_drop_shadow *dropShadow = style->dropShadow(index);
 
                 w.writeBoolean("enab", dropShadow->effectEnabled());
+                w.writeBoolean("present", dropShadow->effectPresent());
+                w.writeBoolean("showInDialog", true);
                 w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(dropShadow->blendMode()));
                 w.writeColor("Clr ", dropShadow->color());
 
@@ -430,12 +430,14 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
         writeRepeatable("IrSh", "innerShadowMulti", style->innerShadowCount(),
             [&] (int index) {
                 const psd_layer_effects_inner_shadow *innerShadow = style->innerShadow(index);
-                return innerShadow->effectEnabled();
+                return innerShadow->effectPresent();
             },
             [&] (int index) {
                 const psd_layer_effects_inner_shadow *innerShadow = style->innerShadow(index);
 
                 w.writeBoolean("enab", innerShadow->effectEnabled());
+                w.writeBoolean("present", innerShadow->effectPresent());
+                w.writeBoolean("showInDialog", true);
                 w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(innerShadow->blendMode()));
                 w.writeColor("Clr ", innerShadow->color());
 
@@ -458,10 +460,12 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
 
         // Outer Glow
         const psd_layer_effects_outer_glow *outerGlow = style->outerGlow();
-        if (outerGlow->effectEnabled()) {
+        if (outerGlow->effectPresent()) {
             w.enterDescriptor("OrGl", "", "OrGl");
 
             w.writeBoolean("enab", outerGlow->effectEnabled());
+            w.writeBoolean("present", outerGlow->effectPresent());
+            w.writeBoolean("showInDialog", true);
             w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(outerGlow->blendMode()));
 
             if (outerGlow->fillType() == psd_fill_gradient && outerGlow->gradient(style->resourcesInterface())) {
@@ -505,10 +509,12 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
 
         // Inner Glow
         const psd_layer_effects_inner_glow *innerGlow = style->innerGlow();
-        if (innerGlow->effectEnabled()) {
+        if (innerGlow->effectPresent()) {
             w.enterDescriptor("IrGl", "", "IrGl");
 
             w.writeBoolean("enab", innerGlow->effectEnabled());
+            w.writeBoolean("present", innerGlow->effectPresent());
+            w.writeBoolean("showInDialog", true);
             w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(innerGlow->blendMode()));
 
             if (innerGlow->fillType() == psd_fill_gradient && innerGlow->gradient(style->resourcesInterface())) {
@@ -555,10 +561,12 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
 
         // Bevel and Emboss
         const psd_layer_effects_bevel_emboss *bevelAndEmboss = style->bevelAndEmboss();
-        if (bevelAndEmboss->effectEnabled()) {
+        if (bevelAndEmboss->effectPresent()) {
             w.enterDescriptor("ebbl", "", "ebbl");
 
             w.writeBoolean("enab", bevelAndEmboss->effectEnabled());
+            w.writeBoolean("present", bevelAndEmboss->effectPresent());
+            w.writeBoolean("showInDialog", true);
 
             w.writeEnum("hglM", "BlnM", compositeOpToBlendMode(bevelAndEmboss->highlightBlendMode()));
             w.writeColor("hglC", bevelAndEmboss->highlightColor());
@@ -618,10 +626,12 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
 
         // Satin
         const psd_layer_effects_satin *satin = style->satin();
-        if (satin->effectEnabled()) {
+        if (satin->effectPresent()) {
             w.enterDescriptor("ChFX", "", "ChFX");
 
             w.writeBoolean("enab", satin->effectEnabled());
+            w.writeBoolean("present", satin->effectPresent());
+            w.writeBoolean("showInDialog", true);
             w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(satin->blendMode()));
             w.writeColor("Clr ", satin->color());
 
@@ -643,12 +653,14 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
         writeRepeatable("SoFi", "solidFillMulti", style->colorOverlayCount(),
             [&] (int index) {
                 const psd_layer_effects_color_overlay *colorOverlay = style->colorOverlay(index);
-                return colorOverlay->effectEnabled();
+                return colorOverlay->effectPresent();
             },
             [&] (int index) {
                 const psd_layer_effects_color_overlay *colorOverlay = style->colorOverlay(index);
 
                 w.writeBoolean("enab", colorOverlay->effectEnabled());
+                w.writeBoolean("present", colorOverlay->effectPresent());
+                w.writeBoolean("showInDialog", true);
                 w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(colorOverlay->blendMode()));
                 w.writeUnitFloat("Opct", "#Prc", colorOverlay->opacity());
                 w.writeColor("Clr ", colorOverlay->color());
@@ -661,7 +673,7 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
                 const psd_layer_effects_gradient_overlay *gradientOverlay = style->gradientOverlay(index);
                 KoSegmentGradient *segmentGradient = dynamic_cast<KoSegmentGradient*>(gradientOverlay->gradient(style->resourcesInterface()).data());
                 KoStopGradient *stopGradient = dynamic_cast<KoStopGradient*>(gradientOverlay->gradient(style->resourcesInterface()).data());
-                return gradientOverlay->effectEnabled() && ((segmentGradient && segmentGradient->valid()) || (stopGradient && stopGradient->valid()));
+                return gradientOverlay->effectPresent() && ((segmentGradient && segmentGradient->valid()) || (stopGradient && stopGradient->valid()));
             },
             [&] (int index) {
                 const psd_layer_effects_gradient_overlay *gradientOverlay = style->gradientOverlay(index);
@@ -669,6 +681,8 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
                 KoStopGradient *stopGradient = dynamic_cast<KoStopGradient*>(gradientOverlay->gradient(style->resourcesInterface()).data());
 
                 w.writeBoolean("enab", gradientOverlay->effectEnabled());
+                w.writeBoolean("present", gradientOverlay->effectPresent());
+                w.writeBoolean("showInDialog", true);
                 w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(gradientOverlay->blendMode()));
                 w.writeUnitFloat("Opct", "#Prc", gradientOverlay->opacity());
 
@@ -694,10 +708,12 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
 
         // Pattern Overlay
         const psd_layer_effects_pattern_overlay *patternOverlay = style->patternOverlay();
-        if (patternOverlay->effectEnabled()) {
+        if (patternOverlay->effectPresent()) {
             w.enterDescriptor("patternFill", "", "patternFill");
 
             w.writeBoolean("enab", patternOverlay->effectEnabled());
+            w.writeBoolean("present", patternOverlay->effectPresent());
+            w.writeBoolean("showInDialog", true);
             w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(patternOverlay->blendMode()));
             w.writeUnitFloat("Opct", "#Prc", patternOverlay->opacity());
 
@@ -714,12 +730,14 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
         writeRepeatable("FrFX", "frameFXMulti", style->strokeCount(),
             [&] (int index) {
                 const psd_layer_effects_stroke *stroke = style->stroke(index);
-                return stroke->effectEnabled();
+                return stroke->effectPresent();
             },
             [&] (int index) {
                 const psd_layer_effects_stroke *stroke = style->stroke(index);
 
                 w.writeBoolean("enab", stroke->effectEnabled());
+                w.writeBoolean("present", stroke->effectPresent());
+                w.writeBoolean("showInDialog", true);
 
                 w.writeEnum("Styl", "FStl", strokePositionToString(stroke->position()));
                 w.writeEnum("PntT", "FrFl", strokeFillTypeToString(stroke->fillType()));
@@ -815,21 +833,21 @@ QVector<KoResourceSignature> KisAslLayerStyleSerializer::fetchLinkedResourceSign
     QVector<KoResourceSignature> embeddedResourceLinks = fetchAllPatternLinks(style);
 
     for (int i = 0; i < style->gradientOverlayCount(); i++) {
-        if (style->gradientOverlay(i)->effectEnabled()) {
+        if (style->gradientOverlay(i)->effectPresent()) {
             embeddedResourceLinks << style->gradientOverlay(i)->gradientLink();
         }
     }
 
-    if (style->innerGlow()->effectEnabled() && style->innerGlow()->fillType() == psd_fill_gradient) {
+    if (style->innerGlow()->effectPresent() && style->innerGlow()->fillType() == psd_fill_gradient) {
         embeddedResourceLinks << style->innerGlow()->gradientLink();
     }
 
-    if (style->outerGlow()->effectEnabled() && style->outerGlow()->fillType() == psd_fill_gradient) {
+    if (style->outerGlow()->effectPresent() && style->outerGlow()->fillType() == psd_fill_gradient) {
         embeddedResourceLinks << style->outerGlow()->gradientLink();
     }
 
     for (int i = 0; i < style->strokeCount(); i++) {
-        if (style->stroke(i)->effectEnabled() && style->stroke(i)->fillType() == psd_fill_gradient) {
+        if (style->stroke(i)->effectPresent() && style->stroke(i)->fillType() == psd_fill_gradient) {
             embeddedResourceLinks << style->stroke(i)->gradientLink();
         }
     }
@@ -1094,7 +1112,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
         CONN_UNITF("/DrSh/Ckmt", "#Pxl", setSpread, dropShadow, psd_layer_effects_drop_shadow, prefix);
         CONN_UNITF("/DrSh/blur", "#Pxl", setSize, dropShadow, psd_layer_effects_drop_shadow, prefix);
         CONN_UNITF("/DrSh/Nose", "#Prc", setNoise, dropShadow, psd_layer_effects_drop_shadow, prefix);
-        CONN_BOOL("/DrSh/enab", setEffectEnabled, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_BOOL("/DrSh/enab", setEffectEnabledFromFile, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_BOOL("/DrSh/present", setEffectPresent, dropShadow, psd_layer_effects_drop_shadow, prefix);
         CONN_BOOL("/DrSh/uglg", setUseGlobalLight, dropShadow, psd_layer_effects_drop_shadow, prefix);
         CONN_BOOL("/DrSh/AntA", setAntiAliased, dropShadow, psd_layer_effects_drop_shadow, prefix);
         CONN_BOOL("/DrSh/layerConceals", setKnocksOut, dropShadow, psd_layer_effects_drop_shadow, prefix);
@@ -1112,7 +1131,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
         CONN_UNITF("/IrSh/Ckmt", "#Pxl", setSpread, innerShadow, psd_layer_effects_inner_shadow, prefix);
         CONN_UNITF("/IrSh/blur", "#Pxl", setSize, innerShadow, psd_layer_effects_inner_shadow, prefix);
         CONN_UNITF("/IrSh/Nose", "#Prc", setNoise, innerShadow, psd_layer_effects_inner_shadow, prefix);
-        CONN_BOOL("/IrSh/enab", setEffectEnabled, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_BOOL("/IrSh/enab", setEffectEnabledFromFile, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_BOOL("/IrSh/present", setEffectPresent, innerShadow, psd_layer_effects_inner_shadow, prefix);
         CONN_BOOL("/IrSh/uglg", setUseGlobalLight, innerShadow, psd_layer_effects_inner_shadow, prefix);
         CONN_BOOL("/IrSh/AntA", setAntiAliased, innerShadow, psd_layer_effects_inner_shadow, prefix);
         CONN_CURVE("/IrSh/TrnS", setContourLookupTable, innerShadow, psd_layer_effects_inner_shadow, prefix);
@@ -1127,7 +1147,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_UNITF("/OrGl/Ckmt", "#Pxl", setSpread, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_UNITF("/OrGl/blur", "#Pxl", setSize, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_UNITF("/OrGl/Nose", "#Prc", setNoise, outerGlow, psd_layer_effects_outer_glow, prefix);
-    CONN_BOOL("/OrGl/enab", setEffectEnabled, outerGlow, psd_layer_effects_outer_glow, prefix);
+    CONN_BOOL("/OrGl/enab", setEffectEnabledFromFile, outerGlow, psd_layer_effects_outer_glow, prefix);
+    CONN_BOOL("/OrGl/present", setEffectPresent, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_BOOL("/OrGl/AntA", setAntiAliased, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_CURVE("/OrGl/TrnS", setContourLookupTable, outerGlow, psd_layer_effects_outer_glow, prefix);
 
@@ -1150,7 +1171,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_UNITF("/IrGl/Ckmt", "#Pxl", setSpread, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_UNITF("/IrGl/blur", "#Pxl", setSize, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_UNITF("/IrGl/Nose", "#Prc", setNoise, innerGlow, psd_layer_effects_inner_glow, prefix);
-    CONN_BOOL("/IrGl/enab", setEffectEnabled, innerGlow, psd_layer_effects_inner_glow, prefix);
+    CONN_BOOL("/IrGl/enab", setEffectEnabledFromFile, innerGlow, psd_layer_effects_inner_glow, prefix);
+    CONN_BOOL("/IrGl/present", setEffectPresent, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_BOOL("/IrGl/AntA", setAntiAliased, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_CURVE("/IrGl/TrnS", setContourLookupTable, innerGlow, psd_layer_effects_inner_glow, prefix);
 
@@ -1177,7 +1199,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_UNITF("/ChFX/Dstn", "#Pxl", setDistance, satin, psd_layer_effects_satin, prefix);
     CONN_UNITF("/ChFX/blur", "#Pxl", setSize, satin, psd_layer_effects_satin, prefix);
 
-    CONN_BOOL("/ChFX/enab", setEffectEnabled, satin, psd_layer_effects_satin, prefix);
+    CONN_BOOL("/ChFX/enab", setEffectEnabledFromFile, satin, psd_layer_effects_satin, prefix);
+    CONN_BOOL("/ChFX/present", setEffectPresent, satin, psd_layer_effects_satin, prefix);
     CONN_BOOL("/ChFX/AntA", setAntiAliased, satin, psd_layer_effects_satin, prefix);
     CONN_BOOL("/ChFX/Invr", setInvert, satin, psd_layer_effects_satin, prefix);
     CONN_CURVE("/ChFX/MpgS", setContourLookupTable, satin, psd_layer_effects_satin, prefix);
@@ -1187,7 +1210,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
         CONN_COMPOSITE_OP("/SoFi/Md  ", setBlendMode, colorOverlay, psd_layer_effects_color_overlay, prefix);
         CONN_COLOR("/SoFi/Clr ", setColor, colorOverlay, psd_layer_effects_color_overlay, prefix);
         CONN_UNITF("/SoFi/Opct", "#Prc", setOpacity, colorOverlay, psd_layer_effects_color_overlay, prefix);
-        CONN_BOOL("/SoFi/enab", setEffectEnabled, colorOverlay, psd_layer_effects_color_overlay, prefix);
+        CONN_BOOL("/SoFi/enab", setEffectEnabledFromFile, colorOverlay, psd_layer_effects_color_overlay, prefix);
+        CONN_BOOL("/SoFi/present", setEffectPresent, colorOverlay, psd_layer_effects_color_overlay, prefix);
     };
     connect_colorOverlay(style->colorOverlay(), prefix);
 
@@ -1197,7 +1221,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
         CONN_UNITF("/GrFl/Opct", "#Prc", setOpacity, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
         CONN_UNITF("/GrFl/Scl ", "#Prc", setScale, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
         CONN_UNITF("/GrFl/Angl", "#Ang", setAngle, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-        CONN_BOOL("/GrFl/enab", setEffectEnabled, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_BOOL("/GrFl/enab", setEffectEnabledFromFile, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_BOOL("/GrFl/present", setEffectPresent, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
         CONN_BOOL("/GrFl/Dthr", setDither, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
         CONN_BOOL("/GrFl/Rvrs", setReverse, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
         CONN_BOOL("/GrFl/Algn", setAlignWithLayer, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
@@ -1211,7 +1236,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
 
     psd_layer_effects_pattern_overlay *patternOverlay = style->patternOverlay();
 
-    CONN_BOOL("/patternFill/enab", setEffectEnabled, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
+    CONN_BOOL("/patternFill/enab", setEffectEnabledFromFile, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
+    CONN_BOOL("/patternFill/present", setEffectPresent, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
     CONN_COMPOSITE_OP("/patternFill/Md  ", setBlendMode, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
     CONN_UNITF("/patternFill/Opct", "#Prc", setOpacity, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
     CONN_PATTERN("/patternFill/Ptrn", setPattern, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
@@ -1222,7 +1248,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     auto connect_stroke = [&](psd_layer_effects_stroke *stroke, const QString &prefix) {
 
         CONN_COMPOSITE_OP("/FrFX/Md  ", setBlendMode, stroke, psd_layer_effects_stroke, prefix);
-        CONN_BOOL("/FrFX/enab", setEffectEnabled, stroke, psd_layer_effects_stroke, prefix);
+        CONN_BOOL("/FrFX/enab", setEffectEnabledFromFile, stroke, psd_layer_effects_stroke, prefix);
+        CONN_BOOL("/FrFX/present", setEffectPresent, stroke, psd_layer_effects_stroke, prefix);
         CONN_UNITF("/FrFX/Opct", "#Prc", setOpacity, stroke, psd_layer_effects_stroke, prefix);
         CONN_UNITF("/FrFX/Sz  ", "#Pxl", setSize, stroke, psd_layer_effects_stroke, prefix);
 
@@ -1261,7 +1288,8 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
 
     psd_layer_effects_bevel_emboss *bevelAndEmboss = style->bevelAndEmboss();
 
-    CONN_BOOL("/ebbl/enab", setEffectEnabled, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
+    CONN_BOOL("/ebbl/enab", setEffectEnabledFromFile, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
+    CONN_BOOL("/ebbl/present", setEffectPresent, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
 
     CONN_COMPOSITE_OP("/ebbl/hglM", setHighlightBlendMode, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
     CONN_COLOR("/ebbl/hglC", setHighlightColor, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
