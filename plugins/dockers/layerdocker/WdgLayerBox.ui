@@ -109,7 +109,7 @@
       </widget>
      </item>
      <item>
-      <widget class="PopupSliderField" name="doubleOpacity">
+      <widget class="KisPopupSliderField" name="doubleOpacity">
        <property name="sizePolicy">
         <sizepolicy hsizetype="MinimumExpanding" vsizetype="Minimum">
          <horstretch>0</horstretch>
@@ -356,9 +356,9 @@
    <header>kis_double_parse_spin_box.h</header>
   </customwidget>
   <customwidget>
-   <class>PopupSliderField</class>
+   <class>KisPopupSliderField</class>
    <extends>QWidget</extends>
-   <header>PopupSliderField.h</header>
+   <header>widgets/KisPopupSliderField.h</header>
   </customwidget>
   <customwidget>
    <class>KisCompositeOpComboBox</class>

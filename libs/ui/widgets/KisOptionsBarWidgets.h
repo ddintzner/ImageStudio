@@ -16,7 +16,7 @@
 
 #include "kritaui_export.h"
 
-class QLineEdit;
+class KisPopupSliderField;
 class QSlider;
 class QMenu;
 class QPainter;
@@ -32,6 +32,9 @@ namespace KisOptionsBar
 constexpr int ControlHeight = 24;
 /// Icon size for the bar's buttons
 constexpr int IconSize = 20;
+/// Value boxes (Opacity, Flow, ...): height, and width without the chevron
+constexpr int FieldHeight = ControlHeight - 2;
+constexpr int FieldWidth = 40;
 
 /// A flat icon button; @p checkable buttons show a sunken frame when on
 KRITAUI_EXPORT QToolButton *makeButton(QWidget *parent, const QIcon &icon, const QString &toolTip,
@@ -49,9 +52,10 @@ constexpr int BrushTipHeight = ControlHeight + 10;
 }
 
 /**
- * "Label: [ value ][v]" as in the classic editor's options bar: the label
- * scrubs the value when dragged sideways, the field takes typed values and
- * the chevron opens a pop-up slider.
+ * "Label: [ value ][v]" as in the classic editor's options bar: a caption
+ * that scrubs the value when dragged sideways, then the shared pop-up
+ * slider field (KisPopupSliderField), the same one the Layers panel uses.
+ * Fields the classic editor shows without a slider hide the chevron.
  */
 class KRITAUI_EXPORT KisOptionsBarField : public QWidget
 {
@@ -61,33 +65,26 @@ public:
     void setRange(qreal min, qreal max);
     void setDecimals(int decimals);
     void setValue(qreal value);    ///< does not call onValueChanged
-    qreal value() const { return m_value; }
+    qreal value() const;
     void setFieldWidth(int px);
+    void setChevronVisible(bool visible);
+
+    /// makes another widget (an icon in front of the field) scrub the value
+    void setScrubLabel(QLabel *label);
+
+    KisPopupSliderField *field() const { return m_field; }
 
     /// Called when the user changes the value
     std::function<void(qreal)> onValueChanged;
 
-    /// Called on the label when it is dragged, so the label can scrub
-    void scrubBy(int dx);
-
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
 private:
-    void commit(qreal value);
-    void syncText();
-    void showSlider();
-
     QLabel *m_label {nullptr};
-    QLineEdit *m_edit {nullptr};
-    QToolButton *m_chevron {nullptr};
-    QString m_suffix;
+    KisPopupSliderField *m_field {nullptr};
     qreal m_min {0};
     qreal m_max {100};
-    qreal m_value {0};
     int m_decimals {0};
-    int m_scrubX {0};
-    bool m_scrubbing {false};
+    qreal m_lastValue {0};
+    bool m_settingValue {false};
 };
 
 /**

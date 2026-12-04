@@ -1725,15 +1725,15 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     }
     separator();
 
-    {
-        QLabel *angleIcon = new QLabel(this);
-        angleIcon->setPixmap(KisIconUtils::loadIcon("optionsbar_angle").pixmap(KisOptionsBar::IconSize, KisOptionsBar::IconSize));
-        angleIcon->setToolTip(i18n("Set the angle of the brush"));
-        layout->addWidget(angleIcon);
-    }
+    QLabel *angleIcon = new QLabel(this);
+    angleIcon->setPixmap(KisIconUtils::loadIcon("optionsbar_angle").pixmap(KisOptionsBar::IconSize, KisOptionsBar::IconSize));
+    angleIcon->setToolTip(i18n("Set the angle of the brush"));
+    layout->addWidget(angleIcon);
     m_obAngle = new KisOptionsBarField(QString(), QStringLiteral("°"), this);
     m_obAngle->setRange(-180, 180);
-    m_obAngle->setFieldWidth(40);
+    // the classic editor gives Angle no pop-up slider; its icon scrubs it
+    m_obAngle->setChevronVisible(false);
+    m_obAngle->setScrubLabel(angleIcon);
     m_obAngle->onValueChanged = [this](qreal v) { m_resourceProvider->setBrushRotation(v < 0 ? v + 360.0 : v); };
     layout->addWidget(m_obAngle);
     separator();
