@@ -350,6 +350,16 @@ KisCanvas2::KisCanvas2(KisCoordinatesConverter *coordConverter, KoCanvasResource
 
 void KisCanvas2::setup()
 {
+    {
+        // ImageStudio: turn Instant Preview on once for configs written by
+        // older builds, which saved it as off on close
+        KisConfig writable(false);
+        if (!writable.readEntry("ImageStudioInstantPreviewDefaultApplied", false)) {
+            writable.setLevelOfDetailEnabled(true);
+            writable.writeEntry("ImageStudioInstantPreviewDefaultApplied", true);
+        }
+    }
+
     // a bit of duplication from slotConfigChanged()
     KisConfig cfg(true);
     m_d->lodPreferredInImage = cfg.levelOfDetailEnabled();

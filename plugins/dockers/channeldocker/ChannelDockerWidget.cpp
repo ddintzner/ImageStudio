@@ -265,6 +265,8 @@ KisIdleTasksManager::TaskGuard ChannelDockerWidget::registerIdleTask(KisCanvas2 
                                                         previewSize, false, config.profile,
                                                         config.intent, config.conversionFlags);
 
+            connect(strategy, &KisChannelsThumbnailsStrokeStrategy::compositeUpdated, this,
+                    [this](const QImage &composite) { m_compositeThumbnail = composite; });
             connect(strategy, SIGNAL(thumbnailsUpdated(QVector<QImage>, const KoColorSpace*)), this, SLOT(updateImageThumbnails(QVector<QImage>, const KoColorSpace*)));
 
             return strategy;
@@ -273,10 +275,7 @@ KisIdleTasksManager::TaskGuard ChannelDockerWidget::registerIdleTask(KisCanvas2 
 
 void ChannelDockerWidget::updateImageThumbnails(const QVector<QImage> &channels, const KoColorSpace *cs)
 {
-    if (m_canvas && m_canvas->image()) {
-        const QSize s = m_model->thumbnailSizeLimit();
-        m_compositeThumbnail = m_canvas->image()->projection()->createThumbnail(s.width(), s.height(), Qt::KeepAspectRatio);
-    }
+    // m_compositeThumbnail arrived just before, from compositeUpdated
     m_model->setChannelThumbnails(channels, cs);
     refreshRows();
 }

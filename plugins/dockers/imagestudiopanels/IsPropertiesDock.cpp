@@ -226,6 +226,14 @@ void IsPropertiesDock::slotNodeActivated(KisNodeSP node)
 
 void IsPropertiesDock::slotRequestRefresh()
 {
+    // a hidden panel catches up in showEvent; the layer readouts need exact
+    // bounds, which scan pixels, so skip them while nobody can see them
+    if (isVisible()) m_refreshTimer.start();
+}
+
+void IsPropertiesDock::showEvent(QShowEvent *event)
+{
+    QDockWidget::showEvent(event);
     m_refreshTimer.start();
 }
 
