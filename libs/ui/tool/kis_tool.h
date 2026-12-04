@@ -282,6 +282,11 @@ protected:
     /// never apply transformations to the painter, they would be useless, if drawing in OpenGL mode. The coordinates in the path should be in view coordinates.
     void paintToolOutline(QPainter * painter, const KisOptimizedBrushOutline &path);
 
+    /// ImageStudio: paint an in-progress selection shape (path in view coordinates)
+    /// as animated marching ants, matching the finished selection outline. While
+    /// it keeps being painted, the ants keep marching even if the pointer is still.
+    void paintSelectionAnts(QPainter *painter, const QPainterPath &viewPath);
+
     /// Checks checks if the current node is editable
     bool nodeEditable();
 

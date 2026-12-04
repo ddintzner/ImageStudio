@@ -58,6 +58,9 @@
 #include "kis_action_registry.h"
 #include "kis_tool_utils.h"
 #include <KisOptimizedBrushOutline.h>
+#include <QTimer>
+#include <QElapsedTimer>
+#include "kis_painting_tweaks.h"
 
 
 struct Q_DECL_HIDDEN KisTool::Private {
@@ -73,6 +76,10 @@ struct Q_DECL_HIDDEN KisTool::Private {
     QWidget* optionWidget{0};
     ToolMode m_mode{HOVER_MODE};
     bool m_isActive{false};
+
+    // marching ants for in-progress selection shapes
+    QTimer *antsTimer{nullptr};
+    QRectF antsDocRect;
 };
 
 KisTool::KisTool(KoCanvasBase * canvas, const QCursor & cursor)
@@ -607,6 +614,53 @@ void KisTool::paintToolOutline(QPainter* painter, const KisOptimizedBrushOutline
         }
 
         painter->restore();
+    }
+}
+
+void KisTool::paintSelectionAnts(QPainter *painter, const QPainterPath &viewPath)
+{
+    // Same look as the finished selection (KisSelectionDecoration): a white
+    // solid line under black 4px dashes, scaled by the decoration thickness.
+    static const int antLength = 4;
+    static const int antSpace = 4;
+    static const int antStepMs = 150;
+    static QElapsedTimer clock;
+    if (!clock.isValid()) clock.start();
+
+    QPen antsPen;
+    QPen outlinePen;
+    KisPaintingTweaks::initAntsPen(&antsPen, &outlinePen, antLength, antSpace);
+    antsPen.setWidth(decorationThickness());
+    outlinePen.setWidth(decorationThickness());
+    antsPen.setDashOffset((clock.elapsed() / antStepMs) % (antLength + antSpace));
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, false);
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(outlinePen);
+    painter->drawPath(viewPath);
+    painter->setPen(antsPen);
+    painter->drawPath(viewPath);
+    painter->restore();
+
+    // Keep the ants marching: ask for one more repaint of this area after a
+    // step. Each repaint that still draws ants schedules the next one, so the
+    // animation stops on its own once the shape is finished or cancelled.
+    const qreal margin = 2.0 * decorationThickness() + 2.0;
+    d->antsDocRect = canvas()->viewConverter()->viewToDocument(
+        viewPath.boundingRect().adjusted(-margin, -margin, margin, margin));
+
+    if (!d->antsTimer) {
+        d->antsTimer = new QTimer(this);
+        d->antsTimer->setSingleShot(true);
+        connect(d->antsTimer, &QTimer::timeout, this, [this]() {
+            if (canvas() && !d->antsDocRect.isEmpty()) {
+                canvas()->updateCanvas(d->antsDocRect);
+            }
+        });
+    }
+    if (!d->antsTimer->isActive()) {
+        d->antsTimer->start(antStepMs);
     }
 }
 
