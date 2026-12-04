@@ -10,6 +10,7 @@
 #include <QString>
 
 #include "kis_types.h"
+#include "kis_selection_mask.h"
 #include "kritaimage_export.h"
 
 /**

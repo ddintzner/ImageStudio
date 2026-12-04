@@ -11,6 +11,7 @@
 
 #include <KisSelectionTags.h>
 #include <kis_types.h>
+#include <kis_selection_mask.h>
 #include "kritaui_export.h"
 
 class KisDocument;
