@@ -593,42 +593,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_mask_apply">
-      <icon/>
-      <text>&amp;Apply</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Apply</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_mask_delete">
-      <icon/>
-      <text>D&amp;elete</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Delete</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_mask_disable">
-      <icon/>
-      <text>Disa&amp;ble</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Disable</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_mask_hide_all">
       <icon/>
       <text>&amp;Hide All</text>
@@ -671,18 +635,6 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Reveal Selection</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_mask_unlink">
-      <icon/>
-      <text>&amp;Unlink</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Unlink</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>

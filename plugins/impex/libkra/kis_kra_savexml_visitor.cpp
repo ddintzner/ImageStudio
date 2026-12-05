@@ -6,6 +6,10 @@
  */
 
 #include "kis_kra_savexml_visitor.h"
+
+#include <QVariant>
+#include <QColor>
+#include <KisLayerMaskLink.h>
 #include "kis_kra_tags.h"
 #include "kis_kra_utils.h"
 #include "kis_layer_properties_icons.h"
@@ -392,6 +396,10 @@ void KisSaveXmlVisitor::saveLayer(QDomElement & el, const QString & layerType, c
     el.setAttribute(UUID, layer->uuid().toString());
     el.setAttribute(COLLAPSED, layer->collapsed());
     el.setAttribute(COLOR_LABEL, layer->colorLabelIndex());
+    // ImageStudio: a layer whose mask was unlinked from it
+    if (layer->nodeProperties().boolProperty(QString::fromLatin1(KisLayerMaskLink::propertyName), false)) {
+        el.setAttribute(QString::fromLatin1(KisLayerMaskLink::propertyName), 1);
+    }
     el.setAttribute(VISIBLE_IN_TIMELINE, layer->isPinnedToTimeline());
 
     if(layerType == SHAPE_LAYER) {
@@ -434,6 +442,17 @@ void KisSaveXmlVisitor::saveMask(QDomElement & el, const QString & maskType, con
     el.setAttribute(UUID, mask->uuid().toString());
     el.setAttribute(COLOR_LABEL, mask->colorLabelIndex());
     el.setAttribute(VISIBLE_IN_TIMELINE, mask->isPinnedToTimeline());
+
+    // ImageStudio: Mask Options (overlay used to view a layer mask)
+    {
+        QVariant v;
+        if (mask->nodeProperties().property(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty), v)) {
+            el.setAttribute(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty), v.value<QColor>().name());
+        }
+        if (mask->nodeProperties().property(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty), v)) {
+            el.setAttribute(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty), v.toInt());
+        }
+    }
 
     if (maskType == SELECTION_MASK) {
         el.setAttribute(ACTIVE, mask->nodeProperties().boolProperty("active"));

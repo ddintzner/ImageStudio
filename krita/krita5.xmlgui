@@ -333,11 +333,11 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="is_planned_mask_reveal_selection"/>
         <Action name="is_planned_mask_hide_selection"/>
         <Separator/>
-        <Action name="is_planned_mask_delete"/>
-        <Action name="is_planned_mask_apply"/>
+        <Action name="is_mask_delete"/>
+        <Action name="is_mask_apply"/>
         <Separator/>
-        <Action name="is_planned_mask_disable"/>
-        <Action name="is_planned_mask_unlink"/>
+        <Action name="is_mask_disable"/>
+        <Action name="is_mask_unlink"/>
         <Separator/>
         <Action name="add_new_transparency_mask"/>
         <Action name="add_new_filter_mask"/>

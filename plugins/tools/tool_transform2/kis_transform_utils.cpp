@@ -6,6 +6,8 @@
 
 #include "kis_transform_utils.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <cmath>
 #include <QPainterPath>
 #include <QTransform>
@@ -732,8 +734,10 @@ QList<KisNodeSP> KisTransformUtils::fetchNodesList(ToolTransformArgs::TransformM
         KisNodeSP selectionNode = selection ? selection->parentNode() : 0;
 
         auto fetchFunc =
-            [&result, mode, root, selectionNode] (KisNodeSP node) {
+            [&result, mode, root, selectionNode, &rootNodes] (KisNodeSP node) {
             if (node->isEditable(node == root) &&
+                    // ImageStudio: an unlinked layer mask stays put
+                    !KisLayerMaskLink::isUnlinkedMaskToSkip(node, rootNodes) &&
                     (!node->inherits("KisShapeLayer") || mode == ToolTransformArgs::FREE_TRANSFORM) &&
                     !node->inherits("KisFileLayer") &&
                     !node->inherits("KisColorizeMask") &&

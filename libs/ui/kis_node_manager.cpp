@@ -6,6 +6,9 @@
 
 #include "kis_node_manager.h"
 
+#include "KisLayerMaskActions.h"
+#include <KisLayerMaskLink.h>
+
 #include <QMenu>
 #include <filter/kis_filter_registry.h>
 #include "KisImageStudioAdjustments.h"
@@ -107,6 +110,8 @@ struct KisNodeManager::Private {
     KisLayerManager layerManager;
     KisMaskManager maskManager;
     KisNodeCommandsAdapter commandsAdapter;
+    QPointer<KisAction> maskDisableAction;
+    QPointer<KisAction> maskUnlinkAction;
     QScopedPointer<KisNodeSelectionAdapter> nodeSelectionAdapter;
     QScopedPointer<KisNodeInsertionAdapter> nodeInsertionAdapter;
     QScopedPointer<KisNodeDisplayModeAdapter> nodeDisplayModeAdapter;
@@ -361,6 +366,26 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
     action = actionManager->createAction("is_send_to_back");
     connect(action, SIGNAL(triggered()), this, SLOT(sendToBack()));
 
+    // ImageStudio: Layer > Layer Mask commands, as on the mask's right-click menu
+    action = actionManager->createAction("is_mask_delete");
+    connect(action, &QAction::triggered, this, [this]() {
+        KisLayerMaskActions::deleteMask(m_d->view, KisLayerMaskActions::targetLayer(m_d->view));
+    });
+    action = actionManager->createAction("is_mask_apply");
+    connect(action, &QAction::triggered, this, [this]() {
+        KisLayerMaskActions::applyMask(m_d->view, KisLayerMaskActions::targetLayer(m_d->view));
+    });
+    action = actionManager->createAction("is_mask_disable");
+    m_d->maskDisableAction = action;
+    connect(action, &QAction::triggered, this, [this]() {
+        KisLayerMaskActions::toggleEnabled(m_d->view, KisLayerMaskActions::targetLayer(m_d->view));
+    });
+    action = actionManager->createAction("is_mask_unlink");
+    m_d->maskUnlinkAction = action;
+    connect(action, &QAction::triggered, this, [this]() {
+        KisLayerMaskActions::toggleLinked(m_d->view, KisLayerMaskActions::targetLayer(m_d->view));
+    });
+
     action = actionManager->createAction("select_visible_layers");
     connect(action, SIGNAL(triggered()), this, SLOT(selectVisibleNodes()));
 
@@ -485,6 +510,16 @@ void KisNodeManager::updateGUI()
     // enable/disable all relevant actions
     m_d->layerManager.updateGUI();
     m_d->maskManager.updateGUI();
+
+    // ImageStudio: Disable/Enable and Unlink/Link follow the layer's mask
+    KisNodeSP layer = KisLayerMaskActions::targetLayer(m_d->view);
+    if (m_d->maskDisableAction) {
+        m_d->maskDisableAction->setText(!KisLayerMaskActions::maskOf(layer) || KisLayerMaskActions::isEnabled(layer)
+                                        ? i18n("Disa&ble") : i18n("Ena&ble"));
+    }
+    if (m_d->maskUnlinkAction) {
+        m_d->maskUnlinkAction->setText(KisLayerMaskLink::isLinked(layer) ? i18n("&Unlink") : i18n("&Link"));
+    }
 }
 
 KisNodeSP KisNodeManager::activeNode()

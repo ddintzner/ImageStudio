@@ -135,6 +135,7 @@ private Q_SLOTS:
     // ImageStudio: the classic editor's right-click menus
     void fillLayerRowMenu(QMenu *menu, const QModelIndex &index);
     void fillThumbnailMenu(QMenu *menu);
+    void fillMaskMenu(QMenu *menu);
     QAction *addBlendingOptionsAction(QMenu *menu);
     void addColorLabelActions(QMenu *menu);
     bool isBackgroundLayer(KisNodeSP node) const;

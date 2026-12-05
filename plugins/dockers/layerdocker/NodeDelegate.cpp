@@ -218,6 +218,12 @@ bool NodeDelegate::isThumbnailAt(const QStyleOptionViewItem &option, const QMode
     return rc.isValid() && rc.contains(pos);
 }
 
+bool NodeDelegate::isMaskThumbnailAt(const QStyleOptionViewItem &option, const QModelIndex &index, const QPoint &pos) const
+{
+    const QRect rc = maskThumbnailClickRect(mainRowOption(option), index);
+    return rc.isValid() && rc.contains(pos);
+}
+
 int NodeDelegate::effectsRowCount(const QModelIndex &index) const
 {
     const QVariantList effects = index.data(KisNodeModel::LayerEffectsRole).toList();
@@ -484,6 +490,19 @@ QRect NodeDelegate::maskThumbnailClickRect(const QStyleOptionViewItem &option, c
                    option.rect.top(), d->thumbnailGeometry.height());
 }
 
+QRect NodeDelegate::maskLinkClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    const QRect maskRect = maskThumbnailClickRect(option, index);
+    if (!maskRect.isValid()) return QRect();
+    QRect link(0, maskRect.top(), MASK_LINK_W, maskRect.height());
+    if (option.direction == Qt::RightToLeft) {
+        link.moveLeft(maskRect.right() + 1);
+    } else {
+        link.moveRight(maskRect.left() - 1);
+    }
+    return link;
+}
+
 QRect NodeDelegate::leadingRect(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     // everything before the layer name: arrow, thumbnail or folder, mask and
@@ -631,16 +650,28 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
     // ImageStudio: the layer mask, on the layer's own row after a link icon
     const QRect maskRect = maskThumbnailClickRect(option, index);
     if (maskRect.isValid()) {
-        QRect link(0, maskRect.top(), MASK_LINK_W, maskRect.height());
-        if (option.direction == Qt::RightToLeft) {
-            link.moveLeft(maskRect.right() + 1);
-        } else {
-            link.moveRight(maskRect.left() - 1);
+        // ImageStudio: the chain shows while the layer and its mask are
+        // linked; an unlinked pair leaves the gap empty, as in the classic
+        // editor (an adjustment layer's own mask is always linked)
+        const QRect link = maskLinkClickRect(option, index);
+        const QVariant linked = index.data(KisNodeModel::InlineMaskLinkedRole);
+        if (!linked.isValid() || linked.toBool()) {
+            drawRowIcon("layer_row_mask_link", link, qMin(MASK_LINK_ICON, link.height()));
         }
-        drawRowIcon("layer_row_mask_link", link, qMin(MASK_LINK_ICON, link.height()));
 
         QImage maskImg = index.data(KisNodeModel::InlineMaskThumbnailRole).value<QImage>();
         drawImage(maskImg, maskRect, isActiveRow && maskIsActive);
+
+        // a disabled mask gets a red X across its thumbnail
+        if (!index.data(KisNodeModel::InlineMaskEnabledRole).toBool()) {
+            const QRect box = kisGrowRect(maskRect, -(scm.thumbnailMargin() + scm.border()));
+            p->save();
+            p->setRenderHint(QPainter::Antialiasing, true);
+            p->setPen(QPen(QColor(224, 32, 32), 2.0));
+            p->drawLine(box.topLeft(), box.bottomRight() + QPoint(1, 1));
+            p->drawLine(box.topRight() + QPoint(1, 0), box.bottomLeft() + QPoint(0, 1));
+            p->restore();
+        }
     }
 }
 
@@ -1468,11 +1499,24 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
         const QRect maskRect = maskThumbnailClickRect(option, index);
         const bool maskClicked = maskRect.isValid() && maskRect.contains(mouseEvent->pos());
 
+        // ImageStudio: the chain between layer and mask links / unlinks them
+        const QRect linkRect = maskLinkClickRect(option, index);
+        const bool linkClicked = linkRect.isValid() && linkRect.contains(mouseEvent->pos()) &&
+            index.data(KisNodeModel::InlineMaskLinkedRole).isValid();
+
         const QRect filterRect = filterColorClickRect(option, index);
         const bool filterColorClicked =
             (index.data(KisNodeModel::FilterMaskColorRole).isNull() == false) &&
             filterRect.isValid() &&
             filterRect.contains(mouseEvent->pos());
+
+        if (leftButton && linkClicked) {
+            if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) {
+                model->setData(index, !index.data(KisNodeModel::InlineMaskLinkedRole).toBool(),
+                               KisNodeModel::InlineMaskLinkedRole);
+            }
+            return true;
+        }
 
         // ImageStudio: double-clicks as in the classic editor. The name
         // renames (the view's own edit trigger); a layer mask or an

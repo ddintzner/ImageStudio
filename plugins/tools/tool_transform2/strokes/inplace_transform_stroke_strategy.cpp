@@ -6,6 +6,8 @@
 
 #include "inplace_transform_stroke_strategy.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QMutex>
 #include <QMutexLocker>
 #include <QElapsedTimer>
@@ -157,7 +159,8 @@ InplaceTransformStrokeStrategy::InplaceTransformStrokeStrategy(ToolTransformArgs
     m_d->mode = mode;
     m_d->filterId = filterId;
     m_d->forceReset = forceReset;
-    m_d->rootNodes = rootNodes;
+    // ImageStudio: a linked layer mask transforms with its layer
+    m_d->rootNodes = externalSource ? rootNodes : KisLayerMaskLink::mapRootsForTransform(rootNodes);
     m_d->selection = selection;
     m_d->externalSource = externalSource;
     m_d->updatesFacade = updatesFacade;

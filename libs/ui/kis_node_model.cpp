@@ -5,6 +5,8 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "kis_node_model.h"
+
+#include <KisLayerMaskLink.h>
 #include "KisTypeLayerUtils.h"
 #include "KisShapeLayerUtils.h"
 
@@ -142,14 +144,7 @@ static KisAdjustmentLayer *adjustmentWithOwnMask(KisNodeSP node)
 
 KisNodeSP KisNodeModel::inlineMaskOf(KisNodeSP node)
 {
-    if (!node || !node->inherits("KisLayer")) return KisNodeSP();
-
-    for (KisNodeSP child = node->firstChild(); child; child = child->nextSibling()) {
-        if (child->inherits("KisTransparencyMask")) {
-            return child;
-        }
-    }
-    return KisNodeSP();
+    return KisLayerMaskLink::maskOf(node);
 }
 
 bool KisNodeModel::isInlineMask(KisNodeSP node)
@@ -705,6 +700,15 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
     case ShapeLayerFillRole:
         if (!KisShapeLayerUtils::isShapeLayer(node)) return QVariant();
         return QVariant::fromValue(KisShapeLayerUtils::thumbnailColor(node));
+    case InlineMaskLinkedRole: {
+        // only a layer with a real layer mask has the link to toggle
+        if (!inlineMaskOf(node)) return QVariant();
+        return KisLayerMaskLink::isLinked(node);
+    }
+    case InlineMaskEnabledRole: {
+        KisNodeSP mask = inlineMaskOf(node);
+        return !mask || mask->visible();
+    }
     case InlineMaskActiveRole: {
         if (adjustmentWithOwnMask(node)) {
             // which of the two the row frames (and Properties shows)
@@ -852,6 +856,16 @@ bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int 
             }
         }
         KisProcessingApplicator::runSingleCommandStroke(image, new KisSetLayerStyleCommand(layer, oldStyle, newStyle));
+        Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
+        return true;
+    }
+
+    if (role == KisNodeModel::InlineMaskLinkedRole) {
+        if (!m_d->dummiesFacade || !index.isValid()) return false;
+        KisNodeSP layer = nodeFromIndex(index);
+        KisImageSP image = m_d->image.toStrongRef();
+        if (!layer || !image || !inlineMaskOf(layer)) return false;
+        KisLayerMaskLink::setLinked(image, layer, value.toBool());
         Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
         return true;
     }

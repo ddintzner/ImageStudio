@@ -6,6 +6,8 @@
 
 #include "move_stroke_strategy.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <klocalizedstring.h>
 #include "kis_image_interfaces.h"
 #include "kis_node.h"
@@ -256,6 +258,10 @@ void MoveStrokeStrategy::initStrokeCallback()
     if (m_updatesEnabled) {
         m_nodes = m_requestedNodeSelection.selectNodesToProcess();
 
+        // ImageStudio: a linked layer mask moves with its layer, as in the
+        // classic editor, whichever of the two is targeted
+        m_nodes = KisLayerMaskLink::mapRootsForTransform(m_nodes);
+
         if (!m_nodes.isEmpty()) {
             m_nodes = KisLayerUtils::sortAndFilterMergeableInternalNodes(m_nodes, true);
         }
@@ -278,6 +284,8 @@ void MoveStrokeStrategy::initStrokeCallback()
                         [this](KisNodeSP node) {
                 if (KisLayerUtils::checkIsCloneOf(node, m_nodes) ||
                         !node->isEditable(false) ||
+                        // ImageStudio: an unlinked mask stays put
+                        KisLayerMaskLink::isUnlinkedMaskToSkip(node, m_nodes) ||
                         (dynamic_cast<KisTransformMask*>(node.data()) &&
                          KisLayerUtils::checkIsChildOf(node, m_nodes))) {
 

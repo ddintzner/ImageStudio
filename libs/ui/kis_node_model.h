@@ -155,6 +155,14 @@ public:
         // other layers. The row draws the colour with a shape badge.
         ShapeLayerFillRole,
 
+        // ImageStudio: whether the layer and its inline mask are linked (the
+        // chain icon between their thumbnails). Settable, undoable.
+        InlineMaskLinkedRole,
+
+        // ImageStudio: whether the layer's inline mask is switched on; a
+        // disabled mask is drawn with a red X
+        InlineMaskEnabledRole,
+
         /// This is to ensure that we can extend the data role in the future, since it's not possible to add a role after BeginThumbnailRole (due to "Hack")
         ReservedRole = Qt::UserRole + 99,
 

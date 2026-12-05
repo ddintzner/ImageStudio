@@ -389,6 +389,12 @@ bool NodeView::isThumbnailAt(const QPoint &globalPos, const QModelIndex &index) 
     return d->delegate.isThumbnailAt(optionForIndex(index), index, viewport()->mapFromGlobal(globalPos));
 }
 
+bool NodeView::isMaskThumbnailAt(const QPoint &globalPos, const QModelIndex &index) const
+{
+    if (!index.isValid()) return false;
+    return d->delegate.isMaskThumbnailAt(optionForIndex(index), index, viewport()->mapFromGlobal(globalPos));
+}
+
 void NodeView::showContextMenu(const QPoint &globalPos, const QModelIndex &index)
 {
     Q_EMIT contextMenuRequested(globalPos, index);

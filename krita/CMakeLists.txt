@@ -136,11 +136,11 @@ endif()
 # 551: 549 and 550 merged for the batched build.
 # 552: Define Brush Preset (brush parity). 553: Edit > Transform items.
 # 554: 552 and 553 merged for the batched build.
-set(KRITA5_XMLGUI_VERSION 554)
+set(KRITA5_XMLGUI_VERSION 555)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "fb7ddfa562162b1d0fca4a8f7014cad5")
+set(krita5_xmlgui_hash_expected "fc82eb650206bdf673133fac09edcdef")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================
