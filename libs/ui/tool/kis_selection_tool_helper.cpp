@@ -408,8 +408,8 @@ QMenu* KisSelectionToolHelper::getSelectionContextMenu(KisCanvas2* canvas)
         }
     }
     menu->addSeparator();
-    add("copy_selection_to_new_layer", i18n("Layer via Copy"));
-    add("cut_selection_to_new_layer", i18n("Layer via Cut"));
+    add("copy_selection_to_new_layer", i18n("Layer Via Copy"));
+    add("cut_selection_to_new_layer", i18n("Layer Via Cut"));
     add("is_new_layer", i18n("New Layer..."));
     menu->addSeparator();
     add("KisToolTransform", i18n("Free Transform"));
@@ -417,6 +417,9 @@ QMenu* KisSelectionToolHelper::getSelectionContextMenu(KisCanvas2* canvas)
     menu->addSeparator();
     add("is_planned_fill", i18n("Fill..."));
     add("stroke_selection", i18n("Stroke..."));
+    // not built yet: shown greyed so the menu keeps the classic layout
+    menu->addAction(i18n("Content-Aware Fill..."))->setEnabled(false);
+    menu->addAction(i18n("Delete and Fill Selection"))->setEnabled(false);
     menu->addSeparator();
     add("filter_apply_again", i18n("Last Filter"));
     add("is_planned_fade", i18n("Fade..."));
