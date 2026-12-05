@@ -274,6 +274,7 @@ set(kritaui_LIB_SRCS
     widgets/kis_filter_selector_widget.cc
     widgets/kis_iconwidget.cc
     widgets/KisOptionsBarWidgets.cpp
+    widgets/KisSelectionOptionsBar.cpp
     widgets/KisPopupSliderField.cpp
     widgets/kis_mask_widgets.cpp
     widgets/kis_meta_data_merge_strategy_chooser_widget.cc

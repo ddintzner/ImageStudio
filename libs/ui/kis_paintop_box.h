@@ -40,6 +40,7 @@ class KoColorSpace;
 class KoCanvasController;
 
 class KisViewManager;
+class KisSelectionOptionsBar;
 class KisCanvasResourceProvider;
 class KisPopupButton;
 class KisIconWidget;
@@ -194,6 +195,9 @@ private Q_SLOTS:
     /// ImageStudio: the brush options bar, laid out like the classic editor's
     void buildOptionsBar(QHBoxLayout *layout);
     void syncOptionsBar();
+    /// ImageStudio: show the selection tools' bar instead of the painting
+    /// controls while a selection tool is active, wired to that tool
+    void updateSelectionOptionsBar();
     void setPresetOption(const QString &property, bool on);
     void setSmoothingPercent(qreal percent);
 
@@ -263,6 +267,11 @@ private:
     QToolButton*        m_obPattern {0};
     QCheckBox*          m_obPatternAligned {0};
     QList<QWidget*>     m_obBrushOnly;
+    KisSelectionOptionsBar* m_obSelection {0};
+    QList<QPointer<QWidget>> m_obPaintingWidgets;
+    QList<QPointer<QWidget>> m_obHiddenForSelection;
+    bool                m_obSelectionShown {false};
+    QList<QMetaObject::Connection> m_obSelectionConnections;
     QString             m_stampTool;
     KisPaintOpPresetSP  m_presetBeforeStamp;
     KisPaintOpPresetSP  m_patternStampPreset;
