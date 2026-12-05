@@ -35,6 +35,9 @@ public:
     /// ImageStudio: the document's width / height, which sets thumbnailWidth()
     static void setThumbnailAspectRatio(qreal aspectRatio);
     static qreal thumbnailAspectRatio();
+    /// ImageStudio: re-read the thumbnail size and "No Thumbnails" settings,
+    /// which are kept in memory (call after writing either of them)
+    static void reloadThumbnailSettings();
     /// ImageStudio: the thumbnail box for a document of \p imageSize at row
     /// thumbnail height \p height, sized the way Layers sizes its thumbnails
     /// (square up to four times as wide as tall, at most 100px wide). The

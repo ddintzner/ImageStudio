@@ -2459,8 +2459,11 @@ void LayerBox::toggleActiveLayerSolo() {
 
 void LayerBox::slotUpdateThumbnailIconSize()
 {
-    KisConfig cfg(false);
-    cfg.setLayerThumbnailSize(thumbnailSizeSlider->value());
+    {
+        KisConfig cfg(false);
+        cfg.setLayerThumbnailSize(thumbnailSizeSlider->value());
+    }
+    KisNodeViewColorScheme::reloadThumbnailSettings();
 
     m_nodeModel->setPreferredThumnalSize(KisNodeViewColorScheme::instance()->thumbnailWidth() * m_wdgLayerBox->listLayers->devicePixelRatioF());
     m_wdgLayerBox->listLayers->slotConfigurationChanged();

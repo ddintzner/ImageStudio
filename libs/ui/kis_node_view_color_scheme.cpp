@@ -78,17 +78,38 @@ int KisNodeViewColorScheme::visibilityMargin() const
 }
 
 
+// ImageStudio: thumbnailSize() and thumbnailWidth() are called many times
+// per row on every Layers panel repaint and layout; each used to build a
+// KisConfig and look the settings up, so they are kept here instead.
+// LayerBox writes both settings and calls reloadThumbnailSettings().
+static int s_thumbnailSizeSetting = -1;
+static bool s_thumbnailsHiddenSetting = false;
+
+static void ensureThumbnailSettings()
+{
+    if (s_thumbnailSizeSetting >= 0) return;
+    KisConfig cfg(true);
+    s_thumbnailsHiddenSetting = cfg.readEntry("ImageStudioLayerThumbnailsHidden", false);
+    s_thumbnailSizeSetting = cfg.layerThumbnailSize(false);
+}
+
+void KisNodeViewColorScheme::reloadThumbnailSettings()
+{
+    s_thumbnailSizeSetting = -1;
+    ensureThumbnailSettings();
+}
+
 int KisNodeViewColorScheme::thumbnailSize() const
 {
-    KisConfig cfg(true);
+    ensureThumbnailSettings();
     // ImageStudio: "No Thumbnails" (thumbnail right-click menu) keeps rows
     // at the height of their icons
-    if (cfg.readEntry("ImageStudioLayerThumbnailsHidden", false)) {
+    if (s_thumbnailsHiddenSetting) {
         return 16;
     }
     // ImageStudio: the classic editor's rows top out at about 57px, so older
     // saved sizes from Krita's 20-80 slider are clamped to the new range
-    return qBound(16, cfg.layerThumbnailSize(false), 48);
+    return qBound(16, s_thumbnailSizeSetting, 48);
 }
 
 int KisNodeViewColorScheme::thumbnailMargin() const
@@ -197,7 +218,8 @@ qreal KisNodeViewColorScheme::thumbnailAspectRatio()
 
 int KisNodeViewColorScheme::thumbnailWidth() const
 {
-    if (KisConfig(true).readEntry("ImageStudioLayerThumbnailsHidden", false)) {
+    ensureThumbnailSettings();
+    if (s_thumbnailsHiddenSetting) {
         return 0;
     }
     const int height = thumbnailSize();
