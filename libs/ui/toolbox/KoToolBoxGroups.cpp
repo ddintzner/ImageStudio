@@ -40,6 +40,12 @@ const QString MULTI = QStringLiteral("KritaShape/KisToolMultiBrush");
 const QString ERASER = QStringLiteral("ImageStudioEraserTool");
 const QString CLONE_STAMP = QStringLiteral("ImageStudioCloneStampTool");
 const QString PATTERN_STAMP = QStringLiteral("ImageStudioPatternStampTool");
+const QString BLUR = QStringLiteral("ImageStudioBlurTool");
+const QString SHARPEN = QStringLiteral("ImageStudioSharpenTool");
+const QString SMUDGE = QStringLiteral("ImageStudioSmudgeTool");
+const QString DODGE = QStringLiteral("ImageStudioDodgeTool");
+const QString BURN = QStringLiteral("ImageStudioBurnTool");
+const QString SPONGE = QStringLiteral("ImageStudioSpongeTool");
 const QString GRADIENT = QStringLiteral("KritaFill/KisToolGradient");
 const QString FILL = QStringLiteral("KritaFill/KisToolFill");
 const QString ENCLOSE = QStringLiteral("KisToolEncloseAndFill");
@@ -63,6 +69,7 @@ const QString ASSISTANT = QStringLiteral("KisAssistantTool");
 const QString REFERENCE = QStringLiteral("ToolReferenceImages");
 const QString HAND = QStringLiteral("PanTool");
 const QString ZOOM = QStringLiteral("ZoomTool");
+const QString ROTATE_VIEW = QStringLiteral("ImageStudioRotateViewTool");
 
 const QChar BLOCK_SEP('|');
 const QChar GROUP_SEP(';');
@@ -71,8 +78,9 @@ const QChar TOOL_SEP(',');
 // the new tools show up in their groups. 2: single row/column marquee and
 // the anchor point tools. 3: the Eraser tool. 4: Assistant and Reference
 // Images as two buttons so their block fills a two-column row. 5: Clone
-// Stamp. 6: Free Transform leaves the Move group.
-const int LAYOUT_VERSION = 6;
+// Stamp. 6: Free Transform leaves the Move group. 7: Blur, Sharpen, Smudge,
+// Dodge, Burn and Sponge; Rotate View under the Hand.
+const int LAYOUT_VERSION = 7;
 }
 
 const QList<Family> &families()
@@ -93,11 +101,14 @@ const QList<Family> &families()
         {"stamp",      i18n("Stamp Tools"),            'S', {CLONE_STAMP, PATTERN_STAMP}},
         {"eraser",     i18n("Eraser Tools"),           'E', {ERASER}},
         {"gradient",   i18n("Gradient and Fill Tools"),'G', {GRADIENT, FILL, ENCLOSE, COLORIZE}},
+        {"blur",       i18n("Blur Tools"),             QChar(), {BLUR, SHARPEN, SMUDGE}},
+        {"dodge",      i18n("Dodge Tools"),            'O', {DODGE, BURN, SPONGE}},
         {"pen",        i18n("Pen Tools"),              'P', {PEN, FREEFORM_PEN, CALLIGRAPHY}},
         {"type",       i18n("Type Tools"),             'T', {TEXT}},
         {"pathselect", i18n("Path Selection Tools"),   'A', {SHAPE_SEL, DIRECT_SEL}},
         {"shape",      i18n("Shape Tools"),            'U', {RECT, ELLIPSE, POLYGON, LINE, POLYLINE}},
         {"hand",       i18n("Hand Tool"),              'H', {HAND}},
+        {"rotateview", i18n("Rotate View Tool"),       'R', {ROTATE_VIEW}},
         {"zoom",       i18n("Zoom Tool"),              'Z', {ZOOM}},
     };
     return list;
@@ -126,6 +137,12 @@ QString displayName(const QString &toolId)
         {PATTERN_STAMP, i18n("Pattern Stamp Tool")},
         {ERASER,        i18n("Eraser Tool")},
         {GRADIENT,      i18n("Gradient Tool")},
+        {BLUR,          i18n("Blur Tool")},
+        {SHARPEN,       i18n("Sharpen Tool")},
+        {SMUDGE,        i18n("Smudge Tool")},
+        {DODGE,         i18n("Dodge Tool")},
+        {BURN,          i18n("Burn Tool")},
+        {SPONGE,        i18n("Sponge Tool")},
         {FILL,          i18n("Paint Bucket Tool")},
         {PEN,           i18n("Pen Tool")},
         {FREEFORM_PEN,  i18n("Freeform Pen Tool")},
@@ -141,6 +158,7 @@ QString displayName(const QString &toolId)
         {LINE,          i18n("Line Tool")},
         {HAND,          i18n("Hand Tool")},
         {ZOOM,          i18n("Zoom Tool")},
+        {ROTATE_VIEW,   i18n("Rotate View Tool")},
     };
     return names.value(toolId);
 }
@@ -195,7 +213,9 @@ Layout defaultLayout()
          {BRUSH, DYNA, MULTI},
          {CLONE_STAMP, PATTERN_STAMP},
          {ERASER},
-         {GRADIENT, FILL, ENCLOSE, COLORIZE}},
+         {GRADIENT, FILL, ENCLOSE, COLORIZE},
+         {BLUR, SHARPEN, SMUDGE},
+         {DODGE, BURN, SPONGE}},
         // vectors and type
         {{PEN, FREEFORM_PEN, CALLIGRAPHY, ADD_ANCHOR, DELETE_ANCHOR, CONVERT_POINT, KNIFE},
          {TEXT},
@@ -205,7 +225,7 @@ Layout defaultLayout()
         {{ASSISTANT},
          {REFERENCE}},
         // view
-        {{HAND},
+        {{HAND, ROTATE_VIEW},
          {ZOOM}},
     };
     return l;

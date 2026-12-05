@@ -283,6 +283,7 @@ set(kritaui_LIB_SRCS
     widgets/KisOptionsBarWidgets.cpp
     widgets/KisSelectionOptionsBar.cpp
     widgets/KisMoveOptionsBar.cpp
+    widgets/KisToolOptionsBar.cpp
     widgets/KisPopupSliderField.cpp
     widgets/kis_mask_widgets.cpp
     widgets/kis_meta_data_merge_strategy_chooser_widget.cc

@@ -7,6 +7,7 @@
 #define KIS_TOOL_OPTIONS_BAR_H
 
 #include <QHash>
+#include <QPointF>
 #include <QPointer>
 #include <QVariant>
 #include <QWidget>
@@ -62,11 +63,16 @@ public Q_SLOTS:
     void setOption(const QString &key, const QVariant &value);
     void setOptionEnabled(const QString &key, bool enabled);
     void setOptionVisible(const QString &key, bool visible);
+    /// Greys one entry of a list or of a menu choice
+    void setItemEnabled(const QString &key, int index, bool enabled);
+    /// Ruler: passes the measured line on as lineChanged
+    void setLine(const QPointF &start, const QPointF &end) { Q_EMIT lineChanged(start, end); }
 
 Q_SIGNALS:
     void optionChanged(const QString &key, const QVariant &value);
     /// A push button or a plain menu item
     void actionTriggered(const QString &key);
+    void lineChanged(const QPointF &start, const QPointF &end);
 
 private:
     explicit KisToolOptionsBar(const QString &barId, QWidget *parent);

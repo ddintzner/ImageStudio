@@ -786,3 +786,19 @@ void KisToolOptionsBar::setOptionVisible(const QString &key, bool visible)
     if (QWidget *w = m_controls.value(key)) w->setVisible(visible);
     for (QWidget *w : m_extras.value(key)) w->setVisible(visible);
 }
+
+void KisToolOptionsBar::setItemEnabled(const QString &key, int index, bool enabled)
+{
+    if (m_choices.contains(key)) {
+        if (QAction *a = m_choices[key].value(index)) a->setEnabled(enabled);
+        return;
+    }
+    if (auto *c = qobject_cast<QComboBox *>(m_controls.value(key))) {
+        if (QStandardItemModel *model = qobject_cast<QStandardItemModel *>(c->model())) {
+            if (QStandardItem *item = model->item(index)) item->setEnabled(enabled);
+        }
+    }
+    if (QButtonGroup *g = m_groups.value(key)) {
+        if (QAbstractButton *b = g->button(index)) b->setEnabled(enabled);
+    }
+}

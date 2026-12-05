@@ -28,6 +28,7 @@
 #include <QToolButton>
 #include <QPixmap>
 #include <QWidgetAction>
+#include <QStandardItemModel>
 #include <QApplication>
 #include <QMenu>
 #include <QTime>
@@ -106,6 +107,21 @@
 #include "KisMainWindow.h"
 #include "widgets/KisSelectionOptionsBar.h"
 #include "widgets/KisMoveOptionsBar.h"
+#include "widgets/KisToolOptionsBar.h"
+#include <kis_selection.h>
+#include "widgets/gradient/KisGradientChooser.h"
+#include "canvas/kis_canvas_controller.h"
+#include <filter/kis_filter.h>
+#include <filter/kis_filter_registry.h>
+#include <filter/kis_filter_configuration.h>
+#include <KoCompositeOpRegistry.h>
+#include <KoAbstractGradient.h>
+#include <KoPattern.h>
+#include <QDockWidget>
+#include <QWidgetAction>
+#include <QMenu>
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include "widgets/kis_selection_options.h"
 #include "tool/kis_tool_rectangle_base.h"
 #include <KoToolBase.h>
@@ -115,6 +131,19 @@ namespace {
 // ImageStudio stamp tools (plugins/tools/basictools/kis_tool_brush.h)
 const QString CloneStampToolId = QStringLiteral("ImageStudioCloneStampTool");
 const QString PatternStampToolId = QStringLiteral("ImageStudioPatternStampTool");
+// ImageStudio retouching tools (KisToolRetouch), each with its own preset
+const QString BlurToolId = QStringLiteral("ImageStudioBlurTool");
+const QString SharpenToolId = QStringLiteral("ImageStudioSharpenTool");
+const QString SmudgeToolId = QStringLiteral("ImageStudioSmudgeTool");
+const QString DodgeToolId = QStringLiteral("ImageStudioDodgeTool");
+const QString BurnToolId = QStringLiteral("ImageStudioBurnTool");
+const QString SpongeToolId = QStringLiteral("ImageStudioSpongeTool");
+
+bool isRetouchTool(const QString &id)
+{
+    return id == BlurToolId || id == SharpenToolId || id == SmudgeToolId
+        || id == DodgeToolId || id == BurnToolId || id == SpongeToolId;
+}
 }
 
 KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const char *name)
@@ -1384,8 +1413,10 @@ void KisPaintopBox::slotToolChanged(KoCanvasController* canvas)
         m_memoryToolId = isToolMemoryTool(id) ? id : QString();
     }
 
+    leaveToolOptionsBar();
     applyStampTool(id);
     updateSelectionOptionsBar();
+    enterToolOptionsBar(id);
 
     if (!m_memoryToolId.isEmpty()) {
         restoreToolMemory(m_memoryToolId);
@@ -1956,12 +1987,21 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     layout->addWidget(m_brushEditorPopupButton);
     separator();
 
-    layout->addWidget(new QLabel(i18n("Mode:"), this));
+    // the anchors mark where Mode and Opacity go back to after a tool's own
+    // bar borrowed them (Gradient, Paint Bucket, shapes)
+    m_obModeAnchor = new QWidget(this);
+    m_obModeAnchor->hide();
+    layout->addWidget(m_obModeAnchor);
+    m_obModeLabel = new QLabel(i18n("Mode:"), this);
+    layout->addWidget(m_obModeLabel);
     m_cmbCompositeOp->setFixedHeight(KisOptionsBar::ControlHeight - 2);
     m_cmbCompositeOp->setMinimumWidth(150);
     layout->addWidget(m_cmbCompositeOp);
     separator();
 
+    m_obOpacityAnchor = new QWidget(this);
+    m_obOpacityAnchor->hide();
+    layout->addWidget(m_obOpacityAnchor);
     m_obOpacity = new KisOptionsBarField(i18n("Opacity:"), QStringLiteral("%"), this);
     m_obOpacity->setRange(0, 100);
     m_obOpacity->onValueChanged = [this](qreal v) { m_resourceProvider->setOpacity(v / 100.0); };
@@ -1988,6 +2028,13 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
         QHBoxLayout *l = new QHBoxLayout(m_obCloneGroup);
         l->setContentsMargins(0, 0, 0, 0);
         l->setSpacing(layout->spacing());
+        QToolButton *cloneSource = KisOptionsBar::makeButton(m_obCloneGroup,
+            KisIconUtils::loadIcon("optionsbar_clone_source"), i18n("Toggle the Clone Source panel"));
+        cloneSource->setEnabled(false);   // the panel is not built yet
+        l->addWidget(cloneSource);
+        l->addSpacing(4);
+        l->addWidget(KisOptionsBar::makeSeparator(m_obCloneGroup));
+        l->addSpacing(4);
         m_obCloneAligned = new QCheckBox(i18n("Aligned"), m_obCloneGroup);
         m_obCloneAligned->setToolTip(i18n("Keep the source moving with each stroke; when off, every stroke starts from the source point"));
         connect(m_obCloneAligned, &QCheckBox::toggled, this, [this](bool on) {
@@ -2001,13 +2048,21 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
         l->addWidget(new QLabel(i18n("Sample:"), m_obCloneGroup));
         m_obCloneSample = new QComboBox(m_obCloneGroup);
         m_obCloneSample->addItem(i18n("Current Layer"));
+        m_obCloneSample->addItem(i18n("Current & Below"));
         m_obCloneSample->addItem(i18n("All Layers"));
+        if (QStandardItemModel *model = qobject_cast<QStandardItemModel *>(m_obCloneSample->model())) {
+            model->item(1)->setEnabled(false);   // not built yet
+        }
         m_obCloneSample->setFixedHeight(KisOptionsBar::ControlHeight - 2);
         m_obCloneSample->setMinimumWidth(120);
         connect(m_obCloneSample, qOverload<int>(&QComboBox::activated), this, [this](int index) {
-            setPresetOption(CloneFromAllLayersKey, index == 1);
+            setPresetOption(CloneFromAllLayersKey, index == 2);
         });
         l->addWidget(m_obCloneSample);
+        QToolButton *ignoreAdjustments = KisOptionsBar::makeButton(m_obCloneGroup,
+            KisIconUtils::loadIcon("optionsbar_ignore_adjustments"), i18n("Ignore adjustment layers when cloning"), true);
+        ignoreAdjustments->setEnabled(false);   // not built yet
+        l->addWidget(ignoreAdjustments);
         layout->addWidget(m_obCloneGroup);
         m_obCloneGroup->hide();
     }
@@ -2068,6 +2123,10 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
             m_presetsEditor->resourceSelected(preset);
         });
         l->addWidget(m_obPatternAligned);
+        QCheckBox *impressionist = new QCheckBox(i18n("Impressionist"), m_obPatternGroup);
+        impressionist->setToolTip(i18n("Paint the pattern with daubs that suggest it"));
+        impressionist->setEnabled(false);   // not built yet
+        l->addWidget(impressionist);
         layout->addWidget(m_obPatternGroup);
         m_obPatternGroup->hide();
     }
@@ -2283,6 +2342,9 @@ KisPaintOpPresetSP KisPaintopBox::stampPreset(const QString &toolId)
         if (!KisPaintOpRegistry::instance()->get(clone.id())) return KisPaintOpPresetSP();
         return activePreset(clone);
     }
+    if (isRetouchTool(toolId)) {
+        return retouchPreset(toolId);
+    }
     if (toolId == PatternStampToolId) {
         if (!m_patternStampPreset) {
             const KoID pixel(QStringLiteral("paintbrush"));
@@ -2339,7 +2401,7 @@ void KisPaintopBox::showPresetPickerAt(const QPoint &globalPos)
 
 void KisPaintopBox::applyStampTool(const QString &toolId)
 {
-    const bool isStamp = toolId == CloneStampToolId || toolId == PatternStampToolId;
+    const bool isStamp = toolId == CloneStampToolId || toolId == PatternStampToolId || isRetouchTool(toolId);
     const QString newStamp = isStamp ? toolId : QString();
     if (newStamp == m_stampTool) return;
 
@@ -2357,7 +2419,11 @@ void KisPaintopBox::applyStampTool(const QString &toolId)
         // the pattern stamp's brush must not become the pixel engine's
         // remembered preset for the Brush tool
         for (auto it = m_paintOpPresetMap.begin(); it != m_paintOpPresetMap.end();) {
-            if (m_patternStampPreset && it.value() == m_patternStampPreset) {
+            bool ownPreset = m_patternStampPreset && it.value() == m_patternStampPreset;
+            for (const KisPaintOpPresetSP &retouch : qAsConst(m_retouchPresets)) {
+                ownPreset |= it.value() == retouch;
+            }
+            if (ownPreset) {
                 it = m_paintOpPresetMap.erase(it);
             } else {
                 ++it;
@@ -2389,6 +2455,8 @@ void KisPaintopBox::setStampToolTip(KisPaintOpPresetSP source)
 void KisPaintopBox::syncStampOptions()
 {
     if (!m_obCloneGroup) return;
+    // a tool with its own bar keeps the painting controls hidden
+    if (m_obActiveToolBar) return;
     const bool clone = m_stampTool == CloneStampToolId;
     const bool pattern = m_stampTool == PatternStampToolId;
     m_obCloneGroup->setVisible(clone);
@@ -2403,7 +2471,7 @@ void KisPaintopBox::syncStampOptions()
     if (clone) {
         KisSignalsBlocker b(m_obCloneAligned, m_obCloneSample);
         m_obCloneAligned->setChecked(!settings->getBool(CloneResetSourceKey, false));
-        m_obCloneSample->setCurrentIndex(settings->getBool(CloneFromAllLayersKey, false) ? 1 : 0);
+        m_obCloneSample->setCurrentIndex(settings->getBool(CloneFromAllLayersKey, false) ? 2 : 0);
     }
     if (pattern) {
         KisSignalsBlocker b(m_obPatternAligned);
@@ -2610,4 +2678,702 @@ bool KisPaintopBox::restoreToolMemory(const QString &toolId)
 
     syncOptionsBar();
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// ImageStudio: the options bars of every other tool (KisToolOptionsBar)
+
+namespace {
+QString barForTool(const QString &id)
+{
+    static const QHash<QString, QString> table = {
+        {DodgeToolId, "dodge"}, {BurnToolId, "burn"}, {SpongeToolId, "sponge"},
+        {BlurToolId, "blur"}, {SharpenToolId, "sharpen"}, {SmudgeToolId, "smudge"},
+        {"KritaShape/KisToolSmartPatch", "spothealing"},
+        {"KisToolCrop", "crop"},
+        {"KritaSelected/KisToolColorSampler", "eyedropper"},
+        {"KritaShape/KisToolMeasure", "ruler"},
+        {"KritaFill/KisToolGradient", "gradient"},
+        {"KritaFill/KisToolFill", "fill"},
+        {"KisToolEncloseAndFill", "fillextra"},
+        {"KritaShape/KisToolLazyBrush", "fillextra"},
+        {"KisToolPath", "pen"},
+        {"KisToolPencil", "freeformpen"},
+        {"PathAddAnchorTool", "anchor"}, {"PathDeleteAnchorTool", "anchor"}, {"PathConvertPointTool", "anchor"},
+        {"InteractionTool", "pathselect"}, {"PathTool", "pathselect"},
+        {"KritaShape/KisToolRectangle", "rectangle"},
+        {"KritaShape/KisToolEllipse", "ellipse"},
+        {"KisToolPolygon", "polygon"},
+        {"KritaShape/KisToolLine", "line"},
+        {"PanTool", "hand"},
+        {"ZoomTool", "zoom"},
+        {"ImageStudioRotateViewTool", "rotateview"},
+        {"KisToolSelectMagnetic", "magnetic"},
+        {"KisAssistantTool", "extra"}, {"ToolReferenceImages", "extra"}, {"KritaShape/KisToolKnife", "extra"},
+        {"KarbonCalligraphyTool", "extra"}, {"KisToolPolyline", "extra"},
+    };
+    return table.value(id);
+}
+
+/// bars that follow the painting bar's tool preset, brush tip and Brush Settings
+bool isBrushBar(const QString &barId)
+{
+    return barId == "dodge" || barId == "burn" || barId == "sponge" || barId == "blur"
+        || barId == "sharpen" || barId == "smudge" || barId == "spothealing";
+}
+
+KConfigGroup retouchConfig()
+{
+    return KSharedConfig::openConfig()->group(QStringLiteral("ImageStudioRetouch"));
+}
+
+QVariant retouchDefault(const QString &key)
+{
+    static const QHash<QString, QVariant> defaults = {
+        {"range", 1}, {"exposure", 50.0}, {"protectTones", true}, {"mode", 0}, {"flow", 50.0},
+        {"vibrance", true}, {"strength", 50.0}, {"protectDetail", true}, {"fingerPainting", false},
+        {"sampleAllLayers", false}, {"airbrush", false}, {"pressureSize", false},
+    };
+    return defaults.value(key);
+}
+
+QVariant retouchValue(const QString &barId, const QString &key)
+{
+    const QVariant def = retouchDefault(key);
+    const QString entry = barId + QLatin1Char('/') + key;
+    KConfigGroup cfg = retouchConfig();
+    if (!cfg.hasKey(entry)) return def;
+    if (def.userType() == QMetaType::Bool) return cfg.readEntry(entry, def.toBool());
+    if (def.userType() == QMetaType::Int) return cfg.readEntry(entry, def.toInt());
+    return cfg.readEntry(entry, def.toDouble());
+}
+
+const QStringList RetouchKeys = {"range", "exposure", "protectTones", "mode", "flow", "vibrance", "strength",
+                                 "protectDetail", "fingerPainting", "sampleAllLayers", "airbrush",
+                                 "pressureSize"};
+
+/// the Blur, Sharpen and Smudge Mode list, in the bar's order
+QString retouchCompositeOp(int mode)
+{
+    switch (mode) {
+    case 1: return COMPOSITE_DARKEN;
+    case 2: return COMPOSITE_LIGHTEN;
+    case 3: return COMPOSITE_HUE;
+    case 4: return COMPOSITE_SATURATION;
+    case 5: return COMPOSITE_COLOR;
+    case 6: return COMPOSITE_LUMINIZE;
+    default: return COMPOSITE_OVER;
+    }
+}
+
+void setFilter(KisPaintOpSettingsSP settings, const QString &filterId, const QVariantHash &values)
+{
+    KisFilterSP filter = KisFilterRegistry::instance()->value(filterId);
+    if (!filter) return;
+    KisFilterConfigurationSP config = filter->defaultConfiguration(KisGlobalResourcesInterface::instance());
+    for (auto it = values.begin(); it != values.end(); ++it) {
+        config->setProperty(it.key(), it.value());
+    }
+    settings->setProperty(QStringLiteral("Filter/id"), filterId);
+    settings->setProperty(QStringLiteral("Filter/configuration"), config->toXML());
+}
+
+QVariant toolBarOption(QObject *tool, const QString &key)
+{
+    QVariant result;
+    if (tool) {
+        QMetaObject::invokeMethod(tool, "barOption", Q_RETURN_ARG(QVariant, result), Q_ARG(QString, key));
+    }
+    return result;
+}
+
+void setToolBarOption(QObject *tool, const QString &key, const QVariant &value)
+{
+    if (tool) {
+        QMetaObject::invokeMethod(tool, "setBarOption", Q_ARG(QString, key), Q_ARG(QVariant, value));
+    }
+}
+
+KConfigGroup barConfig()
+{
+    return KSharedConfig::openConfig()->group(QStringLiteral("ImageStudioOptionsBars"));
+}
+}
+
+KisToolOptionsBar *KisPaintopBox::toolOptionsBar(const QString &barId)
+{
+    if (KisToolOptionsBar *bar = m_obToolBars.value(barId)) return bar;
+    KisToolOptionsBar *bar = KisToolOptionsBar::create(barId, this);
+    if (!bar) return nullptr;
+    bar->hide();
+    // the retouching bars follow Brush Settings, the magnetic fields the
+    // selection bar, the rest take the painting controls' place
+    QWidget *after = isBrushBar(barId) ? static_cast<QWidget *>(m_brushEditorPopupButton)
+                   : barId == "magnetic" ? static_cast<QWidget *>(m_obSelection)
+                   : static_cast<QWidget *>(m_obMove);
+    m_layout->insertWidget(m_layout->indexOf(after) + 1, bar, barId == "magnetic" ? 0 : 1);
+    m_obToolBars.insert(barId, bar);
+
+    // pickers the bar leaves to its owner
+    if (QToolButton *b = bar->button("gradient")) {
+        QMenu *menu = b->menu();
+        KisGradientChooser *chooser = new KisGradientChooser(menu);
+        chooser->setMinimumSize(360, 300);
+        QWidgetAction *wa = new QWidgetAction(menu);
+        wa->setDefaultWidget(chooser);
+        menu->addAction(wa);
+        connect(chooser, &KisGradientChooser::resourceSelected, this, [this](KoResourceSP gradient) {
+            m_resourceProvider->slotGradientActivated(gradient);
+        });
+        connect(menu, &QMenu::aboutToShow, this, [this, chooser]() {
+            if (KoAbstractGradientSP g = m_resourceProvider->currentGradient()) chooser->setCurrentResource(g);
+        });
+        auto update = [bar](KoAbstractGradientSP g) {
+            if (g) bar->setSwatch("gradient", g->generatePreview(126, 16));
+        };
+        connect(m_resourceProvider, &KisCanvasResourceProvider::sigGradientChanged, bar, update);
+        update(m_resourceProvider->currentGradient());
+    }
+    if (QToolButton *b = bar->button("pattern")) {
+        QMenu *menu = b->menu();
+        KisPatternChooser *chooser = new KisPatternChooser(menu);
+        chooser->setMinimumSize(360, 300);
+        QWidgetAction *wa = new QWidgetAction(menu);
+        wa->setDefaultWidget(chooser);
+        menu->addAction(wa);
+        connect(chooser, &KisPatternChooser::resourceSelected, this, [this, menu](KoResourceSP pattern) {
+            m_resourceProvider->slotPatternActivated(pattern);
+            menu->hide();
+        });
+        auto update = [bar](KoPatternSP p) {
+            if (p) bar->setSwatch("pattern", p->pattern());
+        };
+        connect(m_resourceProvider, &KisCanvasResourceProvider::sigPatternChanged, bar, update);
+        update(m_resourceProvider->currentPattern());
+    }
+
+    // what is not built yet stays greyed, in every bar that shows it
+    for (const QString &key : {"protectTones", "vibrance", "transparency", "deleteCropped", "contentAware",
+                               "straighten", "measurementScale", "makeMask", "makeShape", "pathOperations",
+                               "pathAlignment", "pathArrangement", "pathSettings", "alignEdges", "scrollAll",
+                               "resizeWindows", "zoomAll", "scrubby", "rotateAll", "pressureWidth",
+                               "constrainDragging", "selectFrom", "cropSettings"}) {
+        if (bar->hasOption(key)) bar->setOptionEnabled(key, false);
+    }
+    if (barId == "blur" || barId == "sharpen" || barId == "smudge" || barId == "spothealing") {
+        bar->setOptionEnabled("sampleAllLayers", false);
+    }
+    if (barId == "spothealing") {
+        bar->setOptionEnabled("angle", false);
+        bar->setOptionEnabled("pressureSize", false);
+    }
+    if (barId == "scrubby" || bar->hasOption("scrubby")) bar->setOption("scrubby", false);
+    if (barId == "eyedropper") {
+        for (int i : {1, 3, 4}) bar->setItemEnabled("sample", i, false);
+    }
+    if (barId == "crop") {
+        for (int i = 2; i < 6; ++i) bar->setItemEnabled("overlay", i, false);
+        bar->setItemEnabled("overlayShow", 1, false);
+    }
+    if (barId == "pen") {
+        // Shape mode makes a vector layer, so it works for the Pen
+        bar->setItemEnabled("toolMode", 0, true);
+    }
+    if (barId == "freeformpen") {
+        for (const QString &key : {"toolMode", "makeSelection", "magnetic"}) bar->setOptionEnabled(key, false);
+    }
+    if (barId == "rectangle" || barId == "ellipse" || barId == "polygon" || barId == "line") {
+        bar->setItemEnabled("toolMode", 1, false);
+        bar->setOptionEnabled("antiAlias", false);
+        bar->setOptionEnabled("sides", false);
+        if (bar->hasOption("constraint")) {
+            bar->setItemEnabled("constraint", 2, false);
+            bar->setItemEnabled("constraint", 3, false);
+        }
+        for (const QString &key : {"fromCenter", "arrowStart", "arrowEnd", "smoothCorners", "starShape"}) {
+            if (bar->hasOption(key)) bar->setOptionEnabled(key, false);
+        }
+    }
+    return bar;
+}
+
+void KisPaintopBox::lendModeControls(KisToolOptionsBar *bar)
+{
+    QWidget *slot = bar ? bar->modeSlot() : nullptr;
+    if (!slot || m_obModeLent) return;
+    QHBoxLayout *l = static_cast<QHBoxLayout *>(slot->layout());
+    if (l->count() == 0) {
+        // label and list, a rule, then Opacity, as in the painting bar
+        QWidget *mode = new QWidget(slot);
+        QHBoxLayout *ml = new QHBoxLayout(mode);
+        ml->setContentsMargins(0, 0, 0, 0);
+        ml->setSpacing(l->spacing());
+        mode->setObjectName("modeHolder");
+        l->addWidget(mode);
+        l->addSpacing(4);
+        l->addWidget(KisOptionsBar::makeSeparator(slot));
+        l->addSpacing(4);
+        QWidget *opacity = new QWidget(slot);
+        QHBoxLayout *ol = new QHBoxLayout(opacity);
+        ol->setContentsMargins(0, 0, 0, 0);
+        opacity->setObjectName("opacityHolder");
+        l->addWidget(opacity);
+    }
+    QWidget *mode = slot->findChild<QWidget *>("modeHolder");
+    QWidget *opacity = slot->findChild<QWidget *>("opacityHolder");
+    mode->layout()->addWidget(m_obModeLabel);
+    mode->layout()->addWidget(m_cmbCompositeOp);
+    opacity->layout()->addWidget(m_obOpacity);
+    for (QWidget *w : {static_cast<QWidget *>(m_obModeLabel), static_cast<QWidget *>(m_cmbCompositeOp),
+                       static_cast<QWidget *>(m_obOpacity)}) {
+        w->show();
+    }
+    m_obModeLent = true;
+}
+
+void KisPaintopBox::takeBackModeControls()
+{
+    if (!m_obModeLent) return;
+    m_layout->insertWidget(m_layout->indexOf(m_obModeAnchor) + 1, m_obModeLabel);
+    m_layout->insertWidget(m_layout->indexOf(m_obModeAnchor) + 2, m_cmbCompositeOp);
+    m_layout->insertWidget(m_layout->indexOf(m_obOpacityAnchor) + 1, m_obOpacity);
+    m_obModeLent = false;
+}
+
+void KisPaintopBox::leaveToolOptionsBar()
+{
+    if (KoToolManager::instance()->isTemporarySwitch()) return;
+    if (!m_obActiveToolBar) return;
+
+    for (const QMetaObject::Connection &c : qAsConst(m_obToolBarConnections)) {
+        disconnect(c);
+    }
+    m_obToolBarConnections.clear();
+
+    takeBackModeControls();
+    m_obActiveToolBar->hide();
+    const bool magnetic = m_obActiveToolBar->barId() == "magnetic";
+    m_obActiveToolBar = nullptr;
+    if (!magnetic) {
+        for (const QPointer<QWidget> &w : qAsConst(m_obHiddenForToolBar)) {
+            if (w) w->show();
+        }
+    }
+    m_obHiddenForToolBar.clear();
+}
+
+void KisPaintopBox::enterToolOptionsBar(const QString &toolId)
+{
+    if (KoToolManager::instance()->isTemporarySwitch()) return;
+    if (!m_viewManager->canvasBase()) return;
+    const QString barId = barForTool(toolId);
+    if (barId.isEmpty()) return;
+    KisToolOptionsBar *bar = toolOptionsBar(barId);
+    if (!bar) return;
+
+    if (barId != "magnetic") {
+        // hide the painting controls; the retouching tools keep the brush tip
+        const bool brushBar = isBrushBar(barId);
+        for (const QPointer<QWidget> &w : qAsConst(m_obPaintingWidgets)) {
+            if (!w || w->isHidden()) continue;
+            if (brushBar && (w == m_presetSelectorPopupButton || w == m_brushEditorPopupButton)) continue;
+            w->hide();
+            m_obHiddenForToolBar << w;
+        }
+        // the stamp groups are not in the painting list
+        for (QWidget *w : {m_obCloneGroup, m_obPatternGroup}) {
+            if (w && !w->isHidden()) {
+                w->hide();
+                m_obHiddenForToolBar << w;
+            }
+        }
+    }
+    m_obActiveToolBar = bar;
+    lendModeControls(bar);
+    bar->show();
+    connectToolOptionsBar(toolId, bar);
+}
+
+void KisPaintopBox::applyRetouchSettings(const QString &toolId)
+{
+    KisPaintOpPresetSP preset = m_retouchPresets.value(toolId);
+    if (!preset || !preset->settings()) return;
+    KisPaintOpSettingsSP settings = preset->settings();
+    const QString bar = barForTool(toolId);
+    auto v = [bar](const QString &key) { return retouchValue(bar, key); };
+
+    if (bar == "dodge" || bar == "burn") {
+        setFilter(settings, bar, {{"type", v("range").toInt()}, {"exposure", v("exposure").toReal() / 100.0}});
+    } else if (bar == "sponge") {
+        const int amount = qRound(v("flow").toReal()) * (v("mode").toInt() == 0 ? -1 : 1);
+        setFilter(settings, "hsvadjustment", {{"h", 0}, {"s", amount}, {"v", 0}, {"type", 1},
+                                              {"colorize", false}, {"compatibilityMode", false}});
+    } else if (bar == "blur") {
+        setFilter(settings, "gaussian blur", {{"horizRadius", 3.0}, {"vertRadius", 3.0}, {"lockAspect", true}});
+    } else if (bar == "sharpen") {
+        setFilter(settings, "unsharp", {{"halfSize", 2.0}, {"amount", 0.6}, {"threshold", 0},
+                                        {"lightnessOnly", v("protectDetail").toBool()}});
+    } else if (bar == "smudge") {
+        settings->setProperty(QStringLiteral("SmudgeRateValue"), v("strength").toReal() / 100.0);
+        const bool finger = v("fingerPainting").toBool();
+        settings->setProperty(QStringLiteral("PressureColorRate"), finger);
+        settings->setProperty(QStringLiteral("ColorRateValue"), finger ? 0.5 : 0.0);
+    }
+    if (bar == "blur" || bar == "sharpen" || bar == "smudge") {
+        settings->setPaintOpCompositeOp(retouchCompositeOp(v("mode").toInt()));
+    } else {
+        settings->setPaintOpCompositeOp(COMPOSITE_OVER);
+    }
+    settings->setProperty(AIRBRUSH_ENABLED, v("airbrush").toBool());
+    settings->setProperty(QStringLiteral("PressureSize"), v("pressureSize").toBool());
+
+    if (preset == m_resourceProvider->currentPreset()) {
+        m_presetsEditor->readOptionSetting(settings);
+        m_presetsEditor->resourceSelected(preset);
+    }
+}
+
+void KisPaintopBox::applyRetouchResources(const QString &toolId)
+{
+    const QString bar = barForTool(toolId);
+    // Strength is how much of the blurred or sharpened result goes in
+    const bool strengthIsOpacity = bar == "blur" || bar == "sharpen";
+    m_resourceProvider->setOpacity(strengthIsOpacity ? retouchValue(bar, "strength").toReal() / 100.0 : 1.0);
+    m_resourceProvider->setFlow(1.0);
+    if (KisPaintOpPresetSP preset = m_retouchPresets.value(toolId)) {
+        updateCompositeOp(preset->settings()->paintOpCompositeOp());
+    }
+}
+
+KisPaintOpPresetSP KisPaintopBox::retouchPreset(const QString &toolId)
+{
+    if (KisPaintOpPresetSP preset = m_retouchPresets.value(toolId)) return preset;
+    const KoID engine(toolId == SmudgeToolId ? QStringLiteral("colorsmudge") : QStringLiteral("filter"));
+    if (!KisPaintOpRegistry::instance()->get(engine.id())) return KisPaintOpPresetSP();
+    KisPaintOpPresetSP preset = defaultPreset(engine);
+    if (!preset || !preset->settings()) return KisPaintOpPresetSP();
+    if (KoToolFactoryBase *factory = KoToolRegistry::instance()->value(toolId)) {
+        preset->setName(factory->toolTip());
+    }
+    preset->settings()->setPaintOpSize(40);
+    preset->settings()->setPaintOpOpacity(1.0);
+    m_retouchPresets.insert(toolId, preset);
+    applyRetouchSettings(toolId);
+    return preset;
+}
+
+void KisPaintopBox::applyCropPreset(KisToolOptionsBar *bar, QObject *tool)
+{
+    if (!tool) return;
+    const int preset = bar->option("ratioPreset").toInt();
+    const int w = bar->option("cropWidth").toInt();
+    const int h = bar->option("cropHeight").toInt();
+    const bool pixels = preset == 1 || preset >= 8;
+    bar->setOptionVisible("resolution", preset == 1 || preset >= 9);
+    tool->setProperty("lockRatio", false);
+    tool->setProperty("lockWidth", false);
+    tool->setProperty("lockHeight", false);
+    if (pixels) {
+        if (w > 0) {
+            tool->setProperty("cropWidth", w);
+            tool->setProperty("lockWidth", true);
+        }
+        if (h > 0) {
+            tool->setProperty("cropHeight", h);
+            tool->setProperty("lockHeight", true);
+        }
+    } else if (w > 0 && h > 0) {
+        tool->setProperty("ratio", qreal(w) / qreal(h));
+        tool->setProperty("lockRatio", true);
+    }
+    KConfigGroup cfg = barConfig();
+    cfg.writeEntry("cropPreset", preset);
+    cfg.writeEntry("cropWidth", w);
+    cfg.writeEntry("cropHeight", h);
+}
+
+void KisPaintopBox::connectToolOptionsBar(const QString &toolId, KisToolOptionsBar *bar)
+{
+    KoToolBase *toolBase = KoToolManager::instance()->toolById(m_viewManager->canvasBase(), toolId);
+    QPointer<QObject> tool(toolBase);
+    const QString barId = bar->barId();
+    auto on = [this, bar](std::function<void(const QString &, const QVariant &)> fn) {
+        m_obToolBarConnections << connect(bar, &KisToolOptionsBar::optionChanged, this, fn);
+    };
+    auto onAction = [this, bar](std::function<void(const QString &)> fn) {
+        m_obToolBarConnections << connect(bar, &KisToolOptionsBar::actionTriggered, this, fn);
+    };
+    auto triggerAction = [this](const char *name) {
+        if (QAction *a = m_viewManager->actionManager()->actionByName(QString::fromLatin1(name))) a->trigger();
+    };
+
+    if (isRetouchTool(toolId)) {
+        for (const QString &key : RetouchKeys) {
+            if (bar->hasOption(key)) bar->setOption(key, retouchValue(barId, key));
+        }
+        // the angle is the brush's own, shared with the painting bar
+        qreal angle = fmod(m_resourceProvider->brushRotation(), 360.0);
+        if (angle > 180.0) angle -= 360.0;
+        bar->setOption("angle", angle);
+        applyRetouchResources(toolId);
+        on([this, toolId, barId](const QString &key, const QVariant &value) {
+            if (key == "angle") {
+                const qreal a = value.toReal();
+                m_resourceProvider->setBrushRotation(a < 0 ? a + 360.0 : a);
+                return;
+            }
+            retouchConfig().writeEntry(barId + QLatin1Char('/') + key, value);
+            applyRetouchSettings(toolId);
+            applyRetouchResources(toolId);
+        });
+        return;
+    }
+
+    if (barId == "crop") {
+        KConfigGroup cfg = barConfig();
+        bar->setOption("ratioPreset", cfg.readEntry("cropPreset", 0));
+        bar->setOption("cropWidth", cfg.readEntry("cropWidth", 0));
+        bar->setOption("cropHeight", cfg.readEntry("cropHeight", 0));
+        const int decoration = tool ? tool->property("decoration").toInt() : 1;
+        bar->setOption("overlay", decoration == 2 ? 1 : 0);
+        bar->setOption("overlayShow", decoration == 0 ? 2 : 0);
+        bar->setOptionVisible("cancel", true);
+        bar->setOptionVisible("commit", true);
+        applyCropPreset(bar, tool);
+        on([this, bar, tool](const QString &key, const QVariant &value) {
+            if (key == "ratioPreset") {
+                static const QList<QSize> sizes = {{0, 0}, {0, 0}, {0, 0}, {1, 1}, {4, 5}, {5, 7}, {2, 3}, {16, 9},
+                                                   {0, 0}, {1200, 1500}, {2550, 3300}, {1024, 768},
+                                                   {1280, 800}, {1366, 768}};
+                static const QList<int> resolutions = {0, 300, 0, 0, 0, 0, 0, 0, 0, 300, 300, 92, 113, 135};
+                const int i = value.toInt();
+                QSize size = sizes.value(i);
+                if ((i == 2 || i == 8) && m_viewManager->image()) {
+                    size = m_viewManager->image()->bounds().size();
+                }
+                if (i != 1) {
+                    bar->setOption("cropWidth", size.width());
+                    bar->setOption("cropHeight", size.height());
+                }
+                if (resolutions.value(i) > 0) bar->setOption("resolution", resolutions.value(i));
+            } else if (key == "overlay" || key == "overlayShow") {
+                const bool never = bar->option("overlayShow").toInt() == 2;
+                if (tool) tool->setProperty("decoration", never ? 0 : (bar->option("overlay").toInt() == 1 ? 2 : 1));
+                return;
+            }
+            applyCropPreset(bar, tool);
+        });
+        onAction([this, bar, tool](const QString &key) {
+            if (key == "swap" || key == "cycleOrientation") {
+                const QVariant w = bar->option("cropWidth");
+                bar->setOption("cropWidth", bar->option("cropHeight"));
+                bar->setOption("cropHeight", w);
+                applyCropPreset(bar, tool);
+            } else if (key == "clear") {
+                bar->setOption("ratioPreset", 0);
+                bar->setOption("cropWidth", 0);
+                bar->setOption("cropHeight", 0);
+                applyCropPreset(bar, tool);
+            } else if (key == "cycleOverlay") {
+                bar->setOption("overlay", bar->option("overlay").toInt() == 0 ? 1 : 0);
+                if (tool) tool->setProperty("decoration", bar->option("overlay").toInt() == 1 ? 2 : 1);
+            } else if (key == "commit") {
+                if (tool) QMetaObject::invokeMethod(tool, "crop");
+            } else if (key == "cancel") {
+                if (tool) QMetaObject::invokeMethod(tool, "requestStrokeCancellation");
+            }
+        });
+        return;
+    }
+
+    if (barId == "eyedropper" || barId == "gradient" || barId == "fill" || barId == "pen") {
+        // these tools answer barOption / setBarOption themselves
+        for (const QString &key : {"sampleSize", "sample", "shape", "reverse", "dither", "source", "tolerance",
+                                   "antiAlias", "contiguous", "allLayers", "toolMode", "autoAddDelete"}) {
+            if (!bar->hasOption(key)) continue;
+            const QVariant v = toolBarOption(tool, key);
+            if (v.isValid()) bar->setOption(key, v);
+        }
+        if (barId == "eyedropper") {
+            KisConfig cfg(true);
+            bar->setOption("samplingRing", cfg.colorSamplerPreviewStyle() != KisConfig::ColorSamplerPreviewStyle::None);
+        }
+        if (barId == "fill") bar->setOptionEnabled("pattern", bar->option("source").toInt() == 1);
+        on([bar, tool](const QString &key, const QVariant &value) {
+            if (key == "samplingRing") {
+                KisConfig cfg(false);
+                cfg.setColorSamplerPreviewStyle(value.toBool() ? KisConfig::ColorSamplerPreviewStyle::Circle
+                                                               : KisConfig::ColorSamplerPreviewStyle::None);
+                return;
+            }
+            setToolBarOption(tool, key, value);
+            if (key == "source") bar->setOptionEnabled("pattern", value.toInt() == 1);
+        });
+        onAction([this, bar, triggerAction](const QString &key) {
+            if (key == "gradient" || key == "pattern") {
+                if (QToolButton *b = bar->button(key)) b->showMenu();
+            } else if (key == "makeSelection") {
+                triggerAction("is_path_to_selection");
+            }
+        });
+        return;
+    }
+
+    if (barId == "ruler") {
+        auto show = [bar](const QPointF &a, const QPointF &b) {
+            const QPointF d = b - a;
+            const bool empty = a == b;
+            auto num = [empty](qreal v) { return empty ? QString() : QString::number(v, 'f', 1); };
+            bar->setOption("x", num(a.x()));
+            bar->setOption("y", num(a.y()));
+            bar->setOption("w", num(d.x()));
+            bar->setOption("h", num(d.y()));
+            bar->setOption("a", empty ? QString() : QString::number(qRadiansToDegrees(std::atan2(-d.y(), d.x())), 'f', 1) + QStringLiteral("°"));
+            bar->setOption("l1", num(std::hypot(d.x(), d.y())));
+            bar->setOption("l2", QString());
+            bar->setProperty("lineStart", a);
+            bar->setProperty("lineEnd", b);
+        };
+        show(QPointF(), QPointF());
+        if (tool) {
+            // the measure tool lives in a plugin: reach its signal by name
+            m_obToolBarConnections << connect(tool, SIGNAL(sigLineChanged(QPointF,QPointF)),
+                                              bar, SLOT(setLine(QPointF,QPointF)));
+        }
+        m_obToolBarConnections << connect(bar, &KisToolOptionsBar::lineChanged, bar, show);
+        onAction([this, bar, tool, show](const QString &key) {
+            if (key == "clear") {
+                if (tool) QMetaObject::invokeMethod(tool, "clearLine");
+                show(QPointF(), QPointF());
+            } else if (key == "straightenLayer") {
+                const QPointF a = bar->property("lineStart").toPointF();
+                const QPointF b = bar->property("lineEnd").toPointF();
+                KisImageSP image = m_viewManager->image();
+                KisNodeSP node = m_viewManager->activeNode();
+                if (!image || !node || a == b) return;
+                // level the line, or make it upright if it is closer to that
+                qreal angle = qRadiansToDegrees(std::atan2(-(b.y() - a.y()), b.x() - a.x()));
+                while (angle > 45.0) angle -= 90.0;
+                while (angle < -45.0) angle += 90.0;
+                image->rotateNode(node, qDegreesToRadians(angle), m_viewManager->selection());
+                if (tool) QMetaObject::invokeMethod(tool, "clearLine");
+                show(QPointF(), QPointF());
+            }
+        });
+        return;
+    }
+
+    if (barId == "rectangle" || barId == "ellipse" || barId == "polygon" || barId == "line") {
+        KConfigGroup cfg = barConfig();
+        if (barId == "rectangle") {
+            const int radius = cfg.readEntry("rectangleRadius", 0);
+            bar->setOption("radius", radius);
+            if (tool) QMetaObject::invokeMethod(tool, "roundCornersChanged", Q_ARG(int, radius), Q_ARG(int, radius));
+        }
+        if (barId == "line") bar->setOption("weight", m_resourceProvider->size());
+        on([this, tool, barId](const QString &key, const QVariant &value) {
+            if (key == "radius") {
+                barConfig().writeEntry("rectangleRadius", value.toInt());
+                if (tool) QMetaObject::invokeMethod(tool, "roundCornersChanged", Q_ARG(int, value.toInt()), Q_ARG(int, value.toInt()));
+            } else if (key == "weight") {
+                m_resourceProvider->setSize(value.toReal());
+            } else if (key == "constraint") {
+                const bool square = value.toInt() == 1;
+                if (tool) QMetaObject::invokeMethod(tool, "constraintsChanged", Q_ARG(bool, square), Q_ARG(bool, false),
+                                                    Q_ARG(bool, false), Q_ARG(float, 1.0f), Q_ARG(float, 0.0f), Q_ARG(float, 0.0f));
+            }
+        });
+        return;
+    }
+
+    if (barId == "hand" || barId == "zoom") {
+        if (barId == "zoom" && tool) {
+            const QVariant zoomIn = tool->property("imageStudioZoomIn");
+            bar->setOption("zoomOut", zoomIn.isValid() && !zoomIn.toBool() ? 1 : 0);
+        }
+        on([tool](const QString &key, const QVariant &value) {
+            if (key == "zoomOut" && tool) tool->setProperty("imageStudioZoomIn", value.toInt() == 0);
+        });
+        onAction([this, triggerAction](const QString &key) {
+            if (key == "zoom100") {
+                triggerAction("zoom_to_100pct");
+            } else if (key == "fitScreen") {
+                triggerAction("zoom_to_fit");
+            } else if (key == "fillScreen") {
+                // fill the window: fit the side that leaves no empty band
+                KisCanvas2 *canvas = m_viewManager->canvasBase();
+                KisImageSP image = m_viewManager->image();
+                if (!canvas || !image || !canvas->canvasWidget()) return;
+                const QSizeF view = canvas->canvasWidget()->size();
+                const QSizeF img = image->bounds().size();
+                const bool imageWider = img.width() / img.height() > view.width() / view.height();
+                triggerAction(imageWider ? "zoom_to_fit_height" : "zoom_to_fit_width");
+            }
+        });
+        return;
+    }
+
+    if (barId == "rotateview") {
+        KisCanvas2 *canvas = m_viewManager->canvasBase();
+        auto sync = [bar, canvas]() {
+            if (!canvas) return;
+            qreal angle = canvas->rotationAngle();
+            while (angle > 180.0) angle -= 360.0;
+            while (angle <= -180.0) angle += 360.0;
+            bar->setOption("rotation", angle);
+        };
+        sync();
+        if (canvas) m_obToolBarConnections << connect(canvas, &KisCanvas2::sigCanvasStateChanged, bar, sync);
+        on([canvas](const QString &key, const QVariant &value) {
+            if (key != "rotation" || !canvas) return;
+            KisCanvasController *controller = dynamic_cast<KisCanvasController *>(canvas->canvasController());
+            if (controller) controller->rotateCanvas(value.toReal() - canvas->rotationAngle());
+        });
+        onAction([triggerAction](const QString &key) {
+            if (key == "resetView") triggerAction("reset_canvas_rotation");
+        });
+        return;
+    }
+
+    if (barId == "magnetic") {
+        KConfigGroup cfg = barConfig();
+        const int width = cfg.readEntry("magneticWidth", 10);
+        const int contrast = cfg.readEntry("magneticContrast", 10);
+        const int frequency = cfg.readEntry("magneticFrequency", 57);
+        bar->setOption("width", width);
+        bar->setOption("contrast", contrast);
+        bar->setOption("frequency", frequency);
+        auto apply = [tool](int w, int c, int f) {
+            if (!tool) return;
+            QMetaObject::invokeMethod(tool, "slotSetSearchRadius", Q_ARG(int, w));
+            QMetaObject::invokeMethod(tool, "slotSetThreshold", Q_ARG(int, qRound(c * 2.55)));
+            // a higher frequency puts anchor points closer together
+            QMetaObject::invokeMethod(tool, "slotSetAnchorGap", Q_ARG(int, qMax(5, qRound(70.0 * (1.0 - f / 100.0)))));
+        };
+        apply(width, contrast, frequency);
+        on([bar, apply](const QString &, const QVariant &) {
+            KConfigGroup cfg = barConfig();
+            const int w = bar->option("width").toInt();
+            const int c = bar->option("contrast").toInt();
+            const int f = bar->option("frequency").toInt();
+            cfg.writeEntry("magneticWidth", w);
+            cfg.writeEntry("magneticContrast", c);
+            cfg.writeEntry("magneticFrequency", f);
+            apply(w, c, f);
+        });
+        return;
+    }
+
+    if (barId == "extra") {
+        onAction([this](const QString &key) {
+            if (key != "toolOptions") return;
+            if (KisMainWindow *mw = m_viewManager->mainWindow()) {
+                if (QDockWidget *dock = mw->dockWidget(QStringLiteral("sharedtooldocker"))) {
+                    dock->show();
+                    dock->raise();
+                }
+            }
+        });
+        return;
+    }
 }

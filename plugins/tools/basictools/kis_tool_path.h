@@ -7,6 +7,8 @@
 #ifndef KIS_TOOL_PATH_H_
 #define KIS_TOOL_PATH_H_
 
+#include <QPointer>
+class QComboBox;
 #include <KoCreatePathTool.h>
 #include <KoToolFactoryBase.h>
 
@@ -68,6 +70,10 @@ public:
     enum ToolMode { ShapeMode = 0, PathMode = 1 };
     ToolMode toolMode() const { return m_toolMode; }
 
+    /// ImageStudio options bar: toolMode (0 shape, 1 path), autoAddDelete
+    Q_INVOKABLE QVariant barOption(const QString &key) const;
+    Q_INVOKABLE void setBarOption(const QString &key, const QVariant &value);
+
 protected:
     void requestStrokeCancellation() override;
     void requestStrokeEnd() override;
@@ -84,6 +90,8 @@ private:
 
     ToolMode m_toolMode {PathMode};
     int m_autoMode {-1};    ///< a KoDocumentPathHook::Mode while the press adds or deletes a point
+    bool m_autoAddDelete {true};
+    QPointer<QComboBox> m_modeCombo;
 };
 
 class KisToolPathFactory : public KisToolPaintFactoryBase

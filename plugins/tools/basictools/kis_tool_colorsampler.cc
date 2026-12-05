@@ -381,6 +381,40 @@ void KisToolColorSampler::slotSetAddPalette(bool state)
     m_config->addColorToCurrentPalette = state;
 }
 
+namespace {
+// sample sizes of the classic editor (point, 3x3 ... 101x101) as radii
+const int BarRadii[] = {1, 2, 3, 6, 16, 26, 51};
+}
+
+QVariant KisToolColorSampler::barOption(const QString &key) const
+{
+    if (key == "sampleSize") {
+        int best = 0;
+        for (int i = 0; i < 7; ++i) {
+            if (qAbs(BarRadii[i] - m_config->radius) < qAbs(BarRadii[best] - m_config->radius)) best = i;
+        }
+        return best;
+    }
+    if (key == "sample") return m_config->sampleMerged ? 2 : 0;
+    return QVariant();
+}
+
+void KisToolColorSampler::setBarOption(const QString &key, const QVariant &value)
+{
+    if (key == "sampleSize") {
+        const int radius = BarRadii[qBound(0, value.toInt(), 6)];
+        if (m_optionsWidget) m_optionsWidget->radius->setValue(radius);
+        slotChangeRadius(radius);
+        m_config->blend = 100;
+        if (m_optionsWidget) m_optionsWidget->blend->setValue(100);
+    } else if (key == "sample") {
+        const int source = value.toInt() == 2 ? SAMPLE_MERGED : SAMPLE_MERGED + 1;
+        if (m_optionsWidget) m_optionsWidget->cmbSources->setCurrentIndex(source);
+        slotSetColorSource(source);
+    }
+    m_config->save();
+}
+
 void KisToolColorSampler::slotChangeRadius(int value)
 {
     m_config->radius = value;

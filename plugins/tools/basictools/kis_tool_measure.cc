@@ -193,6 +193,16 @@ void KisToolMeasure::beginPrimaryAction(KoPointerEvent *event)
 
     Q_EMIT sigDistanceChanged(0.0);
     Q_EMIT sigAngleChanged(0.0);
+    Q_EMIT sigLineChanged(m_startPos, m_endPos);
+}
+
+void KisToolMeasure::clearLine()
+{
+    canvas()->updateCanvas(convertToPt(boundingRect()));
+    m_startPos = m_endPos = QPointF();
+    Q_EMIT sigDistanceChanged(0.0);
+    Q_EMIT sigAngleChanged(0.0);
+    Q_EMIT sigLineChanged(m_startPos, m_endPos);
 }
 
 void KisToolMeasure::continuePrimaryAction(KoPointerEvent *event)
@@ -224,6 +234,7 @@ void KisToolMeasure::continuePrimaryAction(KoPointerEvent *event)
     canvas()->updateCanvas(convertToPt(boundingRect()));
     Q_EMIT sigDistanceChanged(distance());
     Q_EMIT sigAngleChanged(angle());
+    Q_EMIT sigLineChanged(m_startPos, m_endPos);
     showDistanceAngleOnCanvas();
 }
 
