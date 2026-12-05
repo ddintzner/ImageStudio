@@ -42,6 +42,7 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void slotThumbnailGenerated(KisNodeSP node, int seqNo, int maxSize, const QImage &thumb);
+    void slotFastUpdate();
 private:
     void setIdleTaskManagerImpl(KisIdleTasksManager *manager);
 

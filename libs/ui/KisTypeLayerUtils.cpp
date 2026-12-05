@@ -698,17 +698,29 @@ QPixmap renderSvg(QByteArray svg, const QColor &c, int size, qreal dpr)
 
 QIcon icon(const QString &name, const QWidget *w)
 {
-    const QByteArray svg = iconSvg(name);
-    if (svg.isEmpty()) return QIcon();
     const QPalette pal = w ? w->palette() : QApplication::palette();
     const QColor fg = pal.color(QPalette::Active, QPalette::WindowText);
     const QColor dis = pal.color(QPalette::Disabled, QPalette::WindowText);
     const qreal dpr = qApp ? qApp->devicePixelRatio() : 1.0;
+
+    // ImageStudio: the Layers panel draws every type layer row with this on
+    // each repaint; ten SVG renders per row per repaint made the panel slow,
+    // so icons are kept per name, colors and pixel ratio
+    const QString key = name + QLatin1Char('|') + fg.name(QColor::HexArgb) + QLatin1Char('|') +
+        dis.name(QColor::HexArgb) + QLatin1Char('|') + QString::number(dpr);
+    static QHash<QString, QIcon> s_cache;
+    auto cached = s_cache.constFind(key);
+    if (cached != s_cache.constEnd()) return cached.value();
+    if (s_cache.size() > 512) s_cache.clear();
+
+    const QByteArray svg = iconSvg(name);
+    if (svg.isEmpty()) return QIcon();
     QIcon result;
     for (int size : {16, 18, 20, 24, 32}) {
         result.addPixmap(renderSvg(svg, fg, size, dpr), QIcon::Normal);
         result.addPixmap(renderSvg(svg, dis, size, dpr), QIcon::Disabled);
     }
+    s_cache.insert(key, result);
     return result;
 }
 

@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QSvgRenderer>
+#include <QHash>
 
 namespace KisImageStudioAdjustments {
 
@@ -82,7 +83,27 @@ QByteArray iconSvg(const QString &name)
     return QByteArray();
 }
 
+static QIcon renderIcon(const QString &filterId, const QColor &fg, const QColor &bg);
+
 QIcon icon(const QString &filterId, const QColor &fg, const QColor &bg)
+{
+    // ImageStudio: the Layers panel asks for this on every repaint of every
+    // adjustment row; parsing and rendering the SVG four times each time
+    // made the panel slow to repaint, so the result is kept
+    const qreal cacheDpr = qApp ? qApp->devicePixelRatio() : 1.0;
+    const QString key = filterId + QLatin1Char('|') + fg.name(QColor::HexArgb) +
+        QLatin1Char('|') + bg.name(QColor::HexArgb) + QLatin1Char('|') + QString::number(cacheDpr);
+    static QHash<QString, QIcon> s_cache;
+    auto cached = s_cache.constFind(key);
+    if (cached != s_cache.constEnd()) return cached.value();
+    if (s_cache.size() > 512) s_cache.clear();
+
+    const QIcon result = renderIcon(filterId, fg, bg);
+    s_cache.insert(key, result);
+    return result;
+}
+
+static QIcon renderIcon(const QString &filterId, const QColor &fg, const QColor &bg)
 {
     QByteArray svg = iconSvg(iconName(filterId));
     if (svg.isEmpty()) return QIcon();

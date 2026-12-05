@@ -135,6 +135,7 @@ struct KisNodeManager::Private {
 
     void mergeTransparencyMaskAsAlpha(bool writeToLayers);
     KisNodeJugglerCompressed* lazyGetJuggler(const KUndo2MagicString &actionName);
+    void endJugglerNow();
 };
 
 bool KisNodeManager::Private::activateNodeImpl(KisNodeSP node)
@@ -584,6 +585,7 @@ void KisNodeManager::moveNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNod
     KUndo2MagicString actionName = kundo2_i18n("Move Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->moveNode(nodes, parent, aboveThis);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::copyNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNodeSP aboveThis)
@@ -591,6 +593,7 @@ void KisNodeManager::copyNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNod
     KUndo2MagicString actionName = kundo2_i18n("Copy Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->copyNode(nodes, parent, aboveThis);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::addNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNodeSP aboveThis)
@@ -598,6 +601,7 @@ void KisNodeManager::addNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNode
     KUndo2MagicString actionName = kundo2_i18n("Add Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->addNode(nodes, parent, aboveThis);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::toggleIsolateActiveNode()
@@ -1125,6 +1129,7 @@ void KisNodeManager::duplicateActiveNode()
     KUndo2MagicString actionName = kundo2_i18n("Duplicate Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->duplicateNode(selectedNodes());
+    m_d->endJugglerNow();
 }
 
 KisNodeJugglerCompressed* KisNodeManager::Private::lazyGetJuggler(const KUndo2MagicString &actionName)
@@ -1136,11 +1141,26 @@ KisNodeJugglerCompressed* KisNodeManager::Private::lazyGetJuggler(const KUndo2Ma
              (nodeJuggler->isEnded() ||
               !nodeJuggler->canMergeAction(actionName)))) {
 
-        nodeJuggler = new KisNodeJugglerCompressed(actionName, image, q, 750);
+        // ImageStudio: 250 ms (Krita: 750). The juggler holds its stroke
+        // open for 3x this to merge repeated raise/lower presses, and until
+        // then the canvas update waits and the image never goes idle, so the
+        // Layers, Channels and Navigator thumbnails all waited 2+ seconds.
+        nodeJuggler = new KisNodeJugglerCompressed(actionName, image, q, 250);
         nodeJuggler->setAutoDelete(true);
     }
 
     return nodeJuggler;
+}
+
+void KisNodeManager::Private::endJugglerNow()
+{
+    // ImageStudio: one-shot layer commands (duplicate, delete, group, drag)
+    // are one history step each, as in the classic editor, so their stroke
+    // ends right away: the canvas updates at once and the panels' idle
+    // thumbnail tasks can run as soon as the image is recomposited.
+    if (nodeJuggler && !nodeJuggler->isEnded()) {
+        nodeJuggler->end();
+    }
 }
 
 void KisNodeManager::raiseNode()
@@ -1179,6 +1199,7 @@ void KisNodeManager::removeSelectedNodes(KisNodeList nodes)
     KUndo2MagicString actionName = kundo2_i18n("Remove Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->removeNode(nodes);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::removeNode()
@@ -1645,6 +1666,7 @@ void KisNodeManager::cutLayersToClipboard()
         KUndo2MagicString actionName = kundo2_i18n("Cut Nodes");
         KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
         juggler->removeNode(nodes);
+    m_d->endJugglerNow();
     }
 }
 
@@ -1732,6 +1754,7 @@ void KisNodeManager::createQuickGroup()
     KisNodeSP above;
 
     createQuickGroupImpl(juggler, "", &parent, &above);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::createQuickClippingGroup()
@@ -1749,6 +1772,7 @@ void KisNodeManager::createQuickClippingGroup()
 
         juggler->addNode(KisNodeList() << maskLayer, parent, above);
     }
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::quickUngroup()
@@ -1808,6 +1832,7 @@ void KisNodeManager::quickUngroup()
             }
         }
     }
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::selectLayersImpl(const KoProperties &props, const KoProperties &invertedProps)
@@ -1968,6 +1993,7 @@ void KisNodeManager::bringToFront()
     if (!above) return; // already at the front
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(kundo2_i18n("Bring to Front"));
     juggler->moveNode(nodes, parent, above);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::sendToBack()
@@ -1989,4 +2015,5 @@ void KisNodeManager::sendToBack()
     }
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(kundo2_i18n("Send to Back"));
     juggler->moveNode(nodes, parent, above);
+    m_d->endJugglerNow();
 }
