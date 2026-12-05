@@ -142,8 +142,14 @@ void KisToolPath::beginPrimaryAction(KoPointerEvent* event)
             }
         }
     }
-    // a path belongs to the document, so it can be drawn over any layer
-    if (m_toolMode != PathMode && !nodeEditable()) return;
+    // ImageStudio: Ctrl+click away ends the path and keeps it, open or
+    // closed, like the classic editor
+    if (localTool()->pathStarted() && (event->modifiers() & Qt::ControlModifier)) {
+        localTool()->endPathWithoutLastPoint();
+        return;
+    }
+    // a path belongs to the document and Shape mode makes a new layer, so
+    // either can be drawn over any layer
     DelegatedPathTool::mousePressEvent(event);
 }
 
