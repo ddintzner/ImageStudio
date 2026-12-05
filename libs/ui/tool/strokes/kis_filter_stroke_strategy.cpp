@@ -40,7 +40,7 @@ struct KisFilterStrokeStrategy::Private {
         , updatesFacade(rhs.updatesFacade)
         , levelOfDetail(0)
         , cancelledUpdates(rhs.cancelledUpdates)
-
+        , previewRect(rhs.previewRect)
     {
         KIS_ASSERT_RECOVER_RETURN(!rhs.levelOfDetail);
     }
@@ -57,6 +57,7 @@ struct KisFilterStrokeStrategy::Private {
     ExternalCancelUpdatesStorageSP cancelledUpdates;
     QRect nextExternalUpdateRect;
     bool hasBeenLodCloned = false;
+    QRect previewRect; // level-0 image pixels, empty = whole layer
 };
 
 struct SubTaskSharedData {
@@ -225,6 +226,13 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
             shared->processRect = shared->filter()->changedRect(shared->filterDeviceBounds, shared->filterConfig(), shared->levelOfDetail());
             shared->processRect &= shared->targetDevice()->defaultBounds()->bounds();
 
+            if (!m_d->previewRect.isEmpty()) {
+                // ImageStudio: dialog preview only filters what is visible
+                // on the canvas; OK re-runs the filter on the whole layer.
+                KisLodTransform t(shared->levelOfDetail());
+                shared->processRect &= t.map(m_d->previewRect).adjusted(-1, -1, 1, 1);
+            }
+
             //If we're dealing with some kind of transparency mask, we will create a compositionSourceDevice instead.
             //  Carry over from commit ca810f85 ...
             if (shared->selection() ||
@@ -366,6 +374,11 @@ void KisFilterStrokeStrategy::cancelStrokeCallback()
 void KisFilterStrokeStrategy::finishStrokeCallback()
 {
     KisStrokeStrategyUndoCommandBased::finishStrokeCallback();
+}
+
+void KisFilterStrokeStrategy::setPreviewRect(const QRect &rect)
+{
+    m_d->previewRect = rect;
 }
 
 KisStrokeStrategy* KisFilterStrokeStrategy::createLodClone(int levelOfDetail)

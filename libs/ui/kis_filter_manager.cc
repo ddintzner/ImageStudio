@@ -57,6 +57,7 @@ struct KisFilterManager::Private {
     KisFilterConfigurationSP lastConfiguration;
     KisFilterConfigurationSP currentlyAppliedConfiguration;
     KisStrokeId currentStrokeId;
+    bool currentStrokeIsPartial = false;
     KisFilterStrokeStrategy::ExternalCancelUpdatesStorageSP externalCancelUpdatesStorage;
     KisFilterStrokeStrategy::IdleBarrierData::IdleBarrierCookie idleBarrierCookie;
 
@@ -266,7 +267,7 @@ void KisFilterManager::showFilterDialog(const QString &filterId, KisFilterConfig
     }
 }
 
-void KisFilterManager::apply(KisFilterConfigurationSP _filterConfig)
+void KisFilterManager::apply(KisFilterConfigurationSP _filterConfig, const QRect &previewRect)
 {
     KisFilterConfigurationSP filterConfig = _filterConfig->cloneWithResourcesSnapshot();
 
@@ -305,6 +306,11 @@ void KisFilterManager::apply(KisFilterConfigurationSP _filterConfig)
         KConfigGroup group( KSharedConfig::openConfig(), "filterdialog");
         strategy->setForceLodModeIfPossible(group.readEntry("forceLodMode", true));
     }
+    // ImageStudio: visible-area preview only for filters that already
+    // work on arbitrary tiles (threaded ones); others assume whole layers.
+    const QRect effectivePreviewRect = filter->supportsThreading() ? previewRect : QRect();
+    strategy->setPreviewRect(effectivePreviewRect);
+    d->currentStrokeIsPartial = !effectivePreviewRect.isEmpty();
 
     d->currentStrokeId =
         image->startStroke(strategy);
@@ -326,6 +332,11 @@ void KisFilterManager::apply(KisFilterConfigurationSP _filterConfig)
 void KisFilterManager::finish()
 {
     Q_ASSERT(d->currentStrokeId);
+
+    if (d->currentStrokeIsPartial && d->currentlyAppliedConfiguration) {
+        // never commit a visible-area-only preview: run the whole layer
+        apply(d->currentlyAppliedConfiguration);
+    }
 
     if (d->filterAllSelectedFrames) {   // Apply filter to the other selected frames...
         KisImageSP image = d->view->image();
@@ -367,6 +378,7 @@ void KisFilterManager::cancelRunningStroke()
     d->view->image()->cancelStroke(d->currentStrokeId);
 
     d->currentStrokeId.clear();
+    d->currentStrokeIsPartial = false;
     d->idleBarrierCookie.clear();
     d->currentlyAppliedConfiguration.clear();
     d->externalCancelUpdatesStorage.clear();
@@ -382,6 +394,11 @@ void KisFilterManager::cancelDialog()
 bool KisFilterManager::isStrokeRunning() const
 {
     return bool(d->currentStrokeId);
+}
+
+bool KisFilterManager::isPreviewPartial() const
+{
+    return d->currentStrokeId && d->currentStrokeIsPartial;
 }
 
 bool KisFilterManager::isIdle() const

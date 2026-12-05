@@ -16,6 +16,8 @@
 #include <kis_node.h>
 #include <kis_layer.h>
 #include <kis_paint_layer.h>
+#include <kis_paint_device.h>
+#include <kis_image.h>
 #include <KisViewManager.h>
 #include <kis_config.h>
 
@@ -115,6 +117,12 @@ KisDlgFilter::KisDlgFilter(KisViewManager *view, KisNodeSP node, KisFilterManage
     restoreGeometry(KisConfig(true).readEntry("filterdialog/geometry", QByteArray()));
     connect(&d->updateCompressor, SIGNAL(timeout()), this, SLOT(updatePreview()));
 
+    // ImageStudio: the preview only filters what is on screen, so refresh
+    // it when the user pans or zooms while the dialog is open.
+    if (KisCanvas2 *canvas = view->canvasBase()) {
+        connect(canvas, SIGNAL(sigRegionOfInterestChanged(QRect)), this, SLOT(slotCanvasRegionChanged()));
+    }
+
 }
 
 KisDlgFilter::~KisDlgFilter()
@@ -139,7 +147,30 @@ void KisDlgFilter::setDialogTitle(KisFilterSP filter)
     setWindowTitle(filter.isNull() ? i18nc("@title:window", "Filter") : i18nc("@title:window", "Filter: %1", filter->name()));
 }
 
-void KisDlgFilter::startApplyingFilter(KisFilterConfigurationSP config)
+QRect KisDlgFilter::visiblePreviewRect() const
+{
+    KisCanvas2 *canvas = d->view->canvasBase();
+    if (!canvas || !d->node || !d->node->paintDevice()) return QRect();
+
+    // regionOfInterest() is the visible part of the image plus a margin,
+    // in image pixels.
+    const QRect roi = canvas->regionOfInterest();
+    if (roi.isEmpty()) return QRect();
+
+    const QRect layerRect = d->node->paintDevice()->extent() & canvas->image()->bounds();
+    if (roi.contains(layerRect)) return QRect(); // whole layer is visible anyway
+
+    return roi;
+}
+
+void KisDlgFilter::slotCanvasRegionChanged()
+{
+    if (d->uiFilterDialog.checkBoxPreview->isChecked() && d->filterManager->isPreviewPartial()) {
+        d->updateCompressor.start();
+    }
+}
+
+void KisDlgFilter::startApplyingFilter(KisFilterConfigurationSP config, const QRect &previewRect)
 {
     if (!d->uiFilterDialog.filterSelection->configuration()) return;
 
@@ -147,7 +178,7 @@ void KisDlgFilter::startApplyingFilter(KisFilterConfigurationSP config)
         config->setChannelFlags(qobject_cast<KisPaintLayer*>(d->node.data())->channelLockFlags());
     }
 
-    d->filterManager->apply(config);
+    d->filterManager->apply(config, previewRect);
 }
 
 void KisDlgFilter::updatePreview()
@@ -161,7 +192,7 @@ void KisDlgFilter::updatePreview()
 
     if (d->uiFilterDialog.checkBoxPreview->isChecked()) {
         KisFilterConfigurationSP config(d->uiFilterDialog.filterSelection->configuration());
-        startApplyingFilter(config);
+        startApplyingFilter(config, visiblePreviewRect());
     }
 
     d->uiFilterDialog.buttonBox->button(QDialogButtonBox::Ok)->setEnabled(true);

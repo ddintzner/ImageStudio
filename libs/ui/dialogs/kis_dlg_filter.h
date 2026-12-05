@@ -42,13 +42,16 @@ public Q_SLOTS:
     void adjustSize();
 
 private:
-    void startApplyingFilter(KisFilterConfigurationSP config);
+    void startApplyingFilter(KisFilterConfigurationSP config, const QRect &previewRect = QRect());
+    //! ImageStudio: the canvas area the live preview is limited to (empty = whole layer)
+    QRect visiblePreviewRect() const;
     void setDialogTitle(KisFilterSP f);
 
 
 private Q_SLOTS:
     void slotFilterWidgetSizeChanged();
     void updatePreview();
+    void slotCanvasRegionChanged();
 
 private:
     struct Private;

@@ -97,6 +97,14 @@ public:
 
     KisStrokeStrategy* createLodClone(int levelOfDetail) override;
 
+    /**
+     * ImageStudio: limit the processed area to \p rect (level-0 image
+     * pixels). Used by the filter dialog preview so that only the part
+     * of the layer visible on the canvas is filtered while the user drags
+     * sliders. An empty rect (the default) processes the whole layer.
+     */
+    void setPreviewRect(const QRect &rect);
+
 private:
     struct Private;
     Private* const m_d;
