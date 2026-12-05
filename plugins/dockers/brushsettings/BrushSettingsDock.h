@@ -39,6 +39,19 @@ public:
     void setCanvas(KoCanvasBase *canvas) override;
     void unsetCanvas() override;
 
+    /**
+     * The tip of the brush in use: the "Brsh" object of its model, with
+     * "Dmtr", "Angl", "Rndn" and, for round tips, "Hrdn". Empty when the
+     * brush is not a pixel brush. Used by the brush picker of the options bar.
+     */
+    QVariantMap currentTip() const;
+    /// change one value of the tip, as the Brush Tip Shape section does
+    void setTipValue(const QString &key, qreal value);
+
+Q_SIGNALS:
+    /// the tip of the brush in use changed, or another brush was picked
+    void tipChanged();
+
 private Q_SLOTS:
     void slotPresetChanged(KisPaintOpPresetSP preset);
     void slotPresetSettingsChanged();

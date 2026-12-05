@@ -404,6 +404,7 @@ QVariantMap withDefaults(const QVariantMap &source)
     ensure(&model, "textureContrast", 0.0);
     ensure(&model, "TxtC", true);
     ensure(&model, "textureBlendMode", "Mltp");
+    model["textureBlendMode"] = KisAbrPresetTranslator::canonicalBlendMode(D::string(model, "textureBlendMode"));
     ensure(&model, "textureDepth", 100.0);
     ensure(&model, "minimumDepth", 0.0);
     ensure(&model, "textureDepthDynamics", dynamics());
@@ -416,6 +417,7 @@ QVariantMap withDefaults(const QVariantMap &source)
     ensure(&dual, "Flip", false);
     ensure(&dual, "Brsh", computedTip(25.0, 100.0));
     ensure(&dual, "BlnM", "Mltp");
+    dual["BlnM"] = KisAbrPresetTranslator::canonicalBlendMode(D::string(dual, "BlnM"));
     ensure(&dual, "useScatter", true);
     ensure(&dual, "Spcn", D::number(D::object(dual, "Brsh"), "Spcn", 25.0));
     ensure(&dual, "Cnt ", 1.0);
@@ -512,8 +514,13 @@ KisAbrPresetTranslator::Result toProperties(const QVariantMap &source,
                                            const KisAbrPresetTranslator::TipResolver &tipResolver,
                                            const KisAbrPresetTranslator::PatternResolver &patternResolver)
 {
+    // Translate the model as given: the resolvers know the ids it uses
+    // (an .abr file's own UUIDs on import, resourceId()s from the panel).
+    // Only the copy saved with the preset gets the resourceId()s, so that
+    // it keeps working after the import. Translating the rewritten model
+    // made every imported tip and texture "missing".
     const QVariantMap model = withResourceIds(source, tipResolver, patternResolver);
-    KisAbrPresetTranslator::Result result = KisAbrPresetTranslator::translate(model, tipResolver, patternResolver);
+    KisAbrPresetTranslator::Result result = KisAbrPresetTranslator::translate(source, tipResolver, patternResolver);
     if (result.valid) {
         result.properties[ModelProperty] = QString::fromUtf8(toJson(model));
         result.properties[ProtectTextureProperty] =

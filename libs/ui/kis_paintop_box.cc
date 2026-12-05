@@ -486,6 +486,7 @@ KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const
     viewManager->actionCollection()->addAction("show_brush_presets", action);
     connect(action, SIGNAL(triggered()), m_presetSelectorPopupButton, SLOT(showPopupWidget()));
     m_presetsChooserPopup->addAction(action);
+    m_showPresetsAction = action;
 
     QWidget* mirrorActions = new QWidget(this);
     QHBoxLayout* mirrorLayout = new QHBoxLayout(mirrorActions);
@@ -1099,7 +1100,9 @@ void KisPaintopBox::slotCanvasResourceChanged(int key, const QVariant &value)
             /**
              * Update currently selected preset in both the popup widgets
              */
-            m_presetsChooserPopup->canvasResourceChanged(preset);
+            if (m_presetsChooserPopup) {
+                m_presetsChooserPopup->canvasResourceChanged(preset);
+            }
             m_presetsEditor->currentPresetChanged(preset);
         }
 
@@ -1987,6 +1990,22 @@ KisPaintOpPresetSP KisPaintopBox::stampPreset(const QString &toolId)
         return m_patternStampPreset;
     }
     return KisPaintOpPresetSP();
+}
+
+void KisPaintopBox::setPresetPicker(QWidget *picker)
+{
+    if (!picker) return;
+    // the button owns its popup: the old chooser is deleted with its frame
+    m_presetSelectorPopupButton->setPopupWidget(picker);
+    if (m_showPresetsAction) {
+        // the shortcut also closes the picker again while it is open
+        picker->addAction(m_showPresetsAction);
+    }
+}
+
+void KisPaintopBox::hidePresetPicker()
+{
+    m_presetSelectorPopupButton->hidePopupWidget();
 }
 
 void KisPaintopBox::applyStampTool(const QString &toolId)

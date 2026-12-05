@@ -24,6 +24,7 @@ class KisResourceModel;
 class KisTagModel;
 class KisViewManager;
 class KisSignalCompressor;
+class BrushSettingsDock;
 
 /// dock ids of the two brush panels; they open together as tabs, as in Photoshop
 extern const char *BrushSettingsDockId;
@@ -68,6 +69,7 @@ private Q_SLOTS:
     void slotRenameGroup(int group);
     void slotImportBrushes();
     void slotToggleBrushSettings();
+    void slotPickerTipChanged();
 
 private:
     enum ThumbMode { StrokeThumb, TipThumb };
@@ -82,9 +84,20 @@ private:
     void saveViewState() const;
     void loadViewState();
 
+    // the brush picker of the options bar
+    void setupPicker();
+    void buildPickerMenu();
+    void hidePicker();
+    BrushSettingsDock *settingsDock() const;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     BrushesPanel *m_panel {nullptr};
     QMenu *m_menu {nullptr};
+    QPointer<BrushPresetPicker> m_picker;  ///< owned by the paintop box
+    QMenu *m_pickerMenu {nullptr};
+    QPointer<BrushSettingsDock> m_tipSource;
+    bool m_settingTip {false};
     KisResourceModel *m_presets {nullptr};
     KisTagModel *m_tags {nullptr};
     KisSignalCompressor *m_rebuildCompressor {nullptr};

@@ -101,6 +101,13 @@ public:
     /// Krita masking composite op for a Dual Brush blend mode
     static QString dualBrushOpForBlendMode(const QString &mode, bool *supported = nullptr);
 
+    /**
+     * The key Photoshop writes for a Texture or Dual Brush blend mode
+     * (lbrn, hMix, lHgt, hght), for any spelling older ImageStudio
+     * presets used (linearBurn, hardMix, linearHeight, Hght).
+     */
+    static QString canonicalBlendMode(const QString &mode);
+
     /// the blend modes of the Texture and Dual Brush sections, in Photoshop's order
     static QStringList textureBlendModes();
     static QStringList dualBrushBlendModes();

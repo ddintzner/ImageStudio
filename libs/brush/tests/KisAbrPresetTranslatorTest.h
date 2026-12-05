@@ -31,6 +31,8 @@ private Q_SLOTS:
     void testModelFromProperties();
     void testSameValue();
     void testDefaultModel();
+    void testImportWithFileIds();
+    void testPhotoshopBlendModeKeys();
 };
 
 #endif

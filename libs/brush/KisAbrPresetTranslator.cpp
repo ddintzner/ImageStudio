@@ -395,8 +395,9 @@ QImage makeThumbnail(const QImage &tip)
     return thumb;
 }
 
-int texturingModeForBlendMode(const QString &mode, bool *supported)
+int texturingModeForBlendMode(const QString &key, bool *supported)
 {
+    const QString mode = KisAbrPresetTranslator::canonicalBlendMode(key);
     *supported = true;
     if (mode == "Mltp") return 0;          // MULTIPLY
     if (mode == "Sbtr") return 1;          // SUBTRACT
@@ -405,26 +406,32 @@ int texturingModeForBlendMode(const QString &mode, bool *supported)
     if (mode == "CDdg") return 6;          // COLOR_DODGE
     if (mode == "CBrn") return 7;          // COLOR_BURN
     if (mode == "linearDodge") return 8;   // LINEAR_DODGE
-    if (mode == "linearBurn") return 9;    // LINEAR_BURN
-    if (mode == "hardMix") return 10;      // HARD_MIX_PHOTOSHOP
-    if (mode == "Hght") return 14;         // HEIGHT_PHOTOSHOP
-    if (mode == "linearHeight") return 15; // LINEAR_HEIGHT_PHOTOSHOP
+    if (mode == "lbrn") return 9;          // LINEAR_BURN
+    if (mode == "hMix") return 10;         // HARD_MIX_PHOTOSHOP
+    if (mode == "hght") return 14;         // HEIGHT_PHOTOSHOP
+    if (mode == "lHgt") return 15;         // LINEAR_HEIGHT_PHOTOSHOP
     *supported = false;
     return 0;
 }
 
-QString maskingOpForBlendMode(const QString &mode, bool *supported)
+QString maskingOpForBlendMode(const QString &key, bool *supported)
 {
+    const QString mode = KisAbrPresetTranslator::canonicalBlendMode(key);
     *supported = true;
     if (mode == "Mltp") return "multiply";
     if (mode == "Drkn") return "darken";
     if (mode == "Ovrl") return "overlay";
     if (mode == "CDdg") return "dodge";
     if (mode == "CBrn") return "burn";
-    if (mode == "linearBurn") return "linear_burn";
+    if (mode == "lbrn") return "linear_burn";
     if (mode == "linearDodge") return "linear_dodge";
-    if (mode == "hardMix") return "hard_mix_photoshop";
+    if (mode == "hMix") return "hard_mix_photoshop";
     if (mode == "Sbtr") return "subtract";
+    // Photoshop's Dual Brush Height and Linear Height: compared with a
+    // Photoshop stroke (Gouache G Round Grain, 2026-12), Multiply gives the
+    // same soft, grainy edge. The texture's height formulas at full
+    // strength cut a hard, aliased edge instead.
+    if (mode == "hght" || mode == "lHgt") return "multiply";
     *supported = false;
     return "multiply";
 }
@@ -442,6 +449,8 @@ QString KisAbrPresetTranslator::compositeOpForBlendMode(const QString &mode)
         {"linearLight", "linear light"}, {"pinLight", "pin_light"}, {"hardMix", "hard_mix_photoshop"},
         {"Dfrn", "diff"}, {"Xclu", "exclusion"}, {"Sbtr", "subtract"}, {"divide", "divide"},
         {"H   ", "hue"}, {"Strt", "saturation"}, {"Clr ", "color"}, {"Lmns", "luminize"},
+        // the short keys Photoshop writes in brush presets
+        {"lbrn", "linear_burn"}, {"hMix", "hard_mix_photoshop"},
     };
     return modes.value(mode, "normal");
 }
@@ -479,7 +488,11 @@ KisAbrPresetTranslator::Result KisAbrPresetTranslator::translate(const QVariantM
     const TipResult mainTip = translateTip(tip, spacing, tipResolver, "Brush Tip Shape", &notes);
 
     w.set("brush_definition", mainTip.definition);
-    w.set("CompositeOp", hasToolOptions ? compositeOpForBlendMode(D::string(toolOptions, "Md  ", "Nrml")) : QString("normal"));
+    const QString toolMode = hasToolOptions ? D::string(toolOptions, "Md  ", "Nrml") : QString("Nrml");
+    if (compositeOpForBlendMode(toolMode) == "normal" && toolMode != "Nrml") {
+        notes << QString("brush mode \"%1\" is shown as Normal").arg(toolMode);
+    }
+    w.set("CompositeOp", compositeOpForBlendMode(toolMode));
     w.set("EraserMode", false);
     w.set("PaintOpAction", 2);
     w.set("ColorSource/Type", "plain");
@@ -858,10 +871,21 @@ QString KisAbrPresetTranslator::dualBrushOpForBlendMode(const QString &mode, boo
 
 QStringList KisAbrPresetTranslator::textureBlendModes()
 {
-    return {"Mltp", "Sbtr", "Drkn", "Ovrl", "CDdg", "CBrn", "linearBurn", "hardMix", "linearHeight", "Hght"};
+    return {"Mltp", "Sbtr", "Drkn", "Ovrl", "CDdg", "CBrn", "lbrn", "hMix", "lHgt", "hght"};
 }
 
 QStringList KisAbrPresetTranslator::dualBrushBlendModes()
 {
-    return {"Mltp", "Drkn", "Ovrl", "CDdg", "CBrn", "linearBurn", "hardMix", "linearHeight"};
+    return {"Mltp", "Drkn", "Ovrl", "CDdg", "CBrn", "lbrn", "hMix", "lHgt"};
+}
+
+QString KisAbrPresetTranslator::canonicalBlendMode(const QString &mode)
+{
+    // Earlier ImageStudio builds saved these spellings in the Brush
+    // Settings model; Photoshop writes the short keys.
+    if (mode == "linearBurn") return "lbrn";
+    if (mode == "hardMix") return "hMix";
+    if (mode == "linearHeight") return "lHgt";
+    if (mode == "Hght") return "hght";
+    return mode;
 }
