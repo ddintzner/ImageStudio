@@ -712,6 +712,11 @@ void KoToolBox::setActiveTool(KoCanvasController *canvas)
     Q_UNUSED(canvas);
 
     const QString id = KoToolManager::instance()->activeToolId();
+    if (KoToolManager::instance()->isTemporarySwitch()) {
+        // A tool held on a key (Move while Ctrl is down, ...) does not
+        // change the toolbox, as in the classic editor.
+        return;
+    }
     if (id == QLatin1String("KisToolTransform")) {
         // Free Transform is a mode, as in the classic editor: the tool it was
         // started from stays highlighted, and Enter or Esc returns to it.

@@ -118,9 +118,17 @@ void KisToolInvocationAction::activate(int shortcut)
         }
     }
 
+    // ImageStudio: Ctrl held with a selection tool springs to the Move tool
+    // (Ctrl-drag moves the selected pixels, Ctrl+Alt-drag moves a copy).
+    // Other tools keep Ctrl for their own use for now.
+    if (shortcut == MoveToolShortcut &&
+        !KoToolManager::instance()->activeToolId().startsWith(QLatin1String("KisToolSelect"))) {
+        temporaryToolId.clear();
+    }
+
     d->switchedTool = !temporaryToolId.isEmpty();
     if (d->switchedTool) {
-        KoToolManager::instance()->switchToolRequested(temporaryToolId);
+        KoToolManager::instance()->switchToolTemporarilyRequested(temporaryToolId);
     }
 
     d->activatedToolProxy = inputManager()->toolProxy();

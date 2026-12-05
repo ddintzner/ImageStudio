@@ -19,6 +19,7 @@
 #include <kis_icon.h>
 
 #include "kis_rectangle_constraint_widget.h"
+#include "kis_selection.h"
 
 KisToolRectangleBase::KisToolRectangleBase(KoCanvasBase * canvas, KisToolRectangleBase::ToolType type, const QCursor & cursor)
     : KisToolShape(canvas, cursor)
@@ -98,10 +99,41 @@ void KisToolRectangleBase::showSize()
                                                        , KisFloatingMessage::High,  Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
 
 }
+QList<QPair<QString, QString>> KisToolRectangleBase::measureTagRows()
+{
+    const QRectF rect = createRect(m_dragStart, m_dragEnd);
+    return {
+        {i18nc("Width readout while drawing a selection", "W :"),
+         i18nc("Pixel size readout", "%1 px", qRound(rect.width()))},
+        {i18nc("Height readout while drawing a selection", "H :"),
+         i18nc("Pixel size readout", "%1 px", qRound(rect.height()))}
+    };
+}
+
+void KisToolRectangleBase::updateMeasureTag()
+{
+    if (m_type != SELECT || !canvas()) return;
+    const QRectF oldRect = m_measureTagViewRect;
+    m_measureTagViewRect = m_hasPointerPos
+        ? measureTagRect(pixelToView(m_lastPointerPos), measureTagRows())
+        : QRectF();
+    const KoViewConverter *converter = canvas()->viewConverter();
+    if (!oldRect.isEmpty()) {
+        canvas()->updateCanvas(converter->viewToDocument(oldRect.adjusted(-2, -2, 2, 2)));
+    }
+    if (!m_measureTagViewRect.isEmpty()) {
+        canvas()->updateCanvas(converter->viewToDocument(m_measureTagViewRect.adjusted(-2, -2, 2, 2)));
+    }
+}
+
 void KisToolRectangleBase::paint(QPainter& gc, const KoViewConverter &converter)
 {
     if(mode() == KisTool::PAINT_MODE) {
         paintRectangle(gc, createRect(m_dragStart, m_dragEnd));
+        if (m_type == SELECT && m_hasPointerPos) {
+            // ImageStudio: W/H readout beside the pointer, as in the classic editor
+            m_measureTagViewRect = paintMeasureTag(&gc, pixelToView(m_lastPointerPos), measureTagRows());
+        }
     }
 
     KisToolPaint::paint(gc, converter);
@@ -129,6 +161,10 @@ void KisToolRectangleBase::keyPressEvent(QKeyEvent *event) {
         m_currentModifiers |= Qt::ShiftModifier;
     } else if (key == Qt::Key_Alt) {
         m_currentModifiers |= Qt::AltModifier;
+    } else if (key == Qt::Key_Space && m_type == SELECT && mode() == KisTool::PAINT_MODE) {
+        m_spaceHeld = true;
+        event->accept();
+        return;
     }
 
     KisToolShape::keyPressEvent(event);
@@ -143,6 +179,12 @@ void KisToolRectangleBase::keyReleaseEvent(QKeyEvent *event) {
         m_currentModifiers &= ~Qt::ShiftModifier;
     } else if (key == Qt::Key_Alt) {
         m_currentModifiers &= ~Qt::AltModifier;
+    } else if (key == Qt::Key_Space && m_spaceHeld) {
+        if (!event->isAutoRepeat()) {
+            m_spaceHeld = false;
+        }
+        event->accept();
+        return;
     }
 
     KisToolShape::keyReleaseEvent(event);
@@ -172,9 +214,23 @@ void KisToolRectangleBase::beginPrimaryAction(KoPointerEvent *event)
     beginShape();
 
     m_currentModifiers = Qt::NoModifier;
+    m_spaceHeld = false;
+
+    if (m_type == SELECT) {
+        // ImageStudio: with no selection yet, Shift or Alt held at the press
+        // already constrain / draw from the center (there is nothing to add
+        // to or subtract from), as in the classic editor.
+        KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
+        if (kisCanvas && !kisCanvas->viewManager()->selection()) {
+            m_currentModifiers = event->modifiers() & (Qt::ShiftModifier | Qt::AltModifier);
+        }
+    }
 
     QPointF pos = convertToPixelCoordAndSnap(event, QPointF(), false);
     m_dragStart = m_dragCenter = pos;
+    m_lastPointerPos = pos;
+    m_hasPointerPos = true;
+    m_measureTagViewRect = QRectF();
     m_angle = m_angleBuffer = 0;
     m_rotateActive = false;
 
@@ -187,7 +243,11 @@ void KisToolRectangleBase::beginPrimaryAction(KoPointerEvent *event)
 
     m_dragCenter = QPointF((m_dragStart.x() + m_dragEnd.x()) / 2,
                            (m_dragStart.y() + m_dragEnd.y()) / 2);
-    showSize();
+    if (m_type == SELECT) {
+        updateMeasureTag();
+    } else {
+        showSize();
+    }
     event->accept();
 }
 
@@ -228,6 +288,15 @@ void KisToolRectangleBase::continuePrimaryAction(KoPointerEvent *event)
     bool expandFromCenter = m_currentModifiers & Qt::ControlModifier;
 
     bool rotateMode = expandFromCenter && translateMode;
+
+    if (m_type == SELECT) {
+        // ImageStudio: marquee keys as in the classic editor. Shift: square
+        // or circle, Alt: from the center, Space: slide the marquee. No
+        // rotation.
+        expandFromCenter = m_currentModifiers & Qt::AltModifier;
+        translateMode = m_spaceHeld;
+        rotateMode = false;
+    }
     bool fixedSize = isFixedSize() && !constraintToggle;
 
     QPointF pos = convertToPixelCoordAndSnap(event, QPointF(), false);
@@ -255,6 +324,7 @@ void KisToolRectangleBase::continuePrimaryAction(KoPointerEvent *event)
       QPointF trans = pos - m_dragEnd;
       m_dragStart += trans;
       m_dragEnd += trans;
+      m_dragCenter += trans;
 
     }
 
@@ -285,7 +355,10 @@ void KisToolRectangleBase::continuePrimaryAction(KoPointerEvent *event)
       m_dragEnd = m_dragStart + diag;
     }
 
-    if(!translateMode) {
+    if (m_type == SELECT) {
+        m_lastPointerPos = pos;
+        m_hasPointerPos = true;
+    } else if(!translateMode) {
         showSize();
     }
     else {
@@ -299,6 +372,7 @@ void KisToolRectangleBase::continuePrimaryAction(KoPointerEvent *event)
     updateArea();
     m_dragCenter = QPointF((m_dragStart.x() + m_dragEnd.x()) / 2,
                            (m_dragStart.y() + m_dragEnd.y()) / 2);
+    updateMeasureTag();
 
     KisToolPaint::requestUpdateOutline(event->point, event);
 }
@@ -337,6 +411,9 @@ void KisToolRectangleBase::requestStrokeCancellation()
 void KisToolRectangleBase::endStroke()
 {
     setMode(KisTool::HOVER_MODE);
+    m_hasPointerPos = false;
+    m_spaceHeld = false;
+    updateMeasureTag();
     updateArea();
     finishRect(createRect(m_dragStart, m_dragEnd), m_roundCornersX, m_roundCornersY);
     endShape();
@@ -345,6 +422,9 @@ void KisToolRectangleBase::endStroke()
 void KisToolRectangleBase::cancelStroke()
 {
     setMode(KisTool::HOVER_MODE);
+    m_hasPointerPos = false;
+    m_spaceHeld = false;
+    updateMeasureTag();
     updateArea();
     endShape();
 }

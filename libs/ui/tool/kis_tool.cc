@@ -7,6 +7,8 @@
 #include <QCursor>
 #include <QLabel>
 #include <QWidget>
+#include <QApplication>
+#include <QFontMetricsF>
 #include <QPolygonF>
 #include <QTransform>
 
@@ -615,6 +617,81 @@ void KisTool::paintToolOutline(QPainter* painter, const KisOptimizedBrushOutline
 
         painter->restore();
     }
+}
+
+namespace {
+QFont measureTagFont()
+{
+    QFont font = QApplication::font();
+    font.setPixelSize(11);
+    return font;
+}
+}
+
+QRectF KisTool::measureTagRect(const QPointF &viewAnchor,
+                               const QList<QPair<QString, QString>> &rows) const
+{
+    const QFontMetricsF fm(measureTagFont());
+    qreal labelWidth = 0;
+    qreal valueWidth = 0;
+    for (const auto &row : rows) {
+        labelWidth = qMax(labelWidth, fm.horizontalAdvance(row.first));
+        valueWidth = qMax(valueWidth, fm.horizontalAdvance(row.second));
+    }
+    const qreal padX = 7.0;
+    const qreal padY = 4.0;
+    const qreal gap = 4.0;
+    const QSizeF size(padX * 2 + labelWidth + gap + valueWidth,
+                      padY * 2 + fm.height() * rows.size());
+
+    const qreal offset = 16.0;
+    QRectF rect(viewAnchor + QPointF(offset, offset), size);
+
+    const QWidget *widget = canvas() ? canvas()->canvasWidget() : nullptr;
+    if (widget) {
+        const QRectF bounds = widget->rect();
+        if (rect.right() > bounds.right() - 2) {
+            rect.moveRight(viewAnchor.x() - offset);
+        }
+        if (rect.bottom() > bounds.bottom() - 2) {
+            rect.moveBottom(viewAnchor.y() - offset);
+        }
+    }
+    return rect;
+}
+
+QRectF KisTool::paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
+                                const QList<QPair<QString, QString>> &rows)
+{
+    if (rows.isEmpty()) return QRectF();
+
+    const QRectF rect = measureTagRect(viewAnchor, rows);
+    const QFont font = measureTagFont();
+    const QFontMetricsF fm(font);
+    qreal labelWidth = 0;
+    for (const auto &row : rows) {
+        labelWidth = qMax(labelWidth, fm.horizontalAdvance(row.first));
+    }
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setPen(QPen(QColor(78, 78, 78), 1.0));
+    painter->setBrush(QColor(38, 38, 38, 235));
+    painter->drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 4.0, 4.0);
+
+    painter->setFont(font);
+    painter->setPen(QColor(232, 232, 232));
+    qreal y = rect.top() + 4.0;
+    for (const auto &row : rows) {
+        const QRectF labelRect(rect.left() + 7.0, y, labelWidth, fm.height());
+        painter->drawText(labelRect, Qt::AlignRight | Qt::AlignVCenter, row.first);
+        const QRectF valueRect(labelRect.right() + 4.0, y,
+                               rect.right() - 7.0 - labelRect.right() - 4.0, fm.height());
+        painter->drawText(valueRect, Qt::AlignLeft | Qt::AlignVCenter, row.second);
+        y += fm.height();
+    }
+    painter->restore();
+    return rect;
 }
 
 void KisTool::paintSelectionAnts(QPainter *painter, const QPainterPath &viewPath)

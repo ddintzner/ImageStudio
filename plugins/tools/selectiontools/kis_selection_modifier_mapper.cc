@@ -47,6 +47,7 @@ struct Q_DECL_HIDDEN KisSelectionModifierMapper::Private
     Qt::KeyboardModifiers addModifiers;
     Qt::KeyboardModifiers subtractModifiers;
     Qt::KeyboardModifiers symmetricdifferenceModifiers;
+    bool ctrlSpringsToMove {true};
 };
 
 
@@ -91,6 +92,12 @@ void KisSelectionModifierMapper::Private::slotConfigChanged()
     }
 
     addModifiers = Qt::ShiftModifier;
+
+    // ImageStudio: as in Photoshop, Ctrl does not pick a selection mode. Held
+    // with a selection tool it springs to the Move tool (see the
+    // "Photoshop Compatible" input profile), so Ctrl and Ctrl+Alt map to
+    // nothing here. The swapped Ctrl/Alt setting keeps Krita's mapping.
+    ctrlSpringsToMove = !cfg.switchSelectionCtrlAlt();
 }
 
 SelectionAction KisSelectionModifierMapper::map(Qt::KeyboardModifiers m)
@@ -101,6 +108,9 @@ SelectionAction KisSelectionModifierMapper::map(Qt::KeyboardModifiers m)
 SelectionAction KisSelectionModifierMapper::Private::map(Qt::KeyboardModifiers m)
 {
     SelectionAction newAction = SELECTION_DEFAULT;
+    if (ctrlSpringsToMove && m.testFlag(Qt::ControlModifier)) {
+        return newAction;
+    }
     if (m == replaceModifiers) {
         newAction = SELECTION_REPLACE;
     } else if (m == intersectModifiers) {

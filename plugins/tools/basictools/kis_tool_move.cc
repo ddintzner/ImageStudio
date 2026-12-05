@@ -215,6 +215,8 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
                 SIGNAL(sigFoundPixelsOutline(QPainterPath)),
                 SLOT(slotFoundPixelsOutline(QPainterPath)));
 
+        moveStrategy->setKeepOriginal(m_copyOnStart);
+
         strategy = moveStrategy;
         isMoveSelection = true;
         nodes = {paintLayer};
@@ -388,8 +390,8 @@ void KisToolMove::moveDiscrete(MoveDirection direction, bool big)
     }
 
     // Larger movement if "shift" key is pressed.
-    qreal scale = big ? m_optionsWidget->moveScale() : 1.0;
-    qreal moveStep = m_optionsWidget->moveStep() * scale;
+    qreal scale = big ? (m_optionsWidget ? m_optionsWidget->moveScale() : 10.0) : 1.0;
+    qreal moveStep = (m_optionsWidget ? m_optionsWidget->moveStep() : 1.0) * scale;
 
     const QPoint offset =
         direction == Up   ? QPoint( 0, -moveStep) :
@@ -620,8 +622,33 @@ void KisToolMove::mouseMoveEvent(KoPointerEvent *event)
     }
 }
 
+void KisToolMove::keyPressEvent(QKeyEvent *event)
+{
+    // ImageStudio: Ctrl+arrow nudges like an arrow (Ctrl+Shift+arrow: 10 px),
+    // so the keys work while Ctrl holds the Move tool from another tool.
+    const int key = event->key();
+    if (event->modifiers().testFlag(Qt::ControlModifier) &&
+        (key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up || key == Qt::Key_Down)) {
+        const bool big = event->modifiers().testFlag(Qt::ShiftModifier);
+        moveDiscrete(key == Qt::Key_Left ? MoveDirection::Left :
+                     key == Qt::Key_Right ? MoveDirection::Right :
+                     key == Qt::Key_Up ? MoveDirection::Up : MoveDirection::Down, big);
+        event->accept();
+        return;
+    }
+    KisTool::keyPressEvent(event);
+}
+
 void KisToolMove::startAction(KoPointerEvent *event, MoveToolMode mode)
 {
+    // ImageStudio: Alt-drag on a selection moves a copy of its pixels, as in
+    // the classic editor (also Ctrl+Alt-drag from a selection tool). A copy
+    // needs a fresh stroke.
+    m_copyOnStart = event->modifiers().testFlag(Qt::AltModifier);
+    if (m_copyOnStart && m_strokeId && m_currentlyUsingSelection) {
+        endStroke();
+    }
+
     QPoint pos = convertToPixelCoordAndSnap(event).toPoint();
     m_dragStart = pos;
     m_dragPos = pos;
@@ -808,7 +835,8 @@ QPoint KisToolMove::applyModifiers(Qt::KeyboardModifiers modifiers, QPoint pos)
     }
 
     // "Precision mode" - scale down movement by 1/5
-    if (modifiers & Qt::AltModifier) {
+    // (ImageStudio: not for selections, where Alt moves a copy)
+    if ((modifiers & Qt::AltModifier) && !m_currentlyUsingSelection) {
         const qreal SCALE_FACTOR = .2;
         move = SCALE_FACTOR * move;
     }

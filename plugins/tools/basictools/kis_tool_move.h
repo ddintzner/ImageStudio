@@ -87,6 +87,7 @@ public:
     void endAlternateAction(KoPointerEvent *event, AlternateAction action) override;
 
     void mouseMoveEvent(KoPointerEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
     void startAction(KoPointerEvent *event, MoveToolMode mode);
     void continueAction(KoPointerEvent *event);
@@ -161,6 +162,8 @@ private:
 
     KisNodeList m_currentlyProcessingNodes;
     bool m_currentlyUsingSelection {false};
+    /// ImageStudio: Alt held when a selection move starts moves a copy
+    bool m_copyOnStart {false};
     MoveToolMode m_currentMode {MoveSelectedLayer};
 
     int m_resolution {0};

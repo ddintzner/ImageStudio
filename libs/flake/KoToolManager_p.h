@@ -83,6 +83,7 @@ public:
     KoInputDevice inputDevice;
 
     bool layerExplicitlyDisabled;
+    bool temporarySwitch {false}; ///< ImageStudio: spring-loaded tool (key held)
 };
 
 /// \internal
