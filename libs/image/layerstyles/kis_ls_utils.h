@@ -32,7 +32,17 @@ namespace KisLsUtils
                                                         const QRect &srcRect);
 
     void findEdge(KisPixelSelectionSP selection, const QRect &applyRect, const bool edgeHidden);
-    QRect growRectFromRadius(const QRect &rc, int radius);
+    QRect growRectFromRadius(const QRect &rc, qreal radius);
+
+    /**
+     * ImageStudio: the Gaussian radius that gives the softness of a classic
+     * editor's Size/Choke/Spread blur of \p size pixels. Measured against
+     * shadows rendered by the classic editor: its edge blur is a Gaussian
+     * with sigma = 0.42 * size, while KisGaussianKernel uses
+     * sigma = 0.3 * radius + 0.3, so passing the size directly made every
+     * shadow and glow about 30% shorter and fainter.
+     */
+    qreal psBlurRadius(qreal size);
     void applyGaussianWithTransaction(KisPixelSelectionSP selection,
                                       const QRect &applyRect,
                                       qreal radius);
