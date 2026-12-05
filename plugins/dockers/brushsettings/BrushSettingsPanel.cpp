@@ -254,6 +254,13 @@ bool BrushSettingsPanel::isSectionLocked(Section section) const
            m_sectionLocks[section]->isChecked();
 }
 
+void BrushSettingsPanel::unlockAllSections()
+{
+    for (QToolButton *lock : m_sectionLocks) {
+        if (lock) lock->setChecked(false);
+    }
+}
+
 QVBoxLayout *BrushSettingsPanel::previewLayout() const
 {
     return m_previewLayout;

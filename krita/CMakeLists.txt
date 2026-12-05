@@ -134,7 +134,7 @@ endif()
 # 550: Layer menu: New Layer..., Bring to Front, Send to Back, Merge Visible,
 # Create/Release Clipping Mask; View > Show > Target Path.
 # 551: 549 and 550 merged for the batched build.
-set(KRITA5_XMLGUI_VERSION 551)
+set(KRITA5_XMLGUI_VERSION 552)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.

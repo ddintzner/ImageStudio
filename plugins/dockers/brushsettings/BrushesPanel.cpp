@@ -19,6 +19,7 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QSlider>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -75,9 +76,60 @@ BrushGroupView::BrushGroupView(QWidget *parent)
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     setAcceptDrops(true);
     viewport()->setAcceptDrops(true);
-    viewport()->setMouseTracking(false);
+    // hovering a brush shows a larger stroke preview, as in the classic panel
+    viewport()->setMouseTracking(true);
     setFont(panelFont(font()));
     verticalScrollBar()->setSingleStep(HeaderHeight);
+
+    m_hoverTimer = new QTimer(this);
+    m_hoverTimer->setSingleShot(true);
+    m_hoverTimer->setInterval(700);
+    connect(m_hoverTimer, &QTimer::timeout, this, &BrushGroupView::showHoverPreview);
+}
+
+void BrushGroupView::setViewOptions(bool names, bool strokes, bool tips, bool info)
+{
+    if (!names && !strokes && !tips) names = true;   // something must show
+    m_showNames = names;
+    m_showStrokes = strokes;
+    m_showTips = tips;
+    m_showInfo = info;
+    // a list of names, or a grid of strokes or tips
+    m_viewMode = (strokes || !names) ? StrokeView : NameView;
+    relayout();
+    viewport()->update();
+}
+
+void BrushGroupView::showHoverPreview()
+{
+    if (m_hoverItem < 0 || m_hoverItem >= m_content.items.size() || !m_provider || !underMouse()) return;
+    const qreal dpr = devicePixelRatioF();
+    const QSize logical(260, 70);
+    QImage stroke = m_provider(m_content.items[m_hoverItem], QSize(qRound(logical.width() * dpr), qRound(logical.height() * dpr)));
+    if (stroke.isNull()) return;
+    stroke.setDevicePixelRatio(dpr);
+    if (!m_hoverPreview) {
+        m_hoverPreview = new QLabel(this, Qt::ToolTip | Qt::FramelessWindowHint);
+        m_hoverPreview->setAttribute(Qt::WA_ShowWithoutActivating);
+        m_hoverPreview->setStyleSheet(QStringLiteral("QLabel { background: #3a3a3a; border: 1px solid #222; padding: 4px; }"));
+    }
+    m_hoverPreview->setPixmap(QPixmap::fromImage(stroke));
+    m_hoverPreview->adjustSize();
+    m_hoverPreview->move(viewport()->mapToGlobal(m_hoverPos + QPoint(16, 18)));
+    m_hoverPreview->show();
+}
+
+void BrushGroupView::hideHoverPreview()
+{
+    m_hoverTimer->stop();
+    if (m_hoverPreview) m_hoverPreview->hide();
+}
+
+void BrushGroupView::leaveEvent(QEvent *event)
+{
+    hideHoverPreview();
+    m_hoverItem = -1;
+    QAbstractScrollArea::leaveEvent(event);
 }
 
 void BrushGroupView::setContent(const BrushesPanelContent &content)
@@ -229,7 +281,7 @@ void BrushGroupView::addItemRows(const QVector<int> &items, int group, int depth
 {
     if (items.isEmpty()) return;
     const int perRow = columns(qMax(0, depth));
-    const int height = m_viewMode == NameView ? NameViewHeight : m_thumbHeight;
+    const int height = m_viewMode == NameView ? (m_showTips ? NameViewHeight + 10 : NameViewHeight) : m_thumbHeight;
 
     m_contentHeight += ItemGap;
     for (int i = 0; i < items.size(); i += perRow) {
@@ -353,26 +405,60 @@ void BrushGroupView::paintItem(QPainter &p, const BrushesPanelItem &item, const 
     }
 
     const qreal dpr = devicePixelRatioF();
-    if (m_viewMode == StrokeView) {
-        const QRect thumbRect(rect.left() + 3, rect.top() + 2, rect.width() - 6, rect.height() - NameHeight - 3);
-        if (m_provider && thumbRect.height() > 4) {
-            QImage thumb = m_provider(item, QSize(qRound(thumbRect.width() * dpr), qRound(thumbRect.height() * dpr)));
-            if (!thumb.isNull()) {
-                thumb.setDevicePixelRatio(dpr);
-                p.drawImage(thumbRect.topLeft(), thumb);
-            }
+    auto drawThumb = [&](const ThumbnailProvider &provider, const QRect &r) {
+        if (!provider || r.height() <= 4 || r.width() <= 4) return;
+        QImage thumb = provider(item, QSize(qRound(r.width() * dpr), qRound(r.height() * dpr)));
+        if (!thumb.isNull()) {
+            thumb.setDevicePixelRatio(dpr);
+            p.drawImage(r.topLeft(), thumb);
         }
-        p.setPen(pal.color(QPalette::WindowText));
-        const QRect nameRect(rect.left() + 7, rect.bottom() - NameHeight - 1, rect.width() - 12, NameHeight);
-        p.drawText(nameRect, Qt::AlignLeft | Qt::AlignVCenter,
-                   p.fontMetrics().elidedText(item.name, Qt::ElideRight, nameRect.width()));
+    };
+    if (m_viewMode == StrokeView) {
+        const int nameHeight = m_showNames ? NameHeight : 0;
+        QRect thumbRect(rect.left() + 3, rect.top() + 2, rect.width() - 6, rect.height() - nameHeight - 3);
+        if (m_showTips) {
+            // the tip as a square, then the stroke beside it when both show
+            const int side = qMin(thumbRect.height(), thumbRect.width());
+            const QRect tipRect(thumbRect.left(), thumbRect.top(), m_showStrokes ? side : thumbRect.width(), side);
+            drawThumb(m_tipProvider, tipRect);
+            thumbRect.setLeft(m_showStrokes ? tipRect.right() + 4 : thumbRect.right());
+        }
+        if (m_showStrokes) {
+            drawThumb(m_provider, thumbRect);
+        }
+        if (m_showInfo && m_infoProvider) {
+            QFont small = p.font();
+            small.setPointSizeF(small.pointSizeF() * 0.85);
+            p.save();
+            p.setFont(small);
+            p.setPen(pal.color(QPalette::WindowText).darker(115));
+            p.drawText(QRect(rect.left() + 4, rect.top() + 2, rect.width() - 20, 12), Qt::AlignLeft | Qt::AlignTop,
+                       m_infoProvider(item));
+            p.restore();
+        }
+        if (m_showNames) {
+            p.setPen(pal.color(QPalette::WindowText));
+            const QRect nameRect(rect.left() + 7, rect.bottom() - NameHeight - 1, rect.width() - 12, NameHeight);
+            p.drawText(nameRect, Qt::AlignLeft | Qt::AlignVCenter,
+                       p.fontMetrics().elidedText(item.name, Qt::ElideRight, nameRect.width()));
+        }
         BrushPanelIcons::paint(&p, item.tool, QRectF(rect.right() - 12, rect.top() + 2, 10, 10),
                                pal.color(QPalette::WindowText).lighter(110));
     } else {
+        int left = rect.left() + 7;
+        if (m_showTips) {
+            const int side = rect.height() - 4;
+            drawThumb(m_tipProvider, QRect(rect.left() + 4, rect.top() + 2, side, side));
+            left = rect.left() + side + 10;
+        }
+        QString name = item.name;
+        if (m_showInfo && m_infoProvider) {
+            name += QStringLiteral("  ") + m_infoProvider(item);
+        }
         p.setPen(pal.color(QPalette::WindowText));
-        const QRect nameRect(rect.left() + 7, rect.top(), rect.width() - 26, rect.height());
+        const QRect nameRect(left, rect.top(), rect.right() - 19 - left, rect.height());
         p.drawText(nameRect, Qt::AlignLeft | Qt::AlignVCenter,
-                   p.fontMetrics().elidedText(item.name, Qt::ElideRight, nameRect.width()));
+                   p.fontMetrics().elidedText(name, Qt::ElideRight, nameRect.width()));
         BrushPanelIcons::paint(&p, item.tool, QRectF(rect.right() - 15, rect.center().y() - 5, 10, 10),
                                pal.color(QPalette::WindowText).lighter(110));
     }
@@ -411,6 +497,13 @@ void BrushGroupView::mousePressEvent(QMouseEvent *event)
         return;
     }
     if (hit.item >= 0) {
+        hideHoverPreview();
+        if (event->modifiers() & Qt::AltModifier) {
+            // Alt-click deletes the brush, as in the classic panel
+            m_pressItem = -1;
+            Q_EMIT brushDeleteRequested(m_content.items[hit.item].resourceId);
+            return;
+        }
         m_currentGroup = hit.group;
         Q_EMIT brushActivated(m_content.items[hit.item].resourceId);
     }
@@ -418,7 +511,17 @@ void BrushGroupView::mousePressEvent(QMouseEvent *event)
 
 void BrushGroupView::mouseMoveEvent(QMouseEvent *event)
 {
-    if (!(event->buttons() & Qt::LeftButton) || m_pressItem < 0) return;
+    if (!(event->buttons() & Qt::LeftButton)) {
+        const Hit hit = hitAt(event->pos());
+        if (hit.item != m_hoverItem) {
+            hideHoverPreview();
+            m_hoverItem = hit.item;
+            if (m_hoverItem >= 0) m_hoverTimer->start();
+        }
+        m_hoverPos = event->pos();
+        return;
+    }
+    if (m_pressItem < 0) return;
     if ((event->pos() - m_pressPos).manhattanLength() < QApplication::startDragDistance()) return;
 
     QMimeData *mime = new QMimeData();

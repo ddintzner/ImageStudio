@@ -122,6 +122,10 @@ public:
     /// ImageStudio: right-click in the canvas with a painting tool opens the
     /// brush picker at the pointer
     void showPresetPickerAt(const QPoint &globalPos);
+    /// Brush Settings > Copy Texture To Other Tools: the texture of the
+    /// current brush goes to the brushes the other painting tools keep;
+    /// returns how many tools got it
+    int copyTextureToOtherTools();
 
 public Q_SLOTS:
 

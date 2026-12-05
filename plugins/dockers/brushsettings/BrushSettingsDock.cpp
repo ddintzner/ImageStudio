@@ -9,6 +9,8 @@
 #include <QBuffer>
 #include <QInputDialog>
 #include <QMenu>
+#include <kis_paintop_box.h>
+#include <KisViewManager.h>
 #include <QVBoxLayout>
 #include <QWidgetAction>
 
@@ -104,6 +106,29 @@ BrushSettingsDock::BrushSettingsDock()
     connect(m_panel, &BrushSettingsPanel::smoothingToggled, this, &BrushSettingsDock::slotSmoothingToggled);
 
     m_panel->setAvailable(false, i18n("Open an image to edit the brush."));
+
+    // the panel menu, as in the classic editor's Brush Settings panel
+    QMenu *menu = new QMenu(this);
+    menu->addAction(i18n("Clear Brush Controls"), this, [this]() {
+        if (!m_hasModel) return;
+        QVariantMap model = m_panel->model();
+        for (int s = M::ShapeDynamics; s <= M::BuildUp; s++) {
+            const QString key = M::sectionKey(M::Section(s));
+            if (!key.isEmpty()) model[key] = false;
+        }
+        m_panel->setModel(model);
+        applyModel(model);
+    });
+    menu->addAction(i18n("Reset All Locked Settings"), this, [this]() { m_panel->unlockAllSections(); });
+    menu->addAction(i18n("Copy Texture To Other Tools"), this, [this]() {
+        if (!m_viewManager || !m_viewManager->paintOpBox()) return;
+        const int count = m_viewManager->paintOpBox()->copyTextureToOtherTools();
+        m_viewManager->showFloatingMessage(count > 0 ? i18np("Texture copied to 1 other tool", "Texture copied to %1 other tools", count)
+                                                     : i18n("No other painting tool has its own brush yet"), QIcon());
+    });
+    menu->addSeparator();
+    menu->addAction(i18n("New Brush Preset..."), this, &BrushSettingsDock::slotNewBrush);
+    setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(menu));
 }
 
 BrushSettingsDock::~BrushSettingsDock()

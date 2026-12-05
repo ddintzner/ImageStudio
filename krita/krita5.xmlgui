@@ -138,7 +138,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="is_planned_auto_align_layers"/>
       <Action name="is_planned_auto_blend_layers"/>
       <Separator/>
-      <Action name="is_planned_define_brush"/>
+      <Action name="is_define_brush_preset"/>
       <Action name="is_planned_define_pattern"/>
       <Action name="is_planned_define_custom_shape"/>
       <Separator/>

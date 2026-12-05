@@ -8,6 +8,7 @@
 #define BRUSHES_DOCK_H
 
 #include <QDockWidget>
+#include <KisAbrWriter.h>
 #include <QHash>
 #include <QPointer>
 
@@ -64,6 +65,8 @@ private Q_SLOTS:
     void slotBrushDropped(int resourceId, int fromGroup, int toGroup);
     void slotNewGroup();
     void slotRestoreDefaultBrushes();
+    /// Edit > Define Brush Preset: the selected pixels become a brush tip
+    void slotDefineBrushPreset();
     void slotNewBrush();
     void slotDeleteCurrent();
     void slotRenameBrush(int resourceId);
@@ -88,6 +91,12 @@ private:
     static QStringList extrasGroupUrls();
     static QStringList defaultBrushFiles();
     QHash<QString, QString> m_tagPathForKey;
+    void applyViewOptions();
+    QString presetInfo(int resourceId);
+    QHash<int, QString> m_infoCache;
+    /// the whole group, one brush (@p resourceId), or the current brush
+    void exportBrushes(int group, int resourceId = -1);
+    static bool abrBrushFor(KisPaintOpPresetSP preset, KisAbrWriter::Brush *out);
     void buildMenu();
     void updateRecent();
     void saveViewState() const;

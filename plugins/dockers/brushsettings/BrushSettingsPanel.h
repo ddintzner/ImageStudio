@@ -57,6 +57,8 @@ public:
     void setAvailable(bool available, const QString &reason = QString());
 
     bool isSectionLocked(Section section) const;
+    /// the panel menu's Reset All Locked Settings
+    void unlockAllSections();
 
     /// where the stroke preview goes
     QVBoxLayout *previewLayout() const;

@@ -2430,3 +2430,37 @@ void KisPaintopBox::setHistorySourceToCurrentState()
     image->unlock();
     m_viewManager->showFloatingMessage(i18n("The History Brush now paints back to the image as it is now"), QIcon());
 }
+
+int KisPaintopBox::copyTextureToOtherTools()
+{
+    KisPaintOpPresetSP current = m_resourceProvider->currentPreset();
+    if (!current || !current->settings()) return 0;
+    if (!m_memoryToolId.isEmpty() && m_stampTool.isEmpty()) {
+        saveToolMemory(m_memoryToolId);
+    }
+
+    // the texture keys of the pixel engine
+    QMap<QString, QVariant> texture;
+    const KisPropertiesConfigurationSP settings = current->settings();
+    Q_FOREACH (const QString &key, settings->getPropertiesKeys()) {
+        if (key.startsWith(QLatin1String("Texture/")) || key == QLatin1String("PressureTexture/Strength/")
+                || key.startsWith(QLatin1String("Texture/Strength/"))) {
+            texture.insert(key, settings->getProperty(key));
+        }
+    }
+    if (texture.isEmpty()) return 0;
+
+    int count = 0;
+    for (auto it = m_toolMemory.begin(); it != m_toolMemory.end(); ++it) {
+        if (it.key() == m_memoryToolId) continue;
+        KisPaintOpPresetSP preset = it.value().preset;
+        if (!preset || preset == current || !preset->settings()) continue;
+        if (preset->paintOp().id() != current->paintOp().id()) continue;
+        for (auto t = texture.constBegin(); t != texture.constEnd(); ++t) {
+            preset->settings()->setProperty(t.key(), t.value());
+        }
+        preset->setDirty(true);
+        count++;
+    }
+    return count;
+}
