@@ -33,6 +33,7 @@
 #include <KoCompositeOpRegistry.h>
 #include <KoToolManager.h>
 #include <KSharedConfig>
+#include <KisHistorySnapshot.h>
 #include <KConfigGroup>
 #include <KoColorSpaceRegistry.h>
 
@@ -99,6 +100,15 @@ namespace {
 // ImageStudio stamp tools (plugins/tools/basictools/kis_tool_brush.h)
 const QString CloneStampToolId = QStringLiteral("ImageStudioCloneStampTool");
 const QString PatternStampToolId = QStringLiteral("ImageStudioPatternStampTool");
+const QString HistoryBrushToolId = QStringLiteral("ImageStudioHistoryBrushTool");
+const QString EraserToolId = QStringLiteral("ImageStudioEraserTool");
+const QString PencilToolId = QStringLiteral("ImageStudioPencilTool");
+const QString MixerToolId = QStringLiteral("ImageStudioMixerBrushTool");
+const QString ColorReplacementToolId = QStringLiteral("ImageStudioColorReplacementTool");
+const QString EraserHistoryKey = QStringLiteral("eraser:history");
+const QString EraserPencilKey = QStringLiteral("eraser:pencil");
+const QString EraserBlockKey = QStringLiteral("eraser:block");
+const QString HistorySourceKey = QStringLiteral("ImageStudio/HistorySource");
 }
 
 KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const char *name)
@@ -685,6 +695,9 @@ void KisPaintopBox::resourceSelected(KoResourceSP resource)
     // preset picked for the Clone Stamp is used as it is.
     if (!m_stampTool.isEmpty() && preset && preset->valid()) {
         const bool isClonePreset = preset->paintOp().id() == QLatin1String("duplicate");
+        if (m_stampTool == EraserBlockKey) {
+            return;   // the block eraser has no brush to pick
+        }
         if (!(m_stampTool == CloneStampToolId && isClonePreset)) {
             setStampToolTip(preset);
             return;
@@ -1357,7 +1370,9 @@ void KisPaintopBox::slotToolChanged(KoCanvasController* canvas)
     // remember the brush of the painting tool we are leaving before the
     // stamp tools or the next tool change anything
     if (m_memoryToolId != id) {
-        if (isToolMemoryTool(m_memoryToolId)) {
+        // a tool painting with a special brush (Eraser in Block mode, ...)
+        // keeps the values it had with its own brush
+        if (isToolMemoryTool(m_memoryToolId) && m_stampTool.isEmpty()) {
             saveToolMemory(m_memoryToolId);
         }
         m_memoryToolId = isToolMemoryTool(id) ? id : QString();
@@ -1365,9 +1380,10 @@ void KisPaintopBox::slotToolChanged(KoCanvasController* canvas)
 
     applyStampTool(id);
 
-    if (!m_memoryToolId.isEmpty()) {
+    if (!m_memoryToolId.isEmpty() && m_stampTool.isEmpty()) {
         restoreToolMemory(m_memoryToolId);
     }
+    syncToolOptions(id);
 
     setSliderValue("opacity", m_resourceProvider->opacity());
 
@@ -1741,6 +1757,20 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     m_cmbCompositeOp->setFixedHeight(KisOptionsBar::ControlHeight - 2);
     m_cmbCompositeOp->setMinimumWidth(150);
     layout->addWidget(m_cmbCompositeOp);
+    // the Eraser's Mode is the kind of eraser, not a blending mode
+    m_obEraserMode = new QComboBox(this);
+    m_obEraserMode->addItem(i18n("Brush"));
+    m_obEraserMode->addItem(i18n("Pencil"));
+    m_obEraserMode->addItem(i18n("Block"));
+    m_obEraserMode->setFixedHeight(KisOptionsBar::ControlHeight - 2);
+    m_obEraserMode->setMinimumWidth(90);
+    connect(m_obEraserMode, qOverload<int>(&QComboBox::activated), this, [this](int index) {
+        KisConfig cfg(false);
+        cfg.writeEntry("ImageStudioEraserMode", index);
+        refreshStampTool();
+    });
+    layout->addWidget(m_obEraserMode);
+    m_obEraserMode->hide();
     separator();
 
     m_obOpacity = new KisOptionsBarField(i18n("Opacity:"), QStringLiteral("%"), this);
@@ -1853,11 +1883,57 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
         m_obPatternGroup->hide();
     }
 
+    // Pencil: Auto Erase
+    {
+        m_obPencilGroup = new QWidget(this);
+        QHBoxLayout *l = new QHBoxLayout(m_obPencilGroup);
+        l->setContentsMargins(0, 0, 0, 0);
+        m_obAutoErase = new QCheckBox(i18n("Auto Erase"), m_obPencilGroup);
+        m_obAutoErase->setToolTip(i18n("A stroke that starts on the foreground color paints with the background color"));
+        connect(m_obAutoErase, &QCheckBox::toggled, this, [](bool on) {
+            KisConfig cfg(false);
+            cfg.writeEntry("ImageStudioPencilAutoErase", on);
+        });
+        l->addWidget(m_obAutoErase);
+        layout->addWidget(m_obPencilGroup);
+        m_obPencilGroup->hide();
+    }
+
+    // History Brush and Erase to History: the source state
+    {
+        m_obHistoryGroup = new QWidget(this);
+        QHBoxLayout *l = new QHBoxLayout(m_obHistoryGroup);
+        l->setContentsMargins(0, 0, 0, 0);
+        QToolButton *setSource = new QToolButton(m_obHistoryGroup);
+        setSource->setText(i18n("Set Source to Current State"));
+        setSource->setToolTip(i18n("Paint back to the image as it is now, instead of as it was when it was opened"));
+        setSource->setAutoRaise(true);
+        connect(setSource, &QToolButton::clicked, this, &KisPaintopBox::setHistorySourceToCurrentState);
+        l->addWidget(setSource);
+        layout->addWidget(m_obHistoryGroup);
+        m_obHistoryGroup->hide();
+    }
+
     m_obSmoothing = new KisOptionsBarField(i18n("Smoothing:"), QStringLiteral("%"), this);
     m_obSmoothing->setRange(0, 100);
     m_obSmoothing->onValueChanged = [this](qreal v) { setSmoothingPercent(v); };
     layout->addWidget(m_obSmoothing);
     m_obBrushOnly << m_obSmoothing;
+    {
+        m_obEraserGroup = new QWidget(this);
+        QHBoxLayout *l = new QHBoxLayout(m_obEraserGroup);
+        l->setContentsMargins(0, 0, 0, 0);
+        m_obEraseToHistory = new QCheckBox(i18n("Erase to History"), m_obEraserGroup);
+        m_obEraseToHistory->setToolTip(i18n("Paint the layer back to the history source instead of erasing to transparency"));
+        connect(m_obEraseToHistory, &QCheckBox::toggled, this, [this](bool on) {
+            KisConfig cfg(false);
+            cfg.writeEntry("ImageStudioEraseToHistory", on);
+            refreshStampTool();
+        });
+        l->addWidget(m_obEraseToHistory);
+        layout->addWidget(m_obEraserGroup);
+        m_obEraserGroup->hide();
+    }
     {
         QToolButton *gear = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_settings"), i18n("Set more options for painting"));
         gear->setPopupMode(QToolButton::InstantPopup);
@@ -1994,8 +2070,74 @@ void KisPaintopBox::syncOptionsBar()
 // ---------------------------------------------------------------------------
 // ImageStudio Clone Stamp and Pattern Stamp tools
 
+QString KisPaintopBox::stampKeyFor(const QString &toolId)
+{
+    if (toolId == CloneStampToolId || toolId == PatternStampToolId || toolId == HistoryBrushToolId) {
+        return toolId;
+    }
+    if (toolId == EraserToolId) {
+        KisConfig cfg(true);
+        if (cfg.readEntry("ImageStudioEraseToHistory", false)) return EraserHistoryKey;
+        const int mode = cfg.readEntry("ImageStudioEraserMode", 0);
+        if (mode == 1) return EraserPencilKey;
+        if (mode == 2) return EraserBlockKey;
+    }
+    return QString();
+}
+
+bool KisPaintopBox::isStampPreset(KisPaintOpPresetSP preset) const
+{
+    return preset && (preset == m_patternStampPreset || preset == m_historyPreset
+                      || preset == m_eraserPencilPreset || preset == m_eraserBlockPreset);
+}
+
+void KisPaintopBox::refreshStampTool()
+{
+    const QString id = KoToolManager::instance()->activeToolId();
+    if (id == EraserToolId) {
+        // Erase to History paints the snapshot back; the other modes erase
+        m_resourceProvider->setEraserMode(stampKeyFor(id) != EraserHistoryKey);
+    }
+    applyStampTool(id);
+    if (m_stampTool.isEmpty() && !m_memoryToolId.isEmpty()) {
+        restoreToolMemory(m_memoryToolId);
+    }
+    syncToolOptions(id);
+}
+
 KisPaintOpPresetSP KisPaintopBox::stampPreset(const QString &toolId)
 {
+    if (toolId == HistoryBrushToolId || toolId == EraserHistoryKey) {
+        if (!m_historyPreset) {
+            const KoID clone(QStringLiteral("duplicate"));
+            if (!KisPaintOpRegistry::instance()->get(clone.id())) return KisPaintOpPresetSP();
+            m_historyPreset = defaultPreset(clone);
+            m_historyPreset->setName(i18n("History Brush"));
+            m_historyPreset->settings()->setProperty(HistorySourceKey, true);
+            m_historyPreset->settings()->setProperty(CloneFromAllLayersKey, false);
+        }
+        return m_historyPreset;
+    }
+    if (toolId == EraserPencilKey || toolId == EraserBlockKey) {
+        KisPaintOpPresetSP &preset = toolId == EraserPencilKey ? m_eraserPencilPreset : m_eraserBlockPreset;
+        if (!preset) {
+            const KoID pixel(QStringLiteral("paintbrush"));
+            if (!KisPaintOpRegistry::instance()->get(pixel.id())) return KisPaintOpPresetSP();
+            preset = defaultPreset(pixel);
+            const bool block = toolId == EraserBlockKey;
+            preset->setName(block ? i18n("Block Eraser") : i18n("Pencil Eraser"));
+            const qreal size = qMax(1.0, m_toolMemory.value(EraserToolId).size > 0 ? m_toolMemory.value(EraserToolId).size : 13.0);
+            // hard and aliased, like the classic Pencil; Block is a square
+            preset->settings()->setProperty(QStringLiteral("brush_definition"), QString(
+                "<Brush useAutoSpacing=\"0\" angle=\"0\" spacing=\"0.1\" density=\"1\" BrushVersion=\"2\" "
+                "type=\"auto_brush\" randomness=\"0\" autoSpacingCoeff=\"1\"> <MaskGenerator spikes=\"2\" "
+                "hfade=\"1\" ratio=\"1\" diameter=\"%1\" id=\"default\" type=\"%2\" antialiasEdges=\"0\" vfade=\"1\"/> </Brush>")
+                .arg(block ? 16.0 : size).arg(block ? QStringLiteral("rect") : QStringLiteral("circle")));
+            preset->settings()->setProperty(QStringLiteral("PressureSize"), false);
+            preset->settings()->setProperty(QStringLiteral("OpacityUseCurve"), false);
+        }
+        return preset;
+    }
     if (toolId == CloneStampToolId) {
         const KoID clone(QStringLiteral("duplicate"));
         if (!KisPaintOpRegistry::instance()->get(clone.id())) return KisPaintOpPresetSP();
@@ -2037,8 +2179,8 @@ void KisPaintopBox::showPresetPickerAt(const QPoint &globalPos)
 
 void KisPaintopBox::applyStampTool(const QString &toolId)
 {
-    const bool isStamp = toolId == CloneStampToolId || toolId == PatternStampToolId;
-    const QString newStamp = isStamp ? toolId : QString();
+    const QString newStamp = stampKeyFor(toolId);
+    const bool isStamp = !newStamp.isEmpty();
     if (newStamp == m_stampTool) return;
 
     if (m_stampTool.isEmpty()) {
@@ -2055,7 +2197,7 @@ void KisPaintopBox::applyStampTool(const QString &toolId)
         // the pattern stamp's brush must not become the pixel engine's
         // remembered preset for the Brush tool
         for (auto it = m_paintOpPresetMap.begin(); it != m_paintOpPresetMap.end();) {
-            if (m_patternStampPreset && it.value() == m_patternStampPreset) {
+            if (isStampPreset(it.value())) {
                 it = m_paintOpPresetMap.erase(it);
             } else {
                 ++it;
@@ -2211,6 +2353,18 @@ bool KisPaintopBox::restoreToolMemory(const QString &toolId)
             if (!m.preset) return false;
             m.presetName = m.preset->name();
             m.size = m.preset->settings() ? m.preset->settings()->paintOpSize() : 0.0;
+        } else if (toolId == PencilToolId || toolId == MixerToolId || toolId == ColorReplacementToolId) {
+            // a fresh Pencil starts hard and aliased, a fresh Mixer Brush
+            // with a wet paint brush, a fresh Color Replacement in Color mode
+            const QString start = toolId == PencilToolId ? QStringLiteral("u) Pixel Art")
+                                : toolId == MixerToolId ? QStringLiteral("Wet Paint")
+                                : QStringLiteral("Hard Round");
+            m.preset = rserver->resource("", "", start);
+            if (!m.preset) m.preset = m_resourceProvider->currentPreset();
+            if (!m.preset) return false;
+            m.presetName = m.preset->name();
+            m.size = m.preset->settings() ? m.preset->settings()->paintOpSize() : 0.0;
+            if (toolId == ColorReplacementToolId) m.compositeOp = COMPOSITE_COLOR;
         } else {
             // never used: start from the current brush and remember it
             return false;
@@ -2241,4 +2395,38 @@ bool KisPaintopBox::restoreToolMemory(const QString &toolId)
 
     syncOptionsBar();
     return true;
+}
+
+void KisPaintopBox::syncToolOptions(const QString &toolId)
+{
+    if (!m_obEraserMode) return;
+    const bool eraser = toolId == EraserToolId;
+    KisConfig cfg(true);
+
+    m_cmbCompositeOp->setVisible(!eraser);
+    m_obEraserMode->setVisible(eraser);
+    m_obEraserGroup->setVisible(eraser);
+    m_obPencilGroup->setVisible(toolId == PencilToolId);
+    m_obHistoryGroup->setVisible(toolId == HistoryBrushToolId || m_stampTool == EraserHistoryKey);
+    if (eraser) {
+        KisSignalsBlocker b(m_obEraserMode, m_obEraseToHistory);
+        const bool history = cfg.readEntry("ImageStudioEraseToHistory", false);
+        m_obEraserMode->setCurrentIndex(qBound(0, cfg.readEntry("ImageStudioEraserMode", 0), 2));
+        m_obEraserMode->setEnabled(!history);
+        m_obEraseToHistory->setChecked(history);
+    }
+    if (toolId == PencilToolId) {
+        KisSignalsBlocker b(m_obAutoErase);
+        m_obAutoErase->setChecked(cfg.readEntry("ImageStudioPencilAutoErase", false));
+    }
+}
+
+void KisPaintopBox::setHistorySourceToCurrentState()
+{
+    KisImageSP image = m_viewManager->image();
+    if (!image) return;
+    image->barrierLock(true);
+    KisHistorySnapshot::capture(image);
+    image->unlock();
+    m_viewManager->showFloatingMessage(i18n("The History Brush now paints back to the image as it is now"), QIcon());
 }

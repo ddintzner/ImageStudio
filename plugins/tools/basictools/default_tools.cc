@@ -29,6 +29,7 @@
 #include "kis_tool_move.h"
 #include "kis_tool_pencil.h"
 #include "kis_tool_pan.h"
+#include "KisToolMagicEraser.h"
 
 K_PLUGIN_FACTORY_WITH_JSON(DefaultToolsFactory, "kritadefaulttools.json", registerPlugin<DefaultTools>();)
 
@@ -40,6 +41,11 @@ DefaultTools::DefaultTools(QObject *parent, const QVariantList &)
     KoToolRegistry::instance()->add(new KisToolGradientFactory());
     KoToolRegistry::instance()->add(new KisToolBrushFactory());
     KoToolRegistry::instance()->add(new KisToolEraserFactory());
+    KoToolRegistry::instance()->add(new KisToolPencilPaintFactory());
+    KoToolRegistry::instance()->add(new KisToolHistoryBrushFactory());
+    KoToolRegistry::instance()->add(new KisToolMixerBrushFactory());
+    KoToolRegistry::instance()->add(new KisToolColorReplacementFactory());
+    KoToolRegistry::instance()->add(new KisToolMagicEraserFactory());
     KoToolRegistry::instance()->add(new KisToolCloneStampFactory());
     KoToolRegistry::instance()->add(new KisToolPatternStampFactory());
     KoToolRegistry::instance()->add(new KisToolColorSamplerFactory());

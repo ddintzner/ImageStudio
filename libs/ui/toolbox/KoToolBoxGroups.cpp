@@ -38,6 +38,11 @@ const QString BRUSH = QStringLiteral("KritaShape/KisToolBrush");
 const QString DYNA = QStringLiteral("KritaShape/KisToolDyna");
 const QString MULTI = QStringLiteral("KritaShape/KisToolMultiBrush");
 const QString ERASER = QStringLiteral("ImageStudioEraserTool");
+const QString MAGIC_ERASER = QStringLiteral("ImageStudioMagicEraserTool");
+const QString PENCIL = QStringLiteral("ImageStudioPencilTool");
+const QString COLOR_REPLACE = QStringLiteral("ImageStudioColorReplacementTool");
+const QString MIXER = QStringLiteral("ImageStudioMixerBrushTool");
+const QString HISTORY_BRUSH = QStringLiteral("ImageStudioHistoryBrushTool");
 const QString CLONE_STAMP = QStringLiteral("ImageStudioCloneStampTool");
 const QString PATTERN_STAMP = QStringLiteral("ImageStudioPatternStampTool");
 const QString GRADIENT = QStringLiteral("KritaFill/KisToolGradient");
@@ -71,8 +76,9 @@ const QChar TOOL_SEP(',');
 // the new tools show up in their groups. 2: single row/column marquee and
 // the anchor point tools. 3: the Eraser tool. 4: Assistant and Reference
 // Images as two buttons so their block fills a two-column row. 5: Clone
-// Stamp. 6: Free Transform leaves the Move group.
-const int LAYOUT_VERSION = 6;
+// Stamp. 6: Free Transform leaves the Move group. 7: Pencil, Color
+// Replacement, Mixer Brush, History Brush and Magic Eraser.
+const int LAYOUT_VERSION = 7;
 }
 
 const QList<Family> &families()
@@ -89,9 +95,10 @@ const QList<Family> &families()
         {"crop",       i18n("Crop Tools"),             'C', {CROP}},
         {"eyedropper", i18n("Eyedropper Tools"),       'I', {SAMPLER, MEASURE}},
         {"healing",    i18n("Healing Tools"),          'J', {HEAL}},
-        {"brush",      i18n("Brush Tools"),            'B', {BRUSH, DYNA, MULTI}},
+        {"brush",      i18n("Brush Tools"),            'B', {BRUSH, PENCIL, COLOR_REPLACE, MIXER, DYNA, MULTI}},
         {"stamp",      i18n("Stamp Tools"),            'S', {CLONE_STAMP, PATTERN_STAMP}},
-        {"eraser",     i18n("Eraser Tools"),           'E', {ERASER}},
+        {"history",    i18n("History Brush Tools"),    'Y', {HISTORY_BRUSH}},
+        {"eraser",     i18n("Eraser Tools"),           'E', {ERASER, MAGIC_ERASER}},
         {"gradient",   i18n("Gradient and Fill Tools"),'G', {GRADIENT, FILL, ENCLOSE, COLORIZE}},
         {"pen",        i18n("Pen Tools"),              'P', {PEN, FREEFORM_PEN, CALLIGRAPHY}},
         {"type",       i18n("Type Tools"),             'T', {TEXT}},
@@ -125,6 +132,11 @@ QString displayName(const QString &toolId)
         {CLONE_STAMP,   i18n("Clone Stamp Tool")},
         {PATTERN_STAMP, i18n("Pattern Stamp Tool")},
         {ERASER,        i18n("Eraser Tool")},
+        {MAGIC_ERASER,  i18n("Magic Eraser Tool")},
+        {PENCIL,        i18n("Pencil Tool")},
+        {COLOR_REPLACE, i18n("Color Replacement Tool")},
+        {MIXER,         i18n("Mixer Brush Tool")},
+        {HISTORY_BRUSH, i18n("History Brush Tool")},
         {GRADIENT,      i18n("Gradient Tool")},
         {FILL,          i18n("Paint Bucket Tool")},
         {PEN,           i18n("Pen Tool")},
@@ -192,9 +204,10 @@ Layout defaultLayout()
          {SAMPLER, MEASURE}},
         // painting and retouching
         {{HEAL},
-         {BRUSH, DYNA, MULTI},
+         {BRUSH, PENCIL, COLOR_REPLACE, MIXER, DYNA, MULTI},
          {CLONE_STAMP, PATTERN_STAMP},
-         {ERASER},
+         {HISTORY_BRUSH},
+         {ERASER, MAGIC_ERASER},
          {GRADIENT, FILL, ENCLOSE, COLORIZE}},
         // vectors and type
         {{PEN, FREEFORM_PEN, CALLIGRAPHY, ADD_ANCHOR, DELETE_ANCHOR, CONVERT_POINT, KNIFE},

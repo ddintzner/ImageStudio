@@ -11,6 +11,9 @@
 
 #include "KisPart.h"
 
+#include <KisHistorySnapshot.h>
+#include <kis_image.h>
+
 #include <config-mlt.h>
 
 #include "KoProgressProxy.h"
@@ -311,6 +314,15 @@ void KisPart::addView(KisView *view)
 
     if (!d->views.contains(view)) {
         d->views.append(view);
+    }
+
+    // ImageStudio: the History Brush paints back the state the document had
+    // when it was opened, so that state is kept from the first view on
+    KisImageSP image = view->image();
+    if (image && !KisHistorySnapshot::has(image.data())) {
+        image->barrierLock(true);
+        KisHistorySnapshot::capture(image);
+        image->unlock();
     }
 
     Q_EMIT sigViewAdded(view);
