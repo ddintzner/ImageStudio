@@ -399,6 +399,23 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
     setCaption(i18n("Layer Style"));
     setButtons(None);
 
+    // ImageStudio: read the effect picked in the Layers panel's fx menu (or
+    // the last page) before anything below selects a row. Building the list
+    // selects a row too, and changePage() saves that row as "current", which
+    // used to overwrite the pick, so the dialog opened on Blending Options
+    // with nothing switched on.
+    int openKind = int(KindBlending);
+    bool enableOnOpen = false;
+    {
+        KisConfig rcfg(true);
+        openKind = qBound(int(KindStyles), rcfg.readEntry("KisDlgLayerStyle::current", int(KindBlending)), int(KindStroke));
+        if (openKind == KindStyles) openKind = KindBlending;
+        enableOnOpen = rcfg.readEntry("KisDlgLayerStyle::enableOnOpen", false);
+        if (enableOnOpen) {
+            KisConfig(false).writeEntry("KisDlgLayerStyle::enableOnOpen", false);
+        }
+    }
+
     // ImageStudio: show the first change on the canvas at once, then at most
     // about four previews a second while a slider is dragged. Krita waited
     // for one second without changes (POSTPONE), so the preview seemed stuck
@@ -523,14 +540,13 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
     // ImageStudio: open on the effect picked in the Layers panel's fx menu
     // (stored as a page number) and switch it on, like the classic editor
     {
-        KisConfig rcfg(true);
-        const int kind = qBound(int(KindStyles), rcfg.readEntry("KisDlgLayerStyle::current", int(KindBlending)), int(KindStroke));
-        selectEffect(kind == KindStyles ? KindBlending : kind, 0);
+        selectEffect(openKind, 0);
 
-        if (rcfg.readEntry("KisDlgLayerStyle::enableOnOpen", false)) {
-            KisConfig(false).writeEntry("KisDlgLayerStyle::enableOnOpen", false);
+        if (enableOnOpen) {
             QListWidgetItem *item = currentEffectItem();
-            if (item && (item->flags() & Qt::ItemIsUserCheckable) && item->checkState() != Qt::Checked) {
+            if (item && item->data(EffectKindRole).toInt() == openKind &&
+                (item->flags() & Qt::ItemIsUserCheckable) && item->checkState() != Qt::Checked) {
+                // switches the effect on in the style (slotEffectItemChanged)
                 item->setCheckState(Qt::Checked);
                 // the caller applies this to the canvas as soon as the dialog
                 // is created, without waiting for the change signal (it
