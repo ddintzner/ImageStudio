@@ -23,6 +23,11 @@ class KisOptionsBarField;
  *   [New][Add][Subtract][Intersect] | Feather: [0 px] | [x] Anti-alias |
  *   Style: [Normal v] Width: [ ] <-> Height: [ ] | [Select and Mask...]
  *
+ * and for the Magic Wand:
+ *
+ *   [modes] | Sample Size: [Point Sample v] Tolerance: [32] [x] Anti-alias
+ *   [x] Contiguous [ ] Sample All Layers | [Select Subject][v] | [Select and Mask...]
+ *
  * Plain Qt (plus the shared options bar fields) so a harness can preview
  * it. KisPaintopBox shows it in place of the painting controls while a
  * selection tool is active and wires it to the tool.
@@ -46,6 +51,10 @@ public:
     /// Style, Width and Height belong to the Rectangular and Elliptical Marquees
     void setStyleVisible(bool visible);
     void setSelectAndMaskAvailable(bool available);
+    /// the Magic Wand's fields: Sample Size, Tolerance, Contiguous,
+    /// Sample All Layers, Select Subject (Feather hides)
+    void setWandVisible(bool visible);
+    void setWandOptions(int sampleSize, int tolerance, bool contiguous, bool sampleAllLayers);
 
     Mode mode() const { return m_mode; }
     Style style() const { return m_style; }
@@ -56,6 +65,10 @@ Q_SIGNALS:
     void antiAliasChanged(bool on);
     void styleChanged(int style, qreal width, qreal height);
     void selectAndMaskRequested();
+    void sampleSizeChanged(int size);
+    void toleranceChanged(int tolerance);
+    void contiguousChanged(bool on);
+    void sampleAllLayersChanged(bool on);
 
 private:
     void updateStyleFields();
@@ -72,6 +85,13 @@ private:
     KisOptionsBarField *m_height;
     QToolButton *m_swap;
     QPushButton *m_selectAndMask;
+    QWidget *m_wandSampleGroup;
+    QComboBox *m_sampleSize;
+    KisOptionsBarField *m_tolerance;
+    QWidget *m_wandChecks;
+    QCheckBox *m_contiguous;
+    QCheckBox *m_sampleAllLayers;
+    QPushButton *m_selectSubject;
     qreal m_ratio[2] {1.0, 1.0};
     qreal m_size[2] {64.0, 64.0};
 };
