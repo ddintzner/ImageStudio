@@ -285,13 +285,33 @@ void BrushesDock::slotRebuild()
         return group;
     };
 
-    QHash<int, QString> tagNamesById;
+    // the classic editor's default groups come first, in its order; the
+    // groups Krita ships go into one Extras group at the end
+    m_tagPathForKey.clear();
+    for (const QString &url : defaultGroupUrls()) {
+        const KisTagSP tag = m_tags->tagForUrl(url);
+        if (tag && tag->id() >= 0 && tag->active()) {
+            groupForPath({tag->name()}, tag);
+            m_tagPathForKey.insert(QStringLiteral("tag:") + tag->name(), tag->name());
+        }
+    }
+    QVector<KisTagSP> extras;
     for (int row = 0; row < m_tags->rowCount(); row++) {
         const KisTagSP tag = m_tags->tagForIndex(m_tags->index(row, 0));
         if (!tag || tag->id() < 0) continue;   // "All" and "All untagged"
+        if (defaultGroupUrls().contains(tag->url())) continue;
+        if (extrasGroupUrls().contains(tag->url())) {
+            extras << tag;
+            continue;
+        }
         QStringList path = tag->name().split('/', Qt::SkipEmptyParts);
         if (path.isEmpty()) path << tag->name();
-        groupForPath(path, tag);
+        const int group = groupForPath(path, tag);
+        m_tagPathForKey.insert(content.groups[group].key, tag->name());
+    }
+    Q_FOREACH (const KisTagSP &tag, extras) {
+        const int group = groupForPath({i18nc("brush group of the extra brushes", "Extras"), tag->name()}, tag);
+        m_tagPathForKey.insert(content.groups[group].key, tag->name());
     }
 
     for (int row = 0; row < m_presets->rowCount(); row++) {
@@ -336,6 +356,27 @@ void BrushesDock::slotRebuild()
         if (!grouped) content.looseItems << itemIndex;
     }
 
+    // keep the classic order inside the default groups; Extras and the
+    // groups of imported .abr files go after the user's own groups
+    const QStringList order = defaultBrushFiles();
+    for (const QString &url : defaultGroupUrls()) {
+        const int group = groupByTagUrl.value(url, -1);
+        if (group < 0) continue;
+        QVector<int> &items = content.groups[group].items;
+        std::stable_sort(items.begin(), items.end(), [&](int a, int b) {
+            auto rank = [&](int item) {
+                const int r = order.indexOf(QStringLiteral("is_") + QString(content.items[item].name).replace(' ', '_') + QStringLiteral(".kpp"));
+                return r < 0 ? order.size() : r;
+            };
+            return rank(a) < rank(b);
+        });
+    }
+    const QString extrasKey = QStringLiteral("tag:") + i18nc("brush group of the extra brushes", "Extras");
+    const int extrasGroup = groupByKey.value(extrasKey, -1);
+    if (extrasGroup >= 0 && content.topGroups.removeAll(extrasGroup)) {
+        content.topGroups << extrasGroup;
+    }
+
     m_panel->groupView()->setContent(content);
     if (m_preset) {
         m_panel->groupView()->setCurrentResource(m_preset->resourceId());
@@ -345,6 +386,90 @@ void BrushesDock::slotRebuild()
         if (m_preset) m_picker->groupView()->setCurrentResource(m_preset->resourceId());
     }
     updateRecent();
+}
+
+QStringList BrushesDock::defaultGroupUrls()
+{
+    // the URLs of the default group tags (krita/data/paintoppresets/*.tag)
+    static const QStringList urls = {
+        QStringLiteral("General Brushes"), QStringLiteral("Dry Media Brushes"),
+        QStringLiteral("Wet Media Brushes"), QStringLiteral("Special Effects Brushes"),
+    };
+    return urls;
+}
+
+QStringList BrushesDock::extrasGroupUrls()
+{
+    // the brush tags Krita ships; shown inside Extras
+    static const QStringList urls = {
+        QStringLiteral("Digital"), QStringLiteral("Erasers"), QStringLiteral("FX"), QStringLiteral("Ink"),
+        QStringLiteral("Paint"), QStringLiteral("Pixel Art"), QStringLiteral("Sketch"), QStringLiteral("Textures"),
+        QString(QChar(0x2605)) + QStringLiteral(" My Favorites"),
+    };
+    return urls;
+}
+
+QStringList BrushesDock::defaultBrushFiles()
+{
+    // tools/imagestudio/make_default_brushes.py writes these, in this order
+    static const QStringList files = {
+        "is_Soft_Round.kpp", "is_Hard_Round.kpp", "is_Soft_Round_Pressure_Size.kpp",
+        "is_Soft_Round_Pressure_Opacity.kpp", "is_Hard_Round_Pressure_Size.kpp", "is_Hard_Round_Pressure_Opacity.kpp",
+        "is_Hard_Pencil.kpp", "is_Soft_Pencil.kpp", "is_Shading_Pencil.kpp", "is_Charcoal_Pencil.kpp",
+        "is_Soft_Charcoal.kpp", "is_Grainy_Chalk.kpp", "is_Soft_Pastel.kpp", "is_Dry_Marker.kpp",
+        "is_Fine_Ink_Pen.kpp", "is_Nib_Pen.kpp", "is_Rough_Brush_Pen.kpp", "is_Watercolor_Wash.kpp",
+        "is_Soft_Watercolor.kpp", "is_Flat_Bristle.kpp", "is_Wet_Paint.kpp", "is_Palette_Knife.kpp",
+        "is_Spray.kpp", "is_Spatter.kpp", "is_Large_Spatter.kpp", "is_Grass.kpp",
+        "is_Scattered_Leaves.kpp", "is_Sparkles.kpp", "is_Bokeh_Dots.kpp", "is_Snow.kpp",
+    };
+    return files;
+}
+
+QString BrushesDock::tagPath(const QString &groupKey) const
+{
+    return m_tagPathForKey.value(groupKey, groupKey.mid(4));
+}
+
+void BrushesDock::slotRestoreDefaultBrushes()
+{
+    if (QMessageBox::question(this, i18n("Restore Default Brushes"),
+                              i18n("Bring back the default brushes and brush groups? "
+                                   "Your own brushes and groups are kept."))
+        != QMessageBox::Yes) {
+        return;
+    }
+
+    // groups that were deleted come back
+    KisTagModel allTags(ResourceType::PaintOpPresets);
+    allTags.setTagFilter(KisTagModel::ShowAllTags);
+    QStringList urls = defaultGroupUrls() + extrasGroupUrls();
+    for (const QString &url : urls) {
+        const KisTagSP tag = allTags.tagForUrl(url);
+        if (tag && !tag->active()) {
+            allTags.setTagActive(tag);
+        }
+    }
+
+    // deleted default brushes come back, each into its group
+    KisResourceModel allPresets(ResourceType::PaintOpPresets);
+    allPresets.setResourceFilter(KisResourceModel::ShowAllResources);
+    KisTagResourceModel tagResources(ResourceType::PaintOpPresets);
+    const QStringList files = defaultBrushFiles();
+    for (int i = 0; i < files.size(); i++) {
+        Q_FOREACH (const KoResourceSP &resource, allPresets.resourcesForFilename(files[i])) {
+            if (!resource) continue;
+            const QModelIndex index = allPresets.indexForResource(resource);
+            if (!resource->active() && index.isValid()) {
+                allPresets.setResourceActive(index, true);
+            }
+            const int groupIndex = i < 6 ? 0 : i < 14 ? 1 : i < 22 ? 2 : 3;
+            const KisTagSP tag = allTags.tagForUrl(defaultGroupUrls()[groupIndex]);
+            if (tag) {
+                tagResources.tagResources(tag, {resource->resourceId()});
+            }
+        }
+    }
+    m_rebuildCompressor->start();
 }
 
 KisPaintOpPresetSP BrushesDock::presetForId(int resourceId) const
@@ -536,7 +661,7 @@ void BrushesDock::slotBrushDropped(int resourceId, int fromGroup, int toGroup)
 
     auto tagOf = [this, &content](int group) -> KisTagSP {
         if (group < 0 || group >= content.groups.size() || !content.groups[group].editable) return KisTagSP();
-        const QString path = content.groups[group].key.mid(4);
+        const QString path = tagPath(content.groups[group].key);
         for (int row = 0; row < m_tags->rowCount(); row++) {
             const KisTagSP tag = m_tags->tagForIndex(m_tags->index(row, 0));
             if (tag && tag->id() >= 0 && tag->name() == path) return tag;
@@ -587,7 +712,7 @@ void BrushesDock::slotNewBrush()
     const int group = m_panel->groupView()->currentGroup();
     const BrushesPanelContent &content = m_panel->groupView()->content();
     if (group >= 0 && group < content.groups.size() && content.groups[group].editable && preset->resourceId() >= 0) {
-        const QString path = content.groups[group].key.mid(4);
+        const QString path = tagPath(content.groups[group].key);
         for (int row = 0; row < m_tags->rowCount(); row++) {
             const KisTagSP tag = m_tags->tagForIndex(m_tags->index(row, 0));
             if (tag && tag->id() >= 0 && tag->name() == path) {
@@ -621,7 +746,7 @@ void BrushesDock::deleteGroup(int group)
 {
     const BrushesPanelContent &content = m_panel->groupView()->content();
     if (group < 0 || group >= content.groups.size() || !content.groups[group].editable) return;
-    const QString path = content.groups[group].key.mid(4);
+    const QString path = tagPath(content.groups[group].key);
     if (QMessageBox::question(this, i18n("Delete Group"),
                               i18n("Delete the group \"%1\"? Its brushes are kept.", content.groups[group].name))
         != QMessageBox::Yes) {
@@ -651,7 +776,7 @@ void BrushesDock::slotRenameGroup(int group)
 {
     const BrushesPanelContent &content = m_panel->groupView()->content();
     if (group < 0 || group >= content.groups.size() || !content.groups[group].editable) return;
-    const QString path = content.groups[group].key.mid(4);
+    const QString path = tagPath(content.groups[group].key);
     bool ok = false;
     const QString name = QInputDialog::getText(this, i18n("Group Name"), i18n("Name:"), QLineEdit::Normal,
                                                content.groups[group].name, &ok).trimmed();
@@ -740,6 +865,7 @@ void BrushesDock::buildMenu()
     });
     m_menu->addSeparator();
     m_menu->addAction(i18n("Import Brushes..."), this, &BrushesDock::slotImportBrushes);
+    m_menu->addAction(i18n("Restore Default Brushes..."), this, &BrushesDock::slotRestoreDefaultBrushes);
 
     // the menu button at the right of the panel's tab strip
     setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(m_menu));

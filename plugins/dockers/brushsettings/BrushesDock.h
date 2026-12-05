@@ -63,6 +63,7 @@ private Q_SLOTS:
     void slotContextMenu(int group, int resourceId, const QPoint &globalPos);
     void slotBrushDropped(int resourceId, int fromGroup, int toGroup);
     void slotNewGroup();
+    void slotRestoreDefaultBrushes();
     void slotNewBrush();
     void slotDeleteCurrent();
     void slotRenameBrush(int resourceId);
@@ -81,6 +82,12 @@ private:
     KisPaintOpPresetSP presetForId(int resourceId) const;
     void deleteBrush(int resourceId);
     void deleteGroup(int group);
+    /// the tag name behind a tag group (Krita's own groups sit inside Extras)
+    QString tagPath(const QString &groupKey) const;
+    static QStringList defaultGroupUrls();
+    static QStringList extrasGroupUrls();
+    static QStringList defaultBrushFiles();
+    QHash<QString, QString> m_tagPathForKey;
     void buildMenu();
     void updateRecent();
     void saveViewState() const;
