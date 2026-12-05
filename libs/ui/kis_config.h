@@ -322,6 +322,16 @@ public:
     void setGuidesLineStyle(quint32 v) const;
     QColor guidesColor(bool defaultValue = false) const;
     void setGuidesColor(const QColor & v) const;
+    static QColor defaultGuidesColor();
+
+    // Color of the temporary snapping/alignment lines ("smart guides")
+    QColor smartGuidesColor(bool defaultValue = false) const;
+    void setSmartGuidesColor(const QColor &v) const;
+    static QColor defaultSmartGuidesColor();
+
+    // Subdivisions per gridline for new documents (Photoshop default 4)
+    int defaultGridSubdivision(bool defaultValue = false) const;
+    void setDefaultGridSubdivision(int v) const;
 
     void loadSnapConfig(KisSnapConfig *config, bool defaultValue = false) const;
     void saveSnapConfig(const KisSnapConfig &config);

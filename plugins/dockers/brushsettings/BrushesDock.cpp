@@ -18,6 +18,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QSlider>
 #include <QStandardPaths>
 #include <QTimer>
@@ -822,6 +823,16 @@ void BrushesDock::setupPicker()
 
     m_picker->installEventFilter(this);
     box->setPresetPicker(m_picker);
+    // the options bar's tip button shows the tip itself, filling the button
+    QPointer<BrushesDock> self(this);
+    box->setPresetTipRenderer([self](KisPaintOpPresetSP preset, const QSize &size) {
+        if (!self || !preset || !preset->settings()) return QImage();
+        KisPaintOpPresetSP fitted = preset->clone().dynamicCast<KisPaintOpPreset>();
+        KisPaintOpSettingsSP settings = fitted->settings();
+        settings->setPaintOpSize(qMin(size.width(), size.height()) * 0.86);
+        fitted->setSettings(settings);
+        return self->m_renderer.renderTip(fitted, size);
+    });
 
     slotRebuild();
     if (m_preset) {

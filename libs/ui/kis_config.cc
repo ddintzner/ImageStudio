@@ -630,7 +630,8 @@ void KisConfig::setUseEraserBrushOpacity(bool value)
 
 QPoint KisConfig::getDefaultGridSpacing(bool defaultValue) const
 {
-    return (defaultValue ? QPoint(16, 16) : m_cfg.readEntry("defaultGridSpacing", QPoint(16, 16)));
+    // Photoshop: a gridline every 100 px with 4 subdivisions, so 25 px cells.
+    return (defaultValue ? QPoint(25, 25) : m_cfg.readEntry("defaultGridSpacing", QPoint(25, 25)));
 }
 
 void KisConfig::setDefaultGridSpacing(QPoint gridSpacing)
@@ -1127,9 +1128,10 @@ void KisConfig::setGridMainStyle(quint32 v) const
 
 quint32 KisConfig::getGridSubdivisionStyle(bool defaultValue) const
 {
-    quint32 v = m_cfg.readEntry("gridsubdivisionstyle", 1);
+    // Photoshop has one Style for the whole grid; subdivisions follow it.
+    quint32 v = m_cfg.readEntry("gridsubdivisionstyle", 0);
     if (v > 2) v = 2;
-    return (defaultValue ? 1 : v);
+    return (defaultValue ? 0 : v);
 }
 
 void KisConfig::setGridSubdivisionStyle(quint32 v) const
@@ -1149,10 +1151,17 @@ void KisConfig::setGridIsoVerticalStyle(quint32 v) const
     m_cfg.writeEntry("gridisoverticalstyle", v);
 }
 
+// Photoshop draws the grid in a neutral gray, solid lines. Values still equal
+// to the gray Krita used to ship are treated as "never changed" and follow the
+// new default.
+static const QColor s_gridDefaultColor(136, 136, 136);
+
 QColor KisConfig::getGridMainColor(bool defaultValue) const
 {
-    QColor col(99, 99, 99);
-    return (defaultValue ? col : m_cfg.readEntry("gridmaincolor", col));
+    const QColor col = s_gridDefaultColor;
+    if (defaultValue) return col;
+    const QColor stored = m_cfg.readEntry("gridmaincolor", col);
+    return stored == QColor(99, 99, 99) ? col : stored;
 }
 
 void KisConfig::setGridMainColor(const QColor & v) const
@@ -1162,8 +1171,12 @@ void KisConfig::setGridMainColor(const QColor & v) const
 
 QColor KisConfig::getGridSubdivisionColor(bool defaultValue) const
 {
-    QColor col(150, 150, 150);
-    return (defaultValue ? col : m_cfg.readEntry("gridsubdivisioncolor", col));
+    // Subdivision lines use the grid color, drawn fainter, as in Photoshop.
+    QColor col = s_gridDefaultColor;
+    col.setAlpha(110);
+    if (defaultValue) return col;
+    const QColor stored = m_cfg.readEntry("gridsubdivisioncolor", col);
+    return stored == QColor(150, 150, 150) ? col : stored;
 }
 
 void KisConfig::setGridSubdivisionColor(const QColor & v) const
@@ -1229,8 +1242,45 @@ void KisConfig::setGuidesLineStyle(quint32 v) const
 
 QColor KisConfig::guidesColor(bool defaultValue) const
 {
-    QColor col(99, 99, 99);
-    return (defaultValue ? col : m_cfg.readEntry("guidesColor", col));
+    // Photoshop's default guide color is Cyan. A stored value equal to the gray
+    // Krita used to ship was never chosen by the user, so it follows the new
+    // default too.
+    const QColor col = defaultGuidesColor();
+    if (defaultValue) return col;
+    const QColor stored = m_cfg.readEntry("guidesColor", col);
+    return stored == QColor(99, 99, 99) ? col : stored;
+}
+
+QColor KisConfig::defaultGuidesColor()
+{
+    return QColor(74, 255, 255);
+}
+
+QColor KisConfig::smartGuidesColor(bool defaultValue) const
+{
+    const QColor col = defaultSmartGuidesColor();
+    return (defaultValue ? col : m_cfg.readEntry("smartGuidesColor", col));
+}
+
+void KisConfig::setSmartGuidesColor(const QColor &v) const
+{
+    m_cfg.writeEntry("smartGuidesColor", v);
+}
+
+QColor KisConfig::defaultSmartGuidesColor()
+{
+    return QColor(255, 0, 255);
+}
+
+int KisConfig::defaultGridSubdivision(bool defaultValue) const
+{
+    const int def = 4;
+    return defaultValue ? def : qBound(1, m_cfg.readEntry("defaultGridSubdivision", def), 100);
+}
+
+void KisConfig::setDefaultGridSubdivision(int v) const
+{
+    m_cfg.writeEntry("defaultGridSubdivision", v);
 }
 
 void KisConfig::setGuidesColor(const QColor & v) const

@@ -34,6 +34,7 @@
 #include <kis_default_bounds.h>
 #include <kis_icon_utils.h>
 #include <kis_image.h>
+#include <kis_node_view_color_scheme.h>
 #include <kis_painter.h>
 #include <kis_pixel_selection.h>
 #include <kis_selection.h>
@@ -49,12 +50,21 @@ constexpr int ROW_GAP = 2;
 constexpr int MARGIN = 8;
 constexpr int THUMB_LEFT = 12;
 constexpr int BAR_ICON = 20;
+constexpr int THUMB_HEIGHT = ROW_HEIGHT - 10;
 const QString DecorationId = QStringLiteral("imagestudio-paths");
 
-/// Gray path area on white, scaled to the document's shape, as in the classic editor
-QImage pathThumbnail(const QPainterPath &path, const QSize &imageSize, const QSize &box)
+/// The thumbnail box for the document, shaped like the Layers panel's
+QSize thumbnailBox(const QSize &imageSize)
+{
+    return KisNodeViewColorScheme::thumbnailBoxFor(imageSize, THUMB_HEIGHT);
+}
+
+/// Gray path area on white, in the document's shape like the Layers
+/// thumbnails, at screen density
+QImage pathThumbnail(const QPainterPath &path, const QSize &imageSize, qreal devicePixelRatio)
 {
     if (imageSize.isEmpty()) return QImage();
+    const QSize box = thumbnailBox(imageSize) * devicePixelRatio;
     const QSize s = imageSize.scaled(box, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
     QImage img(s, QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::white);
@@ -189,6 +199,7 @@ public:
 
     QVector<Row> rows;
     int selected {-1};
+    QSize thumbBox {THUMB_HEIGHT, THUMB_HEIGHT};
     std::function<void(int)> onClick;          ///< -1 for empty space
     std::function<void(int)> onDoubleClick;
     std::function<void(QPoint)> onContextMenu;
@@ -225,9 +236,9 @@ protected:
             p.fillRect(rr.adjusted(0, 0, 0, ROW_GAP), gap);
             p.fillRect(rr, i == selected ? activeTile : tile);
 
-            QRect thumb(rr.left() + THUMB_LEFT, rr.top() + 5, ROW_HEIGHT - 10, ROW_HEIGHT - 10);
+            QRect thumb(rr.left() + THUMB_LEFT, rr.top() + 5, thumbBox.width(), thumbBox.height());
             if (!r.thumbnail.isNull()) {
-                const QSize s = r.thumbnail.size();
+                const QSize s = r.thumbnail.size().scaled(thumb.size(), Qt::KeepAspectRatio);
                 thumb = QRect(thumb.left() + (thumb.width() - s.width()) / 2,
                               thumb.top() + (thumb.height() - s.height()) / 2, s.width(), s.height());
                 p.drawImage(thumb, r.thumbnail);
@@ -237,7 +248,7 @@ protected:
             p.setPen(QColor(0x30, 0x30, 0x30));
             p.drawRect(thumb.adjusted(0, 0, -1, -1));
 
-            const int textLeft = rr.left() + THUMB_LEFT + ROW_HEIGHT - 10 + 12;
+            const int textLeft = rr.left() + THUMB_LEFT + thumbBox.width() + 12;
             QFont f = font();
             f.setItalic(r.workPath);
             p.setFont(f);
@@ -446,13 +457,14 @@ void PathsDockerDock::refreshRows()
         PathRowsView::Row r;
         r.name = path.name;
         r.workPath = path.isWorkPath;
-        r.thumbnail = pathThumbnail(path.path, imageSize, QSize(ROW_HEIGHT - 10, ROW_HEIGHT - 10));
+        r.thumbnail = pathThumbnail(path.path, imageSize, devicePixelRatioF());
         rows << r;
     }
     if (m_selectedRow >= rows.size()) m_selectedRow = -1;
 
     m_view->rows = rows;
     m_view->selected = m_selectedRow;
+    m_view->thumbBox = thumbnailBox(imageSize);
     if (m_canvas && m_canvas->image()) {
         KisImagePathsNotifier::instance()->setActivePath(m_canvas->image().data(),
             m_selectedRow >= 0 ? paths[m_selectedRow].name : QString());

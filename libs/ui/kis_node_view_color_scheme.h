@@ -9,6 +9,7 @@
 
 #include <QScopedPointer>
 #include <QColor>
+#include <QSize>
 
 #include "kritaui_export.h"
 
@@ -34,6 +35,11 @@ public:
     /// ImageStudio: the document's width / height, which sets thumbnailWidth()
     static void setThumbnailAspectRatio(qreal aspectRatio);
     static qreal thumbnailAspectRatio();
+    /// ImageStudio: the thumbnail box for a document of \p imageSize at row
+    /// thumbnail height \p height, sized the way Layers sizes its thumbnails
+    /// (square up to four times as wide as tall, at most 100px wide). The
+    /// Channels and Paths panels use it so their thumbnails match Layers.
+    static QSize thumbnailBoxFor(const QSize &imageSize, int height);
     int thumbnailMargin() const;
 
     int decorationSize() const;

@@ -154,8 +154,13 @@ void KisOptionsBar::paintBrushTipButton(QPainter &p, QToolButton *button, const 
     // tip thumbnail, then the size under it, then a chevron on the right
     const QRect tip(4, 2, 26, 20);
     if (!thumbnail.isNull()) {
-        const QImage img = thumbnail.scaled(tip.size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        p.drawImage(QPoint(tip.left() + (tip.width() - img.width()) / 2, tip.top() + (tip.height() - img.height()) / 2), img);
+        // keep high-DPI tips sharp: scale in device pixels
+        const qreal dpr = qMax<qreal>(1.0, thumbnail.devicePixelRatio());
+        QImage img = thumbnail.scaled(tip.size() * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        img.setDevicePixelRatio(dpr);
+        const QSizeF logical = QSizeF(img.size()) / dpr;
+        p.drawImage(QPointF(tip.left() + (tip.width() - logical.width()) / 2.0,
+                            tip.top() + (tip.height() - logical.height()) / 2.0), img);
     } else {
         p.setRenderHint(QPainter::Antialiasing);
         QRadialGradient g(tip.center(), 9);

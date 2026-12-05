@@ -275,13 +275,11 @@ bool KisGuidesConfig::loadFromXml(const QDomElement &parent)
     }
     result &= ok;
 
-    // following variables may not be present in older files; do not update result variable
-    int guidesLineType = cfg.guidesLineStyle();
-    KisDomUtils::loadValue(parent, "lineTypeGuides", &guidesLineType);
-    d->guidesLineType = LineTypeInternal(guidesLineType);
-
+    // Guide color and style are application preferences, as in Photoshop
+    // (Preferences > Guides & Grid), not per-file settings. Values stored in
+    // older files (often Krita's old gray) are ignored.
+    d->guidesLineType = LineTypeInternal(cfg.guidesLineStyle());
     d->guidesColor = cfg.guidesColor();
-    KisDomUtils::loadValue(parent, "colorGuides", &d->guidesColor);
 
     return result;
 }

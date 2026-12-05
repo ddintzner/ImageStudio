@@ -177,6 +177,12 @@ QRect KisNodeViewColorScheme::relThumbnailRect() const
 // than 100px (or the old 5:3 box for small sizes)
 static qreal s_thumbnailAspectRatio = 5.0 / 3.0;
 
+static int thumbnailWidthFor(int height, qreal aspectRatio)
+{
+    const int maxWidth = qMax(100, height * 5 / 3);
+    return qMin(maxWidth, qRound(height * qBound(1.0, aspectRatio, 4.0)));
+}
+
 void KisNodeViewColorScheme::setThumbnailAspectRatio(qreal aspectRatio)
 {
     if (aspectRatio > 0.0 && std::isfinite(aspectRatio)) {
@@ -195,8 +201,13 @@ int KisNodeViewColorScheme::thumbnailWidth() const
         return 0;
     }
     const int height = thumbnailSize();
-    const int maxWidth = qMax(100, height * 5 / 3);
-    return qMin(maxWidth, qRound(height * qBound(1.0, s_thumbnailAspectRatio, 4.0)));
+    return thumbnailWidthFor(height, s_thumbnailAspectRatio);
+}
+
+QSize KisNodeViewColorScheme::thumbnailBoxFor(const QSize &imageSize, int height)
+{
+    const qreal aspect = imageSize.isEmpty() ? 1.0 : qreal(imageSize.width()) / imageSize.height();
+    return QSize(thumbnailWidthFor(height, aspect), height);
 }
 
 QRect KisNodeViewColorScheme::relDecorationRect() const

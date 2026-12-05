@@ -94,6 +94,7 @@
 #include <kis_signals_blocker.h>
 
 #include "input/config/kis_input_configuration_page.h"
+#include "KisGuidesGridPrefsPage.h"
 #include "input/wintab/drawpile_tablettester/tablettester.h"
 
 #include "KisDlgConfigureCumulativeUndo.h"
@@ -2574,6 +2575,14 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     addPage(page);
     m_displaySettings = new DisplaySettingsTab(vbox);
 
+    // Guides & Grid (Photoshop: Preferences > Guides, Grid & Slices)
+    m_guidesGridSettings = new KisGuidesGridPrefsPage();
+    page = addPage(m_guidesGridSettings, i18n("Guides & Grid"));
+    page->setObjectName("guidesgrid");
+    page->setHeader(i18n("Guides & Grid"));
+    page->setIcon(KisIconUtils::loadIcon("view-grid"));
+    m_pages << page;
+
     // Color
     vbox = new KoVBox();
     page = new KPageWidgetItem(vbox, i18n("Color Management"));
@@ -2718,6 +2727,9 @@ void KisDlgPreferences::slotDefault()
     }
     else if (currentPage()->objectName() == "display") {
         m_displaySettings->setDefault();
+    }
+    else if (currentPage()->objectName() == "guidesgrid") {
+        m_guidesGridSettings->load(true);
     }
     else if (currentPage()->objectName() == "colormanagement") {
         m_colorSettings->setDefault();
@@ -3090,6 +3102,8 @@ bool KisDlgPreferences::editPreferences(std::optional<PageDesc>page)
         cfg.setOpenGLFilteringMode(m_displaySettings->cmbFilterMode->currentIndex());
         cfg.setRootSurfaceFormat(&kritarc, indexToFormat(m_displaySettings->cmbPreferedRootSurfaceFormat->currentIndex()));
         cfg.setAssistantsDrawMode(indexToAssistantDrawMode(m_displaySettings->cmbAssistantsDrawMode->currentIndex()));
+
+        m_guidesGridSettings->apply();
 
         cfg.setCheckSize(m_displaySettings->intCheckSize->value());
         cfg.setScrollingCheckers(m_displaySettings->chkMoving->isChecked());
