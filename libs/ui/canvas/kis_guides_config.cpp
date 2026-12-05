@@ -11,6 +11,8 @@
 #include <QDomDocument>
 #include <QColor>
 #include <QPen>
+#include <QMap>
+#include <QStringList>
 
 #include "kis_config.h"
 #include "kis_dom_utils.h"
@@ -34,6 +36,8 @@ public:
             lockGuides == rhs.lockGuides &&
             guidesColor == rhs.guidesColor &&
             guidesLineType == rhs.guidesLineType &&
+            horzColors == rhs.horzColors &&
+            vertColors == rhs.vertColors &&
             rulersMultiple2 == rhs.rulersMultiple2 &&
             unitType == rhs.unitType;
     }
@@ -50,6 +54,23 @@ public:
 
     QColor guidesColor;
     LineTypeInternal guidesLineType {LINE_SOLID};
+
+    // Per-guide colors keyed by guide position (document coordinates).
+    QMap<qreal, QColor> horzColors;
+    QMap<qreal, QColor> vertColors;
+
+    QMap<qreal, QColor> &colorsFor(Qt::Orientation o) {
+        return o == Qt::Horizontal ? horzColors : vertColors;
+    }
+    static void prune(QMap<qreal, QColor> &colors, const QList<qreal> &lines) {
+        for (auto it = colors.begin(); it != colors.end();) {
+            if (!lines.contains(it.key())) {
+                it = colors.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
 
     Qt::PenStyle toPenStyle(LineTypeInternal type);
 };
@@ -92,11 +113,13 @@ bool KisGuidesConfig::hasSamePositionAs(const KisGuidesConfig &rhs) const
 void KisGuidesConfig::setHorizontalGuideLines(const QList<qreal> &lines)
 {
     d->horzGuideLines = lines;
+    Private::prune(d->horzColors, lines);
 }
 
 void KisGuidesConfig::setVerticalGuideLines(const QList<qreal> &lines)
 {
     d->vertGuideLines = lines;
+    Private::prune(d->vertColors, lines);
 }
 
 void KisGuidesConfig::addGuideLine(Qt::Orientation o, qreal pos)
@@ -194,6 +217,36 @@ void KisGuidesConfig::setGuidesColor(const QColor &value)
         Qt::DashDotDotLine;
 }
 
+QColor KisGuidesConfig::guideColor(Qt::Orientation orientation, qreal position) const
+{
+    const QMap<qreal, QColor> &colors = orientation == Qt::Horizontal ? d->horzColors : d->vertColors;
+    return colors.value(position, d->guidesColor);
+}
+
+bool KisGuidesConfig::hasCustomGuideColor(Qt::Orientation orientation, qreal position) const
+{
+    const QMap<qreal, QColor> &colors = orientation == Qt::Horizontal ? d->horzColors : d->vertColors;
+    return colors.contains(position);
+}
+
+void KisGuidesConfig::setCustomGuideColor(Qt::Orientation orientation, qreal position, const QColor &color)
+{
+    QMap<qreal, QColor> &colors = d->colorsFor(orientation);
+    if (color.isValid()) {
+        colors.insert(position, color);
+    } else {
+        colors.remove(position);
+    }
+}
+
+void KisGuidesConfig::moveGuideColor(Qt::Orientation orientation, qreal from, qreal to)
+{
+    QMap<qreal, QColor> &colors = d->colorsFor(orientation);
+    if (from == to || !colors.contains(from)) return;
+    const QColor c = colors.take(from);
+    colors.insert(to, c);
+}
+
 QPen KisGuidesConfig::guidesPen() const
 {
     return QPen(d->guidesColor, 0, d->toPenStyle(d->guidesLineType));
@@ -240,6 +293,19 @@ QDomElement KisGuidesConfig::saveToXml(QDomDocument& doc, const QString &tag) co
     KisDomUtils::saveValue(&guidesElement, "horizontalGuides", d->horzGuideLines.toVector());
     KisDomUtils::saveValue(&guidesElement, "verticalGuides", d->vertGuideLines.toVector());
 
+    // Per-guide colors: positions plus "#rrggbb" names in the same order.
+    auto saveColors = [&](const QMap<qreal, QColor> &colors, const QString &prefix) {
+        if (colors.isEmpty()) return;
+        QStringList names;
+        for (auto it = colors.constBegin(); it != colors.constEnd(); ++it) {
+            names << it.value().name();
+        }
+        KisDomUtils::saveValue(&guidesElement, prefix + "ColorPositions", colors.keys().toVector());
+        KisDomUtils::saveValue(&guidesElement, prefix + "ColorNames", names.join(','));
+    };
+    saveColors(d->horzColors, "horizontalGuide");
+    saveColors(d->vertColors, "verticalGuide");
+
     KisDomUtils::saveValue(&guidesElement, "rulersMultiple2", d->rulersMultiple2);
     KoUnit tmp(d->unitType);
     KisDomUtils::saveValue(&guidesElement, "unit", tmp.symbol());
@@ -264,6 +330,22 @@ bool KisGuidesConfig::loadFromXml(const QDomElement &parent)
 
     d->horzGuideLines = QList<qreal>::fromVector(hGuides);
     d->vertGuideLines = QList<qreal>::fromVector(vGuides);
+
+    // optional per-guide colors
+    auto loadColors = [&](QMap<qreal, QColor> &colors, const QString &prefix) {
+        colors.clear();
+        QVector<qreal> positions;
+        QString names;
+        if (!KisDomUtils::loadValue(parent, prefix + "ColorPositions", &positions)) return;
+        if (!KisDomUtils::loadValue(parent, prefix + "ColorNames", &names)) return;
+        const QStringList list = names.split(',');
+        for (int i = 0; i < positions.size() && i < list.size(); i++) {
+            const QColor c(list[i]);
+            if (c.isValid()) colors.insert(positions[i], c);
+        }
+    };
+    loadColors(d->horzColors, "horizontalGuide");
+    loadColors(d->vertColors, "verticalGuide");
 
     result &= KisDomUtils::loadValue(parent, "rulersMultiple2", &d->rulersMultiple2);
     QString unit;
@@ -334,6 +416,22 @@ void KisGuidesConfig::transform(const QTransform &transform)
         }
     }
 
+    // Per-guide colors follow their guides through the transform.
+    QMap<qreal, QColor> newHorzColors;
+    QMap<qreal, QColor> newVertColors;
+    for (auto it = d->horzColors.constBegin(); it != d->horzColors.constEnd(); ++it) {
+        const QPointF pt = t.map(QPointF(0, it.key()));
+        if (numWraps & 0x1) newVertColors.insert(pt.x(), it.value());
+        else newHorzColors.insert(pt.y(), it.value());
+    }
+    for (auto it = d->vertColors.constBegin(); it != d->vertColors.constEnd(); ++it) {
+        const QPointF pt = t.map(QPointF(it.key(), 0));
+        if (!(numWraps & 0x1)) newVertColors.insert(pt.x(), it.value());
+        else newHorzColors.insert(pt.y(), it.value());
+    }
+
     d->horzGuideLines = newHorzGuideLines;
     d->vertGuideLines = newVertGuideLines;
+    d->horzColors = newHorzColors;
+    d->vertColors = newVertColors;
 }
