@@ -70,6 +70,8 @@ private Q_SLOTS:
     void slotImportBrushes();
     void slotToggleBrushSettings();
     void slotPickerTipChanged();
+    /// , and . walk the brushes in panel order; Shift+, and Shift+. jump to the ends
+    void stepBrush(int step);
 
 private:
     enum ThumbMode { StrokeThumb, TipThumb };

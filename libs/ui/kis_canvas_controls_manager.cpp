@@ -6,6 +6,7 @@
  */
 
 #include "kis_canvas_controls_manager.h"
+#include "tool/KisBrushTipEdit.h"
 
 #include <kactioncollection.h>
 #include <QAction>
@@ -108,6 +109,11 @@ void KisCanvasControlsManager::setup(KisActionManager *actionManager)
     KisAction *decreaseScatter = actionManager->createAction("decrease_scatter");
     connect(decreaseScatter, SIGNAL(triggered()), SLOT(decreaseScatter()));
 
+    KisAction *softer = actionManager->createAction("is_decrease_brush_hardness");
+    connect(softer, &QAction::triggered, this, [this]() { stepBrushHardness(false); });
+    KisAction *harder = actionManager->createAction("is_increase_brush_hardness");
+    connect(harder, &QAction::triggered, this, [this]() { stepBrushHardness(true); });
+
     for (int digit = 0; digit <= 9; ++digit) {
         KisAction *plain = actionManager->createAction(QStringLiteral("is_quick_value_%1").arg(digit));
         connect(plain, &QAction::triggered, this, [this, digit]() { quickValue(digit, false); });
@@ -171,6 +177,25 @@ void KisCanvasControlsManager::quickValue(int digit, bool shifted)
         m_view->showFloatingMessage(i18n("Brush Opacity: %1%", qRound(value * 100)), QIcon(), 1000, KisFloatingMessage::High,
                                     Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
     }
+}
+
+void KisCanvasControlsManager::stepBrushHardness(bool up)
+{
+    if (!m_view || !m_view->canvasResourceProvider()) return;
+    KisPaintOpPresetSP preset = m_view->canvasResourceProvider()->currentPreset();
+    if (!preset || !preset->settings()) return;
+
+    const qreal hardness = KisBrushTipEdit::hardness(preset->settings());
+    if (hardness < 0.0) {
+        // as in the classic editor: tips made from an image have no hardness
+        m_view->showFloatingMessage(i18n("This brush tip has no hardness"), QIcon(), 1000, KisFloatingMessage::Medium,
+                                    Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
+        return;
+    }
+    const qreal value = KisBrushTipEdit::steppedHardness(hardness, up);
+    KisBrushTipEdit::setHardness(preset->settings(), value);
+    m_view->showFloatingMessage(i18n("Hardness: %1%", qRound(value * 100.0)), QIcon(), 1000, KisFloatingMessage::High,
+                                Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
 }
 
 void KisCanvasControlsManager::setView(QPointer<KisView>imageView)

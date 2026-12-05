@@ -55,6 +55,8 @@ private:
     // set an exact value. Plain digits set opacity and Shift+digits flow,
     // swapped while the brush has airbrush build-up on.
     void quickValue(int digit, bool shifted);
+    /// ImageStudio: Shift+[ and Shift+] step a round brush's hardness by 25%
+    void stepBrushHardness(bool up);
 
     void transformColor(int step);
     void transformSaturation(int step);

@@ -15,4 +15,55 @@
       <statusTip></statusTip>
     </Action>
   </Actions>
+  <Actions category="Painting">
+    <text>Painting</text>
+    <Action name="is_previous_brush">
+      <icon></icon>
+      <text>Previous Brush</text>
+      <whatsThis>Picks the brush before the current one in the Brushes panel</whatsThis>
+      <toolTip>Picks the brush before the current one in the Brushes panel</toolTip>
+      <iconText>Previous Brush</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>,</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="is_next_brush">
+      <icon></icon>
+      <text>Next Brush</text>
+      <whatsThis>Picks the brush after the current one in the Brushes panel</whatsThis>
+      <toolTip>Picks the brush after the current one in the Brushes panel</toolTip>
+      <iconText>Next Brush</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>.</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="is_first_brush">
+      <icon></icon>
+      <text>First Brush</text>
+      <whatsThis>Picks the first brush in the Brushes panel</whatsThis>
+      <toolTip>Picks the first brush in the Brushes panel</toolTip>
+      <iconText>First Brush</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+,</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="is_last_brush">
+      <icon></icon>
+      <text>Last Brush</text>
+      <whatsThis>Picks the last brush in the Brushes panel</whatsThis>
+      <toolTip>Picks the last brush in the Brushes panel</toolTip>
+      <iconText>Last Brush</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+.</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+  </Actions>
 </ActionCollection>

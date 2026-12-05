@@ -44,6 +44,11 @@ void KisStabilizedEventsSampler::clear()
     m_d->lastPaintTime.start();
 }
 
+bool KisStabilizedEventsSampler::hasRealEvents() const
+{
+    return !m_d->realEvents.isEmpty();
+}
+
 void KisStabilizedEventsSampler::addEvent(const KisPaintInformation &pi)
 {
     if (!m_d->lastPaintTime.isValid()) {

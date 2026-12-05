@@ -4,6 +4,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "kis_tool.h"
+#include "KisImageStudioCursors.h"
 #include <QCursor>
 #include <QLabel>
 #include <QWidget>
@@ -743,6 +744,11 @@ void KisTool::paintSelectionAnts(QPainter *painter, const QPainterPath &viewPath
 
 void KisTool::resetCursorStyle()
 {
+    // ImageStudio: Preferences > Cursors > Other Cursors: Precise (or Caps Lock)
+    if (!(flags() & FLAG_USES_CUSTOM_PRESET) && KisImageStudioCursors::effectiveOtherCursorsPrecise()) {
+        useCursor(KisCursor::crossCursor());
+        return;
+    }
     useCursor(d->cursor);
 }
 

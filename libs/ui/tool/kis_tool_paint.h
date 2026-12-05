@@ -128,6 +128,13 @@ private Q_SLOTS:
     void rotateBrushTipCounterClockwisePrecise();
 
 protected:
+    /**
+     * ImageStudio: the readout next to the brush while Alt+right-drag sizes
+     * it ("Diameter : 64 px", "Hardness : 50%"), drawn in a dark rounded tag
+     * like the other on-canvas readouts. Empty text hides it.
+     */
+    void setBrushReadout(const QString &text, const QPointF &documentPoint);
+
     bool m_paintOutline {false};
     QPointF m_outlineDocPoint;
     KisOptimizedBrushOutline m_currentOutline;
@@ -157,6 +164,10 @@ private:
     bool m_oldPresetIsDirty {false};
     int m_oldPresetVersion {-1};
     KisAsyncColorSamplerHelper m_colorSamplerHelper;
+
+    QString m_brushReadoutText;
+    QPointF m_brushReadoutDocPoint;
+    bool m_lastCapsLock {false};
 
     void tryRestoreOpacitySnapshot();
 

@@ -125,6 +125,9 @@ public:
     void setPresetPicker(QWidget *picker);
     /// close the picker of the options bar
     void hidePresetPicker();
+    /// ImageStudio: right-click in the canvas with a painting tool opens the
+    /// brush picker at the pointer
+    void showPresetPickerAt(const QPoint &globalPos);
 
     /**
      * ImageStudio: paints a preset's brush tip (one dab) for the options
@@ -297,6 +300,25 @@ private:
     QList<QMetaObject::Connection> m_obSelectionConnections;
     QString             m_stampTool;
     KisPaintOpPresetSP  m_presetBeforeStamp;
+
+    // ImageStudio: like the classic editor, each painting tool (Brush,
+    // Eraser, Pencil, ...) keeps its own brush, size, mode, opacity, flow
+    // and smoothing. Kept in memory and in the ImageStudioToolBrushes group.
+    struct ToolBrushMemory {
+        KisPaintOpPresetSP preset;
+        QString presetName;
+        qreal size {0.0};
+        qreal opacity {1.0};
+        qreal flow {1.0};
+        qreal smoothing {10.0};
+        QString compositeOp;
+    };
+    QHash<QString, ToolBrushMemory> m_toolMemory;
+    QString m_memoryToolId;
+    bool m_restoringToolMemory {false};
+    static bool isToolMemoryTool(const QString &toolId);
+    void saveToolMemory(const QString &toolId);
+    bool restoreToolMemory(const QString &toolId);
     KisPaintOpPresetSP  m_patternStampPreset;
     KisAction* m_hMirrorAction {0};
     KisAction* m_vMirrorAction {0};

@@ -35,6 +35,9 @@ public:
     int priority() const override {return 1;}
 
     void end(QEvent *) override;
+
+private:
+    bool showBrushPickerInstead(QEvent *event);
 };
 
 #endif // KIS_POPUP_WIDGET_ACTION_H

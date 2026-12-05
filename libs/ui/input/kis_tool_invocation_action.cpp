@@ -73,7 +73,9 @@ void KisToolInvocationAction::activate(int shortcut)
     QString temporaryToolId;
     switch(shortcut) {
         case LineToolShortcut:
-            temporaryToolId = "KritaShape/KisToolLine";
+            // ImageStudio: no temporary Line tool. Shift goes to the active
+            // tool: the painting tools join a Shift-click to the last stroke
+            // with a straight line, the selection tools add to the selection.
             break;
         case EllipseToolShortcut:
             temporaryToolId = "KritaShape/KisToolEllipse";
@@ -161,7 +163,8 @@ void KisToolInvocationAction::deactivate(int shortcut)
         d->activatedToolProxy.clear();
     }
 
-    if (d->switchedTool && shortcut != ActivateShortcut && shortcut != ConfirmShortcut && shortcut != CancelShortcut && shortcut != ActivateWithOtherColorShortcut && !d->deactivating) {
+    if (d->switchedTool && shortcut != ActivateShortcut && shortcut != ConfirmShortcut && shortcut != CancelShortcut && shortcut != ActivateWithOtherColorShortcut &&
+            shortcut != LineToolShortcut && !d->deactivating) {
         d->switchedTool = false;
         // Switching tool will force deactivation and will re-enter
         d->deactivating = true;
