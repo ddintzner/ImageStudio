@@ -32,6 +32,8 @@
 #include <KoColorSpace.h>
 #include <KoCompositeOpRegistry.h>
 #include <KoToolManager.h>
+#include <KSharedConfig>
+#include <KConfigGroup>
 #include <KoColorSpaceRegistry.h>
 
 #include <KoResource.h>
@@ -1202,6 +1204,13 @@ void KisPaintopBox::slotToggleEraseMode(bool checked)
     const bool oldEraserMode = m_resourceProvider->eraserMode();
     m_resourceProvider->setEraserMode(checked);
 
+    // Switching to or from the Eraser tool: the per-tool brush memory owns
+    // size and opacity there, so Krita's per-preset eraser swap stays out.
+    if (KoToolManager::instance()->activeToolId() == QLatin1String("ImageStudioEraserTool")
+            || m_memoryToolId == QLatin1String("ImageStudioEraserTool")) {
+        return;
+    }
+
     if (oldEraserMode != checked && m_eraserBrushSizeEnabled) {
         const qreal currentSize = m_resourceProvider->size();
 
@@ -1345,7 +1354,20 @@ void KisPaintopBox::slotToolChanged(KoCanvasController* canvas)
     QString  id   = KoToolManager::instance()->activeToolId();
     KisTool* tool = dynamic_cast<KisTool*>(KoToolManager::instance()->toolById(m_viewManager->canvasBase(), id));
 
+    // remember the brush of the painting tool we are leaving before the
+    // stamp tools or the next tool change anything
+    if (m_memoryToolId != id) {
+        if (isToolMemoryTool(m_memoryToolId)) {
+            saveToolMemory(m_memoryToolId);
+        }
+        m_memoryToolId = isToolMemoryTool(id) ? id : QString();
+    }
+
     applyStampTool(id);
+
+    if (!m_memoryToolId.isEmpty()) {
+        restoreToolMemory(m_memoryToolId);
+    }
 
     setSliderValue("opacity", m_resourceProvider->opacity());
 
@@ -2117,4 +2139,106 @@ void KisPaintopBox::setSmoothingPercent(qreal percent)
         cfg.setLineSmoothingDelayDistance(qMax(5.0, percent));
     }
     KisSmoothingOptions::reloadAllFromConfig();
+}
+
+bool KisPaintopBox::isToolMemoryTool(const QString &toolId)
+{
+    static const QStringList tools = {
+        QStringLiteral("KritaShape/KisToolBrush"),
+        QStringLiteral("ImageStudioEraserTool"),
+        QStringLiteral("ImageStudioPencilTool"),
+        QStringLiteral("ImageStudioHistoryBrushTool"),
+        QStringLiteral("ImageStudioMixerBrushTool"),
+        QStringLiteral("ImageStudioColorReplacementTool"),
+        QStringLiteral("ImageStudioBackgroundEraserTool"),
+    };
+    return tools.contains(toolId);
+}
+
+void KisPaintopBox::saveToolMemory(const QString &toolId)
+{
+    KisPaintOpPresetSP preset = m_resourceProvider->currentPreset();
+    if (!preset) return;
+
+    ToolBrushMemory m;
+    m.preset = preset;
+    m.presetName = preset->name();
+    m.size = m_resourceProvider->size();
+    m.opacity = m_resourceProvider->opacity();
+    m.flow = m_resourceProvider->flow();
+    m.compositeOp = m_resourceProvider->currentCompositeOp();
+    KisConfig readCfg(true);
+    m.smoothing = readCfg.readEntry(SmoothingPercentKey, 10.0);
+    m_toolMemory[toolId] = m;
+
+    KConfigGroup group = KSharedConfig::openConfig()->group(QStringLiteral("ImageStudioToolBrushes"));
+    const QString prefix = toolId + QLatin1Char('/');
+    group.writeEntry(prefix + QStringLiteral("preset"), m.presetName);
+    group.writeEntry(prefix + QStringLiteral("size"), m.size);
+    group.writeEntry(prefix + QStringLiteral("opacity"), m.opacity);
+    group.writeEntry(prefix + QStringLiteral("flow"), m.flow);
+    group.writeEntry(prefix + QStringLiteral("smoothing"), m.smoothing);
+    group.writeEntry(prefix + QStringLiteral("mode"), m.compositeOp);
+}
+
+bool KisPaintopBox::restoreToolMemory(const QString &toolId)
+{
+    auto it = m_toolMemory.find(toolId);
+    if (it == m_toolMemory.end()) {
+        // first use this session: read what the tool had last time
+        KConfigGroup group = KSharedConfig::openConfig()->group(QStringLiteral("ImageStudioToolBrushes"));
+        const QString prefix = toolId + QLatin1Char('/');
+        const QString name = group.readEntry(prefix + QStringLiteral("preset"), QString());
+        KisPaintOpPresetResourceServer *rserver = KisResourceServerProvider::instance()->paintOpPresetServer();
+        KisConfig readCfg(true);
+        ToolBrushMemory m;
+        m.smoothing = readCfg.readEntry(SmoothingPercentKey, 10.0);
+
+        if (!name.isEmpty()) {
+            m.preset = rserver->resource("", "", name);
+            if (!m.preset) return false;
+            m.presetName = name;
+            m.size = group.readEntry(prefix + QStringLiteral("size"), m.preset->settings() ? m.preset->settings()->paintOpSize() : 10.0);
+            m.opacity = group.readEntry(prefix + QStringLiteral("opacity"), 1.0);
+            m.flow = group.readEntry(prefix + QStringLiteral("flow"), 1.0);
+            m.smoothing = group.readEntry(prefix + QStringLiteral("smoothing"), m.smoothing);
+            m.compositeOp = group.readEntry(prefix + QStringLiteral("mode"), QString());
+        } else if (toolId == QLatin1String("ImageStudioEraserTool")) {
+            // a fresh Eraser starts as a hard round brush at full opacity
+            // and flow, like the classic editor's, not as a copy of the Brush
+            findDefaultPresets();
+            m.preset = rserver->resource("", "", m_eraserName);
+            if (!m.preset) return false;
+            m.presetName = m.preset->name();
+            m.size = m.preset->settings() ? m.preset->settings()->paintOpSize() : 0.0;
+        } else {
+            // never used: start from the current brush and remember it
+            return false;
+        }
+        it = m_toolMemory.insert(toolId, m);
+    }
+
+    const ToolBrushMemory m = it.value();
+    if (!m.preset) return false;
+
+    m_restoringToolMemory = true;
+    if (m_resourceProvider->currentPreset() != m.preset) {
+        setCurrentPaintop(m.preset);
+    }
+    if (m.size > 0) {
+        m_resourceProvider->setSize(m.size);
+    }
+    m_resourceProvider->setOpacity(m.opacity);
+    m_resourceProvider->setFlow(m.flow);
+    if (!m.compositeOp.isEmpty()) {
+        updateCompositeOp(m.compositeOp);
+    }
+    if (m_obSmoothing) {
+        m_obSmoothing->setValue(m.smoothing);
+    }
+    setSmoothingPercent(m.smoothing);
+    m_restoringToolMemory = false;
+
+    syncOptionsBar();
+    return true;
 }
