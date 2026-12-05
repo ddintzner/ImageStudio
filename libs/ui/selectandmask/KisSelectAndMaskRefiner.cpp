@@ -5,6 +5,8 @@
  */
 #include "KisSelectAndMaskRefiner.h"
 
+#include "KisSmartSelect.h"
+
 #include <QPainter>
 #include <QPainterPath>
 #include <QtMath>
@@ -174,7 +176,77 @@ Params Params::scaled(qreal s) const
     return p;
 }
 
-void applyEdits(QImage &mask, QImage &area, const QVector<Edit> &edits, qreal scale)
+namespace {
+
+QImage alphaToMask(const QImage &argb)
+{
+    QImage out(argb.size(), QImage::Format_Grayscale8);
+    for (int y = 0; y < argb.height(); ++y) {
+        const QRgb *s = reinterpret_cast<const QRgb *>(argb.constScanLine(y));
+        uchar *d = out.scanLine(y);
+        for (int x = 0; x < argb.width(); ++x) d[x] = uchar(qAlpha(s[x]));
+    }
+    return out;
+}
+
+void maskToAlpha(const QImage &mask, QImage &argb)
+{
+    for (int y = 0; y < mask.height(); ++y) {
+        const uchar *s = mask.constScanLine(y);
+        QRgb *d = reinterpret_cast<QRgb *>(argb.scanLine(y));
+        for (int x = 0; x < mask.width(); ++x) d[x] = qRgba(s[x], s[x], s[x], s[x]);
+    }
+}
+
+/// a Quick or Object Selection edit on @p current (Grayscale8)
+QImage smartEdit(const QImage &guide, const QImage &current, const Edit &e, qreal scale)
+{
+    const KisSmartSelect::ReadPixels pixels = [&guide](const QRect &rect, const QSize &size) {
+        const QImage c = guide.copy(rect);
+        return size == rect.size() ? c : c.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    };
+    QImage out = current.copy();
+    QRect rect;
+    if (e.kind == Edit::QuickAdd || e.kind == Edit::QuickSubtract) {
+        const KisSmartSelect::ReadMask readMask = [&current](const QRect &r) { return current.copy(r); };
+        KisSmartSelect::QuickSelectSession session(guide.size(), pixels, readMask, e.kind == Edit::QuickSubtract);
+        // dabs a quarter of the brush apart along the stroke
+        const qreal r = std::max<qreal>(0.5, e.radius * scale);
+        QPointF last = e.points.first() * scale;
+        session.addDab(last, r);
+        for (int i = 1; i < e.points.size(); ++i) {
+            const QPointF p = e.points[i] * scale;
+            const qreal len = QLineF(last, p).length();
+            const int steps = int(len / std::max<qreal>(1.0, r / 2));
+            for (int k = 1; k <= steps; ++k) session.addDab(last + (p - last) * (qreal(k) / steps), r);
+            if (steps > 0) last = p;
+        }
+        const QImage result = session.update(false, &rect);
+        if (result.isNull()) return out;
+        QPainter p(&out);
+        p.setCompositionMode(QPainter::CompositionMode_Source);
+        p.drawImage(rect.topLeft(), result);
+        return out;
+    }
+
+    QPolygonF poly;
+    for (const QPointF &pt : e.points) poly << pt * scale;
+    const QImage object = KisSmartSelect::objectSelect(guide.size(), pixels, poly, &rect);
+    if (object.isNull()) return out;
+    const bool subtract = e.kind == Edit::ObjectSubtract;
+    for (int y = 0; y < rect.height(); ++y) {
+        const uchar *o = object.constScanLine(y);
+        uchar *d = out.scanLine(rect.y() + y) + rect.x();
+        for (int x = 0; x < rect.width(); ++x) {
+            d[x] = subtract ? uchar(std::min<int>(d[x], 255 - o[x])) : std::max(d[x], o[x]);
+        }
+    }
+    return out;
+}
+
+}
+
+void applyEdits(QImage &mask, QImage &area, const QVector<Edit> &edits, qreal scale, const QImage &guide)
 {
     if (edits.isEmpty()) return;
     // paint on ARGB copies (alpha carries the value), then write back
@@ -192,6 +264,20 @@ void applyEdits(QImage &mask, QImage &area, const QVector<Edit> &edits, qreal sc
         }
     }
     for (const Edit &e : edits) {
+        if (e.isSmart()) {
+            if (guide.isNull() || guide.size() != mask.size() || e.points.isEmpty()) continue;
+            const QImage current = alphaToMask(m);
+            const uint key = qHashBits(current.constBits(), size_t(current.sizeInBytes()));
+            Edit::Cache &cache = *e.cache;
+            if (cache.size != current.size() || cache.inputKey != key || cache.result.isNull()) {
+                cache.result = smartEdit(guide.format() == QImage::Format_ARGB32 ? guide
+                                         : guide.convertToFormat(QImage::Format_ARGB32), current, e, scale);
+                cache.size = current.size();
+                cache.inputKey = key;
+            }
+            maskToAlpha(cache.result, m);
+            continue;
+        }
         if (e.kind == Edit::Clear) {
             m.fill(Qt::transparent);
             continue;

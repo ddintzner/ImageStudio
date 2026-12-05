@@ -28,6 +28,8 @@ const QString LASSO = QStringLiteral("KisToolSelectOutline");
 const QString POLY_LASSO = QStringLiteral("KisToolSelectPolygonal");
 const QString MAG_LASSO = QStringLiteral("KisToolSelectMagnetic");
 const QString BEZIER_SEL = QStringLiteral("KisToolSelectPath");
+const QString OBJECT_SEL = QStringLiteral("KisToolSelectObject");
+const QString QUICK_SEL = QStringLiteral("KisToolSelectQuick");
 const QString WAND = QStringLiteral("KisToolSelectContiguous");
 const QString SIMILAR_SEL = QStringLiteral("KisToolSelectSimilar");
 const QString CROP = QStringLiteral("KisToolCrop");
@@ -88,7 +90,8 @@ const QChar TOOL_SEP(',');
 // Dodge, Burn and Sponge; Rotate View under the Hand. 8: Pencil, Color
 // Replacement, Mixer Brush, History Brush and Magic Eraser (merged with 7).
 // 9: the classic Polygon and the Custom Shape tool in the shape tools.
-const int LAYOUT_VERSION = 9;
+// 10: Object Selection and Quick Selection in front of the Magic Wand.
+const int LAYOUT_VERSION = 10;
 }
 
 const QList<Family> &families()
@@ -101,7 +104,7 @@ const QList<Family> &families()
         {"move",       i18n("Move Tools"),             'V', {MOVE}},
         {"marquee",    i18n("Marquee Tools"),          'M', {RECT_SEL, ELLIPSE_SEL}},
         {"lasso",      i18n("Lasso Tools"),            'L', {LASSO, POLY_LASSO, MAG_LASSO, BEZIER_SEL}},
-        {"wand",       i18n("Magic Wand Tools"),       'W', {WAND, SIMILAR_SEL}},
+        {"wand",       i18n("Object Selection Tools"), 'W', {OBJECT_SEL, QUICK_SEL, WAND, SIMILAR_SEL}},
         {"crop",       i18n("Crop Tools"),             'C', {CROP}},
         {"eyedropper", i18n("Eyedropper Tools"),       'I', {SAMPLER, MEASURE}},
         {"healing",    i18n("Healing Tools"),          'J', {HEAL}},
@@ -137,6 +140,8 @@ QString displayName(const QString &toolId)
         {LASSO,         i18n("Lasso Tool")},
         {POLY_LASSO,    i18n("Polygonal Lasso Tool")},
         {MAG_LASSO,     i18n("Magnetic Lasso Tool")},
+        {OBJECT_SEL,    i18n("Object Selection Tool")},
+        {QUICK_SEL,     i18n("Quick Selection Tool")},
         {WAND,          i18n("Magic Wand Tool")},
         {CROP,          i18n("Crop Tool")},
         {SAMPLER,       i18n("Eyedropper Tool")},
@@ -220,7 +225,7 @@ Layout defaultLayout()
         {{MOVE},
          {RECT_SEL, ELLIPSE_SEL, ROW_SEL, COLUMN_SEL},
          {LASSO, POLY_LASSO, MAG_LASSO, BEZIER_SEL},
-         {WAND, SIMILAR_SEL},
+         {OBJECT_SEL, QUICK_SEL, WAND, SIMILAR_SEL},
          {CROP},
          {SAMPLER, MEASURE}},
         // painting and retouching

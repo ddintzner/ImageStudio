@@ -222,7 +222,8 @@ void run(KisViewManager *view)
     QApplication::setOverrideCursor(Qt::WaitCursor);
     QImage mask = startMask().copy();
     QImage area;
-    KisSelectAndMaskRefiner::applyEdits(mask, area, dialog.edits(), 1.0);
+    KisSelectAndMaskRefiner::applyEdits(mask, area, dialog.edits(), 1.0,
+                                        fullGuide(s.sampleAllLayers).convertToFormat(QImage::Format_ARGB32));
     bool anyArea = false;
     for (const KisSelectAndMaskRefiner::Edit &e : dialog.edits()) {
         anyArea = anyArea || e.kind == KisSelectAndMaskRefiner::Edit::RefineAdd;

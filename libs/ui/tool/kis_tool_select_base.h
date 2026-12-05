@@ -284,6 +284,9 @@ public:
     KisNodeSP locateSelectionMaskUnderCursor(const QPointF &pos, Qt::KeyboardModifiers modifiers) {
         if (modifiers != Qt::NoModifier) return 0;
         if (m_suppressMoveOnce) return 0;
+        // ImageStudio: the brush-like Quick Selection and the Object
+        // Selection tools never drag the outline
+        if (!movesSelectionOutline()) return 0;
 
         // ImageStudio: as in the classic editor, in New Selection mode the
         // pointer anywhere inside the selection (or on its edge) moves the
@@ -659,6 +662,11 @@ protected:
 
     virtual bool usesColorLabels() const {
         return false;
+    }
+
+    /// false for tools that draw over the selection instead of moving it
+    virtual bool movesSelectionOutline() const {
+        return true;
     }
 
 private:

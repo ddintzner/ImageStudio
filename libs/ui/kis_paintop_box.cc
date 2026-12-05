@@ -1580,6 +1580,10 @@ void KisPaintopBox::updateSelectionOptionsBar()
     m_obSelection->setAntiAliasAvailable(!isRect && !isLine);
     const bool isWand = id == QLatin1String("KisToolSelectContiguous");
     m_obSelection->setWandVisible(isWand);
+    const bool isQuick = id == QLatin1String("KisToolSelectQuick");
+    const bool isObject = id == QLatin1String("KisToolSelectObject");
+    m_obSelection->setQuickVisible(isQuick);
+    m_obSelection->setObjectVisible(isObject);
 
     // the tool keeps its settings in its option widget (Tool Options panel)
     KisSelectionOptions *options = nullptr;
@@ -1625,6 +1629,57 @@ void KisPaintopBox::updateSelectionOptionsBar()
                        [guard](int tolerance) { if (guard) guard->setProperty("wandTolerance", tolerance); })
             << connect(m_obSelection, &KisSelectionOptionsBar::contiguousChanged, this,
                        [guard](bool on) { if (guard) guard->setProperty("wandContiguous", on); });
+        if (options) {
+            m_obSelectionConnections
+                << connect(m_obSelection, &KisSelectionOptionsBar::sampleAllLayersChanged, options,
+                           [options](bool on) {
+                               options->setReferenceLayers(on ? KisSelectionOptions::AllLayers
+                                                              : KisSelectionOptions::CurrentLayer);
+                           });
+        }
+    }
+
+    if (isQuick || isObject) {
+        // Quick Selection / Object Selection: their settings live on the
+        // tool (by Qt property, the tools are in a plugin), Sample All
+        // Layers on the selection options
+        QPointer<KoToolBase> guard(tool);
+        const bool allLayers = options && options->referenceLayers() == KisSelectionOptions::AllLayers;
+        auto set = [guard](const char *name, const QVariant &value) {
+            if (guard) guard->setProperty(name, value);
+        };
+        if (isQuick) {
+            m_obSelection->setQuickOptions(tool->property("quickBrushSize").toReal(),
+                                           tool->property("quickHardness").toInt(),
+                                           tool->property("quickSpacing").toInt(),
+                                           tool->property("quickSizeControl").toInt(),
+                                           allLayers,
+                                           tool->property("autoEnhance").toBool());
+            m_obSelectionConnections
+                << connect(m_obSelection, &KisSelectionOptionsBar::brushSizeChanged, this,
+                           [set](qreal px) { set("quickBrushSize", px); })
+                << connect(m_obSelection, &KisSelectionOptionsBar::brushSettingsChanged, this,
+                           [set](int hardness, int spacing, int sizeControl) {
+                               set("quickHardness", hardness);
+                               set("quickSpacing", spacing);
+                               set("quickSizeControl", sizeControl);
+                           })
+                << connect(tool, SIGNAL(brushSizeChangedByKey(qreal)),
+                           m_obSelection, SLOT(setQuickBrushSize(qreal)));
+        } else {
+            m_obSelection->setObjectOptions(tool->property("objectMode").toInt(),
+                                            allLayers,
+                                            tool->property("autoEnhance").toBool(),
+                                            tool->property("objectSubtract").toBool());
+            m_obSelectionConnections
+                << connect(m_obSelection, &KisSelectionOptionsBar::objectModeChanged, this,
+                           [set](int mode) { set("objectMode", mode); })
+                << connect(m_obSelection, &KisSelectionOptionsBar::objectSubtractChanged, this,
+                           [set](bool on) { set("objectSubtract", on); });
+        }
+        m_obSelectionConnections
+            << connect(m_obSelection, &KisSelectionOptionsBar::autoEnhanceChanged, this,
+                       [set](bool on) { set("autoEnhance", on); });
         if (options) {
             m_obSelectionConnections
                 << connect(m_obSelection, &KisSelectionOptionsBar::sampleAllLayersChanged, options,
