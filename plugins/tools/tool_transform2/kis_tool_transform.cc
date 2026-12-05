@@ -1419,6 +1419,34 @@ void KisToolTransform::slotResetTransform(ToolTransformArgs::TransformMode mode)
 {
     ToolTransformArgs *config = m_transaction.currentConfig();
     const ToolTransformArgs::TransformMode previousMode = config->mode();
+
+    // ImageStudio: switching between Free Transform and Perspective (tool
+    // options buttons, right-click menu) keeps what was done so far, as in
+    // the classic editor. Krita reset the box to the untransformed layer.
+    // Free -> Perspective rewrites the box in four-point form; Perspective
+    // -> Free keeps the four-point box (a distorted box cannot go back to
+    // the scale/rotate model) and makes its handles act like Free Transform.
+    auto isBoxMode = [](ToolTransformArgs::TransformMode m) {
+        return m == ToolTransformArgs::FREE_TRANSFORM || m == ToolTransformArgs::PERSPECTIVE_4POINT;
+    };
+    if (mode != previousMode && isBoxMode(mode) && isBoxMode(previousMode) &&
+        m_strokeId && !m_transaction.rootNodes().isEmpty() && !m_currentArgs.isIdentity()) {
+
+        if (mode == ToolTransformArgs::PERSPECTIVE_4POINT) {
+            if (m_classicKind == ClassicFree || m_classicKind == ClassicScale || m_classicKind == ClassicRotate) {
+                m_classicKind = ClassicPerspective;
+            }
+            applyClassicKindToStrategies();
+            convertFreeToFourPoint();
+        } else {
+            m_classicKind = ClassicFree;
+            applyClassicKindToStrategies();
+            initGuiAfterTransformMode();
+        }
+        commitChanges();
+        return;
+    }
+
     config->setMode(mode);
 
     if (mode == ToolTransformArgs::WARP) {
