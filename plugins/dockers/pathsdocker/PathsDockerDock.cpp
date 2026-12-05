@@ -3,6 +3,7 @@
  *
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
+#include <tool/KisPaintSymmetryDocument.h>
 #include "PathsDockerDock.h"
 
 #include <functional>
@@ -193,6 +194,7 @@ public:
         QString name;
         QImage thumbnail;
         bool workPath {false};
+        bool symmetry {false};    ///< the active paint symmetry: butterfly badge
     };
 
     explicit PathRowsView(QWidget *parent) : QWidget(parent) {}
@@ -246,7 +248,19 @@ protected:
                 p.fillRect(thumb, Qt::white);
             }
             p.setPen(QColor(0x30, 0x30, 0x30));
+            p.setBrush(Qt::NoBrush);
             p.drawRect(thumb.adjusted(0, 0, -1, -1));
+            if (r.symmetry) {
+                // Photoshop marks the active symmetry path with a butterfly in the thumbnail corner
+                const QRect badge(thumb.right() - 15, thumb.bottom() - 15, 16, 16);
+                p.save();
+                p.setRenderHint(QPainter::Antialiasing);
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(0x2f, 0x2f, 0x2f));
+                p.drawRoundedRect(QRectF(badge).adjusted(-1, -1, 1, 1), 3, 3);
+                p.restore();
+                KisIconUtils::loadIcon(QStringLiteral("symmetry_path_badge")).paint(&p, badge.adjusted(1, 1, -1, -1));
+            }
 
             const int textLeft = rr.left() + THUMB_LEFT + thumbBox.width() + 12;
             QFont f = font();
@@ -359,6 +373,9 @@ PathsDockerDock::PathsDockerDock()
     connect(KoToolManager::instance(), &KoToolManager::changedTool, this, [this]() {
         if (m_canvas) m_canvas->updateCanvasDecorations();
     });
+    connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::symmetryChanged, this, [this](KisImage *image) {
+        if (m_canvas && m_canvas->image() && m_canvas->image().data() == image) refreshRows();
+    });
 
     refreshRows();
 }
@@ -453,10 +470,13 @@ void PathsDockerDock::refreshRows()
     QVector<PathRowsView::Row> rows;
     const QList<KisImagePath> paths = currentPaths();
     const QSize imageSize = m_canvas && m_canvas->image() ? m_canvas->image()->size() : QSize();
+    const QString symmetryPath = m_canvas && m_canvas->image()
+        ? KisPaintSymmetryDocument::activeName(m_canvas->image()) : QString();
     for (const KisImagePath &path : paths) {
         PathRowsView::Row r;
         r.name = path.name;
         r.workPath = path.isWorkPath;
+        r.symmetry = !symmetryPath.isEmpty() && path.name == symmetryPath;
         r.thumbnail = pathThumbnail(path.path, imageSize, devicePixelRatioF());
         rows << r;
     }
@@ -541,7 +561,17 @@ void PathsDockerDock::renamePath(int row)
     const QString name = QInputDialog::getText(this, i18n("Rename Path"), i18n("Name:"), QLineEdit::Normal,
                                                paths[row].name, &ok);
     if (!ok || name.isEmpty() || name == paths[row].name) return;
+    const QString old = paths[row].name;
     paths[row].name = name;
+    // the active / last used symmetry follows its path's new name
+    KisImageSymmetryState state = KisImagePaths::symmetryState(m_canvas->image());
+    if (state.active == old || state.last == old) {
+        if (state.active == old) state.active = name;
+        if (state.last == old) state.last = name;
+        KisImagePaths::setPathsAndSymmetry(m_canvas->image(), paths, state, kundo2_i18n("Rename Path"));
+        refreshRows();
+        return;
+    }
     setPaths(paths, kundo2_i18n("Rename Path"));
 }
 
@@ -680,6 +710,20 @@ void PathsDockerDock::fillPanelMenu()
     item(i18n("Make Selection..."), hasPath, [this]() { loadAsSelection(); });
     item(i18n("Fill Path..."), hasPath, [this]() { fillPath(); });
     item(i18n("Stroke Path..."), hasPath, [this]() { strokePath(); });
+    m_panelMenu->addSeparator();
+    {
+        KisImageSP image = m_canvas ? KisImageSP(m_canvas->image()) : KisImageSP();
+        const QString symmetryPath = image ? KisPaintSymmetryDocument::activeName(image) : QString();
+        const QString selectedName = hasPath ? paths[m_selectedRow].name : QString();
+        const bool selectedIsSymmetry = hasPath && selectedName == symmetryPath;
+        item(i18n("Make Symmetry Path"), hasPath && !paths[m_selectedRow].path.isEmpty() && !selectedIsSymmetry,
+             [this, selectedName]() {
+                 if (m_canvas && m_canvas->image()) KisPaintSymmetryDocument::makeActive(m_canvas->image(), selectedName);
+             });
+        item(i18n("Disable Symmetry"), !symmetryPath.isEmpty(), [this]() {
+            if (m_canvas && m_canvas->image()) KisPaintSymmetryDocument::turnOff(m_canvas->image());
+        });
+    }
     m_panelMenu->addSeparator();
     planned(i18n("Clipping Path..."));
     m_panelMenu->addSeparator();

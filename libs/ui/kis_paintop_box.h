@@ -27,6 +27,7 @@
 #include <brushengine/kis_locked_properties_server.h>
 #include <brushengine/kis_locked_properties.h>
 #include "kritaui_export.h"
+#include "tool/KisPaintSymmetry.h"
 #include "kis_signal_auto_connection.h"
 #include "kis_signal_compressor.h"
 
@@ -42,6 +43,7 @@ class KoColorSpace;
 class KoCanvasController;
 
 class KisViewManager;
+class KisPaintSymmetryDecoration;
 class KisCanvasResourceProvider;
 class KisPopupButton;
 class KisIconWidget;
@@ -204,6 +206,10 @@ private Q_SLOTS:
 
     /// ImageStudio: the brush options bar, laid out like the classic editor's
     void buildOptionsBar(QHBoxLayout *layout);
+    /// Photoshop-style paint symmetry (butterfly menu)
+    KisPaintSymmetryDecoration *symmetryDecoration() const;
+    void syncSymmetryButton();
+    void chooseSymmetry(KisPaintSymmetry::Kind kind, bool askSegments);
     void syncOptionsBar();
     void setPresetOption(const QString &property, bool on);
     void setSmoothingPercent(qreal percent);
@@ -267,6 +273,8 @@ private:
     QToolButton*        m_obAirbrush {0};
     QToolButton*        m_obPressureSize {0};
     QToolButton*        m_obSymmetry {0};
+    QToolButton*        m_obSymmetryCancel {0};
+    QToolButton*        m_obSymmetryCommit {0};
     QWidget*            m_obCloneGroup {0};
     QWidget*            m_obPatternGroup {0};
     QCheckBox*          m_obCloneAligned {0};

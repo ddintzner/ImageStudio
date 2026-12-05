@@ -214,6 +214,8 @@ set(kritaui_LIB_SRCS
     tool/kis_stabilized_events_sampler.cpp
     tool/kis_tool_freehand_helper.cpp
     tool/kis_tool_multihand_helper.cpp
+    tool/KisPaintSymmetry.cpp
+    tool/KisPaintSymmetryDocument.cpp
     tool/kis_figure_painting_tool_helper.cpp
     tool/KisDocumentPathEditor.cpp
     tool/KisAsynchronousStrokeUpdateHelper.cpp
@@ -423,6 +425,7 @@ set(kritaui_LIB_SRCS
     processing/fill_processing_visitor.cpp
     processing/KisEncloseAndFillProcessingVisitor.cpp
     canvas/kis_mirror_axis.cpp
+    canvas/KisPaintSymmetryDecoration.cpp
 
     imagesize/imagesize.cc
     imagesize/dlg_canvassize.cc

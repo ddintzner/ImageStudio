@@ -37,10 +37,26 @@ struct KRITAIMAGE_EXPORT KisImagePath {
     QString name;
     QPainterPath path;      ///< in image pixel coordinates
     bool isWorkPath {false};
+    /// Paint symmetry kept with this path ("kind=Radial;segments=5;..."),
+    /// empty for an ordinary path. Read by KisPaintSymmetry (libs/ui).
+    QString symmetry;
 
     bool operator==(const KisImagePath &rhs) const {
-        return name == rhs.name && path == rhs.path && isWorkPath == rhs.isWorkPath;
+        return name == rhs.name && path == rhs.path && isWorkPath == rhs.isWorkPath
+            && symmetry == rhs.symmetry;
     }
+};
+
+/// Which symmetry path paints, like Photoshop's butterfly on one path
+struct KRITAIMAGE_EXPORT KisImageSymmetryState {
+    QString active;          ///< name of the path whose symmetry paints, "" for off
+    QString last;            ///< the one before it, for Last Used Symmetry
+    bool hidden {false};     ///< Hide Symmetry: still paints, guide not drawn
+
+    bool operator==(const KisImageSymmetryState &rhs) const {
+        return active == rhs.active && last == rhs.last && hidden == rhs.hidden;
+    }
+    bool operator!=(const KisImageSymmetryState &rhs) const { return !(*this == rhs); }
 };
 
 /// One anchor point of a path with its two direction points (equal to the
@@ -103,6 +119,16 @@ KRITAIMAGE_EXPORT QPainterPath fromPsdPathRecords(const QByteArray &records, con
 /// A unique "Path N" name not used by @p existing
 KRITAIMAGE_EXPORT QString nextPathName(const QList<KisImagePath> &existing);
 
+/// "Radial Symmetry 1", "Radial Symmetry 2"... for @p base "Radial Symmetry"
+KRITAIMAGE_EXPORT QString nextPathName(const QList<KisImagePath> &existing, const QString &base);
+
+KRITAIMAGE_EXPORT KisImageSymmetryState symmetryState(KisImageSP image);
+
+/// Change the paths and the active symmetry as one undo step (no undo with empty @p undoText)
+KRITAIMAGE_EXPORT void setPathsAndSymmetry(KisImageSP image, const QList<KisImagePath> &paths,
+                                           const KisImageSymmetryState &state,
+                                           const KUndo2MagicString &undoText);
+
 }
 
 /// Tells panels that an image's paths changed (no image signal covers annotations)
@@ -146,6 +172,12 @@ Q_SIGNALS:
     void pathsChanged(KisImage *image);
     /// The selection or preview changed: the canvas needs repainting
     void selectionChanged(KisImage *image);
+    /// The active symmetry, its path, or Hide Symmetry changed
+    void symmetryChanged(KisImage *image);
+    /// Transform Symmetry started or ended on @p image (the options bar shows Commit/Cancel)
+    void symmetryTransformChanged(KisImage *image, bool transforming);
+    /// The options bar's Commit (true) or Cancel (false) was pressed
+    void symmetryTransformEndRequested(KisImage *image, bool commit);
 
 private:
     QHash<const KisImage *, QString> m_active;

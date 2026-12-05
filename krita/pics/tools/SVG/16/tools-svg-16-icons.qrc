@@ -202,6 +202,28 @@
         <file>dark_optionsbar_settings.svg</file>
         <file>dark_optionsbar_angle.svg</file>
         <file>dark_optionsbar_symmetry.svg</file>
+        <file>dark_symmetry_circle.svg</file>
+        <file>dark_symmetry_diagonal.svg</file>
+        <file>dark_symmetry_dual_axis.svg</file>
+        <file>dark_symmetry_horizontal.svg</file>
+        <file>dark_symmetry_mandala.svg</file>
+        <file>dark_symmetry_parallel.svg</file>
+        <file>dark_symmetry_path_badge.svg</file>
+        <file>dark_symmetry_radial.svg</file>
+        <file>dark_symmetry_spiral.svg</file>
+        <file>dark_symmetry_vertical.svg</file>
+        <file>dark_symmetry_wavy.svg</file>
+        <file>light_symmetry_circle.svg</file>
+        <file>light_symmetry_diagonal.svg</file>
+        <file>light_symmetry_dual_axis.svg</file>
+        <file>light_symmetry_horizontal.svg</file>
+        <file>light_symmetry_mandala.svg</file>
+        <file>light_symmetry_parallel.svg</file>
+        <file>light_symmetry_path_badge.svg</file>
+        <file>light_symmetry_radial.svg</file>
+        <file>light_symmetry_spiral.svg</file>
+        <file>light_symmetry_vertical.svg</file>
+        <file>light_symmetry_wavy.svg</file>
         <file>dark_layer_row_locked.svg</file>
         <file>dark_layer_row_unlocked.svg</file>
         <file>dark_channel_load_selection.svg</file>

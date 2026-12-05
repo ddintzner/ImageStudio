@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: LGPL-2.0-or-later
  */
 
+#include "canvas/KisPaintSymmetryDecoration.h"
 #include "KisView.h"
 
 #include "KisView_p.h"
@@ -239,6 +240,9 @@ KisView::KisView(KisDocument *document, KisViewManager *viewManager, QWidget *pa
     d->paintingAssistantsDecoration = new KisPaintingAssistantsDecoration(this);
     d->canvas.addDecoration(d->paintingAssistantsDecoration);
     d->paintingAssistantsDecoration->setVisible(true);
+
+    // Photoshop-style paint symmetry guide and Transform Symmetry box
+    d->canvas.addDecoration(new KisPaintSymmetryDecoration(this));
 
     d->showFloatingMessage = cfg.showCanvasMessages();
     slotScreenOrResolutionChanged();

@@ -1040,6 +1040,98 @@ def _():
     body = '<path fill="C" d="M15 11h2v14.5l-1 1.5-1-1.5Z"/>'
     return wings + body
 
+
+# ---- Paint symmetry menu (options bar butterfly) ---------------------------
+# A rounded frame stands for the canvas; the bold line is the mirror.
+
+SYM_FRAME = '<rect x="4" y="4" width="24" height="24" rx="4" fill="none" stroke="C" stroke-width="1.6"/>'
+SYM_DOT = '<circle cx="{x:g}" cy="{y:g}" r="1.9" fill="C"/>'
+
+
+def sym(axis, dots=()):
+    return SYM_FRAME + axis + "".join(SYM_DOT.format(x=x, y=y) for x, y in dots)
+
+
+def sym_line(d, w=2.6):
+    return f'<path fill="none" stroke="C" stroke-width="{w}" stroke-linecap="round" d="{d}"/>'
+
+
+@icon("symmetry_vertical", "Vertical")
+def _():
+    return sym(sym_line("M16 7v18"))
+
+
+@icon("symmetry_horizontal", "Horizontal")
+def _():
+    return sym(sym_line("M7 16h18"))
+
+
+@icon("symmetry_dual_axis", "Dual Axis")
+def _():
+    return sym(sym_line("M16 7v18M7 16h18"))
+
+
+@icon("symmetry_diagonal", "Diagonal")
+def _():
+    return sym(sym_line("M8.5 23.5 23.5 8.5"))
+
+
+@icon("symmetry_wavy", "Wavy")
+def _():
+    return sym(sym_line("M16 7c-4 3-4 6 0 9s4 6 0 9", 2.4))
+
+
+@icon("symmetry_circle", "Circle")
+def _():
+    return sym(f'<path fill="none" stroke="C" stroke-width="2.4" d="{circle_path(16, 16, 6.5)}"/>',
+               )
+
+
+@icon("symmetry_spiral", "Spiral")
+def _():
+    pts = []
+    for i in range(0, 181):
+        th = 2.6 * 2 * math.pi * i / 180
+        r = 0.55 + 9.6 * i / 180
+        pts.append(f"{16 + r * math.cos(th):.2f} {16 + r * math.sin(th):.2f}")
+    return SYM_FRAME + sym_line("M" + "L".join(pts), 2.0)
+
+
+@icon("symmetry_parallel", "Parallel Lines")
+def _():
+    return sym(sym_line("M12 7v18M20 7v18"))
+
+
+@icon("symmetry_radial", "Radial")
+def _():
+    spokes = "".join(
+        f"M16 16L{16 + 10 * math.cos(a):.2f} {16 + 10 * math.sin(a):.2f}"
+        for a in (-math.pi / 2 + 2 * math.pi * k / 5 for k in range(5)))
+    dots = [(16 + 6.5 * math.cos(a), 16 + 6.5 * math.sin(a))
+            for a in (-math.pi / 2 + math.pi / 5 + 2 * math.pi * k / 5 for k in range(5))]
+    return SYM_FRAME + sym_line(spokes, 2.0) + "".join(SYM_DOT.format(x=x, y=y) for x, y in dots)
+
+
+@icon("symmetry_mandala", "Mandala")
+def _():
+    spokes = "".join(
+        f"M16 16L{16 + 10 * math.cos(a):.2f} {16 + 10 * math.sin(a):.2f}"
+        for a in (-math.pi / 2 + 2 * math.pi * k / 6 for k in range(6)))
+    petals = ""
+    for k in range(6):
+        a = -math.pi / 2 + math.pi / 6 + 2 * math.pi * k / 6
+        for side in (-1, 1):
+            b = a + side * 0.28
+            petals += SYM_DOT.format(x=round(16 + 7 * math.cos(b), 2), y=round(16 + 7 * math.sin(b), 2)).replace('r="1.9"', 'r="1.3"')
+    return SYM_FRAME + sym_line(spokes, 1.6) + petals
+
+
+@icon("symmetry_path_badge", "Symmetry Path (Paths panel badge)")
+def _():
+    # a small solid butterfly for the corner of a Paths panel thumbnail
+    return ('<path fill="C" d="M15 15C12.5 9 8 4.5 4 5.2 1.8 5.8 2.5 10.5 4.2 13.5c1.1 2 3.1 3 5.3 3.2-2.7.9-4.7 3-4.7 5.6 0 3.1 2.8 4.8 5.1 4.1 2.6-.7 4.1-4.3 5.1-8.2Z'
+            'M17 15c2.5-6 7-10.5 11-9.8 2.2.6 1.5 5.3-.2 8.3-1.1 2-3.1 3-5.3 3.2 2.7.9 4.7 3 4.7 5.6 0 3.1-2.8 4.8-5.1 4.1-2.6-.7-4.1-4.3-5.1-8.2Z"/>')
+
 # --------------------------------------------------------------------------
 
 def render(body, color):
