@@ -93,6 +93,7 @@
 #include "KisMainWindow.h"
 #include "widgets/KisSelectionOptionsBar.h"
 #include "widgets/KisMoveOptionsBar.h"
+#include "widgets/KisTypeOptionsBar.h"
 #include "widgets/kis_selection_options.h"
 #include "tool/kis_tool_rectangle_base.h"
 #include <KoToolBase.h>
@@ -1444,8 +1445,9 @@ void KisPaintopBox::updateSelectionOptionsBar()
     const QString id = KoToolManager::instance()->activeToolId();
     const bool selectionTool = id.startsWith(QLatin1String("KisToolSelect"));
     const bool moveTool = id == QLatin1String("KritaTransform/KisToolMove");
+    const bool typeTool = id == QLatin1String("SvgTextTool");
     // a tool with its own bar in place of the painting controls
-    const bool ownBar = selectionTool || moveTool;
+    const bool ownBar = selectionTool || moveTool || typeTool;
 
     for (const QMetaObject::Connection &c : qAsConst(m_obSelectionConnections)) {
         disconnect(c);
@@ -1464,9 +1466,11 @@ void KisPaintopBox::updateSelectionOptionsBar()
         }
         m_obSelection->setVisible(selectionTool);
         if (m_obMove) m_obMove->setVisible(moveTool);
+        if (m_obType) m_obType->setVisible(typeTool);
     } else if (m_obSelectionShown) {
         m_obSelection->hide();
         if (m_obMove) m_obMove->hide();
+        if (m_obType) m_obType->hide();
         for (const QPointer<QWidget> &w : qAsConst(m_obHiddenForSelection)) {
             if (w) w->show();
         }
@@ -1910,6 +1914,11 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     m_obMove = new KisMoveOptionsBar(this);
     m_obMove->hide();
     layout->addWidget(m_obMove);
+    // the Type tool's bar, in the same place
+    m_obType = new KisTypeOptionsBar(this);
+    m_obType->setViewManager(m_viewManager);
+    m_obType->hide();
+    layout->addWidget(m_obType, 1);
 
     m_presetSelectorPopupButton->setFixedSize(KisOptionsBar::BrushTipWidth, KisOptionsBar::BrushTipHeight);
     m_presetSelectorPopupButton->setOptionsBarBrushSize(m_resourceProvider->size());
@@ -2151,7 +2160,7 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     m_obSmoothing->setValue(smoothing);
     setSmoothingPercent(smoothing);
 
-    for (int i = paintingStart + 2; i < layout->count(); ++i) {
+    for (int i = paintingStart + 3; i < layout->count(); ++i) {
         if (QWidget *w = layout->itemAt(i)->widget()) {
             m_obPaintingWidgets << w;
         }

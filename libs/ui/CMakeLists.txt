@@ -132,6 +132,7 @@ set(kritaui_LIB_SRCS
     kis_import_catcher.cc
     kis_layer_manager.cc
     KisImageStudioAdjustments.cpp
+    KisTypeLayerUtils.cpp
     kis_mask_manager.cc
     kis_mimedata.cpp
     kis_node_commands_adapter.cpp
@@ -277,6 +278,7 @@ set(kritaui_LIB_SRCS
     widgets/KisOptionsBarWidgets.cpp
     widgets/KisSelectionOptionsBar.cpp
     widgets/KisMoveOptionsBar.cpp
+    widgets/KisTypeOptionsBar.cpp
     widgets/KisPopupSliderField.cpp
     widgets/kis_mask_widgets.cpp
     widgets/kis_meta_data_merge_strategy_chooser_widget.cc

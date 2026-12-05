@@ -2,6 +2,9 @@
  * ImageStudio: Photoshop-style Properties panel.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
+#include "IsTypeProperties.h"
+#include <KisTypeLayerUtils.h>
+#include <kis_canvas_resource_provider.h>
 #include "IsPropertiesDock.h"
 #include "IsPanelCommon.h"
 
@@ -202,6 +205,11 @@ void IsPropertiesDock::setViewManager(KisViewManager *kisview)
     if (kisview && kisview->nodeManager()) {
         connect(kisview->nodeManager(), SIGNAL(sigNodeActivated(KisNodeSP)), this, SLOT(slotNodeActivated(KisNodeSP)));
     }
+    if (kisview && kisview->canvasResourceProvider()) {
+        // the type sections follow the text being typed
+        connect(kisview->canvasResourceProvider(), SIGNAL(sigTextPropertiesChanged()), this, SLOT(slotRequestRefresh()));
+        connect(kisview->canvasResourceProvider(), SIGNAL(sigCharacterPropertiesChanged()), this, SLOT(slotRequestRefresh()));
+    }
 }
 
 void IsPropertiesDock::setCanvas(KoCanvasBase *canvas)
@@ -344,6 +352,8 @@ void IsPropertiesDock::rebuild()
     m_mode = m_depth = nullptr;
     m_resolution = nullptr;
     m_alignButtons.clear();
+    m_type = nullptr;
+    m_typeLayer = false;
 
     if (m_bottom) {
         m_bottom->deleteLater();
@@ -372,6 +382,12 @@ void IsPropertiesDock::rebuild()
         break;
     case Layer: {
         QString title = i18n("Pixel Layer");
+        m_typeLayer = KisTypeLayerUtils::isTypeLayer(m_node);
+        if (m_typeLayer) {
+            setHeader("type", i18n("Type Layer"));
+            v->addWidget(buildLayer(content));
+            break;
+        }
         if (dynamic_cast<KisGroupLayer *>(m_node.data())) title = i18n("Group");
         else if (m_node->inherits("KisShapeLayer")) title = i18n("Shape Layer");
         else if (m_node->inherits("KisGeneratorLayer")) title = i18n("Fill Layer");
@@ -677,6 +693,16 @@ QWidget *IsPropertiesDock::buildLayer(QWidget *parent)
         connect(m_angle, QOverload<int>::of(&QComboBox::activated), this, [this]() { slotAngleEdited(); });
 
         v->addWidget(section(box, "transform", i18n("Transform"), body));
+    }
+
+    if (m_typeLayer) {
+        // ImageStudio: a type layer's sections, in the classic editor's order
+        m_type = new IsTypeProperties(view(), box);
+        v->addWidget(section(box, "character", i18n("Character"), m_type->characterBody()));
+        v->addWidget(section(box, "typeoptions", i18n("Type Options"), m_type->typeOptionsBody()));
+        v->addWidget(section(box, "paragraph", i18n("Paragraph"), m_type->paragraphBody()));
+        v->addWidget(section(box, "texttoshape", i18n("Text to Shape"), m_type->textToShapeBody()));
+        return box;
     }
 
     // Align and Distribute
@@ -1073,6 +1099,16 @@ void IsPropertiesDock::slotRefreshValues()
         if (depth == Integer16BitsColorDepthID.id() || depth == Float16BitsColorDepthID.id()) di = 1;
         else if (depth == Float32BitsColorDepthID.id()) di = 2;
         m_depth->setCurrentIndex(di);
+    }
+
+    // a vector layer became (or stopped being) a type layer
+    if (m_context == Layer && KisTypeLayerUtils::isTypeLayer(m_node) != m_typeLayer) {
+        m_updating = false;
+        QTimer::singleShot(0, this, [this]() { rebuild(); });
+        return;
+    }
+    if (m_context == Layer && m_type) {
+        m_type->refresh();
     }
 
     if (m_context == Layer && m_w) {

@@ -146,6 +146,10 @@ public:
         // in place of a thumbnail. Empty for other layers.
         AdjustmentFilterIdRole,
 
+        // ImageStudio: true for a type layer (a vector layer holding one
+        // text); the row draws a "T" in place of a thumbnail
+        TypeLayerRole,
+
         /// This is to ensure that we can extend the data role in the future, since it's not possible to add a role after BeginThumbnailRole (due to "Hack")
         ReservedRole = Qt::UserRole + 99,
 

@@ -29,6 +29,7 @@ class QComboBox;
 class QToolButton;
 class QVBoxLayout;
 class KisConfigWidget;
+class IsTypeProperties;
 
 class IsPropertiesDock : public QDockWidget, public KisMainwindowObserver
 {
@@ -97,6 +98,10 @@ private:
     QToolButton *m_link = nullptr;
     QComboBox *m_angle = nullptr;
     QList<QToolButton *> m_alignButtons;
+
+    // Type layer (ImageStudio)
+    IsTypeProperties *m_type = nullptr;
+    bool m_typeLayer = false;
     QRect m_bounds;
 
     // Document

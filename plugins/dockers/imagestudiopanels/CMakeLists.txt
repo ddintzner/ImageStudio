@@ -3,6 +3,7 @@ set(KRITA_IMAGESTUDIOPANELS_SOURCES
     IsPanelCommon.cpp
     IsInfoDock.cpp
     IsPropertiesDock.cpp
+    IsTypeProperties.cpp
     IsAdjustmentsDock.cpp
     IsColorPanel.cpp
     IsColorDock.cpp

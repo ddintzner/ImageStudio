@@ -5,6 +5,7 @@
 
   SPDX-License-Identifier: LGPL-2.0-or-later
 */
+#include "KisTypeLayerUtils.h"
 #include "kis_config.h"
 #include "NodeDelegate.h"
 
@@ -579,6 +580,20 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
         p->setOpacity(oldOpacity);
         if (isActiveRow && !maskIsActive) {
             KritaUtils::renderExactRect(p, kisGrowRect(iconRect, 2), QColor(Qt::white));
+        }
+    } else if (index.data(KisNodeModel::TypeLayerRole).toBool()) {
+        // ImageStudio: a type layer shows a "T" in a framed box, as in the
+        // classic editor, in place of a thumbnail
+        const QRect box = kisGrowRect(thumbRect, -(scm.thumbnailMargin() + scm.border()));
+        const qreal oldOpacity = p->opacity();
+        if (!enabled) p->setOpacity(0.35);
+        const int size = qMax(12, qMin(18, box.height() - 4));
+        const QIcon icon = KisTypeLayerUtils::icon(QStringLiteral("type"), d->view);
+        p->drawPixmap(centeredSquare(box, size), icon.pixmap(size, size));
+        p->setOpacity(oldOpacity);
+        KritaUtils::renderExactRect(p, box, scm.gridColor(option, d->view));
+        if (isActiveRow && !maskIsActive) {
+            KritaUtils::renderExactRect(p, kisGrowRect(box, 1), QColor(Qt::white));
         }
     } else if (KisNodeViewColorScheme::instance()->thumbnailWidth() > 0) {
         const int thumbSizeHighRes = KisNodeViewColorScheme::instance()->thumbnailWidth()*devicePixelRatio;
