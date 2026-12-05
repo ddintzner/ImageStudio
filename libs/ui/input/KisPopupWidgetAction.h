@@ -38,6 +38,7 @@ public:
 
 private:
     bool showBrushPickerInstead(QEvent *event);
+    QMenu *ctrlPickerMenu(QEvent *event);
 };
 
 #endif // KIS_POPUP_WIDGET_ACTION_H

@@ -100,6 +100,9 @@ public:
     /// ImageStudio: right-click lists the layers with pixels under the
     /// pointer, top first, as in the classic editor; picking one selects it
     QMenu *popupActionsMenu() override;
+    /// ImageStudio: Ctrl+right-click with a selection tool opens this tool's
+    /// layer picker without the tool being active; the point comes from there
+    Q_INVOKABLE void setLayerPickPosition(const QPointF &imagePos) { m_lastCursorPos = imagePos.toPoint(); }
 
     QWidget *createOptionWidget() override;
     void updateUIUnit(int newUnit);

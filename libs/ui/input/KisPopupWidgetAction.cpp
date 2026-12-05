@@ -25,6 +25,8 @@
 #include "KisViewManager.h"
 #include "kis_paintop_box.h"
 #include "tool/kis_tool.h"
+#include "kis_coordinates_converter.h"
+#include "kis_canvas2.h"
 
 struct SinglePressEventEater : public QObject
 {
@@ -71,9 +73,31 @@ bool KisPopupWidgetAction::showBrushPickerInstead(QEvent *event)
     return true;
 }
 
+QMenu *KisPopupWidgetAction::ctrlPickerMenu(QEvent *event)
+{
+    // ImageStudio: Ctrl turns a selection tool into the Move tool, as in the
+    // classic editor, so Ctrl+right-click opens the Move tool's list of the
+    // layers under the pointer
+    QInputEvent *input = dynamic_cast<QInputEvent *>(event);
+    if (!input || !(input->modifiers() & Qt::ControlModifier)) return nullptr;
+    KisCanvas2 *canvas = inputManager()->canvas();
+    if (!canvas) return nullptr;
+    KoToolManager *manager = KoToolManager::instance();
+    if (!manager->activeToolId().startsWith(QLatin1String("KisToolSelect"))) return nullptr;
+    KisTool *move = dynamic_cast<KisTool *>(manager->toolById(canvas, QStringLiteral("KritaTransform/KisToolMove")));
+    if (!move) return nullptr;
+    QPointF widgetPos = eventPosF(event);
+    if (widgetPos.isNull()) widgetPos = canvas->canvasWidget()->mapFromGlobal(QCursor::pos());
+    const QPointF imagePos = canvas->coordinatesConverter()->widgetToImage(widgetPos);
+    QMetaObject::invokeMethod(move, "setLayerPickPosition", Q_ARG(QPointF, imagePos));
+    return move->popupActionsMenu();
+}
+
 void KisPopupWidgetAction::end(QEvent *event)
 {
-    if (QMenu *popupMenu = inputManager()->toolProxy()->popupActionsMenu()) { // Handle popup menus...
+    QMenu *popupMenu = ctrlPickerMenu(event);
+    if (!popupMenu) popupMenu = inputManager()->toolProxy()->popupActionsMenu();
+    if (popupMenu) { // Handle popup menus...
         QEvent::Type requestingEventType = event ? event->type() : QEvent::None;
         std::optional<QPointF> basePopupPos = KoPointerEvent::fetchGlobalPositionFromPointerEvent(event);
 
