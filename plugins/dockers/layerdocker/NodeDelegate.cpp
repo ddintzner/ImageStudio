@@ -1762,6 +1762,13 @@ QStyleOptionViewItem NodeDelegate::getOptions(const QStyleOptionViewItem &o, con
 
 void NodeDelegate::drawProgressBar(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
+    // ImageStudio: no per-layer progress bar, as in the classic editor. A
+    // transform reports progress on every live update, so the bar flashed
+    // on and off along the bottom of the row many times a second while a
+    // transform box was dragged.
+    static const bool showLayerProgress = false;
+    if (!showLayerProgress) return;
+
     QVariant value = index.data(KisNodeModel::ProgressRole);
     if (!value.isNull() && (value.toInt() >= 0 && value.toInt() <= 100)) {
 

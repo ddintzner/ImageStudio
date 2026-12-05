@@ -469,7 +469,7 @@
       <iconText>Fill...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>Shift+F5; Shift+Backspace</shortcut>
+      <shortcut>Shift+F5</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

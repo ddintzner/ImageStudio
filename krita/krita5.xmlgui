@@ -122,7 +122,10 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <text>&amp;Transform</text>
         <Action name="is_planned_transform_again"/>
         <Separator/>
-        <Action name="KisToolTransformFree"/>
+        <Action name="KisToolTransformScale"/>
+        <Action name="KisToolTransformRotate"/>
+        <Action name="KisToolTransformSkew"/>
+        <Action name="KisToolTransformDistort"/>
         <Action name="KisToolTransformPerspective"/>
         <Action name="KisToolTransformWarp"/>
         <Action name="KisToolTransformCage"/>

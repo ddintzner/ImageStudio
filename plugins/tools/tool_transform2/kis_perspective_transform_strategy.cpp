@@ -12,6 +12,8 @@
 #include <QPainterPath>
 #include <QMatrix4x4>
 #include <QVector2D>
+#include <QGuiApplication>
+#include <QtMath>
 
 #include <Eigen/Dense>
 
@@ -22,6 +24,7 @@
 #include "kis_cursor.h"
 #include "kis_transform_utils.h"
 #include "kis_free_transform_strategy_gsl_helpers.h"
+#include "kis_algebra_2d.h"
 
 namespace {
 enum StrokeFunction {
@@ -29,8 +32,24 @@ enum StrokeFunction {
     DRAG_X_VANISHING_POINT,
     DRAG_Y_VANISHING_POINT,
     MOVE,
+    ROTATE,
     NONE
 };
+
+// ImageStudio: what a handle drag does (see KisPerspectiveTransformStrategy::Kind)
+enum HandleOp {
+    OP_SCALE = 0,
+    OP_ROTATE,
+    OP_SKEW,
+    OP_DISTORT,
+    OP_PERSPECTIVE
+};
+
+// the other corner on the same horizontal / vertical edge, and the
+// corner across the box
+const int horizontalPartner[4] = {1, 0, 3, 2};
+const int verticalPartner[4] = {2, 3, 0, 1};
+const int oppositeCorner[4] = {3, 2, 1, 0};
 
 enum HandleIndexes {
     HANDLE_TOP_LEFT = 0,
@@ -102,8 +121,18 @@ struct KisPerspectiveTransformStrategy::Private
     bool imageTooBig {false};
 
     QPointF clickPos;
+    QPointF lastMousePos;
     ToolTransformArgs clickArgs;
     bool isTransforming {false};
+
+    // ImageStudio
+    KisPerspectiveTransformStrategy::Kind kind {KisPerspectiveTransformStrategy::DistortKind};
+    HandleOp handleOp {OP_DISTORT};
+    QVector<QPointF> clickDstHandlePoints;
+    QTransform clickTransform;
+
+    HandleOp chooseHandleOp(int handle) const;
+    bool applyCorners(const QVector<QPointF> &corners);
 
     QCursor getScaleCursor(const QPointF &handlePt);
     QCursor getShearCursor(const QPointF &start, const QPointF &end);
@@ -113,6 +142,27 @@ struct KisPerspectiveTransformStrategy::Private
     void transformIntoArgs(const Eigen::Matrix3f &t);
     QTransform transformFromArgs();
 };
+
+Eigen::Matrix3f getTransitionMatrix(const QVector<QPointF> &sp);
+Eigen::Matrix3f fromQTransform(const QTransform &t);
+
+bool KisPerspectiveTransformStrategy::Private::applyCorners(const QVector<QPointF> &corners)
+{
+    // corners: top-left, top-right, bottom-left, bottom-right
+    QPolygonF poly;
+    poly << corners[HANDLE_TOP_LEFT] << corners[HANDLE_TOP_RIGHT]
+         << corners[HANDLE_BOTTOM_RIGHT] << corners[HANDLE_BOTTOM_LEFT];
+
+    // don't let the box fold over itself
+    if (!KisAlgebra2D::isPolygonTrulyConvex(poly)) {
+        return false;
+    }
+
+    Eigen::Matrix3f A = getTransitionMatrix(srcHandlePoints);
+    Eigen::Matrix3f B = getTransitionMatrix(corners);
+    transformIntoArgs(B * A.inverse());
+    return true;
+}
 
 KisPerspectiveTransformStrategy::KisPerspectiveTransformStrategy(const KisCoordinatesConverter *converter,
                                                                  KoSnapGuide *snapGuide,
@@ -158,6 +208,54 @@ void KisPerspectiveTransformStrategy::Private::recalculateTransformedHandles()
     transformedHandles.yVanishing = v.toVector2DAffine().toPointF();
 }
 
+void KisPerspectiveTransformStrategy::setKind(Kind kind)
+{
+    m_d->kind = kind;
+}
+
+KisPerspectiveTransformStrategy::Kind KisPerspectiveTransformStrategy::kind() const
+{
+    return m_d->kind;
+}
+
+void KisPerspectiveTransformStrategy::setFullTransform(const QTransform &transform)
+{
+    m_d->transformIntoArgs(fromQTransform(transform));
+    m_d->recalculateTransformations();
+}
+
+HandleOp KisPerspectiveTransformStrategy::Private::chooseHandleOp(int handle) const
+{
+    const bool corner = handle < HANDLE_MIDDLE_TOP;
+
+    switch (kind) {
+    case KisPerspectiveTransformStrategy::ScaleKind:
+        return OP_SCALE;
+    case KisPerspectiveTransformStrategy::RotateKind:
+        return OP_ROTATE;
+    case KisPerspectiveTransformStrategy::SkewKind:
+        return OP_SKEW;
+    case KisPerspectiveTransformStrategy::DistortKind:
+        return OP_DISTORT;
+    case KisPerspectiveTransformStrategy::PerspectiveKind:
+        // side handles of Perspective skew, as in the classic editor
+        return corner ? OP_PERSPECTIVE : OP_SKEW;
+    case KisPerspectiveTransformStrategy::FreeKind:
+    default:
+        break;
+    }
+
+    // Free Transform keys: Ctrl distorts a corner, Ctrl+Alt+Shift makes a
+    // corner perspective, Ctrl on a side handle skews.
+    const Qt::KeyboardModifiers mods = QGuiApplication::queryKeyboardModifiers();
+    if (mods & Qt::ControlModifier) {
+        if (!corner) return OP_SKEW;
+        if ((mods & Qt::AltModifier) && (mods & Qt::ShiftModifier)) return OP_PERSPECTIVE;
+        return OP_DISTORT;
+    }
+    return OP_SCALE;
+}
+
 void KisPerspectiveTransformStrategy::setTransformFunction(const QPointF &mousePos, bool perspectiveModifierActive, bool shiftModifierActive, bool altModifierActive)
 {
     Q_UNUSED(perspectiveModifierActive);
@@ -165,21 +263,22 @@ void KisPerspectiveTransformStrategy::setTransformFunction(const QPointF &mouseP
     Q_UNUSED(altModifierActive);
 
     QPolygonF transformedPolygon = m_d->transform.map(QPolygonF(m_d->transaction.originalRect()));
-    StrokeFunction defaultFunction = transformedPolygon.containsPoint(mousePos, Qt::OddEvenFill) ? MOVE : NONE;
+    const bool inside = transformedPolygon.containsPoint(mousePos, Qt::OddEvenFill);
+
+    // ImageStudio: like the classic editor, inside the box moves, outside
+    // rotates in Free Transform and Rotate, and does nothing otherwise.
+    // Krita's red vanishing-point handles are not offered.
+    StrokeFunction defaultFunction = NONE;
+    if (inside) {
+        defaultFunction = MOVE;
+    } else if (m_d->kind == FreeKind || m_d->kind == RotateKind) {
+        defaultFunction = ROTATE;
+    }
+
     KisTransformUtils::HandleChooser<StrokeFunction>
         handleChooser(mousePos, defaultFunction);
 
     qreal handleRadius = KisTransformUtils::effectiveHandleGrabRadius(m_d->converter);
-
-    if (!m_d->transformedHandles.xVanishing.isNull()) {
-        handleChooser.addFunction(m_d->transformedHandles.xVanishing,
-                                  handleRadius, DRAG_X_VANISHING_POINT);
-    }
-
-    if (!m_d->transformedHandles.yVanishing.isNull()) {
-        handleChooser.addFunction(m_d->transformedHandles.yVanishing,
-                                  handleRadius, DRAG_Y_VANISHING_POINT);
-    }
 
     m_d->currentDraggingHandlePoint = -1;
     for (int i = 0; i < m_d->dstHandlePoints.size(); i++) {
@@ -191,6 +290,13 @@ void KisPerspectiveTransformStrategy::setTransformFunction(const QPointF &mouseP
     }
 
     m_d->function = handleChooser.function();
+
+    if (m_d->function == DRAG_HANDLE && m_d->currentDraggingHandlePoint >= 0) {
+        m_d->handleOp = m_d->chooseHandleOp(m_d->currentDraggingHandlePoint);
+        if (m_d->handleOp == OP_ROTATE) {
+            m_d->function = ROTATE;
+        }
+    }
 }
 
 QCursor KisPerspectiveTransformStrategy::getCurrentCursor() const
@@ -204,7 +310,29 @@ QCursor KisPerspectiveTransformStrategy::getCurrentCursor() const
     case MOVE:
         cursor = KisCursor::moveCursor();
         break;
+    case ROTATE:
+        cursor = KisCursor::rotateCursor();
+        break;
     case DRAG_HANDLE:
+        if (m_d->handleOp == OP_SCALE &&
+            m_d->currentDraggingHandlePoint >= 0 &&
+            m_d->currentDraggingHandlePoint < m_d->dstHandlePoints.size()) {
+
+            const QPointF center = m_d->transform.map(m_d->transaction.originalRect().center());
+            const QPointF dir =
+                m_d->converter->imageToWidget(m_d->dstHandlePoints[m_d->currentDraggingHandlePoint]) -
+                m_d->converter->imageToWidget(center);
+            qreal angle = std::atan2(dir.y(), dir.x());
+            if (angle < 0) angle += 2 * M_PI;
+            const int octant = qRound(angle * 4.0 / M_PI) % 4;
+            static const Qt::CursorShape shapes[4] = {
+                Qt::SizeHorCursor, Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor
+            };
+            cursor = QCursor(shapes[octant]);
+        } else {
+            cursor = KisCursor::pointingHandCursor();
+        }
+        break;
     case DRAG_X_VANISHING_POINT:
     case DRAG_Y_VANISHING_POINT:
         cursor = KisCursor::pointingHandCursor();
@@ -224,100 +352,63 @@ void KisPerspectiveTransformStrategy::paint(QPainter &gc)
 
     gc.restore();
 
-    // Draw Handles
-    QPainterPath handles;
+    // ImageStudio: the classic editor's box (thin blue outline, small
+    // screen-aligned handles), fully visible while dragging. Krita drew the
+    // handles in image space, so they skewed with the box, faded them to
+    // 10% during a drag and showed red vanishing-point handles.
+    const QTransform &ht = m_d->handlesTransform;
 
-    handles.moveTo(m_d->transaction.originalTopLeft());
-    handles.lineTo(m_d->transaction.originalTopRight());
-    handles.lineTo(m_d->transaction.originalBottomRight());
-    handles.lineTo(m_d->transaction.originalBottomLeft());
-    handles.lineTo(m_d->transaction.originalTopLeft());
+    QPolygonF quad;
+    quad << ht.map(m_d->transaction.originalTopLeft())
+         << ht.map(m_d->transaction.originalTopRight())
+         << ht.map(m_d->transaction.originalBottomRight())
+         << ht.map(m_d->transaction.originalBottomLeft());
 
+    QVector<QPointF> handles;
+    handles << ht.map(m_d->transaction.originalTopLeft())
+            << ht.map(m_d->transaction.originalMiddleTop())
+            << ht.map(m_d->transaction.originalTopRight())
+            << ht.map(m_d->transaction.originalMiddleRight())
+            << ht.map(m_d->transaction.originalBottomRight())
+            << ht.map(m_d->transaction.originalMiddleBottom())
+            << ht.map(m_d->transaction.originalBottomLeft())
+            << ht.map(m_d->transaction.originalMiddleLeft());
 
-    auto addHandleRectFunc =
-        [&](const QPointF &pt) {
-            handles.addRect(
-                KisTransformUtils::handleRect(KisTransformUtils::handleVisualRadius,
-                                              m_d->handlesTransform,
-                                              m_d->transaction.originalRect(), pt)
-                .translated(pt));
-    };
+    KisTransformUtils::paintTransformBox(gc, quad, handles, decorationThickness());
+}
 
-    addHandleRectFunc(m_d->transaction.originalTopLeft());
-    addHandleRectFunc(m_d->transaction.originalTopRight());
-    addHandleRectFunc(m_d->transaction.originalBottomLeft());
-    addHandleRectFunc(m_d->transaction.originalBottomRight());
-    addHandleRectFunc(m_d->transaction.originalMiddleTop());
-    addHandleRectFunc(m_d->transaction.originalMiddleBottom());
-    addHandleRectFunc(m_d->transaction.originalMiddleLeft());
-    addHandleRectFunc(m_d->transaction.originalMiddleRight());
+QList<QPair<QString, QString>> KisPerspectiveTransformStrategy::measureTagRows() const
+{
+    QList<QPair<QString, QString>> rows;
+    if (!m_d->isTransforming) return rows;
 
-    gc.save();
+    const QRectF original = m_d->transaction.originalRect();
 
-    if (m_d->isTransforming) {
-        gc.setOpacity(0.1);
+    if (m_d->function == ROTATE) {
+        const qreal angle = KisTransformUtils::topEdgeAngleDegrees(m_d->transform, original);
+        rows << qMakePair(QString(), QString("%1\u00B0").arg(angle, 0, 'f', 1));
+    } else if (m_d->function == MOVE) {
+        const QPointF d = m_d->currentArgs.transformedCenter() - m_d->clickArgs.transformedCenter();
+        rows << qMakePair(QString::fromUtf8("\u0394X :"), QString("%1 px").arg(qRound(d.x())));
+        rows << qMakePair(QString::fromUtf8("\u0394Y :"), QString("%1 px").arg(qRound(d.y())));
+    } else if (m_d->function == DRAG_HANDLE && m_d->handleOp == OP_SCALE) {
+        // the box's width and height measured along its own edges
+        const QTransform &t = m_d->transform;
+        const qreal w = KisAlgebra2D::norm(t.map(m_d->transaction.originalMiddleRight()) -
+                                           t.map(m_d->transaction.originalMiddleLeft()));
+        const qreal h = KisAlgebra2D::norm(t.map(m_d->transaction.originalMiddleBottom()) -
+                                           t.map(m_d->transaction.originalMiddleTop()));
+        rows << qMakePair(QStringLiteral("W :"), QString("%1 px").arg(qRound(w)));
+        rows << qMakePair(QStringLiteral("H :"), QString("%1 px").arg(qRound(h)));
     }
+    return rows;
+}
 
-    /**
-     * WARNING: we cannot install a transform to paint the handles here!
-     *
-     * There is a bug in Qt that prevents painting of cosmetic-pen
-     * brushes in openGL mode when a TxProject matrix is active on
-     * a QPainter. So just convert it manually.
-     *
-     * https://bugreports.qt-project.org/browse/QTBUG-42658
-     */
-
-    //gc.setTransform(m_d->handlesTransform, true); <-- don't do like this!
-
-    QPainterPath mappedHandles = m_d->handlesTransform.map(handles);
-
-    QPen pen[2];
-    pen[0].setWidth(decorationThickness());
-    pen[0].setCosmetic(true);
-    pen[1].setWidth(decorationThickness() * 2);
-    pen[1].setCosmetic(true);
-    pen[1].setColor(Qt::lightGray);
-
-    for (int i = 1; i >= 0; --i) {
-        gc.setPen(pen[i]);
-        gc.drawPath(mappedHandles);
-    }
-
-    gc.restore();
-
-    { // painting perspective handles
-        QPainterPath perspectiveHandles;
-
-        QRectF handleRect =
-            KisTransformUtils::handleRect(KisTransformUtils::handleVisualRadius,
-                                          QTransform(),
-                                          m_d->transaction.originalRect(), 0, 0);
-
-        if (m_d->transformedHandles.xVanishingExists) {
-            QRectF rc = handleRect.translated(m_d->transformedHandles.xVanishing);
-            perspectiveHandles.addEllipse(rc);
-        }
-
-        if (m_d->transformedHandles.yVanishingExists) {
-            QRectF rc = handleRect.translated(m_d->transformedHandles.yVanishing);
-            perspectiveHandles.addEllipse(rc);
-        }
-
-        if (!perspectiveHandles.isEmpty()) {
-            gc.save();
-            gc.setTransform(m_d->converter->imageToWidgetTransform());
-
-            gc.setBrush(Qt::red);
-
-            for (int i = 1; i >= 0; --i) {
-                gc.setPen(pen[i]);
-                gc.drawPath(perspectiveHandles);
-            }
-
-            gc.restore();
-        }
-    }
+QPointF KisPerspectiveTransformStrategy::measureTagAnchor() const
+{
+    const QTransform viewScaleTransform =
+        m_d->converter->imageToDocumentTransform() * m_d->converter->documentToFlakeTransform();
+    return viewScaleTransform.map(m_d->lastMousePos);
 }
 
 void KisPerspectiveTransformStrategy::externalConfigChanged()
@@ -330,7 +421,10 @@ bool KisPerspectiveTransformStrategy::beginPrimaryAction(const QPointF &pt)
     if (m_d->function == NONE) return false;
 
     m_d->clickPos = pt;
+    m_d->lastMousePos = pt;
     m_d->clickArgs = m_d->currentArgs;
+    m_d->clickDstHandlePoints = m_d->dstHandlePoints;
+    m_d->clickTransform = m_d->transform;
 
     return true;
 }
@@ -479,6 +573,7 @@ void KisPerspectiveTransformStrategy::continuePrimaryAction(const QPointF &mouse
     Q_UNUSED(altModifierActive);
 
     m_d->isTransforming = true;
+    m_d->lastMousePos = mousePos;
 
     switch (m_d->function) {
     case NONE:
@@ -489,51 +584,180 @@ void KisPerspectiveTransformStrategy::continuePrimaryAction(const QPointF &mouse
             m_d->clickArgs.transformedCenter() + diff);
         break;
     }
+    case ROTATE: {
+        // rotate the whole box around its center (Shift: 15 degree steps)
+        const QPointF center = m_d->clickTransform.map(m_d->transaction.originalRect().center());
+        const QPointF v0 = m_d->clickPos - center;
+        const QPointF v1 = mousePos - center;
+        if (KisAlgebra2D::norm(v0) < 1e-6 || KisAlgebra2D::norm(v1) < 1e-6) break;
+
+        qreal angle = std::atan2(v1.y(), v1.x()) - std::atan2(v0.y(), v0.x());
+        if (shiftModifierActive) {
+            const qreal step = M_PI / 12.0;
+            angle = qRound(angle / step) * step;
+        }
+
+        const QTransform rotation =
+            QTransform::fromTranslate(-center.x(), -center.y()) *
+            QTransform().rotateRadians(angle) *
+            QTransform::fromTranslate(center.x(), center.y());
+
+        m_d->transformIntoArgs(fromQTransform(m_d->clickTransform * rotation));
+        break;
+    }
     case DRAG_HANDLE: {
         KIS_ASSERT_RECOVER_RETURN(m_d->currentDraggingHandlePoint >= 0);
         KIS_ASSERT_RECOVER_RETURN(m_d->currentDraggingHandlePoint < HANDLE_COUNT);
-        if (m_d->currentDraggingHandlePoint < HANDLE_MIDDLE_TOP) {
-            // Corner point, transform directly.
-            m_d->dstHandlePoints[m_d->currentDraggingHandlePoint] = mousePos;
-        } else {
-            // Middle point, move adjacent corners.
-            QPointF delta = mousePos - m_d->dstHandlePoints[m_d->currentDraggingHandlePoint];
-            switch(m_d->currentDraggingHandlePoint) {
-            case HANDLE_MIDDLE_TOP:
-                m_d->dstHandlePoints[HANDLE_TOP_LEFT] += delta;
-                m_d->dstHandlePoints[HANDLE_TOP_RIGHT] += delta;
-                break;
-            case HANDLE_MIDDLE_BOTTOM:
-                m_d->dstHandlePoints[HANDLE_BOTTOM_LEFT] += delta;
-                m_d->dstHandlePoints[HANDLE_BOTTOM_RIGHT] += delta;
-                break;
-            case HANDLE_MIDDLE_LEFT:
-                m_d->dstHandlePoints[HANDLE_TOP_LEFT] += delta;
-                m_d->dstHandlePoints[HANDLE_BOTTOM_LEFT] += delta;
-                break;
-            case HANDLE_MIDDLE_RIGHT:
-                m_d->dstHandlePoints[HANDLE_TOP_RIGHT] += delta;
-                m_d->dstHandlePoints[HANDLE_BOTTOM_RIGHT] += delta;
-                break;
-            }
+        KIS_ASSERT_RECOVER_RETURN(m_d->clickDstHandlePoints.size() == HANDLE_COUNT);
+
+        const int handle = m_d->currentDraggingHandlePoint;
+        const bool corner = handle < HANDLE_MIDDLE_TOP;
+        const QPointF delta = mousePos - m_d->clickPos;
+        const QVector<QPointF> &c = m_d->clickDstHandlePoints;
+
+        // the two corners at the ends of a side handle
+        int sideA = -1;
+        int sideB = -1;
+        switch (handle) {
+        case HANDLE_MIDDLE_TOP:    sideA = HANDLE_TOP_LEFT;    sideB = HANDLE_TOP_RIGHT;    break;
+        case HANDLE_MIDDLE_BOTTOM: sideA = HANDLE_BOTTOM_LEFT; sideB = HANDLE_BOTTOM_RIGHT; break;
+        case HANDLE_MIDDLE_LEFT:   sideA = HANDLE_TOP_LEFT;    sideB = HANDLE_BOTTOM_LEFT;  break;
+        case HANDLE_MIDDLE_RIGHT:  sideA = HANDLE_TOP_RIGHT;   sideB = HANDLE_BOTTOM_RIGHT; break;
+        default: break;
         }
 
-        Eigen::Matrix3f A = getTransitionMatrix(m_d->srcHandlePoints);
-        Eigen::Matrix3f B = getTransitionMatrix(m_d->dstHandlePoints);
-        Eigen::Matrix3f result = B * A.inverse();
+        auto unit = [](const QPointF &v) {
+            const qreal len = KisAlgebra2D::norm(v);
+            return len > 1e-9 ? v / len : QPointF();
+        };
 
-        // Points in dstHandlePoints are not arranged in an organized way, so if we used it directly as a polygon it
-        // will never be considered convex
-        QPolygonF poly;
-        poly << m_d->dstHandlePoints[HANDLE_TOP_LEFT] << m_d->dstHandlePoints[HANDLE_TOP_RIGHT]
-             << m_d->dstHandlePoints[HANDLE_BOTTOM_RIGHT] << m_d->dstHandlePoints[HANDLE_BOTTOM_LEFT];
+        // For a corner: the edge (horizontal or vertical) the drag runs
+        // along most, as a unit vector pointing from its partner corner to
+        // the dragged corner, plus that partner.
+        auto chooseCornerAxis = [&](QPointF *u, int *partner) {
+            const int h = horizontalPartner[handle];
+            const int v = verticalPartner[handle];
+            const QPointF uh = unit(c[handle] - c[h]);
+            const QPointF uv = unit(c[handle] - c[v]);
+            if (qAbs(KisAlgebra2D::dotProduct(delta, uh)) >= qAbs(KisAlgebra2D::dotProduct(delta, uv))) {
+                *u = uh; *partner = h;
+            } else {
+                *u = uv; *partner = v;
+            }
+        };
 
-        //Don't apply the handle movement if it makes the transform area not convex
-        if (!KisAlgebra2D::isPolygonTrulyConvex(poly)) {
+        QVector<QPointF> corners;
+        corners << c[HANDLE_TOP_LEFT] << c[HANDLE_TOP_RIGHT] << c[HANDLE_BOTTOM_LEFT] << c[HANDLE_BOTTOM_RIGHT];
+
+        switch (m_d->handleOp) {
+        case OP_DISTORT:
+            // the corner (or the whole side) follows the pointer freely
+            if (corner) {
+                corners[handle] += delta;
+            } else {
+                corners[sideA] += delta;
+                corners[sideB] += delta;
+            }
+            m_d->applyCorners(corners);
+            break;
+
+        case OP_SKEW:
+            // slide along the box's own edges
+            if (corner) {
+                QPointF u; int partner = -1;
+                chooseCornerAxis(&u, &partner);
+                corners[handle] += u * KisAlgebra2D::dotProduct(delta, u);
+            } else {
+                const QPointF u = unit(c[sideB] - c[sideA]);
+                const QPointF shift = u * KisAlgebra2D::dotProduct(delta, u);
+                corners[sideA] += shift;
+                corners[sideB] += shift;
+            }
+            m_d->applyCorners(corners);
+            break;
+
+        case OP_PERSPECTIVE:
+            // keystone: the other corner of the same edge moves the
+            // opposite way, so the edge stays centered
+            if (corner) {
+                QPointF u; int partner = -1;
+                chooseCornerAxis(&u, &partner);
+                const QPointF shift = u * KisAlgebra2D::dotProduct(delta, u);
+                corners[handle] += shift;
+                corners[partner] -= shift;
+            } else {
+                const QPointF u = unit(c[sideB] - c[sideA]);
+                const QPointF shift = u * KisAlgebra2D::dotProduct(delta, u);
+                corners[sideA] += shift;
+                corners[sideB] += shift;
+            }
+            m_d->applyCorners(corners);
+            break;
+
+        case OP_SCALE: {
+            // Scale in the box's own (untransformed) space, so a distorted
+            // box keeps its shape. The handle follows the pointer; the
+            // opposite handle stays put (Alt: the center stays put).
+            bool invertible = false;
+            const QTransform inv = m_d->clickTransform.inverted(&invertible);
+            if (!invertible) break;
+
+            const QPointF src = m_d->srcHandlePoints[handle];
+            const QPointF target = inv.map(c[handle] + delta);
+
+            QPointF anchor = m_d->transaction.originalRect().center();
+            if (!altModifierActive) {
+                if (corner) {
+                    anchor = m_d->srcHandlePoints[oppositeCorner[handle]];
+                } else {
+                    switch (handle) {
+                    case HANDLE_MIDDLE_TOP:    anchor = m_d->srcHandlePoints[HANDLE_MIDDLE_BOTTOM]; break;
+                    case HANDLE_MIDDLE_BOTTOM: anchor = m_d->srcHandlePoints[HANDLE_MIDDLE_TOP]; break;
+                    case HANDLE_MIDDLE_LEFT:   anchor = m_d->srcHandlePoints[HANDLE_MIDDLE_RIGHT]; break;
+                    case HANDLE_MIDDLE_RIGHT:  anchor = m_d->srcHandlePoints[HANDLE_MIDDLE_LEFT]; break;
+                    default: break;
+                    }
+                }
+            }
+
+            const bool movesX = corner || handle == HANDLE_MIDDLE_LEFT || handle == HANDLE_MIDDLE_RIGHT;
+            const bool movesY = corner || handle == HANDLE_MIDDLE_TOP || handle == HANDLE_MIDDLE_BOTTOM;
+
+            qreal sx = 1.0;
+            qreal sy = 1.0;
+            if (movesX && qAbs(src.x() - anchor.x()) > 1e-6) {
+                sx = (target.x() - anchor.x()) / (src.x() - anchor.x());
+            }
+            if (movesY && qAbs(src.y() - anchor.y()) > 1e-6) {
+                sy = (target.y() - anchor.y()) / (src.y() - anchor.y());
+            }
+
+            // Shift keeps the proportions (free stretch otherwise)
+            if (shiftModifierActive) {
+                if (corner) {
+                    const qreal k = qMax(qAbs(sx), qAbs(sy));
+                    sx = (sx < 0 ? -k : k);
+                    sy = (sy < 0 ? -k : k);
+                } else if (movesX) {
+                    sy = qAbs(sx);
+                } else {
+                    sx = qAbs(sy);
+                }
+            }
+
+            if (qAbs(sx) < 1e-4 || qAbs(sy) < 1e-4) break;
+
+            const QTransform scale =
+                QTransform::fromTranslate(-anchor.x(), -anchor.y()) *
+                QTransform::fromScale(sx, sy) *
+                QTransform::fromTranslate(anchor.x(), anchor.y());
+
+            m_d->transformIntoArgs(fromQTransform(scale * m_d->clickTransform));
             break;
         }
-
-        m_d->transformIntoArgs(result);
+        case OP_ROTATE:
+            break;
+        }
 
         break;
     }

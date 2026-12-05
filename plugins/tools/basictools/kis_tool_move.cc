@@ -509,7 +509,7 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
     if (!m_layerPickHoverRect.isEmpty()) {
         gc.save();
         gc.setRenderHint(QPainter::Antialiasing, false);
-        QPen pen(QColor(80, 140, 235));
+        QPen pen(QColor(85, 142, 240));
         pen.setCosmetic(true);
         pen.setWidthF(decorationThickness());
         gc.setPen(pen);
@@ -523,11 +523,11 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
     if (!box.isEmpty()) {
         const QRectF viewBox = pixelToView(box);
         const qreal t = decorationThickness();
-        const qreal hs = 3.5 * t;
+        const qreal hs = 4.0 * t; // 8 px handles, same as the transform box
 
         gc.save();
         gc.setRenderHint(QPainter::Antialiasing, false);
-        QPen pen(QColor(80, 140, 235));
+        QPen pen(QColor(85, 142, 240));
         pen.setCosmetic(true);
         pen.setWidthF(t);
         gc.setPen(pen);

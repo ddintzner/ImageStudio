@@ -126,7 +126,8 @@ EDIT = M("edit", "&Edit", [
     M("edit_transform", "&Transform", [
         P("transform_again", "&Again", "Ctrl+Shift+T"),
         SEP,
-        A("KisToolTransformFree"), A("KisToolTransformPerspective"), A("KisToolTransformWarp"),
+        A("KisToolTransformScale"), A("KisToolTransformRotate"), A("KisToolTransformSkew"),
+        A("KisToolTransformDistort"), A("KisToolTransformPerspective"), A("KisToolTransformWarp"),
         A("KisToolTransformCage"), A("KisToolTransformMesh"),
         SEP,
         A("rotateLayer180"), A("rotateLayerCW90"), A("rotateLayerCCW90"),
@@ -136,7 +137,7 @@ EDIT = M("edit", "&Edit", [
     P("auto_align_layers", "Auto-Align Layers..."),
     P("auto_blend_layers", "Auto-Blend Layers..."),
     SEP,
-    P("define_brush", "Define Brush Preset..."),
+    A("is_define_brush_preset"),
     P("define_pattern", "Define Pattern..."),
     P("define_custom_shape", "Define Custom Shape..."),
     SEP,
