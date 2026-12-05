@@ -3,6 +3,30 @@
 <ActionCollection version="2" name="Krita">
   <Actions category="Painting">
     <text>Painting</text>
+    <Action name="is_decrease_brush_hardness">
+      <icon/>
+      <text>Decrease Brush Hardness</text>
+      <whatsThis/>
+      <toolTip>Makes a round brush 25% softer.</toolTip>
+      <iconText>Decrease Brush Hardness</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+[</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_increase_brush_hardness">
+      <icon/>
+      <text>Increase Brush Hardness</text>
+      <whatsThis/>
+      <toolTip>Makes a round brush 25% harder.</toolTip>
+      <iconText>Increase Brush Hardness</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+]</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_quick_value_0">
       <icon/>
       <text>Quick Opacity/Flow 100%</text>

@@ -28,6 +28,7 @@ class QComboBox;
 class QLabel;
 
 class KisKActionCollection;
+class KisToolLineHelper;
 
 class KoCanvasBase;
 class KisSliderSpinBox;
@@ -74,6 +75,17 @@ protected:
 
 protected Q_SLOTS:
     void resetCursorStyle() override;
+
+protected:
+    /**
+     * ImageStudio: Shift-click joins the end of the last stroke to the click
+     * with a straight line; Shift held at the start of a stroke (with nothing
+     * to join) keeps the stroke horizontal or vertical, as in the classic
+     * editor.
+     */
+    void beginPrimaryAction(KoPointerEvent *event) override;
+    void continuePrimaryAction(KoPointerEvent *event) override;
+    void endPrimaryAction(KoPointerEvent *event) override;
 
 public Q_SLOTS:
     void activate(const QSet<KoShape*> &shapes) override;
@@ -133,6 +145,18 @@ private:
 
     QCheckBox *m_chkFinishStabilizedCurve {0};
     KisSignalMapper m_signalMapper;
+
+    QPointF axisLocked(const QPointF &documentPoint);
+
+    QScopedPointer<KisToolLineHelper> m_lineHelper;
+    bool m_hasLastStrokeEnd {false};
+    QPointF m_lastStrokeEnd; // image pixels
+    KisNodeWSP m_lastStrokeNode;
+    bool m_lineClick {false};
+    bool m_axisLock {false};
+    int m_axis {-1}; // -1 not decided yet, 0 horizontal, 1 vertical
+    QPointF m_axisOrigin; // document coordinates
+    QPointF m_lastPaintedPoint; // document coordinates
 };
 
 

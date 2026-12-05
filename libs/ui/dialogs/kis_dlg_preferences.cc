@@ -95,6 +95,7 @@
 
 #include "input/config/kis_input_configuration_page.h"
 #include "KisGuidesGridPrefsPage.h"
+#include "KisCursorsPrefsPage.h"
 #include "input/wintab/drawpile_tablettester/tablettester.h"
 
 #include "KisDlgConfigureCumulativeUndo.h"
@@ -2575,6 +2576,14 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     addPage(page);
     m_displaySettings = new DisplaySettingsTab(vbox);
 
+    // Cursors (Photoshop: Preferences > Cursors)
+    m_cursorsSettings = new KisCursorsPrefsPage();
+    page = addPage(m_cursorsSettings, i18n("Cursors"));
+    page->setObjectName("cursors");
+    page->setHeader(i18n("Cursors"));
+    page->setIcon(KisIconUtils::loadIcon("krita_tool_freehand"));
+    m_pages << page;
+
     // Guides & Grid (Photoshop: Preferences > Guides, Grid & Slices)
     m_guidesGridSettings = new KisGuidesGridPrefsPage();
     page = addPage(m_guidesGridSettings, i18n("Guides & Grid"));
@@ -2730,6 +2739,9 @@ void KisDlgPreferences::slotDefault()
     }
     else if (currentPage()->objectName() == "guidesgrid") {
         m_guidesGridSettings->load(true);
+    }
+    else if (currentPage()->objectName() == "cursors") {
+        m_cursorsSettings->load(true);
     }
     else if (currentPage()->objectName() == "colormanagement") {
         m_colorSettings->setDefault();
@@ -3104,6 +3116,7 @@ bool KisDlgPreferences::editPreferences(std::optional<PageDesc>page)
         cfg.setAssistantsDrawMode(indexToAssistantDrawMode(m_displaySettings->cmbAssistantsDrawMode->currentIndex()));
 
         m_guidesGridSettings->apply();
+        m_cursorsSettings->apply();
 
         cfg.setCheckSize(m_displaySettings->intCheckSize->value());
         cfg.setScrollingCheckers(m_displaySettings->chkMoving->isChecked());

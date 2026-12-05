@@ -45,6 +45,16 @@ class KRITAUI_EXPORT KisCompositeOpComboBox: public KisSqueezedComboBox
 public:
      KisCompositeOpComboBox(QWidget* parent = 0);
      KisCompositeOpComboBox(bool limitToLayerStyles, QWidget* parent = 0);
+
+    /**
+     * ImageStudio: the painting tools' Mode menu, as in the classic editor:
+     * its modes in its order, with separators between the groups (Normal,
+     * Dissolve, Behind, Clear | Darken ... | Lighten ... | Overlay ... |
+     * Difference ... | Hue ...). A mode a brush brings that is not in the
+     * list is added at the end.
+     */
+    enum PhotoshopPaintingModesTag { PhotoshopPaintingModes };
+    explicit KisCompositeOpComboBox(PhotoshopPaintingModesTag, QWidget* parent = 0);
     ~KisCompositeOpComboBox() override;
 
     void hidePopup() override;
@@ -108,12 +118,17 @@ private:
     void selectNeighbouringBlendMode(bool down);
     void selectFromAction(const KoID &op);
 
+    bool entryAtRow(int row, KoID *op) const;
+    int rowOf(const KoID &op);
+    void buildPhotoshopModes();
+
 private:
     KisSortedCompositeOpListModel *m_model;
     KisCategorizedListView *m_view;
     bool m_allowToHidePopup;
     std::function<bool(const KoID &)> m_actionHandler;
     std::function<bool()> m_actionRedirect;
+    class QStandardItemModel *m_psModel {nullptr};
 };
 
 class KRITAUI_EXPORT KisLayerStyleCompositeOpComboBox: public KisCompositeOpComboBox

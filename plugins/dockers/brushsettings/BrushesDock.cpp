@@ -5,6 +5,10 @@
  */
 
 #include "BrushesDock.h"
+#include <QSet>
+#include <functional>
+#include <kis_action_manager.h>
+#include <kis_action.h>
 #include "BrushSettingsDock.h"
 
 #include <QActionGroup>
@@ -180,6 +184,57 @@ void BrushesDock::setViewManager(KisViewManager *viewManager)
     slotPresetChanged(provider->currentPreset());
 
     setupPicker();
+
+    // , . Shift+, Shift+. walk the brushes in the order the panel shows them
+    const QList<QPair<const char *, int>> steps = {
+        {"is_previous_brush", -1}, {"is_next_brush", 1}, {"is_first_brush", -100000}, {"is_last_brush", 100000}};
+    for (const auto &step : steps) {
+        if (KisAction *action = viewManager->actionManager()->createAction(step.first)) {
+            const int delta = step.second;
+            connect(action, &QAction::triggered, this, [this, delta]() { stepBrush(delta); });
+        }
+    }
+}
+
+void BrushesDock::stepBrush(int step)
+{
+    const BrushesPanelContent &content = m_panel->groupView()->content();
+
+    // panel order: a group's inner groups, then its brushes; loose brushes last
+    QVector<int> order;
+    QSet<int> seen;
+    std::function<void(int)> addGroup = [&](int group) {
+        const BrushesPanelGroup &g = content.groups[group];
+        Q_FOREACH (int child, g.children) addGroup(child);
+        Q_FOREACH (int item, g.items) {
+            const int id = content.items[item].resourceId;
+            if (!seen.contains(id)) {
+                seen.insert(id);
+                order << id;
+            }
+        }
+    };
+    Q_FOREACH (int group, content.topGroups) addGroup(group);
+    Q_FOREACH (int item, content.looseItems) {
+        const int id = content.items[item].resourceId;
+        if (!seen.contains(id)) {
+            seen.insert(id);
+            order << id;
+        }
+    }
+    if (order.isEmpty()) return;
+
+    int index = m_preset ? order.indexOf(m_preset->resourceId()) : -1;
+    if (step <= -100000) {
+        index = 0;
+    } else if (step >= 100000) {
+        index = order.size() - 1;
+    } else if (index < 0) {
+        index = step > 0 ? 0 : order.size() - 1;
+    } else {
+        index = qBound(0, index + step, order.size() - 1);
+    }
+    slotBrushActivated(order[index]);
 }
 
 void BrushesDock::setCanvas(KoCanvasBase *canvas)

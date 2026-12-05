@@ -35,6 +35,7 @@ class KoID;
 class KisInputConfigurationPage;
 class KoConfigAuthorPage;
 class KisGuidesGridPrefsPage;
+class KisCursorsPrefsPage;
 class KisProofingConfigModel;
 class KisFrameRateLimitModel;
 
@@ -457,6 +458,7 @@ private:
     KisInputConfigurationPage *m_inputConfiguration;
     PopupPaletteTab *m_popupPaletteSettings;
     KisGuidesGridPrefsPage *m_guidesGridSettings {nullptr};
+    KisCursorsPrefsPage *m_cursorsSettings {nullptr};
     KoConfigAuthorPage *m_authorPage;
 
     QList<KPageWidgetItem*> m_pages;

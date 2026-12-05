@@ -108,6 +108,7 @@ struct KisToolFreehandHelper::Private
     bool usingStabilizer;
     QQueue<KisPaintInformation> stabilizerDeque;
     QTimer stabilizerPollTimer;
+    bool strokeCatchUp {true};
     KisStabilizedEventsSampler stabilizedSampler;
     KisStabilizerDelayedPaintHelper stabilizerDelayedPaintHelper;
 
@@ -788,6 +789,7 @@ void KisToolFreehandHelper::stabilizerStart(KisPaintInformation firstPaintInfo)
 
     // Poll and draw regularly
     KisConfig cfg(true);
+    m_d->strokeCatchUp = cfg.readEntry<bool>("ImageStudioStrokeCatchUp", true);
     int stabilizerSampleSize = cfg.stabilizerSampleSize();
     m_d->stabilizerPollTimer.setInterval(stabilizerSampleSize);
     m_d->stabilizerPollTimer.start();
@@ -851,6 +853,13 @@ KisToolFreehandHelper::getStabilizedPaintInfo(const QQueue<KisPaintInformation> 
 
 void KisToolFreehandHelper::stabilizerPollAndPaint()
 {
+    // ImageStudio: with "Stroke Catch-Up" off, paint stops as soon as the
+    // pointer stops instead of catching up with it
+    if (!m_d->strokeCatchUp && !m_d->stabilizedSampler.hasRealEvents()) {
+        m_d->stabilizedSampler.clear();
+        return;
+    }
+
     KisStabilizedEventsSampler::iterator it;
     KisStabilizedEventsSampler::iterator end;
     std::tie(it, end) = m_d->stabilizedSampler.range();

@@ -119,6 +119,9 @@ public:
     void setPresetPicker(QWidget *picker);
     /// close the picker of the options bar
     void hidePresetPicker();
+    /// ImageStudio: right-click in the canvas with a painting tool opens the
+    /// brush picker at the pointer
+    void showPresetPickerAt(const QPoint &globalPos);
 
 public Q_SLOTS:
 

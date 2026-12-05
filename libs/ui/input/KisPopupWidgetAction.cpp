@@ -19,6 +19,12 @@
 #include "kis_tool_proxy.h"
 #include "kis_popup_palette.h"
 #include "kis_input_manager.h"
+#include <QTimer>
+#include <KoToolManager.h>
+#include <KoPointerEvent.h>
+#include "KisViewManager.h"
+#include "kis_paintop_box.h"
+#include "tool/kis_tool.h"
 
 struct SinglePressEventEater : public QObject
 {
@@ -47,6 +53,22 @@ KisPopupWidgetAction::KisPopupWidgetAction()
 
 KisPopupWidgetAction::~KisPopupWidgetAction()
 {
+}
+
+bool KisPopupWidgetAction::showBrushPickerInstead(QEvent *event)
+{
+    KisCanvas2 *canvas = inputManager()->canvas();
+    if (!canvas || !canvas->viewManager() || !canvas->viewManager()->paintOpBox()) return false;
+
+    KisTool *tool = dynamic_cast<KisTool *>(KoToolManager::instance()->toolById(canvas, KoToolManager::instance()->activeToolId()));
+    if (!tool || !(tool->flags() & KisTool::FLAG_USES_CUSTOM_PRESET)) return false;
+
+    std::optional<QPointF> globalPos = KoPointerEvent::fetchGlobalPositionFromPointerEvent(event);
+    const QPoint pos = globalPos ? globalPos->toPoint() : QCursor::pos();
+    KisPaintopBox *box = canvas->viewManager()->paintOpBox();
+    // as with the popup menus: open it after the input filtering is done
+    QTimer::singleShot(0, box, [box, pos]() { box->showPresetPickerAt(pos); });
+    return true;
 }
 
 void KisPopupWidgetAction::end(QEvent *event)
@@ -78,6 +100,8 @@ void KisPopupWidgetAction::end(QEvent *event)
                 popupMenu->clear();
             }
         });
+    } else if (showBrushPickerInstead(event)) {
+        // ImageStudio: with a painting tool, right-click opens the brush picker
     } else if (KisPopupWidgetInterface *popupWidget = inputManager()->toolProxy()->popupWidget()) { // Handle other popup widgets...
         if (!popupWidget->onScreen()) {
             QPoint pos = eventPos(event);

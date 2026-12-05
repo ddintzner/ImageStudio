@@ -8,6 +8,10 @@
  */
 
 #include "kis_tool_brush.h"
+#include "kis_tool_line_helper.h"
+#include <kis_image.h>
+#include <kis_node.h>
+#include <kis_paint_information.h>
 #include <kis_icon.h>
 
 #include <QCheckBox>
@@ -63,6 +67,10 @@ KisToolBrush::KisToolBrush(KoCanvasBase * canvas)
     setObjectName("tool_brush");
     setIsOpacityPresetMode(true);
 
+    m_lineHelper.reset(new KisToolLineHelper(paintingInformationBuilder(),
+                                             canvas->resourceManager(),
+                                             kundo2_i18n("Straight Line Stroke")));
+
     connect(this, SIGNAL(smoothingTypeChanged()), this, SLOT(resetCursorStyle()));
 
     addSmoothingAction(KisSmoothingOptions::NO_SMOOTHING, "set_no_brush_smoothing");
@@ -74,6 +82,98 @@ KisToolBrush::KisToolBrush(KoCanvasBase * canvas)
 
 KisToolBrush::~KisToolBrush()
 {
+}
+
+void KisToolBrush::beginPrimaryAction(KoPointerEvent *event)
+{
+    m_lineClick = false;
+    m_axisLock = false;
+    m_axis = -1;
+
+    const bool shift = event->modifiers() & Qt::ShiftModifier;
+    KisNodeSP node = currentNode();
+
+    if (shift && m_hasLastStrokeEnd && node && KisNodeSP(m_lastStrokeNode) == node && nodeEditable() &&
+            nodePaintAbility() == KisToolPaint::PAINT && !m_lineHelper->isRunning()) {
+        // join the last stroke's end to this click
+        const QPointF end = convertToPixelCoord(event);
+
+        m_lineHelper->setEnabled(true);
+        m_lineHelper->setUseSensors(true);
+        m_lineHelper->start(event, canvas()->resourceManager());
+        m_lineHelper->clearPoints();
+        m_lineHelper->addPoint(KisPaintInformation(m_lastStrokeEnd), m_lastStrokeEnd);
+        m_lineHelper->addPoint(event, end);
+        m_lineHelper->repaintLine(image(), node, image().data());
+        m_lineHelper->end();
+
+        m_lastStrokeEnd = end;
+        m_lineClick = true;
+        requestUpdateOutline(event->point, event);
+        return;
+    }
+
+    if (shift) {
+        // nothing to join: keep this stroke horizontal or vertical
+        m_axisLock = true;
+        m_axisOrigin = event->point;
+    }
+
+    KisToolFreehand::beginPrimaryAction(event);
+    m_lastPaintedPoint = event->point;
+}
+
+QPointF KisToolBrush::axisLocked(const QPointF &documentPoint)
+{
+    const QPointF widgetDelta = convertDocumentToWidget(documentPoint) - convertDocumentToWidget(m_axisOrigin);
+    if (m_axis < 0) {
+        // decide once the pointer has really moved
+        if (qAbs(widgetDelta.x()) < 3 && qAbs(widgetDelta.y()) < 3) return m_axisOrigin;
+        m_axis = qAbs(widgetDelta.x()) >= qAbs(widgetDelta.y()) ? 0 : 1;
+    }
+    return m_axis == 0 ? QPointF(documentPoint.x(), m_axisOrigin.y())
+                       : QPointF(m_axisOrigin.x(), documentPoint.y());
+}
+
+void KisToolBrush::continuePrimaryAction(KoPointerEvent *event)
+{
+    if (m_lineClick) return;
+
+    if (m_axisLock) {
+        KoPointerEvent locked(event, axisLocked(event->point));
+        KisToolFreehand::continuePrimaryAction(&locked);
+        m_lastPaintedPoint = locked.point;
+        return;
+    }
+
+    KisToolFreehand::continuePrimaryAction(event);
+    m_lastPaintedPoint = event->point;
+}
+
+void KisToolBrush::endPrimaryAction(KoPointerEvent *event)
+{
+    if (m_lineClick) {
+        m_lineClick = false;
+        return;
+    }
+
+    const bool wasPainting = mode() == KisTool::PAINT_MODE;
+
+    if (m_axisLock) {
+        KoPointerEvent locked(event, axisLocked(event->point));
+        KisToolFreehand::endPrimaryAction(&locked);
+        m_lastPaintedPoint = locked.point;
+    } else {
+        KisToolFreehand::endPrimaryAction(event);
+        m_lastPaintedPoint = event->point;
+    }
+    m_axisLock = false;
+    if (!wasPainting) return;
+
+    // remember where this stroke ended, for the next Shift-click
+    m_lastStrokeEnd = convertToPixelCoord(m_lastPaintedPoint);
+    m_lastStrokeNode = currentNode();
+    m_hasLastStrokeEnd = true;
 }
 
 void KisToolBrush::activate(const QSet<KoShape*> &shapes)

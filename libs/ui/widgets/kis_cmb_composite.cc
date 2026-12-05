@@ -17,6 +17,10 @@
 #include <kis_action.h>
 #include <QWheelEvent>
 #include "kis_action_manager.h"
+#include <QStandardItemModel>
+#include <QListView>
+#include <KoColorSpace.h>
+#include <klocalizedstring.h>
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // ---- KisCompositeOpListWidget ------------------------------------------------------ //
@@ -83,6 +87,90 @@ KisCompositeOpComboBox::KisCompositeOpComboBox(bool limitToLayerStyles, QWidget*
     connect(m_view, SIGNAL(sigEntryChecked(QModelIndex)), SLOT(slotEntryChecked(QModelIndex)));
 
     selectCompositeOp(KoCompositeOpRegistry::instance().getDefaultCompositeOp());
+}
+
+namespace {
+const int PsOpRole = Qt::UserRole + 50;
+}
+
+KisCompositeOpComboBox::KisCompositeOpComboBox(PhotoshopPaintingModesTag, QWidget* parent)
+    : KisSqueezedComboBox(parent),
+      m_model(new KisSortedCompositeOpListModel(true, this)),
+      m_allowToHidePopup(true)
+{
+    // the categorized view is kept only so the destructor has one to delete
+    m_view = new KisCategorizedListView();
+
+    setMaxVisibleItems(40);
+    setSizeAdjustPolicy(AdjustToContents);
+    setToolTip(i18n("Blending Mode"));
+
+    m_psModel = new QStandardItemModel(this);
+    setModel(m_psModel);
+    setView(new QListView(this));
+    buildPhotoshopModes();
+
+    selectCompositeOp(KoCompositeOpRegistry::instance().getDefaultCompositeOp());
+}
+
+void KisCompositeOpComboBox::buildPhotoshopModes()
+{
+    const QList<QList<QPair<QString, QString>>> groups = {
+        {{COMPOSITE_OVER, i18n("Normal")}, {COMPOSITE_DISSOLVE, i18n("Dissolve")},
+         {COMPOSITE_BEHIND, i18n("Behind")}, {COMPOSITE_CLEAR, i18n("Clear")}},
+        {{COMPOSITE_DARKEN, i18n("Darken")}, {COMPOSITE_MULT, i18n("Multiply")}, {COMPOSITE_BURN, i18n("Color Burn")},
+         {COMPOSITE_LINEAR_BURN, i18n("Linear Burn")}, {COMPOSITE_DARKER_COLOR, i18n("Darker Color")}},
+        {{COMPOSITE_LIGHTEN, i18n("Lighten")}, {COMPOSITE_SCREEN, i18n("Screen")}, {COMPOSITE_DODGE, i18n("Color Dodge")},
+         {COMPOSITE_LINEAR_DODGE, i18n("Linear Dodge (Add)")}, {COMPOSITE_LIGHTER_COLOR, i18n("Lighter Color")}},
+        {{COMPOSITE_OVERLAY, i18n("Overlay")}, {COMPOSITE_SOFT_LIGHT_PHOTOSHOP, i18n("Soft Light")},
+         {COMPOSITE_HARD_LIGHT, i18n("Hard Light")}, {COMPOSITE_VIVID_LIGHT, i18n("Vivid Light")},
+         {COMPOSITE_LINEAR_LIGHT, i18n("Linear Light")}, {COMPOSITE_PIN_LIGHT, i18n("Pin Light")},
+         {COMPOSITE_HARD_MIX_PHOTOSHOP, i18n("Hard Mix")}},
+        {{COMPOSITE_DIFF, i18n("Difference")}, {COMPOSITE_EXCLUSION, i18n("Exclusion")},
+         {COMPOSITE_SUBTRACT, i18n("Subtract")}, {COMPOSITE_DIVIDE, i18n("Divide")}},
+        {{COMPOSITE_HUE, i18n("Hue")}, {COMPOSITE_SATURATION, i18n("Saturation")},
+         {COMPOSITE_COLOR, i18n("Color")}, {COMPOSITE_LUMINIZE, i18n("Luminosity")}},
+    };
+
+    m_psModel->clear();
+    for (int g = 0; g < groups.size(); g++) {
+        if (g > 0) insertSeparator(count());
+        for (const auto &entry : groups[g]) {
+            QStandardItem *item = new QStandardItem(entry.second);
+            item->setData(entry.first, PsOpRole);
+            m_psModel->appendRow(item);
+        }
+    }
+}
+
+bool KisCompositeOpComboBox::entryAtRow(int row, KoID *op) const
+{
+    if (m_psModel) {
+        if (row < 0 || row >= m_psModel->rowCount()) return false;
+        const QString id = m_psModel->index(row, 0).data(PsOpRole).toString();
+        if (id.isEmpty()) return false;   // a separator
+        *op = KoID(id, m_psModel->index(row, 0).data(Qt::DisplayRole).toString());
+        return true;
+    }
+    return m_model->entryAt(*op, m_model->index(row, 0));
+}
+
+int KisCompositeOpComboBox::rowOf(const KoID &op)
+{
+    if (!m_psModel) {
+        return m_model->indexOf(op).row();
+    }
+    for (int row = 0; row < m_psModel->rowCount(); row++) {
+        if (m_psModel->index(row, 0).data(PsOpRole).toString() == op.id()) return row;
+    }
+    if (op.id().isEmpty()) return -1;
+    // a mode from a brush made elsewhere: show it at the end
+    const KoID known = KoCompositeOpRegistry::instance().getKoID(op.id());
+    insertSeparator(count());
+    QStandardItem *item = new QStandardItem(known.name().isEmpty() ? op.id() : known.name());
+    item->setData(op.id(), PsOpRole);
+    m_psModel->appendRow(item);
+    return m_psModel->rowCount() - 1;
 }
 
 KisCompositeOpComboBox::~KisCompositeOpComboBox()
@@ -180,28 +268,37 @@ void KisCompositeOpComboBox::connectBlendmodeActions(KisActionManager *manager)
 }
 
 void KisCompositeOpComboBox::validate(const KoColorSpace *cs) {
+    if (m_psModel) {
+        for (int row = 0; row < m_psModel->rowCount(); row++) {
+            QStandardItem *item = m_psModel->item(row);
+            const QString id = item->data(PsOpRole).toString();
+            if (id.isEmpty()) continue;
+            item->setEnabled(!cs || cs->hasCompositeOp(id));
+        }
+        return;
+    }
     m_model->validate(cs);
 }
 
 void KisCompositeOpComboBox::selectCompositeOp(const KoID &op) {
     KoID currentOp;
-    if (m_model->entryAt(currentOp, m_model->index(currentIndex(), 0)) &&
+    if (entryAtRow(currentIndex(), &currentOp) &&
             currentOp == op) {
 
         return;
     }
 
-    QModelIndex index = m_model->indexOf(op);
+    const int row = rowOf(op);
 
-    setCurrentIndex(index.row());
-    Q_EMIT activated(index.row());
+    setCurrentIndex(row);
+    Q_EMIT activated(row);
     Q_EMIT textActivated(op.name());
 }
 
 KoID KisCompositeOpComboBox::selectedCompositeOp() const {
     KoID op;
 
-    if (m_model->entryAt(op, m_model->index(currentIndex(), 0))) {
+    if (entryAtRow(currentIndex(), &op)) {
         return op;
     }
     return KoCompositeOpRegistry::instance().getDefaultCompositeOp();
@@ -276,15 +373,15 @@ void KisCompositeOpComboBox::selectFromAction(const KoID &op)
 
 KoID KisCompositeOpComboBox::neighbourOf(const KoID &op, bool down) const
 {
-    const int rowCount = m_model->rowCount();
-    int row = m_model->indexOf(op).row();
+    const int rowCount = count();
+    int row = const_cast<KisCompositeOpComboBox *>(this)->rowOf(op);
     if (row < 0) return op;
     KoID found;
     do {
         row += down ? 1 : -1;
     } while (row >= 0 && row < rowCount &&
-             (!(m_model->flags(m_model->index(row, 0)) & Qt::ItemIsEnabled) ||
-              !m_model->entryAt(found, m_model->index(row, 0))));
+             (!(model()->flags(model()->index(row, 0)) & Qt::ItemIsEnabled) ||
+              !entryAtRow(row, &found)));
     if (row < 0 || row >= rowCount) return op;
     return found;
 }
@@ -431,14 +528,14 @@ void KisCompositeOpComboBox::selectNeighbouringBlendMode(bool down)
         newIndex--;
         while ((newIndex >= 0) &&
                (!(model->flags(model->index(newIndex, modelColumn(), rootModelIndex())) & Qt::ItemIsEnabled) ||
-                !m_model->entryAt(op, m_model->index(newIndex, modelColumn()))))
+                !entryAtRow(newIndex, &op)))
 
             newIndex--;
     } else {
         newIndex++;
         while (newIndex < rowCount &&
                (!(model->index(newIndex, modelColumn(), rootModelIndex()).flags() & Qt::ItemIsEnabled) ||
-                !m_model->entryAt(op, m_model->index(newIndex, modelColumn()))))
+                !entryAtRow(newIndex, &op)))
 
             newIndex++;
     }
@@ -447,7 +544,7 @@ void KisCompositeOpComboBox::selectNeighbouringBlendMode(bool down)
         setCurrentIndex(newIndex);
 
         Q_EMIT activated(newIndex);
-        if (m_model->entryAt(op, m_model->index(newIndex, 0))) {
+        if (entryAtRow(newIndex, &op)) {
             Q_EMIT textActivated(op.name());
         }
     }
@@ -538,7 +635,7 @@ void KisCompositeOpComboBox::keyPressEvent(QKeyEvent *e)
             newIndex++;
             while (newIndex < rowCount &&
                    (!(model()->index(newIndex, modelColumn(), rootModelIndex()).flags() & Qt::ItemIsEnabled) ||
-                    !m_model->entryAt(op, m_model->index(newIndex, modelColumn()))))
+                    !entryAtRow(newIndex, &op)))
                 newIndex++;
             break;
         case MoveLast:
@@ -548,7 +645,7 @@ void KisCompositeOpComboBox::keyPressEvent(QKeyEvent *e)
             newIndex--;
             while ((newIndex >= 0) &&
                    (!(model()->flags(model()->index(newIndex, modelColumn(), rootModelIndex())) & Qt::ItemIsEnabled) ||
-                    !m_model->entryAt(op, m_model->index(newIndex, modelColumn()))))
+                    !entryAtRow(newIndex, &op)))
                 newIndex--;
             break;
         default:
@@ -560,7 +657,7 @@ void KisCompositeOpComboBox::keyPressEvent(QKeyEvent *e)
             setCurrentIndex(newIndex);
             Q_EMIT activated(newIndex);
 
-            if (m_model->entryAt(op, m_model->index(newIndex, 0))) {
+            if (entryAtRow(newIndex, &op)) {
                 Q_EMIT textActivated(op.name());
             }
         }

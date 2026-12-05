@@ -54,6 +54,7 @@ set(kritaui_LIB_SRCS
     dialogs/kis_about_application.cpp
     dialogs/KisHelpDialogs.cpp
     dialogs/KisGuidesGridPrefsPage.cpp
+    dialogs/KisCursorsPrefsPage.cpp
     dialogs/kis_dlg_adj_layer_props.cc
     dialogs/kis_dlg_adjustment_layer.cc
     dialogs/kis_dlg_filter.cpp
@@ -218,6 +219,8 @@ set(kritaui_LIB_SRCS
     tool/KisDocumentPathEditor.cpp
     tool/KisAsynchronousStrokeUpdateHelper.cpp
     tool/kis_tool_paint.cc
+    tool/KisBrushTipEdit.cpp
+    tool/KisImageStudioCursors.cpp
     tool/kis_tool_shape.cc
     tool/kis_tool_ellipse_base.cpp
     tool/kis_tool_rectangle_base.cpp

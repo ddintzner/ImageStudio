@@ -344,7 +344,7 @@ KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const
         m_sliderChooser[i]->chooseWidget(cfg.toolbarSlider(i + 1));
     }
 
-    m_cmbCompositeOp = new KisCompositeOpComboBox();
+    m_cmbCompositeOp = new KisCompositeOpComboBox(KisCompositeOpComboBox::PhotoshopPaintingModes);
     m_cmbCompositeOp->setFixedHeight(buttonsize);
     m_cmbCompositeOp->connectBlendmodeActions(m_viewManager->actionManager());
     // ImageStudio: with a tool that does not paint (Move, selections, ...)
@@ -1856,10 +1856,10 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
                 c.setLineSmoothingType(on ? KisSmoothingOptions::STABILIZER : KisSmoothingOptions::WEIGHTED_SMOOTHING);
                 KisSmoothingOptions::reloadAllFromConfig();
             });
-            QAction *catchUp = menu->addAction(i18n("Stroke Catch-up"));
-            catchUp->setCheckable(true);
-            catchUp->setChecked(true);
-            catchUp->setEnabled(false);
+            toggle(i18n("Stroke Catch-up"), cfg.readEntry<bool>("ImageStudioStrokeCatchUp", true), [](bool on) {
+                KisConfig c(false);
+                c.writeEntry<bool>("ImageStudioStrokeCatchUp", on);
+            });
             toggle(i18n("Catch-up on Stroke End"), cfg.lineSmoothingFinishStabilizedCurve(), [](bool on) {
                 KisConfig c(false);
                 c.setLineSmoothingFinishStabilizedCurve(on);
@@ -2006,6 +2006,11 @@ void KisPaintopBox::setPresetPicker(QWidget *picker)
 void KisPaintopBox::hidePresetPicker()
 {
     m_presetSelectorPopupButton->hidePopupWidget();
+}
+
+void KisPaintopBox::showPresetPickerAt(const QPoint &globalPos)
+{
+    m_presetSelectorPopupButton->showPopupWidgetAt(globalPos);
 }
 
 void KisPaintopBox::applyStampTool(const QString &toolId)
