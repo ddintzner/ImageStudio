@@ -175,6 +175,21 @@ def _():
     return dashed_circle(11, 21, 8.5, n=9, start=0.3) + brush
 
 
+@icon("tool_refine_edge_brush", "Refine Edge Brush  (new)")
+def _():
+    # brush over a half-solid, half-dashed edge: "refine this border"
+    brush = rot(45, brush_upright(), 16, 16)
+    brush = f'<g transform="translate(6 -6) scale(.72)">{brush}</g>'
+    solid = '<path fill="none" stroke="C" stroke-width="2" d="M3.5 21a8.5 8.5 0 0 0 8.5 8.5"/>'
+    return solid + dashed_circle(12, 21, 8.5, n=7, start=0.55) + brush
+
+
+@icon("tool_object_selection", "Object Selection  (new)")
+def _():
+    arrow = '<path fill="C" d="M15 14l13 8.5-6 1.2 3.6 6.3-2.6 1.5-3.6-6.3-4.4 4.2Z"/>'
+    return dashed_rect(3, 3, 25, 25, corner=3) + arrow
+
+
 @icon("tool_similar_selection", "Select Color Range")
 def _():
     # three swatches joined by marching ants: "everything this colour"

@@ -50,6 +50,36 @@ KisSelectionOptionsBar::KisSelectionOptionsBar(QWidget *parent)
     });
     separator();
 
+    // Magic Wand: Sample Size: [Point Sample v]  Tolerance: [32]
+    m_wandSampleGroup = new QWidget(this);
+    {
+        QHBoxLayout *l = new QHBoxLayout(m_wandSampleGroup);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(4);
+        l->addWidget(new QLabel(i18n("Sample Size:"), m_wandSampleGroup));
+        m_sampleSize = new QComboBox(m_wandSampleGroup);
+        const int sizes[] = {1, 3, 5, 11, 31, 51, 101};
+        for (int n : sizes) {
+            m_sampleSize->addItem(n == 1 ? i18n("Point Sample") : i18n("%1 by %1 Average", n), n);
+        }
+        m_sampleSize->setFixedHeight(KisOptionsBar::ControlHeight - 2);
+        m_sampleSize->setMinimumWidth(130);
+        connect(m_sampleSize, qOverload<int>(&QComboBox::activated), this, [this](int index) {
+            Q_EMIT sampleSizeChanged(m_sampleSize->itemData(index).toInt());
+        });
+        l->addWidget(m_sampleSize);
+        l->addSpacing(6);
+        m_tolerance = new KisOptionsBarField(i18n("Tolerance:"), QString(), m_wandSampleGroup);
+        m_tolerance->setChevronVisible(false);
+        m_tolerance->setRange(0, 255);
+        m_tolerance->setDecimals(0);
+        m_tolerance->setFieldWidth(44);
+        m_tolerance->onValueChanged = [this](qreal v) { Q_EMIT toleranceChanged(qRound(v)); };
+        l->addWidget(m_tolerance);
+    }
+    layout->addWidget(m_wandSampleGroup);
+    m_wandSampleGroup->hide();
+
     m_feather = new KisOptionsBarField(i18n("Feather:"), i18n(" px"), this);
     m_feather->setRange(0, 250);
     m_feather->setChevronVisible(false);
@@ -61,6 +91,38 @@ KisSelectionOptionsBar::KisSelectionOptionsBar(QWidget *parent)
     m_antiAlias->setChecked(true);
     connect(m_antiAlias, &QCheckBox::toggled, this, &KisSelectionOptionsBar::antiAliasChanged);
     layout->addWidget(m_antiAlias);
+
+    m_wandChecks = new QWidget(this);
+    {
+        QHBoxLayout *l = new QHBoxLayout(m_wandChecks);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(4);
+        l->addSpacing(6);
+        m_contiguous = new QCheckBox(i18n("Contiguous"), m_wandChecks);
+        m_contiguous->setChecked(true);
+        connect(m_contiguous, &QCheckBox::toggled, this, &KisSelectionOptionsBar::contiguousChanged);
+        l->addWidget(m_contiguous);
+        l->addSpacing(6);
+        m_sampleAllLayers = new QCheckBox(i18n("Sample All Layers"), m_wandChecks);
+        connect(m_sampleAllLayers, &QCheckBox::toggled, this, &KisSelectionOptionsBar::sampleAllLayersChanged);
+        l->addWidget(m_sampleAllLayers);
+        l->addSpacing(4);
+        l->addWidget(KisOptionsBar::makeSeparator(m_wandChecks));
+        l->addSpacing(4);
+        // Select Subject needs a subject-detection model; not available yet
+        m_selectSubject = new QPushButton(i18n("Select Subject"), m_wandChecks);
+        m_selectSubject->setFixedHeight(KisOptionsBar::ControlHeight);
+        m_selectSubject->setEnabled(false);
+        m_selectSubject->setToolTip(i18n("Select Subject is not available yet"));
+        l->addWidget(m_selectSubject);
+        QToolButton *subjectMenu = new QToolButton(m_wandChecks);
+        subjectMenu->setArrowType(Qt::DownArrow);
+        subjectMenu->setFixedSize(KisOptionsBar::ControlHeight, KisOptionsBar::ControlHeight);
+        subjectMenu->setEnabled(false);
+        l->addWidget(subjectMenu);
+    }
+    layout->addWidget(m_wandChecks);
+    m_wandChecks->hide();
 
     // Style: [Normal v]  Width: [ ] <-> Height: [ ]
     m_styleGroup = new QWidget(this);
@@ -165,6 +227,23 @@ void KisSelectionOptionsBar::setAntiAliasAvailable(bool available)
 void KisSelectionOptionsBar::setStyleVisible(bool visible)
 {
     m_styleGroup->setVisible(visible);
+}
+
+void KisSelectionOptionsBar::setWandVisible(bool visible)
+{
+    m_wandSampleGroup->setVisible(visible);
+    m_wandChecks->setVisible(visible);
+    m_feather->setVisible(!visible);    // the wand bar has no Feather field
+}
+
+void KisSelectionOptionsBar::setWandOptions(int sampleSize, int tolerance, bool contiguous, bool sampleAllLayers)
+{
+    const QSignalBlocker b1(m_sampleSize), b2(m_contiguous), b3(m_sampleAllLayers);
+    const int index = m_sampleSize->findData(sampleSize);
+    m_sampleSize->setCurrentIndex(index >= 0 ? index : 0);
+    m_tolerance->setValue(tolerance);
+    m_contiguous->setChecked(contiguous);
+    m_sampleAllLayers->setChecked(sampleAllLayers);
 }
 
 void KisSelectionOptionsBar::setSelectAndMaskAvailable(bool available)

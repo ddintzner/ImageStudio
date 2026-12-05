@@ -1557,6 +1557,8 @@ void KisPaintopBox::updateSelectionOptionsBar()
                         id == QLatin1String("KisToolSelectSingleColumn");
     m_obSelection->setStyleVisible(isRect || isEllipse);
     m_obSelection->setAntiAliasAvailable(!isRect && !isLine);
+    const bool isWand = id == QLatin1String("KisToolSelectContiguous");
+    m_obSelection->setWandVisible(isWand);
 
     // the tool keeps its settings in its option widget (Tool Options panel)
     KisSelectionOptions *options = nullptr;
@@ -1584,6 +1586,32 @@ void KisPaintopBox::updateSelectionOptionsBar()
                        [this](SelectionAction action) { m_obSelection->setMode(barMode(action)); })
             << connect(options, &KisSelectionOptions::featherSelectionChanged, m_obSelection,
                        [this](int px) { m_obSelection->setFeather(px); });
+    }
+
+    if (isWand) {
+        // Magic Wand: Sample Size, Tolerance and Contiguous live on the tool,
+        // Sample All Layers on its selection options
+        QPointer<KoToolBase> guard(tool);
+        const bool allLayers = options && options->referenceLayers() == KisSelectionOptions::AllLayers;
+        m_obSelection->setWandOptions(tool->property("wandSampleSize").toInt(),
+                                      tool->property("wandTolerance").toInt(),
+                                      tool->property("wandContiguous").toBool(),
+                                      allLayers);
+        m_obSelectionConnections
+            << connect(m_obSelection, &KisSelectionOptionsBar::sampleSizeChanged, this,
+                       [guard](int size) { if (guard) guard->setProperty("wandSampleSize", size); })
+            << connect(m_obSelection, &KisSelectionOptionsBar::toleranceChanged, this,
+                       [guard](int tolerance) { if (guard) guard->setProperty("wandTolerance", tolerance); })
+            << connect(m_obSelection, &KisSelectionOptionsBar::contiguousChanged, this,
+                       [guard](bool on) { if (guard) guard->setProperty("wandContiguous", on); });
+        if (options) {
+            m_obSelectionConnections
+                << connect(m_obSelection, &KisSelectionOptionsBar::sampleAllLayersChanged, options,
+                           [options](bool on) {
+                               options->setReferenceLayers(on ? KisSelectionOptions::AllLayers
+                                                              : KisSelectionOptions::CurrentLayer);
+                           });
+        }
     }
 
     KisToolRectangleBase *marquee = dynamic_cast<KisToolRectangleBase *>(tool);
@@ -1971,7 +1999,9 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     // picker and replaces everything after it while a selection tool is on
     const int paintingStart = layout->count();
     m_obSelection = new KisSelectionOptionsBar(this);
-    m_obSelection->setSelectAndMaskAvailable(false);   // workspace not built yet
+    connect(m_obSelection, &KisSelectionOptionsBar::selectAndMaskRequested, this, [this]() {
+        if (QAction *a = m_viewManager->actionManager()->actionByName("is_planned_select_and_mask")) a->trigger();
+    });
     m_obSelection->hide();
     layout->addWidget(m_obSelection);
     // the Move tool's bar, in the same place
