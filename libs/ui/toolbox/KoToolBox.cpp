@@ -798,7 +798,19 @@ void KoToolBox::slotFamilyCycleTriggered()
     const Family *family = d->familyById(d->familyCycleActions.key(action));
     if (!family) return;
 
-    const QList<KoToolAction *> tools = d->familyTools(*family);
+    QList<KoToolAction *> tools = d->familyTools(*family);
+    // ImageStudio: as in the classic editor, Shift+M toggles only the
+    // Rectangular and Elliptical marquees; Single Row/Column are picked
+    // from the flyout.
+    for (auto it = tools.begin(); it != tools.end();) {
+        const QString id = (*it)->id();
+        if (id == QLatin1String("KisToolSelectSingleRow") ||
+            id == QLatin1String("KisToolSelectSingleColumn")) {
+            it = tools.erase(it);
+        } else {
+            ++it;
+        }
+    }
     if (tools.isEmpty()) return;
 
     QString from = KoToolManager::instance()->activeToolId();
