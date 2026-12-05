@@ -17,6 +17,8 @@
 #include <kis_icon.h>
 #include <QKeySequence>
 #include <QWidget>
+#include <QMenu>
+#include <QScopedPointer>
 #include <QGroupBox>
 #include <QRadioButton>
 #include "KisToolChangesTracker.h"
@@ -87,12 +89,17 @@ public:
     void endAlternateAction(KoPointerEvent *event, AlternateAction action) override;
 
     void mouseMoveEvent(KoPointerEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
     void startAction(KoPointerEvent *event, MoveToolMode mode);
     void continueAction(KoPointerEvent *event);
     void endAction(KoPointerEvent *event);
 
     void paint(QPainter& gc, const KoViewConverter &converter) override;
+
+    /// ImageStudio: right-click lists the layers with pixels under the
+    /// pointer, top first, as in the classic editor; picking one selects it
+    QMenu *popupActionsMenu() override;
 
     QWidget *createOptionWidget() override;
     void updateUIUnit(int newUnit);
@@ -136,6 +143,10 @@ private:
     QRectF currentHandlesRect() const;
     /// true if the view point lies on one of the eight box handles
     bool hitsTransformHandle(const QPointF &viewPoint) const;
+    /// the handle under the view point: 0..7 clockwise from top-left, or -1
+    int transformHandleAt(const QPointF &viewPoint) const;
+    /// the Show Transform Controls option (options bar / Tool Options)
+    bool showTransformControls() const;
 
 
 private Q_SLOTS:
@@ -151,6 +162,10 @@ private Q_SLOTS:
     void slotMoveDiscreteUpMore();
     void slotMoveDiscreteDownMore();
 
+    /// layer content changed (painting, undo, filters): fit the box again
+    void slotImageUpdated();
+    void slotShowTransformControlsChanged();
+
 private:
 
     MoveToolOptionsWidget* m_optionsWidget {0};
@@ -161,6 +176,8 @@ private:
 
     KisNodeList m_currentlyProcessingNodes;
     bool m_currentlyUsingSelection {false};
+    /// ImageStudio: Alt held when a selection move starts moves a copy
+    bool m_copyOnStart {false};
     MoveToolMode m_currentMode {MoveSelectedLayer};
 
     int m_resolution {0};
@@ -176,10 +193,20 @@ private:
 
     QPoint m_lastCursorPos;
     KisSignalCompressor m_updateCursorCompressor;
+    /// ImageStudio: refits the transform controls after content changes
+    KisSignalCompressor m_handlesRectUpdateCompressor;
+    /// the handle the cursor is over, -1 for none
+    int m_hoverHandle {-1};
     KisSignalAutoConnectionsStore m_actionConnections;
     KisSignalAutoConnectionsStore m_canvasConnections;
 
     KisAsynchronousStrokeUpdateHelper m_asyncUpdateHelper;
+
+    /// the right-click layer picker and the layers it lists
+    QScopedPointer<QMenu> m_layerPickMenu;
+    KisNodeList m_layerPickNodes;
+    /// outline of the layer under the menu's highlighted item (image pixels)
+    QRect m_layerPickHoverRect;
 };
 
 

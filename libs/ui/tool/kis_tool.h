@@ -287,6 +287,19 @@ protected:
     /// it keeps being painted, the ants keep marching even if the pointer is still.
     void paintSelectionAnts(QPainter *painter, const QPainterPath &viewPath);
 
+    /**
+     * ImageStudio: the small dark readout that follows the pointer while
+     * drawing a marquee or resizing (rows of label and value, such as
+     * "W :" / "328 px"). Drawn below-right of @p viewAnchor, flipped to stay
+     * on the canvas. Returns the rect it covers, in view coordinates.
+     */
+    QRectF paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
+                           const QList<QPair<QString, QString>> &rows);
+
+    /// The rect paintMeasureTag() would cover, for canvas updates
+    QRectF measureTagRect(const QPointF &viewAnchor,
+                          const QList<QPair<QString, QString>> &rows) const;
+
     /// Checks checks if the current node is editable
     bool nodeEditable();
 

@@ -28,6 +28,7 @@
 #include <KoColorProfile.h>
 #include <KoColorModelStandardIds.h>
 #include <KoToolManager.h>
+#include <KoToolBase.h>
 
 #include <KisViewManager.h>
 #include <KisDocument.h>
@@ -256,6 +257,7 @@ void IsInfoDock::setCanvas(KoCanvasBase *canvas)
     updateLabels();
     slotSelectionChanged();
     slotUpdateStatus();
+    slotToolChanged();
 }
 
 void IsInfoDock::unsetCanvas()
@@ -686,8 +688,27 @@ void IsInfoDock::slotUpdateStatus()
     m_statusLabel->setText(lines.join("\n"));
 }
 
+void IsInfoDock::slotMarqueeChanged(const QRectF &imageRect)
+{
+    // Live W/H while a marquee is being drawn, as in the classic editor
+    QStringList wh;
+    wh << formatLength(imageRect.width(), true) + unitSuffix()
+       << formatLength(imageRect.height(), false) + unitSuffix();
+    m_whValues->setText(table({"W", "H"}, wh));
+}
+
 void IsInfoDock::slotToolChanged()
 {
+    // Follow the marquee tools' live rectangle (they emit rectangleChanged)
+    disconnect(m_marqueeConnection);
+    if (m_canvas) {
+        KoToolBase *tool = KoToolManager::instance()->toolById(m_canvas, KoToolManager::instance()->activeToolId());
+        if (tool && tool->metaObject()->indexOfSignal("rectangleChanged(QRectF)") >= 0) {
+            m_marqueeConnection = connect(tool, SIGNAL(rectangleChanged(QRectF)),
+                                          this, SLOT(slotMarqueeChanged(QRectF)));
+        }
+    }
+
     if (m_status & CurrentTool) slotUpdateStatus();
     if (!m_showHints) {
         m_hintLabel->hide();

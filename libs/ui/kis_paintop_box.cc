@@ -102,6 +102,11 @@
 #include "KisResourceLoaderRegistry.h"
 #include "kis_acyclic_signal_connector.h"
 #include "KisMainWindow.h"
+#include "widgets/KisSelectionOptionsBar.h"
+#include "widgets/KisMoveOptionsBar.h"
+#include "widgets/kis_selection_options.h"
+#include "tool/kis_tool_rectangle_base.h"
+#include <KoToolBase.h>
 
 
 namespace {
@@ -1362,6 +1367,7 @@ void KisPaintopBox::slotToolChanged(KoCanvasController* canvas)
     KisTool* tool = dynamic_cast<KisTool*>(KoToolManager::instance()->toolById(m_viewManager->canvasBase(), id));
 
     applyStampTool(id);
+    updateSelectionOptionsBar();
 
     setSliderValue("opacity", m_resourceProvider->opacity());
 
@@ -1401,6 +1407,191 @@ void KisPaintopBox::slotToolChanged(KoCanvasController* canvas)
             m_presetsEnabled = false;
         }
     }
+}
+
+namespace {
+const char MarqueeStyleKey[] = "ImageStudioMarqueeStyle_";
+const char AutoSelectGroupKey[] = "ImageStudioMoveAutoSelectGroup";
+
+KisSelectionOptionsBar::Mode barMode(SelectionAction action)
+{
+    switch (action) {
+    case SELECTION_ADD: return KisSelectionOptionsBar::Add;
+    case SELECTION_SUBTRACT: return KisSelectionOptionsBar::Subtract;
+    case SELECTION_INTERSECT: return KisSelectionOptionsBar::Intersect;
+    default: return KisSelectionOptionsBar::New;
+    }
+}
+
+SelectionAction toolAction(int mode)
+{
+    switch (mode) {
+    case KisSelectionOptionsBar::Add: return SELECTION_ADD;
+    case KisSelectionOptionsBar::Subtract: return SELECTION_SUBTRACT;
+    case KisSelectionOptionsBar::Intersect: return SELECTION_INTERSECT;
+    default: return SELECTION_REPLACE;
+    }
+}
+
+void applyMarqueeStyle(KisToolRectangleBase *tool, int style, qreal width, qreal height)
+{
+    if (!tool) return;
+    if (style == KisSelectionOptionsBar::FixedRatio && width > 0 && height > 0) {
+        tool->constraintsChanged(true, false, false, float(width / height), 0, 0);
+    } else if (style == KisSelectionOptionsBar::FixedSize && width > 0 && height > 0) {
+        tool->constraintsChanged(false, true, true, 1.0f, float(width), float(height));
+    } else {
+        tool->constraintsChanged(false, false, false, 1.0f, 0, 0);
+    }
+}
+}
+
+void KisPaintopBox::updateSelectionOptionsBar()
+{
+    if (!m_obSelection || !m_viewManager->canvasBase()) return;
+    // a tool held on a key (Move while Ctrl is down) keeps the bar as it is
+    if (KoToolManager::instance()->isTemporarySwitch()) return;
+
+    const QString id = KoToolManager::instance()->activeToolId();
+    const bool selectionTool = id.startsWith(QLatin1String("KisToolSelect"));
+    const bool moveTool = id == QLatin1String("KritaTransform/KisToolMove");
+    // a tool with its own bar in place of the painting controls
+    const bool ownBar = selectionTool || moveTool;
+
+    for (const QMetaObject::Connection &c : qAsConst(m_obSelectionConnections)) {
+        disconnect(c);
+    }
+    m_obSelectionConnections.clear();
+
+    if (ownBar && !m_obSelectionShown) {
+        m_obHiddenForSelection.clear();
+        for (const QPointer<QWidget> &w : qAsConst(m_obPaintingWidgets)) {
+            if (w && !w->isHidden()) m_obHiddenForSelection << w;
+        }
+    }
+    if (ownBar) {
+        for (const QPointer<QWidget> &w : qAsConst(m_obPaintingWidgets)) {
+            if (w) w->hide();
+        }
+        m_obSelection->setVisible(selectionTool);
+        if (m_obMove) m_obMove->setVisible(moveTool);
+    } else if (m_obSelectionShown) {
+        m_obSelection->hide();
+        if (m_obMove) m_obMove->hide();
+        for (const QPointer<QWidget> &w : qAsConst(m_obHiddenForSelection)) {
+            if (w) w->show();
+        }
+        m_obHiddenForSelection.clear();
+        syncStampOptions();
+    }
+    m_obSelectionShown = ownBar;
+    if (moveTool) {
+        connectMoveOptionsBar(id);
+        return;
+    }
+    if (!selectionTool) return;
+
+    KoToolBase *tool = KoToolManager::instance()->toolById(m_viewManager->canvasBase(), id);
+    if (!tool) return;
+
+    const bool isRect = id == QLatin1String("KisToolSelectRectangular");
+    const bool isEllipse = id == QLatin1String("KisToolSelectElliptical");
+    const bool isLine = id == QLatin1String("KisToolSelectSingleRow") ||
+                        id == QLatin1String("KisToolSelectSingleColumn");
+    m_obSelection->setStyleVisible(isRect || isEllipse);
+    m_obSelection->setAntiAliasAvailable(!isRect && !isLine);
+
+    // the tool keeps its settings in its option widget (Tool Options panel)
+    KisSelectionOptions *options = nullptr;
+    Q_FOREACH (const QPointer<QWidget> &w, tool->optionWidgets()) {
+        if (!w) continue;
+        options = qobject_cast<KisSelectionOptions *>(w.data());
+        if (!options) options = w->findChild<KisSelectionOptions *>();
+        if (options) break;
+    }
+
+    if (options) {
+        m_obSelection->setMode(barMode(options->action()));
+        m_obSelection->setFeather(options->featherSelection());
+        if (!isRect && !isLine) m_obSelection->setAntiAlias(options->antiAliasSelection());
+
+        m_obSelectionConnections
+            << connect(m_obSelection, &KisSelectionOptionsBar::modeChanged, options,
+                       [options](int mode) { options->setAction(toolAction(mode)); })
+            << connect(m_obSelection, &KisSelectionOptionsBar::featherChanged, options,
+                       [options](int px) { options->setFeatherSelection(px); })
+            << connect(m_obSelection, &KisSelectionOptionsBar::antiAliasChanged, options,
+                       [options](bool on) { options->setAntiAliasSelection(on); })
+            // keys (and the Tool Options panel) change the mode too
+            << connect(options, &KisSelectionOptions::actionChanged, m_obSelection,
+                       [this](SelectionAction action) { m_obSelection->setMode(barMode(action)); })
+            << connect(options, &KisSelectionOptions::featherSelectionChanged, m_obSelection,
+                       [this](int px) { m_obSelection->setFeather(px); });
+    }
+
+    KisToolRectangleBase *marquee = dynamic_cast<KisToolRectangleBase *>(tool);
+    if (marquee && (isRect || isEllipse)) {
+        KisConfig cfg(true);
+        const QString key = QLatin1String(MarqueeStyleKey) + id;
+        const int style = cfg.readEntry(key, int(KisSelectionOptionsBar::Normal));
+        const qreal width = cfg.readEntry(key + QLatin1String("_W"), 1.0);
+        const qreal height = cfg.readEntry(key + QLatin1String("_H"), 1.0);
+        m_obSelection->setStyle(KisSelectionOptionsBar::Style(style), width, height);
+        applyMarqueeStyle(marquee, style, width, height);
+
+        QPointer<KisToolRectangleBase> guard(marquee);
+        m_obSelectionConnections
+            << connect(m_obSelection, &KisSelectionOptionsBar::styleChanged, this,
+                       [guard, key](int style, qreal width, qreal height) {
+                           KisConfig cfg(false);
+                           cfg.writeEntry(key, style);
+                           cfg.writeEntry(key + QLatin1String("_W"), width);
+                           cfg.writeEntry(key + QLatin1String("_H"), height);
+                           applyMarqueeStyle(guard, style, width, height);
+                       });
+    }
+}
+
+void KisPaintopBox::connectMoveOptionsBar(const QString &toolId)
+{
+    if (!m_obMove) return;
+    KoToolBase *tool = KoToolManager::instance()->toolById(m_viewManager->canvasBase(), toolId);
+    if (!tool) return;
+
+    // The Move tool lives in a plugin, so its option widget is reached by
+    // name and its settings by Qt property (moveMode, showTransformControls).
+    QWidget *options = nullptr;
+    Q_FOREACH (const QPointer<QWidget> &w, tool->optionWidgets()) {
+        if (!w) continue;
+        if (w->objectName() == QLatin1String("ImageStudioMoveToolOptions")) {
+            options = w;
+        } else {
+            options = w->findChild<QWidget *>(QStringLiteral("ImageStudioMoveToolOptions"));
+        }
+        if (options) break;
+    }
+    if (!options) return;
+
+    {
+        KisConfig cfg(true);
+        m_obMove->setGroupTarget(cfg.readEntry(QString::fromLatin1(AutoSelectGroupKey), false));
+    }
+    m_obMove->setMoveMode(options->property("moveMode").toInt());
+    m_obMove->setShowTransformControls(options->property("showTransformControls").toBool());
+
+    QPointer<QWidget> guard(options);
+    m_obSelectionConnections
+        << connect(m_obMove, &KisMoveOptionsBar::moveModeChanged, options, [this, guard](int mode) {
+               KisConfig cfg(false);
+               cfg.writeEntry(QString::fromLatin1(AutoSelectGroupKey), m_obMove->groupTarget());
+               if (guard) guard->setProperty("moveMode", mode);
+           })
+        << connect(m_obMove, &KisMoveOptionsBar::showTransformControlsChanged, options, [guard](bool on) {
+               if (guard) guard->setProperty("showTransformControls", on);
+           })
+        // the Tool Options panel changes them too
+        << connect(options, SIGNAL(moveModeChanged(int)), m_obMove, SLOT(setMoveMode(int)))
+        << connect(options, SIGNAL(showTransformControlsChanged(bool)), m_obMove, SLOT(setShowTransformControls(bool)));
 }
 
 void KisPaintopBox::slotPreviousFavoritePreset()
@@ -1719,6 +1910,18 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     layout->addWidget(m_obToolPreset);
     layout->addSpacing(4);
 
+    // ImageStudio: the selection tools' bar sits right after the tool preset
+    // picker and replaces everything after it while a selection tool is on
+    const int paintingStart = layout->count();
+    m_obSelection = new KisSelectionOptionsBar(this);
+    m_obSelection->setSelectAndMaskAvailable(false);   // workspace not built yet
+    m_obSelection->hide();
+    layout->addWidget(m_obSelection);
+    // the Move tool's bar, in the same place
+    m_obMove = new KisMoveOptionsBar(this);
+    m_obMove->hide();
+    layout->addWidget(m_obMove);
+
     m_presetSelectorPopupButton->setFixedSize(KisOptionsBar::BrushTipWidth, KisOptionsBar::BrushTipHeight);
     m_presetSelectorPopupButton->setOptionsBarBrushSize(m_resourceProvider->size());
     m_presetSelectorPopupButton->setToolTip(i18n("Brush preset picker"));
@@ -2014,6 +2217,12 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     const qreal smoothing = cfg.readEntry(SmoothingPercentKey, 10.0);
     m_obSmoothing->setValue(smoothing);
     setSmoothingPercent(smoothing);
+
+    for (int i = paintingStart + 2; i < layout->count(); ++i) {
+        if (QWidget *w = layout->itemAt(i)->widget()) {
+            m_obPaintingWidgets << w;
+        }
+    }
 }
 
 void KisPaintopBox::syncOptionsBar()

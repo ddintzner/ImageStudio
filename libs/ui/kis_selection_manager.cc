@@ -116,6 +116,16 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
     m_pasteInto = actionManager->createAction("paste_into");
     connect(m_pasteInto, SIGNAL(triggered()), this, SLOT(pasteInto()));
 
+    // ImageStudio: the planned Paste Special entries, now real (a real action
+    // with the planned name replaces the greyed placeholder)
+    action = actionManager->createAction("is_planned_paste_in_place");
+    action->setToolTip(i18n("Paste in Place"));
+    connect(action, SIGNAL(triggered()), this, SLOT(pasteInPlace()));
+
+    action = actionManager->createAction("is_planned_paste_into_selection");
+    action->setToolTip(i18n("Paste Into"));
+    connect(action, SIGNAL(triggered()), this, SLOT(pasteIntoSelection()));
+
     m_pasteAsReference = actionManager->createAction("paste_as_reference");
     connect(m_pasteAsReference, SIGNAL(triggered()), this, SLOT(pasteAsReference()));
 
@@ -416,6 +426,18 @@ void KisSelectionManager::pasteAt()
 {
     KisPasteActionFactory factory;
     factory.run(KisPasteActionFactory::PasteAtCursor, m_view);
+}
+
+void KisSelectionManager::pasteInPlace()
+{
+    KisPasteActionFactory factory;
+    factory.run(KisPasteActionFactory::PasteInPlace, m_view);
+}
+
+void KisSelectionManager::pasteIntoSelection()
+{
+    KisPasteIntoSelectionActionFactory factory;
+    factory.run(m_view);
 }
 
 void KisSelectionManager::pasteInto()

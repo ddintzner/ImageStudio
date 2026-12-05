@@ -972,6 +972,37 @@ def _():
             'd="M5 15 16 5.5 27 15M8.5 12.5V27h5.5v-7.5h4V27h5.5V12.5"/>')
 
 
+# ---- Options bar (selection tools) ---------------------------------------
+
+@icon("optionsbar_sel_new", "New Selection")
+def _():
+    return '<path fill="C" d="M7 7h18v18H7Z"/>'
+
+
+@icon("optionsbar_sel_add", "Add to Selection")
+def _():
+    return '<path fill="C" d="M4 4h16v8h8v16H12v-8H4Z"/>'
+
+
+@icon("optionsbar_sel_subtract", "Subtract from Selection")
+def _():
+    return ('<path fill="C" d="M4 4h16v8h-8v8H4Z"/>'
+            '<path fill="none" stroke="C" stroke-width="1.6" d="M12.8 12.8h14.4v14.4H12.8Z"/>')
+
+
+@icon("optionsbar_sel_intersect", "Intersect with Selection")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="1.6" d="M4.8 4.8h14.4v14.4H4.8ZM12.8 12.8h14.4v14.4H12.8Z"/>'
+            '<path fill="C" d="M12 12h8v8h-8Z"/>')
+
+
+@icon("optionsbar_swap", "Swap Width and Height")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2" d="M6 12h17M17 21H26"/>'
+            '<path fill="C" d="M23 7.5l5 4.5-5 4.5ZM9 16.5 4 21l5 4.5Z"/>'
+            '<path fill="none" stroke="C" stroke-width="2" d="M9 21h8"/>')
+
+
 @icon("optionsbar_brush_settings", "Brush Settings Panel")
 def _():
     folder = ('<path fill="none" stroke="C" stroke-width="2" stroke-linejoin="round" '

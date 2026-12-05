@@ -52,7 +52,8 @@ MoveSelectionStrokeStrategy::MoveSelectionStrokeStrategy(const MoveSelectionStro
       KisStrokeStrategyUndoCommandBased(rhs),
       m_paintLayer(rhs.m_paintLayer),
       m_selection(rhs.m_selection),
-      m_updatesFacade(rhs.m_updatesFacade)
+      m_updatesFacade(rhs.m_updatesFacade),
+      m_keepOriginal(rhs.m_keepOriginal)
 {
 }
 
@@ -77,11 +78,13 @@ void MoveSelectionStrokeStrategy::initStrokeCallback()
     gc.bitBlt(copyRect.topLeft(), paintDevice, copyRect);
     gc.end();
 
-    KisTransaction cutTransaction(name(), paintDevice);
-    paintDevice->clearSelection(m_selection);
-    runAndSaveCommand(KUndo2CommandSP(cutTransaction.endAndTake()),
-                      KisStrokeJobData::SEQUENTIAL,
-                      KisStrokeJobData::NORMAL);
+    if (!m_keepOriginal) {
+        KisTransaction cutTransaction(name(), paintDevice);
+        paintDevice->clearSelection(m_selection);
+        runAndSaveCommand(KUndo2CommandSP(cutTransaction.endAndTake()),
+                          KisStrokeJobData::SEQUENTIAL,
+                          KisStrokeJobData::NORMAL);
+    }
 
     // As in the classic editor, the selection shrinks to the pixels it
     // actually picked up, so the marching ants trace the moved content.

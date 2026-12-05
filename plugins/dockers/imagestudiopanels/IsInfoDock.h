@@ -51,6 +51,7 @@ private Q_SLOTS:
     void slotImageChanged();
     void slotUpdateStatus();
     void slotToolChanged();
+    void slotMarqueeChanged(const QRectF &imageRect);
     void slotPanelOptions();
 
 protected:
@@ -88,6 +89,7 @@ private:
 
     QPointF m_lastPos;
     bool m_hasPos = false;
+    QMetaObject::Connection m_marqueeConnection;
     QTimer m_statusTimer;
     QTimer m_pointerTimer;
     QPointF m_pendingPos;

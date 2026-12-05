@@ -44,6 +44,8 @@ class KoCanvasController;
 
 class KisViewManager;
 class KisPaintSymmetryDecoration;
+class KisSelectionOptionsBar;
+class KisMoveOptionsBar;
 class KisCanvasResourceProvider;
 class KisPopupButton;
 class KisIconWidget;
@@ -211,6 +213,11 @@ private Q_SLOTS:
     void syncSymmetryButton();
     void chooseSymmetry(KisPaintSymmetry::Kind kind, bool askSegments);
     void syncOptionsBar();
+    /// ImageStudio: show the selection tools' bar instead of the painting
+    /// controls while a selection tool is active, wired to that tool
+    void updateSelectionOptionsBar();
+    /// ImageStudio: wire the Move tool's bar (Auto-Select, Show Transform Controls)
+    void connectMoveOptionsBar(const QString &toolId);
     void setPresetOption(const QString &property, bool on);
     void setSmoothingPercent(qreal percent);
 
@@ -282,6 +289,12 @@ private:
     QToolButton*        m_obPattern {0};
     QCheckBox*          m_obPatternAligned {0};
     QList<QWidget*>     m_obBrushOnly;
+    KisSelectionOptionsBar* m_obSelection {0};
+    KisMoveOptionsBar*  m_obMove {0};
+    QList<QPointer<QWidget>> m_obPaintingWidgets;
+    QList<QPointer<QWidget>> m_obHiddenForSelection;
+    bool                m_obSelectionShown {false};
+    QList<QMetaObject::Connection> m_obSelectionConnections;
     QString             m_stampTool;
     KisPaintOpPresetSP  m_presetBeforeStamp;
     KisPaintOpPresetSP  m_patternStampPreset;

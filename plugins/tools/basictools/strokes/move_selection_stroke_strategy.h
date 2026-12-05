@@ -43,6 +43,10 @@ public:
                                 KisUpdatesFacade *updatesFacade,
                                 KisStrokeUndoFacade *undoFacade);
 
+    /// ImageStudio: leave the original pixels in place and move a copy
+    /// (Alt-drag with the Move tool). Call before the stroke starts.
+    void setKeepOriginal(bool value) { m_keepOriginal = value; }
+
     void initStrokeCallback() override;
     void finishStrokeCallback() override;
     void cancelStrokeCallback() override;
@@ -66,6 +70,7 @@ private:
     QPoint m_finalOffset;
     QPoint m_initialDeviceOffset;
     QPoint m_initialSelectionOffset;
+    bool m_keepOriginal {false};
 };
 
 #endif /* __MOVE_SELECTION_STROKE_STRATEGY_H */

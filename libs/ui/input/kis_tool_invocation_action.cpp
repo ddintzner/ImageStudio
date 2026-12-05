@@ -17,6 +17,7 @@
 #include <kis_coordinates_converter.h>
 
 #include "kis_tool.h"
+#include "kis_tool_freehand.h"
 #include "kis_input_manager.h"
 #include "kis_image.h"
 
@@ -26,6 +27,7 @@ public:
     bool active {false};
     bool deactivating {false};
     bool isUsingOtherColor {false};
+    bool switchedTool {false};
 
     QPointer<KisToolProxy> activatedToolProxy;
     QPointer<KisToolProxy> runningToolProxy;
@@ -105,8 +107,28 @@ void KisToolInvocationAction::activate(int shortcut)
             break;
     }
 
-    if (!temporaryToolId.isEmpty()) {
-        KoToolManager::instance()->switchToolRequested(temporaryToolId);
+    // ImageStudio: Shift+click is a straight line only for the painting
+    // tools, as in Photoshop. Every other tool (selection tools above all,
+    // where Shift adds to the selection) gets the click with Shift held.
+    if (shortcut == LineToolShortcut) {
+        KoToolBase *current = KoToolManager::instance()->toolById(
+            inputManager()->canvas(), KoToolManager::instance()->activeToolId());
+        if (!dynamic_cast<KisToolFreehand *>(current)) {
+            temporaryToolId.clear();
+        }
+    }
+
+    // ImageStudio: Ctrl held with a selection tool springs to the Move tool
+    // (Ctrl-drag moves the selected pixels, Ctrl+Alt-drag moves a copy).
+    // Other tools keep Ctrl for their own use for now.
+    if (shortcut == MoveToolShortcut &&
+        !KoToolManager::instance()->activeToolId().startsWith(QLatin1String("KisToolSelect"))) {
+        temporaryToolId.clear();
+    }
+
+    d->switchedTool = !temporaryToolId.isEmpty();
+    if (d->switchedTool) {
+        KoToolManager::instance()->switchToolTemporarilyRequested(temporaryToolId);
     }
 
     d->activatedToolProxy = inputManager()->toolProxy();
@@ -139,7 +161,8 @@ void KisToolInvocationAction::deactivate(int shortcut)
         d->activatedToolProxy.clear();
     }
 
-    if (shortcut != ActivateShortcut && shortcut != ConfirmShortcut && shortcut != CancelShortcut && shortcut != ActivateWithOtherColorShortcut && !d->deactivating) {
+    if (d->switchedTool && shortcut != ActivateShortcut && shortcut != ConfirmShortcut && shortcut != CancelShortcut && shortcut != ActivateWithOtherColorShortcut && !d->deactivating) {
+        d->switchedTool = false;
         // Switching tool will force deactivation and will re-enter
         d->deactivating = true;
         KoToolManager::instance()->switchBackRequested();
