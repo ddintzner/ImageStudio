@@ -5,6 +5,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "kis_node_model.h"
+#include "KisTypeLayerUtils.h"
 
 #include <iostream>
 
@@ -698,6 +699,8 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
         KisFilterConfigurationSP cfg = adj->filter();
         return cfg ? cfg->name() : QString();
     }
+    case TypeLayerRole:
+        return KisTypeLayerUtils::isTypeLayer(node);
     case InlineMaskActiveRole: {
         if (adjustmentWithOwnMask(node)) {
             // which of the two the row frames (and Properties shows)

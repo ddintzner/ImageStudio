@@ -46,6 +46,7 @@ class KisViewManager;
 class KisPaintSymmetryDecoration;
 class KisSelectionOptionsBar;
 class KisMoveOptionsBar;
+class KisTypeOptionsBar;
 class KisCanvasResourceProvider;
 class KisPopupButton;
 class KisIconWidget;
@@ -294,6 +295,7 @@ private:
     QList<QWidget*>     m_obBrushOnly;
     KisSelectionOptionsBar* m_obSelection {0};
     KisMoveOptionsBar*  m_obMove {0};
+    KisTypeOptionsBar*  m_obType {0};
     QList<QPointer<QWidget>> m_obPaintingWidgets;
     QList<QPointer<QWidget>> m_obHiddenForSelection;
     bool                m_obSelectionShown {false};

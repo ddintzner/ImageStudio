@@ -10,6 +10,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include "KisTypeLayerUtils.h"
 #include "LayerBox.h"
 
 #include <KisImageStudioAdjustments.h>
@@ -274,6 +275,12 @@ LayerBox::LayerBox()
     // ImageStudio: double-click on a thumbnail or a layer mask
     connect(m_wdgLayerBox->listLayers, &NodeView::sigThumbnailDoubleClicked, this, [this]() {
         KisNodeSP node = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+        if (KisTypeLayerUtils::isTypeLayer(node) && m_canvas) {
+            // ImageStudio: double-clicking a type layer's "T" edits its text
+            // with all of it highlighted, as in the classic editor
+            KisTypeLayerUtils::editAllText(m_canvas->viewManager(), node);
+            return;
+        }
         const bool adjustment = node && (node->inherits("KisAdjustmentLayer") || node->inherits("KisGeneratorLayer"));
         if (KisAction *a = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName(adjustment ? "layer_properties" : "layer_style") : nullptr) {
             a->trigger();
