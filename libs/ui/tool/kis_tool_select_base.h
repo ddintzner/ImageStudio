@@ -365,7 +365,11 @@ public:
         if (!moveTool) return false;
 
         manager->switchToolTemporarilyRequested(moveToolId);
-        if (manager->activeToolId() != moveToolId) return false;
+        if (manager->activeToolId() != moveToolId) {
+            // never leave a half-made temporary switch behind
+            manager->switchBackRequested();
+            return false;
+        }
         QMetaObject::invokeMethod(moveTool, slot);
         moveTool->requestStrokeEnd();
         manager->switchBackRequested();

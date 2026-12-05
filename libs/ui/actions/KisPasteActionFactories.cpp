@@ -43,6 +43,8 @@
 #include "kis_tool.h"
 #include <KoToolManager.h>
 #include "kis_painter.h"
+#include "kis_command_utils.h"
+#include "kis_transaction.h"
 #include <KisPart.h>
 #include <KisDocument.h>
 #include <KisReferenceImagesLayer.h>
@@ -275,15 +277,29 @@ bool pasteIntoActiveLayer(KisViewManager *view, bool inPlace)
         centerClipOn(clip, QRectF(image->bounds()).center());
     }
 
-    KisTool *tool = dynamic_cast<KisTool*>(KoToolManager::instance()->toolById(view->canvasBase(), "KisToolTransform"));
-    if (!tool) return false;
-
-    if (view->selection()) {
-        KUndo2Command *deselectCmd = new KisDeselectActiveSelectionCommand(view->selection(), image);
-        KisProcessingApplicator::runSingleCommandStroke(image, deselectCmd);
+    // The pixels go straight onto the layer as one undo step, as in the
+    // classic editor. (Pasting used to open Free Transform, which left the
+    // Transform tool active behind the marquee's toolbox button, so the
+    // marquee stopped drawing until Enter was pressed.)
+    KisSelectionSP selection = view->selection();
+    KisProcessingApplicator ap(image, layer, KisProcessingApplicator::NONE,
+                               KisImageSignalVector(), kundo2_i18n("Paste"));
+    ap.applyCommand(new KisCommandUtils::LambdaCommand([layer, clip]() mutable -> KUndo2Command * {
+                        KisPaintDeviceSP device = layer->paintDevice();
+                        const QRect rc = clip->exactBounds();
+                        KisTransaction transaction(device);
+                        KisPainter gc(device);
+                        gc.bitBlt(rc.topLeft(), clip, rc);
+                        gc.end();
+                        layer->setDirty(rc);
+                        return transaction.endAndTake();
+                    }),
+                    KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
+    if (selection) {
+        ap.applyCommand(new KisDeselectActiveSelectionCommand(selection, image),
+                        KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
     }
-
-    tool->newActivationWithExternalSource(clip);
+    ap.end();
     return true;
 }
 
