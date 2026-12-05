@@ -59,19 +59,20 @@ QList<SectionInfo> sections()
     };
 }
 
-QString blendModeName(const QString &mode)
+QString blendModeName(const QString &key)
 {
+    const QString mode = KisAbrPresetTranslator::canonicalBlendMode(key);
     if (mode == "Mltp") return i18n("Multiply");
     if (mode == "Sbtr") return i18n("Subtract");
     if (mode == "Drkn") return i18n("Darken");
     if (mode == "Ovrl") return i18n("Overlay");
     if (mode == "CDdg") return i18n("Color Dodge");
     if (mode == "CBrn") return i18n("Color Burn");
-    if (mode == "linearBurn") return i18n("Linear Burn");
+    if (mode == "lbrn") return i18n("Linear Burn");
     if (mode == "linearDodge") return i18n("Linear Dodge");
-    if (mode == "hardMix") return i18n("Hard Mix");
-    if (mode == "linearHeight") return i18n("Linear Height");
-    if (mode == "Hght") return i18n("Height");
+    if (mode == "hMix") return i18n("Hard Mix");
+    if (mode == "lHgt") return i18n("Linear Height");
+    if (mode == "hght") return i18n("Height");
     return mode;
 }
 
