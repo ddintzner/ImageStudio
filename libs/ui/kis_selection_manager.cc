@@ -11,6 +11,7 @@
 
 #include "kis_selection_manager.h"
 #include "dialogs/KisDlgFill.h"
+#include "selectandmask/KisSelectAndMask.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QColor>
@@ -131,6 +132,11 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
     action = actionManager->createAction("is_planned_fill");
     action->setToolTip(i18n("Fill"));
     connect(action, &QAction::triggered, this, [this]() { KisDlgFill::run(m_view); });
+
+    // Select > Select and Mask (Ctrl+Alt+R)
+    action = actionManager->createAction("is_planned_select_and_mask");
+    action->setToolTip(i18n("Select and Mask"));
+    connect(action, &QAction::triggered, this, [this]() { KisSelectAndMask::run(m_view); });
 
     m_pasteAsReference = actionManager->createAction("paste_as_reference");
     connect(m_pasteAsReference, SIGNAL(triggered()), this, SLOT(pasteAsReference()));

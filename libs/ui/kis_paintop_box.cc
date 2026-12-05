@@ -1845,7 +1845,9 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     // picker and replaces everything after it while a selection tool is on
     const int paintingStart = layout->count();
     m_obSelection = new KisSelectionOptionsBar(this);
-    m_obSelection->setSelectAndMaskAvailable(false);   // workspace not built yet
+    connect(m_obSelection, &KisSelectionOptionsBar::selectAndMaskRequested, this, [this]() {
+        if (QAction *a = m_viewManager->actionManager()->actionByName("is_planned_select_and_mask")) a->trigger();
+    });
     m_obSelection->hide();
     layout->addWidget(m_obSelection);
 
