@@ -63,7 +63,17 @@ void KisToolPath::requestStrokeEnd()
 
 void KisToolPath::requestStrokeCancellation()
 {
-    localTool()->cancelPath();
+    // ImageStudio: Esc ends the path and keeps it (an open path still makes
+    // a shape layer or a work path), like the classic editor
+    localTool()->endPathWithoutLastPoint();
+}
+
+void KisToolPath::deactivate()
+{
+    if (localTool()->pathStarted()) {
+        localTool()->endPathWithoutLastPoint();
+    }
+    DelegatedPathTool::deactivate();
 }
 
 KisPopupWidgetInterface* KisToolPath::popupWidget()
@@ -234,6 +244,11 @@ void __KisToolPathLocalTool::paintPath(KoPathShape &pathShape, QPainter &painter
 
 void __KisToolPathLocalTool::addPathShape(KoPathShape* pathShape)
 {
+    // a single click is no path yet
+    if (!pathShape || pathShape->pointCount() < 2) {
+        delete pathShape;
+        return;
+    }
     if (m_parentTool->toolMode() == KisToolPath::PathMode) {
         m_parentTool->addToImagePaths(pathShape);
         return;

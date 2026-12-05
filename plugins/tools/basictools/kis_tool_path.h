@@ -66,6 +66,10 @@ public:
 
     KisPopupWidgetInterface* popupWidget() override;
 
+    /// ImageStudio: switching tools keeps the path being drawn (open or
+    /// closed), like the classic editor, instead of throwing it away
+    void deactivate() override;
+
     /// The classic editor's Pen tool modes
     enum ToolMode { ShapeMode = 0, PathMode = 1 };
     ToolMode toolMode() const { return m_toolMode; }
