@@ -311,6 +311,14 @@ KoToolBox::KoToolBox()
                 break;
             }
             slotUpdateScreenModeButton();
+            // The title bar and its window buttons go away in the full screen
+            // modes; say how to get back, as the classic editor does.
+            if (i != StandardScreen && d->viewManager) {
+                d->viewManager->showFloatingMessage(
+                    i18n("%1. Press F to switch screen modes and return to Standard Screen Mode.",
+                         i == FullScreen ? i18n("Full Screen Mode") : i18n("Full Screen Mode with Menu Bar")),
+                    QIcon(), 4500, KisFloatingMessage::High);
+            }
         });
         d->screenModeMenuActions << a;
     }

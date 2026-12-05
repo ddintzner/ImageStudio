@@ -4235,6 +4235,16 @@ void KisMainWindow::initializeGeometry()
         move(x,y);
         setGeometry(geometry().x(), geometry().y(), w, h);
     }
+#ifndef Q_OS_ANDROID
+    // ImageStudio: like Photoshop, always start in Standard Screen Mode.
+    // restoreGeometry() brings back full screen if the app was closed in a
+    // full screen mode (F key), which hides the title bar and its minimize,
+    // maximize and close buttons on the next start.
+    if (windowState() & Qt::WindowFullScreen) {
+        setWindowState(windowState() & ~Qt::WindowFullScreen);
+    }
+    KisConfig(false).setFullscreenMode(false);
+#endif
 #ifdef Q_OS_ANDROID
     // We handle full-screening differently on Android, see viewFullScreen.
     bool fullScreen = KisAndroidUtils::isInFullScreen();
