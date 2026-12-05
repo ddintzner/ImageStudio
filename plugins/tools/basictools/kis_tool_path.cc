@@ -38,6 +38,7 @@ KisToolPath::KisToolPath(KoCanvasBase * canvas)
 {
     setIsOpacityPresetMode(true);
     m_toolMode = ToolMode(qBound(0, penToolConfig().readEntry("mode", int(PathMode)), 1));
+    m_autoAddDelete = penToolConfig().readEntry("autoAddDelete", true);
     KisCanvas2 *kritaCanvas = dynamic_cast<KisCanvas2*>(canvas);
 
     connect(kritaCanvas->viewManager()->canvasResourceProvider(), SIGNAL(sigEffectiveCompositeOpChanged()), SLOT(resetCursorStyle()));
@@ -120,7 +121,7 @@ void KisToolPath::beginPrimaryAction(KoPointerEvent* event)
     // ImageStudio: like the classic editor's Auto Add/Delete, clicking a
     // segment of the selected path adds a point there and clicking one of
     // its points removes it
-    if (m_toolMode == PathMode && !localTool()->pathStarted()) {
+    if (m_toolMode == PathMode && m_autoAddDelete && !localTool()->pathStarted()) {
         if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
             if (hook->isActive(canvas())) {
                 m_autoMode = hook->penAutoMode(canvas(), event);
@@ -180,6 +181,7 @@ QList<QPointer<QWidget> > KisToolPath::createOptionWidgets()
     combo->addItem(i18n("Path"), int(PathMode));
     combo->setToolTip(i18n("Shape makes a new shape layer; Path draws a path in the Paths panel"));
     combo->setCurrentIndex(combo->findData(int(m_toolMode)));
+    m_modeCombo = combo;
     connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, combo](int i) {
         m_toolMode = ToolMode(combo->itemData(i).toInt());
         penToolConfig().writeEntry("mode", int(m_toolMode));
@@ -188,6 +190,29 @@ QList<QPointer<QWidget> > KisToolPath::createOptionWidgets()
     widgets.prepend(modeWidget);
 
     return widgets;
+}
+
+QVariant KisToolPath::barOption(const QString &key) const
+{
+    if (key == "toolMode") return int(m_toolMode);
+    if (key == "autoAddDelete") return m_autoAddDelete;
+    return QVariant();
+}
+
+void KisToolPath::setBarOption(const QString &key, const QVariant &value)
+{
+    if (key == "toolMode") {
+        const ToolMode mode = ToolMode(qBound(0, value.toInt(), 1));
+        if (m_modeCombo) {
+            m_modeCombo->setCurrentIndex(m_modeCombo->findData(int(mode)));
+        } else {
+            m_toolMode = mode;
+            penToolConfig().writeEntry("mode", int(m_toolMode));
+        }
+    } else if (key == "autoAddDelete") {
+        m_autoAddDelete = value.toBool();
+        penToolConfig().writeEntry("autoAddDelete", m_autoAddDelete);
+    }
 }
 
 

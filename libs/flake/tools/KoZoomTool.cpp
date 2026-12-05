@@ -37,7 +37,9 @@ void KoZoomTool::mouseReleaseEvent(KoPointerEvent *event)
 
 void KoZoomTool::mouseMoveEvent(KoPointerEvent *event)
 {
-    updateCursor(event->modifiers() & Qt::ControlModifier);
+    const QVariant barMode = property("imageStudioZoomIn");
+    if (barMode.isValid()) m_zoomInMode = barMode.toBool();
+    updateCursor(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
 
     KoInteractionTool::mouseMoveEvent(event);
 }
@@ -71,9 +73,13 @@ void KoZoomTool::mouseDoubleClickEvent(KoPointerEvent *event)
 KoInteractionStrategy *KoZoomTool::createStrategy(KoPointerEvent *event)
 {
     KoZoomStrategy *zs = new KoZoomStrategy(this, m_controller, event->point);
+    // ImageStudio: the options bar's zoom in/out buttons set this property
+    const QVariant barMode = property("imageStudioZoomIn");
+    if (barMode.isValid()) m_zoomInMode = barMode.toBool();
     bool shouldZoomIn = m_zoomInMode;
+    // Alt zooms the other way, as in the classic editor; Ctrl as in Krita
     if (event->button() == Qt::RightButton ||
-        event->modifiers() == Qt::ControlModifier) {
+        event->modifiers() == Qt::ControlModifier || event->modifiers() == Qt::AltModifier) {
         shouldZoomIn = !shouldZoomIn;
     }
 

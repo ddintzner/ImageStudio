@@ -453,7 +453,7 @@
       <iconText>Increase Opacity</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>O</shortcut>
+      <shortcut></shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -3949,6 +3949,66 @@
       <toolTip>Step to the next of the stamp tools</toolTip>
       <iconText>Cycle Stamp Tools</iconText>
       <shortcut>Shift+S</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_blur">
+      <icon/>
+      <text>Select Blur Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the Blur, Sharpen and Smudge tools</toolTip>
+      <iconText>Select Blur Tools</iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_blur_cycle">
+      <icon/>
+      <text>Cycle Blur Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the Blur, Sharpen and Smudge tools</toolTip>
+      <iconText>Cycle Blur Tools</iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_dodge">
+      <icon/>
+      <text>Select Dodge Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the Dodge, Burn and Sponge tools</toolTip>
+      <iconText>Select Dodge Tools</iconText>
+      <shortcut>O</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_dodge_cycle">
+      <icon/>
+      <text>Cycle Dodge Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the Dodge, Burn and Sponge tools</toolTip>
+      <iconText>Cycle Dodge Tools</iconText>
+      <shortcut>Shift+O</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_rotateview">
+      <icon/>
+      <text>Select Rotate View Tool</text>
+      <whatsThis/>
+      <toolTip>Select the Rotate View tool</toolTip>
+      <iconText>Select Rotate View Tool</iconText>
+      <shortcut>R</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_rotateview_cycle">
+      <icon/>
+      <text>Cycle Rotate View Tool</text>
+      <whatsThis/>
+      <toolTip>Select the Rotate View tool</toolTip>
+      <iconText>Cycle Rotate View Tool</iconText>
+      <shortcut></shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

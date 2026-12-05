@@ -298,4 +298,43 @@ public:
 };
 
 
+
+/**
+ * ImageStudio: the retouching tools of the classic editor: Dodge, Burn and
+ * Sponge (O), Blur, Sharpen and Smudge. Each paints with its own preset,
+ * which the options bar sets up: the filter brush engine with the dodge,
+ * burn, saturation, blur or unsharp filter, or the color smudge engine.
+ */
+class KisToolRetouch : public KisToolBrush
+{
+public:
+    KisToolRetouch(KoCanvasBase *canvas, const QString &objectName)
+        : KisToolBrush(canvas)
+    {
+        setObjectName(objectName);
+    }
+};
+
+class KisToolRetouchFactory : public KisToolPaintFactoryBase
+{
+public:
+    KisToolRetouchFactory(const QString &id, const QString &toolTip, const char *iconName, int priority)
+        : KisToolPaintFactoryBase(id)
+        , m_objectName(QString::fromLatin1(iconName))
+    {
+        setToolTip(toolTip);
+        setSection(ToolBoxSection::Shape);
+        setIconName(iconName);
+        setPriority(priority);
+        setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
+    }
+
+    KoToolBase *createTool(KoCanvasBase *canvas) override {
+        return new KisToolRetouch(canvas, m_objectName);
+    }
+
+private:
+    QString m_objectName;
+};
+
 #endif // KIS_TOOL_BRUSH_H_

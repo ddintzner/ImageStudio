@@ -204,7 +204,7 @@ public:
             if (QAction *familyAction = familyActions.value(f->id)) {
                 return familyAction->shortcut().toString(QKeySequence::NativeText);
             }
-            return QString(f->letter);
+            return f->letter.isNull() ? QString() : QString(f->letter);
         }
         return QString();
     }

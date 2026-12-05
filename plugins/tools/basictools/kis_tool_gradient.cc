@@ -294,6 +294,45 @@ QWidget* KisToolGradient::createOptionWidget()
     return widget;
 }
 
+namespace {
+// the classic editor's five gradient buttons, in its order
+const KisGradientPainter::enumGradientShape BarShapes[] = {
+    KisGradientPainter::GradientShapeLinear, KisGradientPainter::GradientShapeRadial,
+    KisGradientPainter::GradientShapeConical, KisGradientPainter::GradientShapeBiLinear,
+    KisGradientPainter::GradientShapeSquare};
+}
+
+QVariant KisToolGradient::barOption(const QString &key) const
+{
+    if (key == "shape") {
+        const int shape = m_cmbShape ? m_cmbShape->currentIndex() : m_configGroup.readEntry("shape", 0);
+        for (int i = 0; i < 5; ++i) {
+            if (BarShapes[i] == shape) return i;
+        }
+        return -1;
+    }
+    if (key == "reverse") return m_ckReverse ? m_ckReverse->isChecked() : m_configGroup.readEntry("reverse", false);
+    if (key == "dither") return m_ckDither ? m_ckDither->isChecked() : m_configGroup.readEntry("dither", false);
+    return QVariant();
+}
+
+void KisToolGradient::setBarOption(const QString &key, const QVariant &value)
+{
+    // through the Tool Options widgets when they exist, so both stay in step
+    if (key == "shape") {
+        const int i = value.toInt();
+        if (i < 0 || i > 4) return;
+        if (m_cmbShape) m_cmbShape->setCurrentIndex(BarShapes[i]);
+        else slotSetShape(BarShapes[i]);
+    } else if (key == "reverse") {
+        if (m_ckReverse) m_ckReverse->setChecked(value.toBool());
+        else slotSetReverse(value.toBool());
+    } else if (key == "dither") {
+        if (m_ckDither) m_ckDither->setChecked(value.toBool());
+        else slotSetDither(value.toBool());
+    }
+}
+
 void KisToolGradient::slotSetShape(int shape)
 {
     m_shape = static_cast<KisGradientPainter::enumGradientShape>(shape);

@@ -1072,6 +1072,121 @@ def _():
     return wings + body
 
 
+# ---- Options bar (other tools) --------------------------------------------
+
+def _steps(xs, w, y0=6, y1=26):
+    return "".join(f'<rect x="{x:g}" y="{y0}" width="{w:g}" height="{y1 - y0}" fill="C" fill-opacity="{o:.2f}"/>'
+                   for x, o in xs)
+
+
+@icon("optionsbar_gradient_linear", "Linear Gradient")
+def _():
+    return _steps([(5 + i * 4, 0.12 + i * 0.16) for i in range(6)], 4) + \
+        '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>'
+
+
+@icon("optionsbar_gradient_radial", "Radial Gradient")
+def _():
+    rings = "".join(f'<circle cx="17" cy="16" r="{r}" fill="C" fill-opacity="{o}"/>'
+                    for r, o in ((10, .25), (7.5, .3), (5, .45), (2.6, .9)))
+    return '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>' + rings
+
+
+@icon("optionsbar_gradient_angle", "Angle Gradient")
+def _():
+    out = '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>'
+    n = 8
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        x0, y0 = 17 + 13 * math.cos(a0), 16 + 13 * math.sin(a0)
+        x1, y1 = 17 + 13 * math.cos(a1), 16 + 13 * math.sin(a1)
+        out += (f'<path fill="C" fill-opacity="{0.1 + i * 0.11:.2f}" '
+                f'd="M17 16L{max(5, min(29, x0)):.2f} {max(6, min(26, y0)):.2f}L{max(5, min(29, x1)):.2f} {max(6, min(26, y1)):.2f}Z"/>')
+    return out
+
+
+@icon("optionsbar_gradient_reflected", "Reflected Gradient")
+def _():
+    ops = [0.95, 0.6, 0.3, 0.12, 0.3, 0.6, 0.95]
+    return _steps([(5 + i * 24 / 7, o) for i, o in enumerate(ops)], 24 / 7) + \
+        '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>'
+
+
+@icon("optionsbar_gradient_diamond", "Diamond Gradient")
+def _():
+    out = '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>'
+    for r, o in ((10, .25), (7, .35), (4.4, .55), (2, .95)):
+        out += f'<path fill="C" fill-opacity="{o}" d="M17 {16 - r}L{17 + r} 16 17 {16 + r} {17 - r} 16Z"/>'
+    return out
+
+
+@icon("optionsbar_crop_overlay", "Crop Overlay Options")
+def _():
+    return ('<rect x="4" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="2"/>'
+            '<path fill="none" stroke="C" stroke-width="1.4" d="M12 6v20M20 6v20M4 12.7h24M4 19.3h24"/>')
+
+
+@icon("optionsbar_straighten", "Straighten")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2" stroke-linecap="round" d="M4 24 28 10"/>'
+            '<path fill="none" stroke="C" stroke-width="1.6" d="M4 24h24M13 24a9 9 0 0 0-1.3-4.6"/>'
+            '<circle cx="4" cy="24" r="2.2" fill="C"/><circle cx="28" cy="10" r="2.2" fill="C"/>')
+
+
+def _magnifier(sign):
+    glass = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(13, 13, 9.5) + circle_path(13, 13, 7.3) + '"/>'
+             '<path fill="C" d="M19.6 21.2l2-2 7.4 7.4c.6.6.6 1.4 0 2-.6.6-1.4.6-2 0Z"/>')
+    bar = '<rect x="8.5" y="12" width="9" height="2.2" fill="C"/>'
+    if sign == "+":
+        bar += '<rect x="11.9" y="8.6" width="2.2" height="9" fill="C"/>'
+    return glass + bar
+
+
+@icon("optionsbar_zoom_in", "Zoom In")
+def _():
+    return _magnifier("+")
+
+
+@icon("optionsbar_zoom_out", "Zoom Out")
+def _():
+    return _magnifier("-")
+
+
+@icon("optionsbar_path_operations", "Path Operations")
+def _():
+    return ('<path fill="C" d="M4 4h15v15H4Z"/>'
+            '<path fill="none" stroke="C" stroke-width="1.8" d="M12.9 12.9h15.2v15.2H12.9Z"/>')
+
+
+@icon("optionsbar_path_alignment", "Path Alignment")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2" d="M5 4v24"/>'
+            '<rect x="8" y="7" width="18" height="6" fill="C"/><rect x="8" y="18" width="11" height="6" fill="C"/>')
+
+
+@icon("optionsbar_path_arrangement", "Path Arrangement")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="1.8" stroke-linejoin="round" d="M16 20.5 4 15l12-5.5 12 5.5Z"/>'
+            '<path fill="C" d="M16 15.5 4 10l12-5.5L28 10Z"/>'
+            '<path fill="none" stroke="C" stroke-width="1.8" stroke-linejoin="round" d="M4 20l12 5.5L28 20"/>')
+
+
+@icon("optionsbar_clone_source", "Clone Source Panel")
+def _():
+    panel = '<rect x="3" y="4" width="26" height="24" rx="1.5" fill="none" stroke="C" stroke-width="2"/>'
+    stamp = ('<path fill="C" d="M13.2 8.5h5.6l-1 6h3.7c1 0 1.8.8 1.8 1.8V19H8.7v-2.7c0-1 .8-1.8 1.8-1.8h3.7Z"/>'
+             '<rect x="8.7" y="20.5" width="14.6" height="2.2" fill="C"/>')
+    return panel + stamp
+
+
+@icon("optionsbar_ignore_adjustments", "Ignore Adjustment Layers When Cloning")
+def _():
+    disc = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(16, 16, 10) + circle_path(16, 16, 8) + '"/>'
+            '<path fill="C" d="M16 8a8 8 0 0 1 0 16Z"/>')
+    slash = '<path fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round" d="M5 27 27 5"/>'
+    return disc + slash
+
+
 # ---- Paint symmetry menu (options bar butterfly) ---------------------------
 # A rounded frame stands for the canvas; the bold line is the mirror.
 

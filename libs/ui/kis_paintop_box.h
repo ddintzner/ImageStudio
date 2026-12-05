@@ -47,6 +47,7 @@ class KisPaintSymmetryDecoration;
 class KisSelectionOptionsBar;
 class KisMoveOptionsBar;
 class KisTypeOptionsBar;
+class KisToolOptionsBar;
 class KisCanvasResourceProvider;
 class KisPopupButton;
 class KisIconWidget;
@@ -222,6 +223,19 @@ private Q_SLOTS:
     void updateSelectionOptionsBar();
     /// ImageStudio: wire the Move tool's bar (Auto-Select, Show Transform Controls)
     void connectMoveOptionsBar(const QString &toolId);
+    /// ImageStudio: the bars of every other tool (KisToolOptionsBar). Leave
+    /// runs before the selection bar's update, enter after it.
+    void leaveToolOptionsBar();
+    void enterToolOptionsBar(const QString &toolId);
+    void connectToolOptionsBar(const QString &toolId, KisToolOptionsBar *bar);
+    KisToolOptionsBar *toolOptionsBar(const QString &barId);
+    void lendModeControls(KisToolOptionsBar *bar);
+    void takeBackModeControls();
+    /// the retouching tools' presets and their settings
+    KisPaintOpPresetSP retouchPreset(const QString &toolId);
+    void applyRetouchSettings(const QString &toolId);
+    void applyRetouchResources(const QString &toolId);
+    void applyCropPreset(KisToolOptionsBar *bar, QObject *tool);
     void setPresetOption(const QString &property, bool on);
     void setSmoothingPercent(qreal percent);
 
@@ -300,6 +314,15 @@ private:
     QList<QPointer<QWidget>> m_obHiddenForSelection;
     bool                m_obSelectionShown {false};
     QList<QMetaObject::Connection> m_obSelectionConnections;
+    QHash<QString, KisToolOptionsBar*> m_obToolBars;
+    KisToolOptionsBar*  m_obActiveToolBar {0};
+    QList<QPointer<QWidget>> m_obHiddenForToolBar;
+    QList<QMetaObject::Connection> m_obToolBarConnections;
+    QWidget*            m_obModeAnchor {0};
+    QWidget*            m_obOpacityAnchor {0};
+    QLabel*             m_obModeLabel {0};
+    bool                m_obModeLent {false};
+    QHash<QString, KisPaintOpPresetSP> m_retouchPresets;
     QString             m_stampTool;
     KisPaintOpPresetSP  m_presetBeforeStamp;
 

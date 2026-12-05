@@ -195,6 +195,20 @@
         <file>dark_layer_filter_pixel.svg</file>
         <file>dark_layer_filter_search.svg</file>
         <file>dark_optionsbar_home.svg</file>
+        <file>dark_optionsbar_gradient_linear.svg</file>
+        <file>dark_optionsbar_gradient_radial.svg</file>
+        <file>dark_optionsbar_gradient_angle.svg</file>
+        <file>dark_optionsbar_gradient_reflected.svg</file>
+        <file>dark_optionsbar_gradient_diamond.svg</file>
+        <file>dark_optionsbar_crop_overlay.svg</file>
+        <file>dark_optionsbar_straighten.svg</file>
+        <file>dark_optionsbar_zoom_in.svg</file>
+        <file>dark_optionsbar_zoom_out.svg</file>
+        <file>dark_optionsbar_path_operations.svg</file>
+        <file>dark_optionsbar_path_alignment.svg</file>
+        <file>dark_optionsbar_path_arrangement.svg</file>
+        <file>dark_optionsbar_clone_source.svg</file>
+        <file>dark_optionsbar_ignore_adjustments.svg</file>
         <file>dark_optionsbar_sel_new.svg</file>
         <file>dark_optionsbar_sel_add.svg</file>
         <file>dark_optionsbar_sel_subtract.svg</file>
@@ -256,6 +270,20 @@
         <file>light_layer_filter_pixel.svg</file>
         <file>light_layer_filter_search.svg</file>
         <file>light_optionsbar_home.svg</file>
+        <file>light_optionsbar_gradient_linear.svg</file>
+        <file>light_optionsbar_gradient_radial.svg</file>
+        <file>light_optionsbar_gradient_angle.svg</file>
+        <file>light_optionsbar_gradient_reflected.svg</file>
+        <file>light_optionsbar_gradient_diamond.svg</file>
+        <file>light_optionsbar_crop_overlay.svg</file>
+        <file>light_optionsbar_straighten.svg</file>
+        <file>light_optionsbar_zoom_in.svg</file>
+        <file>light_optionsbar_zoom_out.svg</file>
+        <file>light_optionsbar_path_operations.svg</file>
+        <file>light_optionsbar_path_alignment.svg</file>
+        <file>light_optionsbar_path_arrangement.svg</file>
+        <file>light_optionsbar_clone_source.svg</file>
+        <file>light_optionsbar_ignore_adjustments.svg</file>
         <file>light_optionsbar_sel_new.svg</file>
         <file>light_optionsbar_sel_add.svg</file>
         <file>light_optionsbar_sel_subtract.svg</file>
