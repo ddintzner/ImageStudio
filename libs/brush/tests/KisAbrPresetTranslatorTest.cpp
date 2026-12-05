@@ -641,9 +641,9 @@ void KisAbrPresetTranslatorTest::testPhotoshopBlendModeKeys()
     QCOMPARE(T::textureModeForBlendMode("lbrn"), 9);
 
     bool supported = false;
-    QCOMPARE(T::dualBrushOpForBlendMode("lHgt", &supported), QString("linear_height_photoshop"));
+    QCOMPARE(T::dualBrushOpForBlendMode("lHgt", &supported), QString("multiply"));
     QVERIFY(supported);
-    QCOMPARE(T::dualBrushOpForBlendMode("hght", &supported), QString("height_photoshop"));
+    QCOMPARE(T::dualBrushOpForBlendMode("hght", &supported), QString("multiply"));
     QVERIFY(supported);
     QCOMPARE(T::dualBrushOpForBlendMode("hMix", &supported), QString("hard_mix_photoshop"));
     QCOMPARE(T::dualBrushOpForBlendMode("hardMix", &supported), QString("hard_mix_photoshop"));

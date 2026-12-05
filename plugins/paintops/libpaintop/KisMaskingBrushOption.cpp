@@ -171,9 +171,7 @@ struct KisMaskingBrushOption::Private
 
         const QStringList supportedComposites = KisMaskingBrushCompositeOpFactory::supportedCompositeOpIds();
         Q_FOREACH (const QString &id, supportedComposites) {
-            QString name = KoCompositeOpRegistry::instance().getKoID(id).name();
-            if (id == "height_photoshop") name = i18nc("Dual Brush blending mode", "Height");
-            if (id == "linear_height_photoshop") name = i18nc("Dual Brush blending mode", "Linear Height");
+            const QString name = KoCompositeOpRegistry::instance().getKoID(id).name();
             compositeSelector->addItem(name, id);
         }
         compositeSelector->setCurrentIndex(0);

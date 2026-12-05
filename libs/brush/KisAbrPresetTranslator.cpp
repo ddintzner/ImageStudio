@@ -427,9 +427,11 @@ QString maskingOpForBlendMode(const QString &key, bool *supported)
     if (mode == "linearDodge") return "linear_dodge";
     if (mode == "hMix") return "hard_mix_photoshop";
     if (mode == "Sbtr") return "subtract";
-    // the masking brush runs these at full strength (a dual brush has no depth)
-    if (mode == "hght") return "height_photoshop";
-    if (mode == "lHgt") return "linear_height_photoshop";
+    // Photoshop's Dual Brush Height and Linear Height: compared with a
+    // Photoshop stroke (Gouache G Round Grain, 2026-12), Multiply gives the
+    // same soft, grainy edge. The texture's height formulas at full
+    // strength cut a hard, aliased edge instead.
+    if (mode == "hght" || mode == "lHgt") return "multiply";
     *supported = false;
     return "multiply";
 }

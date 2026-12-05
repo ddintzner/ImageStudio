@@ -46,14 +46,6 @@ KisMaskingBrushCompositeOpBase *createTypedOp(const QString &id, int pixelSize, 
         result = new KisMaskingBrushCompositeOp<channel_type, KIS_MASKING_BRUSH_COMPOSITE_HARD_MIX_SOFTER_PHOTOSHOP, mask_is_alpha>(pixelSize, alphaOffset);
     } else if (id == COMPOSITE_SUBTRACT) {
         result = new KisMaskingBrushCompositeOp<channel_type, KIS_MASKING_BRUSH_COMPOSITE_SUBTRACT, mask_is_alpha>(pixelSize, alphaOffset);
-    // Photoshop's Dual Brush Height and Linear Height: the texture formulas
-    // at full strength, since a dual brush has no depth setting
-    } else if (id == "height_photoshop") {
-        result = new KisMaskingBrushCompositeOp<channel_type, KIS_MASKING_BRUSH_COMPOSITE_HEIGHT_PHOTOSHOP,
-                                                mask_is_alpha, true, false>(pixelSize, alphaOffset, 1.0);
-    } else if (id == "linear_height_photoshop") {
-        result = new KisMaskingBrushCompositeOp<channel_type, KIS_MASKING_BRUSH_COMPOSITE_LINEAR_HEIGHT_PHOTOSHOP,
-                                                mask_is_alpha, true, false>(pixelSize, alphaOffset, 1.0);
     }
 
     KIS_SAFE_ASSERT_RECOVER (result && "Unknown composite op for masked brush!") {
@@ -265,8 +257,6 @@ QStringList KisMaskingBrushCompositeOpFactory::supportedCompositeOpIds()
     ids << COMPOSITE_HARD_MIX_PHOTOSHOP;
     ids << COMPOSITE_HARD_MIX_SOFTER_PHOTOSHOP;
     ids << COMPOSITE_SUBTRACT;
-    ids << "height_photoshop";
-    ids << "linear_height_photoshop";
 
     return ids;
 }
