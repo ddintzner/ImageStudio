@@ -47,6 +47,7 @@
 #include <tool/kis_selection_tool_helper.h>
 #include <KisSelectionTags.h>
 #include <KisAlphaChannels.h>
+#include <kis_node_view_color_scheme.h>
 #include <dialogs/KisDlgLoadSaveSelection.h>
 
 namespace {
@@ -55,6 +56,21 @@ constexpr int ROW_GAP = 2;
 constexpr int EYE_WIDTH = 32;
 constexpr int MARGIN = 8;
 constexpr int BAR_ICON = 20;
+constexpr int THUMB_HEIGHT = ROW_HEIGHT - 10;
+
+/// The thumbnail box for the document, shaped like the Layers panel's
+QSize thumbnailBox(const QSize &imageSize)
+{
+    return KisNodeViewColorScheme::thumbnailBoxFor(imageSize, THUMB_HEIGHT);
+}
+
+/// Thumbnail pixels: the document's shape fitted in its box, at screen density
+QSize thumbnailPixels(const QSize &imageSize, qreal devicePixelRatio)
+{
+    if (imageSize.isEmpty()) return QSize(1, 1);
+    const QSize box = thumbnailBox(imageSize) * devicePixelRatio;
+    return imageSize.scaled(box, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+}
 }
 
 /// Paints the channel rows like the Layers panel and reports clicks.
@@ -67,6 +83,7 @@ public:
 
     QVector<ChannelDockerWidget::Row> rows;
     int selected {-1};
+    QSize thumbBox {THUMB_HEIGHT, THUMB_HEIGHT};
     std::function<void(int, bool, Qt::KeyboardModifiers)> onClick;
     std::function<void(QPoint)> onContextMenu;
 
@@ -113,7 +130,8 @@ protected:
             p.setPen(gap);
             p.drawLine(rr.left() + EYE_WIDTH, rr.top(), rr.left() + EYE_WIDTH, rr.bottom());
 
-            QRect thumb(rr.left() + EYE_WIDTH + 8, rr.top() + 5, ROW_HEIGHT - 10, ROW_HEIGHT - 10);
+            // the document's shape in a box as wide as the Layers panel's
+            QRect thumb(rr.left() + EYE_WIDTH + 8, rr.top() + 5, thumbBox.width(), thumbBox.height());
             if (!r.thumbnail.isNull()) {
                 const QSize s = r.thumbnail.size().scaled(thumb.size(), Qt::KeepAspectRatio);
                 thumb = QRect(thumb.left() + (thumb.width() - s.width()) / 2,
@@ -125,7 +143,7 @@ protected:
             p.setPen(QColor(0x30, 0x30, 0x30));
             p.drawRect(thumb.adjusted(0, 0, -1, -1));
 
-            const int textLeft = rr.left() + EYE_WIDTH + 8 + ROW_HEIGHT - 10 + 10;
+            const int textLeft = rr.left() + EYE_WIDTH + 8 + thumbBox.width() + 10;
             p.setPen(text);
             p.drawText(QRect(textLeft, rr.top(), rr.right() - textLeft - 100, rr.height()),
                        Qt::AlignVCenter | Qt::AlignLeft, r.name);
@@ -153,7 +171,7 @@ ChannelDockerWidget::ChannelDockerWidget(QWidget *parent, const char *name)
     setObjectName(name);
 
     m_model = new ChannelModel(this);
-    m_model->setThumbnailSizeLimit(QSize(ROW_HEIGHT - 10, ROW_HEIGHT - 10));
+    m_model->setThumbnailSizeLimit(QSize(THUMB_HEIGHT, THUMB_HEIGHT));
 
     m_view = new ChannelRowsView(this);
     m_view->onClick = [this](int row, bool onEye, Qt::KeyboardModifiers mods) { rowClicked(row, onEye, mods); };
@@ -297,7 +315,9 @@ KisIdleTasksManager::TaskGuard ChannelDockerWidget::registerIdleTask(KisCanvas2 
         addIdleTaskWithGuard([this](KisImageSP image) {
             const KisDisplayConfig config = m_canvas->displayColorConverter()->displayConfig();
 
-            const QSize previewSize = m_model->thumbnailSizeLimit();
+            // the document's shape, like the Layers thumbnails (a square
+            // size here squashed the image)
+            const QSize previewSize = thumbnailPixels(image->size(), devicePixelRatioF());
 
             KisChannelsThumbnailsStrokeStrategy *strategy =
                 new KisChannelsThumbnailsStrokeStrategy(image->projection(), image->bounds(),
@@ -393,7 +413,7 @@ void ChannelDockerWidget::refreshRows()
             r.shortcut = key <= 9 ? i18n("Ctrl+%1", key) : QString();
             ++key;
             if (KisSelectionSP sel = mask->selection()) {
-                const QSize s = m_model->thumbnailSizeLimit();
+                const QSize s = thumbnailPixels(image->size(), devicePixelRatioF());
                 r.thumbnail = sel->pixelSelection()->createThumbnailUncached(s.width(), s.height(), image->bounds());
             }
             r.visible = mask->visible();
@@ -405,6 +425,7 @@ void ChannelDockerWidget::refreshRows()
     if (m_selectedRow >= rows.size()) m_selectedRow = -1;
     m_view->rows = rows;
     m_view->selected = m_selectedRow;
+    m_view->thumbBox = thumbnailBox(m_canvas && m_canvas->image() ? m_canvas->image()->size() : QSize());
     m_view->updateGeometry();
     m_view->update();
 
