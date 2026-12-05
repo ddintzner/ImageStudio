@@ -218,13 +218,12 @@ def _():
 
 
 def brush_full_upright():
-    # the Brush tool's own, heavier round brush: thicker tapered handle,
-    # a solid ferrule and a full, bellied tip (long axis -3..35.5)
-    handle = '<path fill="C" d="M14.8-1.8a1.2 1.2 0 0 1 2.4 0l1.6 15.3h-5.6Z"/>'
-    ferrule = '<path fill="C" d="M12.9 14.5h6.2l.3 5.3h-6.8Z"/>'
-    tip = ('<path fill="C" d="M12.4 20.9h7.2c2.3 2.6 2.7 6.4 1.1 9.4'
-           'L16 35.5l-4.7-5.2c-1.6-3-1.2-6.8 1.1-9.4Z"/>')
-    return handle + ferrule + tip
+    # the Brush tool's own: the slim handle and ferrule of brush_upright with
+    # thicker, bellied bristles (long axis -4..36)
+    return ('<path fill="C" d="M15.3-4h1.4l1.6 15.5-.4 6.5h-3.8l-.4-6.5Z"/>'
+            '<path fill="C" d="M14.1 19h3.8l-.3 5h-3.2Z"/>'
+            '<path fill="C" d="M13.3 25h5.4c1.8 1.6 2.6 3.6 2.3 5.6C20.6 33 18.4 34.8 16 36.6'
+            'C13.6 34.8 11.4 33 11 30.6c-.3-2 .5-4 2.3-5.6Z"/>')
 
 
 @icon("krita_tool_freehand", "Brush")
