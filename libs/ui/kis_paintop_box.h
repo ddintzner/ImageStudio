@@ -130,6 +130,10 @@ public:
     /// ImageStudio: right-click in the canvas with a painting tool opens the
     /// brush picker at the pointer
     void showPresetPickerAt(const QPoint &globalPos);
+    /// Brush Settings > Copy Texture To Other Tools: the texture of the
+    /// current brush goes to the brushes the other painting tools keep;
+    /// returns how many tools got it
+    int copyTextureToOtherTools();
 
     /**
      * ImageStudio: paints a preset's brush tip (one dab) for the options
@@ -243,6 +247,14 @@ private Q_SLOTS:
     /// their own presets, and the previous brush comes back afterwards
     void applyStampTool(const QString &toolId);
     KisPaintOpPresetSP stampPreset(const QString &toolId);
+    /// the special brush a tool paints with ("" for the tool's own brush):
+    /// the stamp tools, the History Brush and the Eraser's Pencil, Block
+    /// and Erase to History modes
+    static QString stampKeyFor(const QString &toolId);
+    bool isStampPreset(KisPaintOpPresetSP preset) const;
+    void refreshStampTool();
+    void syncToolOptions(const QString &toolId);
+    void setHistorySourceToCurrentState();
     void setStampToolTip(KisPaintOpPresetSP source);
     void syncStampOptions();
 
@@ -345,6 +357,15 @@ private:
     void saveToolMemory(const QString &toolId);
     bool restoreToolMemory(const QString &toolId);
     KisPaintOpPresetSP  m_patternStampPreset;
+    KisPaintOpPresetSP  m_historyPreset;
+    KisPaintOpPresetSP  m_eraserPencilPreset;
+    KisPaintOpPresetSP  m_eraserBlockPreset;
+    QComboBox*          m_obEraserMode {0};
+    QWidget*            m_obEraserGroup {0};
+    QCheckBox*          m_obEraseToHistory {0};
+    QWidget*            m_obPencilGroup {0};
+    QCheckBox*          m_obAutoErase {0};
+    QWidget*            m_obHistoryGroup {0};
     KisAction* m_hMirrorAction {0};
     KisAction* m_vMirrorAction {0};
 

@@ -468,6 +468,21 @@ void KisView::dragEnterEvent(QDragEnterEvent *event)
 
 void KisView::dropEvent(QDropEvent *event)
 {
+    // ImageStudio: brush files dropped on the canvas load their brushes
+    if (event->mimeData()->hasUrls() && mainWindow()) {
+        bool allBrushes = !event->mimeData()->urls().isEmpty();
+        Q_FOREACH (const QUrl &url, event->mimeData()->urls()) {
+            allBrushes &= url.isLocalFile() && url.toLocalFile().endsWith(QLatin1String(".abr"), Qt::CaseInsensitive);
+        }
+        if (allBrushes) {
+            Q_FOREACH (const QUrl &url, event->mimeData()->urls()) {
+                mainWindow()->openDocument(url.toLocalFile(), KisMainWindow::None);
+            }
+            event->accept();
+            return;
+        }
+    }
+
     dbgUI << Q_FUNC_INFO;
     dbgUI << "\t Formats: " << event->mimeData()->formats();
     dbgUI << "\t Urls: " << event->mimeData()->urls();

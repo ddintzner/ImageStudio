@@ -1782,7 +1782,25 @@ bool KisMainWindow::openDocument(const QString &path, OpenFlags flags)
         KisRecentFilesManager::instance()->remove(QUrl::fromLocalFile(path)); //remove the file from the recent-opened-file-list
         return false;
     }
+    // ImageStudio: opening a brush file (.abr) loads its brushes into the
+    // Brushes panel, as in the classic editor, instead of opening a document
+    if (path.endsWith(QLatin1String(".abr"), Qt::CaseInsensitive)) {
+        return importBrushFile(path, flags);
+    }
     return openDocumentInternal(path, flags);
+}
+
+bool KisMainWindow::importBrushFile(const QString &path, OpenFlags flags)
+{
+    const bool ok = KisStorageModel::instance()->importStorage(path, KisStorageModel::None);
+    if (flags & BatchMode) return ok;
+    if (!ok) {
+        QMessageBox::warning(qApp->activeWindow(), i18nc("@title:window", "ImageStudio"),
+                             i18n("Could not load the brushes in \"%1\".", QFileInfo(path).fileName()));
+    } else if (viewManager()) {
+        viewManager()->showFloatingMessage(i18n("Brushes from \"%1\" added to the Brushes panel", QFileInfo(path).completeBaseName()), QIcon());
+    }
+    return ok;
 }
 
 bool KisMainWindow::openDocumentInternal(const QString &path, OpenFlags flags)
@@ -1885,7 +1903,9 @@ QStringList KisMainWindow::showOpenFileDialog(bool isImporting)
 {
     KoFileDialog dialog(this, KoFileDialog::ImportFiles, "OpenDocument");
     dialog.setDefaultDir(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation));
-    dialog.setMimeTypeFilters(KisImportExportManager::supportedMimeTypes(KisImportExportManager::Import));
+    // brush files open too: their brushes go into the Brushes panel
+    dialog.setMimeTypeFilters(KisImportExportManager::supportedMimeTypes(KisImportExportManager::Import)
+                              << QStringLiteral("image/x-adobe-brushlibrary"));
     dialog.setCaption(isImporting ? i18n("Import Images") : i18n("Open Images"));
 
     QStringList filenames = dialog.filenames();

@@ -17,6 +17,18 @@
   </Actions>
   <Actions category="Painting">
     <text>Painting</text>
+    <Action name="is_define_brush_preset">
+      <icon></icon>
+      <text>Define Brush Preset...</text>
+      <whatsThis>Makes a brush from the selected pixels</whatsThis>
+      <toolTip>Makes a brush from the selected pixels</toolTip>
+      <iconText>Define Brush Preset...</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="is_previous_brush">
       <icon></icon>
       <text>Previous Brush</text>

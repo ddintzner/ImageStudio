@@ -96,6 +96,9 @@ bool KisDuplicateOpSettings::mouseReleaseEvent()
 
 bool KisDuplicateOpSettings::needsSourcePoint() const
 {
+    if (getBool(QStringLiteral("ImageStudio/HistorySource"), false)) {
+        return false;   // the History Brush paints from the history snapshot
+    }
     return !m_sourceIsSet;
 }
 
@@ -156,6 +159,11 @@ KisOptimizedBrushOutline KisDuplicateOpSettings::brushOutline(const KisPaintInfo
 
     // clone tool should always show an outline
     path = KisBrushBasedPaintOpSettings::brushOutlineImpl(info, forcedMode, alignForZoom, 1.0);
+
+    // the History Brush has no source point to show
+    if (getBool(QStringLiteral("ImageStudio/HistorySource"), false)) {
+        return path;
+    }
 
     KisOptimizedBrushOutline copy(path);
     QRectF rect2 = copy.boundingRect();

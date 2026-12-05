@@ -43,6 +43,11 @@
 #include "KisViewManager.h"
 #include <KoCanvasResourcesIds.h>
 #include <KoCanvasResourceProvider.h>
+#include <KoColor.h>
+#include <KoColorSpace.h>
+#include <kis_paint_device.h>
+#include <kis_coordinates_converter.h>
+#include <kis_canvas_resource_provider.h>
 
 #define MAXIMUM_SMOOTHNESS_DISTANCE 1000.0 // 0..1000.0 == weight in gui
 #define MAXIMUM_MAGNETISM 1000
@@ -737,7 +742,103 @@ void KisToolEraser::activate(const QSet<KoShape*> &shapes)
     KisToolBrush::activate(shapes);
     KoCanvasResourceProvider *resources = canvas()->resourceManager();
     m_previousEraserMode = resources->resource(KoCanvasResource::EraserMode).toBool();
-    resources->setResource(KoCanvasResource::EraserMode, true);
+    // Erase to History paints the history snapshot back instead of erasing
+    resources->setResource(KoCanvasResource::EraserMode, !eraseToHistory());
+}
+
+KisToolEraser::Mode KisToolEraser::mode()
+{
+    KisConfig cfg(true);
+    const int m = cfg.readEntry("ImageStudioEraserMode", int(BrushMode));
+    return (m == PencilMode || m == BlockMode) ? Mode(m) : BrushMode;
+}
+
+bool KisToolEraser::eraseToHistory()
+{
+    KisConfig cfg(true);
+    return cfg.readEntry("ImageStudioEraseToHistory", false);
+}
+
+void KisToolEraser::beginPrimaryAction(KoPointerEvent *event)
+{
+    // Block mode erases a square of fixed size on screen, whatever the zoom
+    if (mode() == BlockMode && !eraseToHistory()) {
+        KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
+        if (kisCanvas && kisCanvas->viewManager()) {
+            const qreal zoom = qMax(0.0001, kisCanvas->coordinatesConverter()->effectiveZoom());
+            kisCanvas->viewManager()->canvasResourceProvider()->setSize(16.0 / zoom);
+        }
+    }
+    KisToolBrush::beginPrimaryAction(event);
+}
+
+
+KisToolPencilPaint::KisToolPencilPaint(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_pencil_paint");
+}
+
+bool KisToolPencilPaint::autoErase()
+{
+    KisConfig cfg(true);
+    return cfg.readEntry("ImageStudioPencilAutoErase", false);
+}
+
+void KisToolPencilPaint::beginPrimaryAction(KoPointerEvent *event)
+{
+    m_swappedColors = false;
+    KisNodeSP node = currentNode();
+    if (autoErase() && node && node->paintDevice()) {
+        // a stroke that starts on the foreground color paints the background color
+        KoCanvasResourceProvider *resources = canvas()->resourceManager();
+        const KoColor fg = resources->foregroundColor();
+        const KoColor bg = resources->backgroundColor();
+        const QPoint pos = convertToImagePixelCoordFloored(event);
+        KoColor pixel(node->paintDevice()->colorSpace());
+        node->paintDevice()->pixel(pos.x(), pos.y(), &pixel);
+        KoColor fgHere = fg.convertedTo(pixel.colorSpace());
+        fgHere.setOpacity(pixel.opacityU8());
+        if (pixel.opacityU8() != OPACITY_TRANSPARENT_U8 && fgHere == pixel) {
+            resources->setForegroundColor(bg);
+            resources->setBackgroundColor(fg);
+            m_swappedColors = true;
+        }
+    }
+    KisToolBrush::beginPrimaryAction(event);
+}
+
+void KisToolPencilPaint::endPrimaryAction(KoPointerEvent *event)
+{
+    KisToolBrush::endPrimaryAction(event);
+    if (m_swappedColors) {
+        KoCanvasResourceProvider *resources = canvas()->resourceManager();
+        const KoColor fg = resources->foregroundColor();
+        resources->setForegroundColor(resources->backgroundColor());
+        resources->setBackgroundColor(fg);
+        m_swappedColors = false;
+    }
+}
+
+
+KisToolHistoryBrush::KisToolHistoryBrush(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_history_brush");
+}
+
+
+KisToolMixerBrush::KisToolMixerBrush(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_mixer_brush");
+}
+
+
+KisToolColorReplacement::KisToolColorReplacement(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_color_replacement");
 }
 
 void KisToolEraser::deactivate()

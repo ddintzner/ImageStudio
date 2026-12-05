@@ -51,6 +51,9 @@ struct BrushesPanelContent {
  * The list of the Brushes panel: groups that fold open, each showing its
  * brushes as stroke thumbnails with names, two or more to a row.
  */
+class QTimer;
+class QLabel;
+
 class BrushGroupView : public QAbstractScrollArea
 {
     Q_OBJECT
@@ -72,6 +75,17 @@ public:
     void setViewMode(ViewMode mode);
     ViewMode viewMode() const { return m_viewMode; }
 
+    /// the classic panel's view options, which combine: Brush Name, Brush
+    /// Stroke, Brush Tip and Show Additional Preset Info
+    void setViewOptions(bool names, bool strokes, bool tips, bool info);
+    bool showNames() const { return m_showNames; }
+    bool showStrokes() const { return m_showStrokes; }
+    bool showTips() const { return m_showTips; }
+    bool showInfo() const { return m_showInfo; }
+    void setTipProvider(const ThumbnailProvider &provider) { m_tipProvider = provider; }
+    /// short text such as the size, shown with Show Additional Preset Info
+    void setInfoProvider(const std::function<QString(const BrushesPanelItem &)> &provider) { m_infoProvider = provider; }
+
     void setCurrentResource(int resourceId);
     int currentResource() const { return m_current; }
     /// the group of the current brush, or the last group clicked; -1 for none
@@ -90,6 +104,8 @@ Q_SIGNALS:
     /// @p group is -1 for empty space, @p resourceId -1 for a group row
     void contextMenuRequested(int group, int resourceId, const QPoint &globalPos);
     void brushDropped(int resourceId, int fromGroup, int toGroup);
+    /// Alt-click on a brush, as in the classic editor: delete without asking
+    void brushDeleteRequested(int resourceId);
     void expandedGroupsChanged();
 
 protected:
@@ -103,6 +119,7 @@ protected:
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void scrollContentsBy(int dx, int dy) override;
+    void leaveEvent(QEvent *event) override;
 
 private:
     struct Row {
@@ -136,6 +153,18 @@ private:
 private:
     BrushesPanelContent m_content;
     ThumbnailProvider m_provider;
+    ThumbnailProvider m_tipProvider;
+    std::function<QString(const BrushesPanelItem &)> m_infoProvider;
+    bool m_showNames {true};
+    bool m_showStrokes {true};
+    bool m_showTips {false};
+    bool m_showInfo {false};
+    QTimer *m_hoverTimer {nullptr};
+    QLabel *m_hoverPreview {nullptr};
+    int m_hoverItem {-1};
+    QPoint m_hoverPos;
+    void showHoverPreview();
+    void hideHoverPreview();
     QString m_filter;
     ViewMode m_viewMode {StrokeView};
     int m_thumbHeight {45};

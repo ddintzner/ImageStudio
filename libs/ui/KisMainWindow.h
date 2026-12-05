@@ -469,6 +469,8 @@ private:
      */
     QDockWidget* createDockWidget(KoDockFactoryBase* factory);
 
+    /// ImageStudio: loads the brushes of an .abr file into the Brushes panel
+    bool importBrushFile(const QString &path, OpenFlags flags);
     bool openDocumentInternal(const QString &path, KisMainWindow::OpenFlags f = KisMainWindow::OpenFlags());
 
     void saveWindowSettings();

@@ -30,6 +30,7 @@
 #include "kis_tool_pencil.h"
 #include "kis_tool_pan.h"
 #include "kis_tool_rotate_view.h"
+#include "KisToolMagicEraser.h"
 
 K_PLUGIN_FACTORY_WITH_JSON(DefaultToolsFactory, "kritadefaulttools.json", registerPlugin<DefaultTools>();)
 
@@ -41,6 +42,11 @@ DefaultTools::DefaultTools(QObject *parent, const QVariantList &)
     KoToolRegistry::instance()->add(new KisToolGradientFactory());
     KoToolRegistry::instance()->add(new KisToolBrushFactory());
     KoToolRegistry::instance()->add(new KisToolEraserFactory());
+    KoToolRegistry::instance()->add(new KisToolPencilPaintFactory());
+    KoToolRegistry::instance()->add(new KisToolHistoryBrushFactory());
+    KoToolRegistry::instance()->add(new KisToolMixerBrushFactory());
+    KoToolRegistry::instance()->add(new KisToolColorReplacementFactory());
+    KoToolRegistry::instance()->add(new KisToolMagicEraserFactory());
     KoToolRegistry::instance()->add(new KisToolCloneStampFactory());
     KoToolRegistry::instance()->add(new KisToolPatternStampFactory());
     // ImageStudio retouching tools; the options bar gives each its preset

@@ -37,6 +37,16 @@
 #include <KisResourceTypes.h>
 #include <KisResourceUserOperations.h>
 #include <KisStorageModel.h>
+#include <KisAbrWriter.h>
+#include <kis_brush_registry.h>
+#include <kis_gbr_brush.h>
+#include <KisGlobalResourcesInterface.h>
+#include <QDomDocument>
+#include <QtMath>
+#include <kis_selection.h>
+#include <kis_image.h>
+#include <kis_paint_device.h>
+#include <KisResourceServerProvider.h>
 #include <KisTag.h>
 #include <KisTagModel.h>
 #include <KisTagResourceModel.h>
@@ -150,6 +160,14 @@ BrushesDock::BrushesDock()
     connect(view, &BrushGroupView::groupRenameRequested, this, &BrushesDock::slotRenameGroup);
     connect(view, &BrushGroupView::contextMenuRequested, this, &BrushesDock::slotContextMenu);
     connect(view, &BrushGroupView::brushDropped, this, &BrushesDock::slotBrushDropped);
+    view->setTipProvider([this](const BrushesPanelItem &item, const QSize &size) {
+        return thumbnail(item, size, TipThumb);
+    });
+    view->setInfoProvider([this](const BrushesPanelItem &item) { return presetInfo(item.resourceId); });
+    connect(view, &BrushGroupView::brushDeleteRequested, this, [this](int resourceId) {
+        const KisPaintOpPresetSP preset = presetForId(resourceId);
+        if (preset) m_presets->setResourceInactive(m_presets->indexForResource(preset));
+    });
     connect(view, &BrushGroupView::expandedGroupsChanged, this, [this]() { saveViewState(); });
     connect(m_panel->recentStrip(), &BrushRecentStrip::brushActivated, this, &BrushesDock::slotBrushActivated);
     connect(m_panel->sizeSlider(), &BrushSettingsSlider::valueChanged, this, &BrushesDock::slotSizeEdited);
@@ -194,6 +212,9 @@ void BrushesDock::setViewManager(KisViewManager *viewManager)
             const int delta = step.second;
             connect(action, &QAction::triggered, this, [this, delta]() { stepBrush(delta); });
         }
+    }
+    if (KisAction *define = viewManager->actionManager()->createAction("is_define_brush_preset")) {
+        connect(define, &QAction::triggered, this, &BrushesDock::slotDefineBrushPreset);
     }
 }
 
@@ -252,6 +273,7 @@ void BrushesDock::unsetCanvas()
 
 void BrushesDock::slotRebuild()
 {
+    m_infoCache.clear();
     BrushesPanelContent content;
     QHash<QString, int> groupByKey;     // "tag:<path>" or "storage:<location>"
     QHash<QString, int> groupByTagUrl;
@@ -286,13 +308,33 @@ void BrushesDock::slotRebuild()
         return group;
     };
 
-    QHash<int, QString> tagNamesById;
+    // the classic editor's default groups come first, in its order; the
+    // groups Krita ships go into one Extras group at the end
+    m_tagPathForKey.clear();
+    for (const QString &url : defaultGroupUrls()) {
+        const KisTagSP tag = m_tags->tagForUrl(url);
+        if (tag && tag->id() >= 0 && tag->active()) {
+            groupForPath({tag->name()}, tag);
+            m_tagPathForKey.insert(QStringLiteral("tag:") + tag->name(), tag->name());
+        }
+    }
+    QVector<KisTagSP> extras;
     for (int row = 0; row < m_tags->rowCount(); row++) {
         const KisTagSP tag = m_tags->tagForIndex(m_tags->index(row, 0));
         if (!tag || tag->id() < 0) continue;   // "All" and "All untagged"
+        if (defaultGroupUrls().contains(tag->url())) continue;
+        if (extrasGroupUrls().contains(tag->url())) {
+            extras << tag;
+            continue;
+        }
         QStringList path = tag->name().split('/', Qt::SkipEmptyParts);
         if (path.isEmpty()) path << tag->name();
-        groupForPath(path, tag);
+        const int group = groupForPath(path, tag);
+        m_tagPathForKey.insert(content.groups[group].key, tag->name());
+    }
+    Q_FOREACH (const KisTagSP &tag, extras) {
+        const int group = groupForPath({i18nc("brush group of the extra brushes", "Extras"), tag->name()}, tag);
+        m_tagPathForKey.insert(content.groups[group].key, tag->name());
     }
 
     for (int row = 0; row < m_presets->rowCount(); row++) {
@@ -337,6 +379,27 @@ void BrushesDock::slotRebuild()
         if (!grouped) content.looseItems << itemIndex;
     }
 
+    // keep the classic order inside the default groups; Extras and the
+    // groups of imported .abr files go after the user's own groups
+    const QStringList order = defaultBrushFiles();
+    for (const QString &url : defaultGroupUrls()) {
+        const int group = groupByTagUrl.value(url, -1);
+        if (group < 0) continue;
+        QVector<int> &items = content.groups[group].items;
+        std::stable_sort(items.begin(), items.end(), [&](int a, int b) {
+            auto rank = [&](int item) {
+                const int r = order.indexOf(QStringLiteral("is_") + QString(content.items[item].name).replace(' ', '_') + QStringLiteral(".kpp"));
+                return r < 0 ? order.size() : r;
+            };
+            return rank(a) < rank(b);
+        });
+    }
+    const QString extrasKey = QStringLiteral("tag:") + i18nc("brush group of the extra brushes", "Extras");
+    const int extrasGroup = groupByKey.value(extrasKey, -1);
+    if (extrasGroup >= 0 && content.topGroups.removeAll(extrasGroup)) {
+        content.topGroups << extrasGroup;
+    }
+
     m_panel->groupView()->setContent(content);
     if (m_preset) {
         m_panel->groupView()->setCurrentResource(m_preset->resourceId());
@@ -346,6 +409,90 @@ void BrushesDock::slotRebuild()
         if (m_preset) m_picker->groupView()->setCurrentResource(m_preset->resourceId());
     }
     updateRecent();
+}
+
+QStringList BrushesDock::defaultGroupUrls()
+{
+    // the URLs of the default group tags (krita/data/paintoppresets/*.tag)
+    static const QStringList urls = {
+        QStringLiteral("General Brushes"), QStringLiteral("Dry Media Brushes"),
+        QStringLiteral("Wet Media Brushes"), QStringLiteral("Special Effects Brushes"),
+    };
+    return urls;
+}
+
+QStringList BrushesDock::extrasGroupUrls()
+{
+    // the brush tags Krita ships; shown inside Extras
+    static const QStringList urls = {
+        QStringLiteral("Digital"), QStringLiteral("Erasers"), QStringLiteral("FX"), QStringLiteral("Ink"),
+        QStringLiteral("Paint"), QStringLiteral("Pixel Art"), QStringLiteral("Sketch"), QStringLiteral("Textures"),
+        QString(QChar(0x2605)) + QStringLiteral(" My Favorites"),
+    };
+    return urls;
+}
+
+QStringList BrushesDock::defaultBrushFiles()
+{
+    // tools/imagestudio/make_default_brushes.py writes these, in this order
+    static const QStringList files = {
+        "is_Soft_Round.kpp", "is_Hard_Round.kpp", "is_Soft_Round_Pressure_Size.kpp",
+        "is_Soft_Round_Pressure_Opacity.kpp", "is_Hard_Round_Pressure_Size.kpp", "is_Hard_Round_Pressure_Opacity.kpp",
+        "is_Hard_Pencil.kpp", "is_Soft_Pencil.kpp", "is_Shading_Pencil.kpp", "is_Charcoal_Pencil.kpp",
+        "is_Soft_Charcoal.kpp", "is_Grainy_Chalk.kpp", "is_Soft_Pastel.kpp", "is_Dry_Marker.kpp",
+        "is_Fine_Ink_Pen.kpp", "is_Nib_Pen.kpp", "is_Rough_Brush_Pen.kpp", "is_Watercolor_Wash.kpp",
+        "is_Soft_Watercolor.kpp", "is_Flat_Bristle.kpp", "is_Wet_Paint.kpp", "is_Palette_Knife.kpp",
+        "is_Spray.kpp", "is_Spatter.kpp", "is_Large_Spatter.kpp", "is_Grass.kpp",
+        "is_Scattered_Leaves.kpp", "is_Sparkles.kpp", "is_Bokeh_Dots.kpp", "is_Snow.kpp",
+    };
+    return files;
+}
+
+QString BrushesDock::tagPath(const QString &groupKey) const
+{
+    return m_tagPathForKey.value(groupKey, groupKey.mid(4));
+}
+
+void BrushesDock::slotRestoreDefaultBrushes()
+{
+    if (QMessageBox::question(this, i18n("Restore Default Brushes"),
+                              i18n("Bring back the default brushes and brush groups? "
+                                   "Your own brushes and groups are kept."))
+        != QMessageBox::Yes) {
+        return;
+    }
+
+    // groups that were deleted come back
+    KisTagModel allTags(ResourceType::PaintOpPresets);
+    allTags.setTagFilter(KisTagModel::ShowAllTags);
+    QStringList urls = defaultGroupUrls() + extrasGroupUrls();
+    for (const QString &url : urls) {
+        const KisTagSP tag = allTags.tagForUrl(url);
+        if (tag && !tag->active()) {
+            allTags.setTagActive(tag);
+        }
+    }
+
+    // deleted default brushes come back, each into its group
+    KisResourceModel allPresets(ResourceType::PaintOpPresets);
+    allPresets.setResourceFilter(KisResourceModel::ShowAllResources);
+    KisTagResourceModel tagResources(ResourceType::PaintOpPresets);
+    const QStringList files = defaultBrushFiles();
+    for (int i = 0; i < files.size(); i++) {
+        Q_FOREACH (const KoResourceSP &resource, allPresets.resourcesForFilename(files[i])) {
+            if (!resource) continue;
+            const QModelIndex index = allPresets.indexForResource(resource);
+            if (!resource->active() && index.isValid()) {
+                allPresets.setResourceActive(index, true);
+            }
+            const int groupIndex = i < 6 ? 0 : i < 14 ? 1 : i < 22 ? 2 : 3;
+            const KisTagSP tag = allTags.tagForUrl(defaultGroupUrls()[groupIndex]);
+            if (tag) {
+                tagResources.tagResources(tag, {resource->resourceId()});
+            }
+        }
+    }
+    m_rebuildCompressor->start();
 }
 
 KisPaintOpPresetSP BrushesDock::presetForId(int resourceId) const
@@ -522,6 +669,11 @@ void BrushesDock::slotContextMenu(int group, int resourceId, const QPoint &globa
     }
     menu.addAction(i18n("New Brush Preset..."), this, &BrushesDock::slotNewBrush);
     menu.addAction(i18n("New Group..."), this, &BrushesDock::slotNewGroup);
+    if (resourceId >= 0) {
+        menu.addAction(i18n("Export Selected Brushes..."), this, [this, resourceId]() { exportBrushes(-1, resourceId); });
+    } else if (group >= 0) {
+        menu.addAction(i18n("Export Selected Brushes..."), this, [this, group]() { exportBrushes(group); });
+    }
     if (editableGroup) {
         menu.addSeparator();
         menu.addAction(i18n("Rename Group..."), this, [this, group]() { slotRenameGroup(group); });
@@ -537,7 +689,7 @@ void BrushesDock::slotBrushDropped(int resourceId, int fromGroup, int toGroup)
 
     auto tagOf = [this, &content](int group) -> KisTagSP {
         if (group < 0 || group >= content.groups.size() || !content.groups[group].editable) return KisTagSP();
-        const QString path = content.groups[group].key.mid(4);
+        const QString path = tagPath(content.groups[group].key);
         for (int row = 0; row < m_tags->rowCount(); row++) {
             const KisTagSP tag = m_tags->tagForIndex(m_tags->index(row, 0));
             if (tag && tag->id() >= 0 && tag->name() == path) return tag;
@@ -588,7 +740,7 @@ void BrushesDock::slotNewBrush()
     const int group = m_panel->groupView()->currentGroup();
     const BrushesPanelContent &content = m_panel->groupView()->content();
     if (group >= 0 && group < content.groups.size() && content.groups[group].editable && preset->resourceId() >= 0) {
-        const QString path = content.groups[group].key.mid(4);
+        const QString path = tagPath(content.groups[group].key);
         for (int row = 0; row < m_tags->rowCount(); row++) {
             const KisTagSP tag = m_tags->tagForIndex(m_tags->index(row, 0));
             if (tag && tag->id() >= 0 && tag->name() == path) {
@@ -622,7 +774,7 @@ void BrushesDock::deleteGroup(int group)
 {
     const BrushesPanelContent &content = m_panel->groupView()->content();
     if (group < 0 || group >= content.groups.size() || !content.groups[group].editable) return;
-    const QString path = content.groups[group].key.mid(4);
+    const QString path = tagPath(content.groups[group].key);
     if (QMessageBox::question(this, i18n("Delete Group"),
                               i18n("Delete the group \"%1\"? Its brushes are kept.", content.groups[group].name))
         != QMessageBox::Yes) {
@@ -652,7 +804,7 @@ void BrushesDock::slotRenameGroup(int group)
 {
     const BrushesPanelContent &content = m_panel->groupView()->content();
     if (group < 0 || group >= content.groups.size() || !content.groups[group].editable) return;
-    const QString path = content.groups[group].key.mid(4);
+    const QString path = tagPath(content.groups[group].key);
     bool ok = false;
     const QString name = QInputDialog::getText(this, i18n("Group Name"), i18n("Name:"), QLineEdit::Normal,
                                                content.groups[group].name, &ok).trimmed();
@@ -705,22 +857,22 @@ void BrushesDock::buildMenu()
     m_menu->addAction(i18n("Delete Brush"), this, &BrushesDock::slotDeleteCurrent);
     m_menu->addSeparator();
 
-    QActionGroup *views = new QActionGroup(m_menu);
+    // the view options combine, as in the classic panel
     QAction *names = m_menu->addAction(i18n("Brush Name"));
     QAction *strokes = m_menu->addAction(i18n("Brush Stroke"));
-    Q_FOREACH (QAction *a, QList<QAction *>({names, strokes})) {
+    QAction *tips = m_menu->addAction(i18n("Brush Tip"));
+    QAction *info = m_menu->addAction(i18n("Show Additional Preset Info"));
+    Q_FOREACH (QAction *a, QList<QAction *>({names, strokes, tips, info})) {
         a->setCheckable(true);
-        views->addAction(a);
+        connect(a, &QAction::triggered, this, [this]() {
+            applyViewOptions();
+            saveViewState();
+        });
     }
+    names->setChecked(true);
     strokes->setChecked(true);
-    connect(names, &QAction::triggered, this, [this]() {
-        m_panel->groupView()->setViewMode(BrushGroupView::NameView);
-        saveViewState();
-    });
-    connect(strokes, &QAction::triggered, this, [this]() {
-        m_panel->groupView()->setViewMode(BrushGroupView::StrokeView);
-        saveViewState();
-    });
+    tips->setObjectName("viewTips");
+    info->setObjectName("viewInfo");
     m_menu->addSeparator();
 
     QAction *search = m_menu->addAction(i18n("Show Search Bar"));
@@ -741,6 +893,8 @@ void BrushesDock::buildMenu()
     });
     m_menu->addSeparator();
     m_menu->addAction(i18n("Import Brushes..."), this, &BrushesDock::slotImportBrushes);
+    m_menu->addAction(i18n("Export Selected Brushes..."), this, [this]() { exportBrushes(-1); });
+    m_menu->addAction(i18n("Restore Default Brushes..."), this, &BrushesDock::slotRestoreDefaultBrushes);
 
     // the menu button at the right of the panel's tab strip
     setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(m_menu));
@@ -756,6 +910,10 @@ void BrushesDock::saveViewState() const
     group.writeEntry("openGroups", QStringList(m_panel->groupView()->expandedGroups().values()));
     group.writeEntry("thumbnailHeight", m_panel->thumbnailSlider()->value());
     group.writeEntry("view", m_panel->groupView()->viewMode() == BrushGroupView::NameView ? "names" : "strokes");
+    group.writeEntry("viewShowNames", m_panel->groupView()->showNames());
+    group.writeEntry("viewShowStrokes", m_panel->groupView()->showStrokes());
+    group.writeEntry("viewShowTips", m_panel->groupView()->showTips());
+    group.writeEntry("viewShowInfo", m_panel->groupView()->showInfo());
     QAction *search = m_menu ? m_menu->findChild<QAction *>("showSearch") : nullptr;
     QAction *recent = m_menu ? m_menu->findChild<QAction *>("showRecent") : nullptr;
     if (search) group.writeEntry("showSearch", search->isChecked());
@@ -786,9 +944,16 @@ void BrushesDock::loadViewState()
     m_panel->groupView()->setExpandedGroups(QSet<QString>(open.begin(), open.end()));
     m_panel->thumbnailSlider()->setValue(group.readEntry("thumbnailHeight", 45));
 
-    const bool names = group.readEntry("view", QString("strokes")) == QLatin1String("names");
-    m_panel->groupView()->setViewMode(names ? BrushGroupView::NameView : BrushGroupView::StrokeView);
-    if (QAction *a = m_menu->findChild<QAction *>(names ? "viewNames" : "viewStrokes")) a->setChecked(true);
+    const bool namesOnly = group.readEntry("view", QString("strokes")) == QLatin1String("names");
+    const bool showNames = group.readEntry("viewShowNames", true);
+    const bool showStrokes = group.readEntry("viewShowStrokes", !namesOnly);
+    const bool showTips = group.readEntry("viewShowTips", false);
+    const bool showInfo = group.readEntry("viewShowInfo", false);
+    if (QAction *a = m_menu->findChild<QAction *>("viewNames")) a->setChecked(showNames);
+    if (QAction *a = m_menu->findChild<QAction *>("viewStrokes")) a->setChecked(showStrokes);
+    if (QAction *a = m_menu->findChild<QAction *>("viewTips")) a->setChecked(showTips);
+    if (QAction *a = m_menu->findChild<QAction *>("viewInfo")) a->setChecked(showInfo);
+    m_panel->groupView()->setViewOptions(showNames, showStrokes, showTips, showInfo);
 
     const bool showSearch = group.readEntry("showSearch", true);
     const bool showRecent = group.readEntry("showRecent", true);
@@ -1009,4 +1174,182 @@ bool BrushesDock::eventFilter(QObject *watched, QEvent *event)
         }
     }
     return QDockWidget::eventFilter(watched, event);
+}
+
+// ---- views, preset info, export, Define Brush Preset ------------------------------
+
+void BrushesDock::applyViewOptions()
+{
+    auto checked = [this](const char *name) {
+        QAction *a = m_menu->findChild<QAction *>(name);
+        return a && a->isChecked();
+    };
+    m_panel->groupView()->setViewOptions(checked("viewNames"), checked("viewStrokes"),
+                                         checked("viewTips"), checked("viewInfo"));
+}
+
+QString BrushesDock::presetInfo(int resourceId)
+{
+    // the size, as the classic panel shows it under the tip
+    auto it = m_infoCache.constFind(resourceId);
+    if (it != m_infoCache.constEnd()) return it.value();
+    const KisPaintOpPresetSP preset = presetForId(resourceId);
+    QString info;
+    if (preset && preset->settings()) {
+        info = i18nc("brush size in pixels", "%1 px", qRound(preset->settings()->paintOpSize()));
+    }
+    m_infoCache.insert(resourceId, info);
+    return info;
+}
+
+bool BrushesDock::abrBrushFor(KisPaintOpPresetSP preset, KisAbrWriter::Brush *out)
+{
+    if (!preset || !preset->settings()) return false;
+    const KisPaintOpSettingsSP settings = preset->settings();
+    out->name = preset->name();
+    out->diameter = settings->paintOpSize();
+    out->pressureSize = settings->getBool("PressureSize", false);
+    out->pressureOpacity = settings->getBool("OpacityUseCurve", false) && settings->getBool("PressureOpacity", true);
+
+    QDomDocument doc;
+    if (!doc.setContent(settings->getString("brush_definition"))) return false;
+    const QDomElement brush = doc.documentElement();
+    out->angle = qRadiansToDegrees(brush.attribute("angle", "0").toDouble());
+    out->spacing = brush.attribute("spacing", "0.25").toDouble();
+    if (brush.attribute("type") == QLatin1String("auto_brush")) {
+        const QDomElement mask = brush.firstChildElement("MaskGenerator");
+        out->diameter = mask.attribute("diameter", QString::number(out->diameter)).toDouble();
+        out->hardness = mask.attribute("hfade", "1").toDouble();
+        out->roundness = mask.attribute("ratio", "1").toDouble();
+        return true;
+    }
+
+    // a sampled tip: its image, at its own size
+    KoResourceLoadResult result = KisBrushRegistry::instance()->createBrush(brush, KisGlobalResourcesInterface::instance());
+    KisBrushSP tip = result.resource<KisBrush>();
+    if (!tip) return false;
+    QImage image = tip->brushTipImage();
+    if (image.isNull()) return false;
+    if (image.width() > 2500 || image.height() > 2500) {
+        image = image.scaled(2500, 2500, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    out->tip = image;
+    out->diameter = qMax(image.width(), image.height()) * brush.attribute("scale", "1").toDouble();
+    return true;
+}
+
+void BrushesDock::exportBrushes(int group, int resourceId)
+{
+    const BrushesPanelContent &content = m_panel->groupView()->content();
+    QVector<int> ids;
+    if (resourceId >= 0) {
+        ids << resourceId;
+    } else {
+        if (group < 0) group = m_panel->groupView()->currentGroup();
+        if (group >= 0 && group < content.groups.size()) {
+            Q_FOREACH (int item, content.groups[group].items) ids << content.items[item].resourceId;
+        } else if (m_preset) {
+            ids << m_preset->resourceId();
+        }
+    }
+    if (ids.isEmpty()) return;
+
+    QVector<KisAbrWriter::Brush> brushes;
+    QStringList skipped;
+    Q_FOREACH (int id, ids) {
+        const KisPaintOpPresetSP preset = presetForId(id);
+        KisAbrWriter::Brush brush;
+        if (preset && abrBrushFor(preset, &brush)) {
+            brushes << brush;
+        } else if (preset) {
+            skipped << preset->name();
+        }
+    }
+    if (brushes.isEmpty()) {
+        QMessageBox::warning(this, i18n("Export Brushes"), i18n("These brushes have no tip that a brush file can hold."));
+        return;
+    }
+
+    KoFileDialog dialog(this, KoFileDialog::SaveFile, "ExportBrushes");
+    dialog.setCaption(i18n("Export Brushes"));
+    dialog.setNameFilter(i18n("Photoshop brushes (*.abr)"));
+    const QString suggested = group >= 0 && group < content.groups.size() ? content.groups[group].name : brushes.first().name;
+    dialog.setDefaultDir(QDir::home().filePath(suggested + QStringLiteral(".abr")));
+    QString path = dialog.filename();
+    if (path.isEmpty()) return;
+    if (!path.endsWith(QLatin1String(".abr"), Qt::CaseInsensitive)) path += QStringLiteral(".abr");
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(KisAbrWriter::write(brushes)) < 0) {
+        QMessageBox::warning(this, i18n("Export Brushes"), i18n("Could not write \"%1\".", QFileInfo(path).fileName()));
+        return;
+    }
+    if (!skipped.isEmpty()) {
+        QMessageBox::information(this, i18n("Export Brushes"),
+                                 i18n("Exported %1 brushes. Left out, because a brush file cannot hold them: %2",
+                                      brushes.size(), skipped.join(QStringLiteral(", "))));
+    }
+}
+
+void BrushesDock::slotDefineBrushPreset()
+{
+    if (!m_viewManager || !m_viewManager->image()) return;
+    KisImageSP image = m_viewManager->image();
+    KisSelectionSP selection = m_viewManager->selection();
+    QRect rect = selection ? selection->selectedExactRect() : image->bounds();
+    rect &= image->bounds();
+    if (rect.isEmpty()) return;
+    if (rect.width() > 5000 || rect.height() > 5000) {
+        QMessageBox::warning(this, i18n("Define Brush Preset"), i18n("The selection is larger than 5000 pixels; select a smaller area."));
+        return;
+    }
+
+    // the selected pixels of the visible image, as gray ink: dark is paint
+    image->barrierLock(true);
+    QImage pixels = image->projection()->convertToQImage(nullptr, rect);
+    image->unlock();
+    QImage tipImage(pixels.size(), QImage::Format_RGB32);
+    for (int y = 0; y < pixels.height(); y++) {
+        const QRgb *src = reinterpret_cast<const QRgb *>(pixels.constScanLine(y));
+        QRgb *dst = reinterpret_cast<QRgb *>(tipImage.scanLine(y));
+        for (int x = 0; x < pixels.width(); x++) {
+            // transparent pixels count as white, as on the classic editor's canvas
+            const int a = qAlpha(src[x]);
+            int gray = (qGray(src[x]) * a + 255 * (255 - a)) / 255;
+            if (selection) {
+                const quint8 sel = selection->projection()->pixel(QPoint(rect.x() + x, rect.y() + y)).opacityU8();
+                gray = (gray * sel + 255 * (255 - sel)) / 255;
+            }
+            dst[x] = qRgb(gray, gray, gray);
+        }
+    }
+
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, i18n("Brush Name"), i18n("Name:"), QLineEdit::Normal,
+                                               i18n("Sampled Brush"), &ok).trimmed();
+    if (!ok || name.isEmpty()) return;
+
+    KisGbrBrushSP tip(new KisGbrBrush(tipImage, name));
+    tip->setFilename(name + tip->defaultFileExtension());
+    if (!KisResourceUserOperations::addResourceWithUserInput(this, tip)) return;
+
+    KisPaintOpPresetSP base = m_preset && m_preset->paintOp().id() == QLatin1String("paintbrush") ? m_preset : KisPaintOpPresetSP();
+    if (!base) {
+        KisPaintOpPresetResourceServer *server = KisResourceServerProvider::instance()->paintOpPresetServer();
+        base = server->resource("", "", QStringLiteral("Hard Round"));
+    }
+    if (!base) return;
+    KisPaintOpPresetSP preset = base->clone().dynamicCast<KisPaintOpPreset>();
+    QDomDocument doc;
+    QDomElement element = doc.createElement("Brush");
+    static_cast<const KisBrush *>(tip.data())->toXML(doc, element);
+    doc.appendChild(element);
+    preset->settings()->setProperty("brush_definition", doc.toString());
+    preset->settings()->setPaintOpSize(qMax(rect.width(), rect.height()));
+    preset->setName(name);
+    preset->setFilename(name + preset->defaultFileExtension());
+    preset->setResourceId(-1);
+    preset->setDirty(false);
+    if (!KisResourceUserOperations::addResourceWithUserInput(this, preset)) return;
+    m_viewManager->canvasResourceProvider()->setPaintOpPreset(preset);
 }

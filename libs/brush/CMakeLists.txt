@@ -23,6 +23,7 @@ set(kritalibbrush_LIB_SRCS
     KisAbrDescriptorReader.cpp
     KisAbrFile.cpp
     KisAbrPresetTranslator.cpp
+    KisAbrWriter.cpp
     KisBrushSettingsModel.cpp
     KisColorfulBrush.cpp
     KisBrushTypeMetaDataFixup.cpp

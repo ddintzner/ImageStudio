@@ -92,6 +92,11 @@ KisResourceLocator::~KisResourceLocator()
 {
 }
 
+namespace {
+/// raise when the installation ships new default resources (1: default brush set)
+const int ImageStudioResourceRevision = 1;
+}
+
 KisResourceLocator::LocatorError KisResourceLocator::initialize(const QString &installationResourcesLocation)
 {
     InitializationStatus initializationStatus = InitializationStatus::Unknown;
@@ -130,6 +135,21 @@ KisResourceLocator::LocatorError KisResourceLocator::initialize(const QString &i
             else {
                 initializationStatus = InitializationStatus::Initialized;
             }
+        }
+    }
+
+    // ImageStudio: a build that ships new default resources (such as the
+    // default brush set) bumps this number, so an existing resource folder
+    // gets the new files even when the version string did not change.
+    // Files the user already has are never overwritten.
+    if (initializationStatus == InitializationStatus::Initialized) {
+        QFile revisionFile(d->resourceLocation + '/' + "IMAGESTUDIO_RESOURCE_REVISION");
+        int revision = 0;
+        if (revisionFile.open(QFile::ReadOnly)) {
+            revision = QString::fromUtf8(revisionFile.readAll()).trimmed().toInt();
+        }
+        if (revision < ImageStudioResourceRevision) {
+            initializationStatus = InitializationStatus::Updating;
         }
     }
 
@@ -1077,9 +1097,18 @@ KisResourceLocator::LocatorError KisResourceLocator::firstTimeInstallation(Initi
         Q_EMIT progressMessage(i18n("Installing the resources from bundle %1.", iter.filePath()));
         QFile f(iter.filePath());
         Q_ASSERT(f.exists());
+        if (QFileInfo(d->resourceLocation + '/' + iter.fileName()).exists()) {
+            continue;   // already installed by an earlier run
+        }
         if (!f.copy(d->resourceLocation + '/' + iter.fileName())) {
             d->errorMessages << i18n("Could not copy resource %1 to %2", f.fileName(), d->resourceLocation);
         }
+    }
+
+    QFile revisionFile(d->resourceLocation + '/' + "IMAGESTUDIO_RESOURCE_REVISION");
+    if (revisionFile.open(QFile::WriteOnly)) {
+        revisionFile.write(QByteArray::number(ImageStudioResourceRevision));
+        revisionFile.close();
     }
 
     QFile f(d->resourceLocation + '/' + "KRITA_RESOURCE_VERSION");
