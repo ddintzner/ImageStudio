@@ -12,6 +12,9 @@
 #include "kis_coordinates_converter.h"
 
 #include <QTransform>
+#include <QPolygonF>
+#include <QVector>
+#include <QPainter>
 #include <QMatrix4x4>
 #include <kis_processing_visitor.h>
 #include <limits>
@@ -36,6 +39,22 @@ public:
     static const int handleVisualRadius;
     static const int handleRadius;
     static const int rotationHandleRadius;
+
+    /**
+     * ImageStudio: the transform box as the classic editor draws it, for
+     * every transform mode: a thin blue outline and small screen-aligned
+     * white squares with a blue border, all in view (widget) coordinates.
+     * @p viewQuad is the box's four corners in order (closed by the
+     * painter), @p viewHandles the handle centers.
+     */
+    static void paintTransformBox(QPainter &gc,
+                                  const QPolygonF &viewQuad,
+                                  const QVector<QPointF> &viewHandles,
+                                  int decorationThickness);
+
+    /// Rotation for the angle tag, in degrees from -180 to 180, of the
+    /// box's top edge after @p t (as the classic editor reports it)
+    static qreal topEdgeAngleDegrees(const QTransform &t, const QRectF &originalRect);
 
     template <class T>
     static T flakeToImage(const KisCoordinatesConverter *converter, T object) {

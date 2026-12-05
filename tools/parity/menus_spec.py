@@ -126,7 +126,8 @@ EDIT = M("edit", "&Edit", [
     M("edit_transform", "&Transform", [
         P("transform_again", "&Again", "Ctrl+Shift+T"),
         SEP,
-        A("KisToolTransformFree"), A("KisToolTransformPerspective"), A("KisToolTransformWarp"),
+        A("KisToolTransformScale"), A("KisToolTransformRotate"), A("KisToolTransformSkew"),
+        A("KisToolTransformDistort"), A("KisToolTransformPerspective"), A("KisToolTransformWarp"),
         A("KisToolTransformCage"), A("KisToolTransformMesh"),
         SEP,
         A("rotateLayer180"), A("rotateLayerCW90"), A("rotateLayerCCW90"),

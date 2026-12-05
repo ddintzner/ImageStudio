@@ -101,6 +101,50 @@ QRectF handleRectImpl(qreal radius, const QTransform &t, const QRectF &limitingR
 
 }
 
+void KisTransformUtils::paintTransformBox(QPainter &gc,
+                                          const QPolygonF &viewQuad,
+                                          const QVector<QPointF> &viewHandles,
+                                          int decorationThickness)
+{
+    // Values from the classic editor at 100% UI scale (see the UI spec):
+    // 1 px outline and 8 px handles in RGB 85,142,240, handles filled white.
+    static const QColor boxColor(85, 142, 240);
+    const qreal t = qMax(1, decorationThickness);
+    const qreal hs = 4.0 * t; // half of the 8 px handle
+
+    gc.save();
+
+    QPen pen(boxColor);
+    pen.setCosmetic(true);
+    pen.setWidthF(t);
+    pen.setJoinStyle(Qt::MiterJoin);
+
+    gc.setRenderHint(QPainter::Antialiasing, true);
+    gc.setPen(pen);
+    gc.setBrush(Qt::NoBrush);
+    gc.drawPolygon(viewQuad);
+
+    gc.setRenderHint(QPainter::Antialiasing, false);
+    gc.setBrush(Qt::white);
+    Q_FOREACH (const QPointF &pt, viewHandles) {
+        const QPointF c(qRound(pt.x()), qRound(pt.y()));
+        gc.drawRect(QRectF(c.x() - hs, c.y() - hs, 2 * hs, 2 * hs));
+    }
+
+    gc.restore();
+}
+
+qreal KisTransformUtils::topEdgeAngleDegrees(const QTransform &t, const QRectF &originalRect)
+{
+    const QPointF a = t.map(originalRect.topLeft());
+    const QPointF b = t.map(originalRect.topRight());
+    qreal angle = kisRadiansToDegrees(std::atan2(b.y() - a.y(), b.x() - a.x()));
+    // the classic editor counts clockwise on screen as positive
+    while (angle > 180.0) angle -= 360.0;
+    while (angle <= -180.0) angle += 360.0;
+    return angle;
+}
+
 QRectF KisTransformUtils::handleRect(qreal radius, const QTransform &t, const QRectF &limitingRect, qreal *dOutX, qreal *dOutY) {
     return handleRectImpl(radius, t, limitingRect, limitingRect.center(), dOutX, dOutY);
 }

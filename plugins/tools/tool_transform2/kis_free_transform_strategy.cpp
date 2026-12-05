@@ -11,6 +11,7 @@
 #include <QPainterPath>
 #include <QFontMetrics>
 #include <QStringList>
+#include <QGuiApplication>
 #include <QMatrix4x4>
 
 #include <KoResourcePaths.h>
@@ -43,7 +44,8 @@ enum StrokeFunction {
     LEFTSHEAR,
     MOVECENTER,
     PERSPECTIVE,
-    ROTATEBOUNDS
+    ROTATEBOUNDS,
+    NONE // ImageStudio: Edit > Transform > Scale, outside the box
 };
 }
 
@@ -129,6 +131,11 @@ struct KisFreeTransformStrategy::Private
 
     bool isTransforming {false};
 
+    // ImageStudio
+    KisFreeTransformStrategy::Restriction restriction {KisFreeTransformStrategy::NoRestriction};
+    bool fourPointHandoff {false};
+    QPointF lastMousePos;
+
     QCursor getScaleCursor(const QPointF &handlePt);
     QCursor getShearCursor(const QPointF &start, const QPointF &end);
     void recalculateTransformations();
@@ -196,28 +203,56 @@ void KisFreeTransformStrategy::Private::recalculateTransformedHandles()
     transformedHandles.rotationCenter = transform.map(currentArgs.originalCenter() + currentArgs.rotationCenterOffset());
 }
 
+void KisFreeTransformStrategy::setRestriction(Restriction restriction)
+{
+    m_d->restriction = restriction;
+}
+
+bool KisFreeTransformStrategy::wantsFourPointHandoff() const
+{
+    return m_d->fourPointHandoff;
+}
+
 void KisFreeTransformStrategy::setTransformFunction(const QPointF &mousePos, bool perspectiveModifierActive, bool shiftModifierActive, bool altModifierActive)
 {
     Q_UNUSED(shiftModifierActive);
+    Q_UNUSED(altModifierActive);
 
-    if (perspectiveModifierActive && !m_d->transaction.shouldAvoidPerspectiveTransform()) {
-        m_d->function = PERSPECTIVE;
-        return;
-    }
+    // ImageStudio: Krita tilted the layer in 3D when the "perspective"
+    // modifier was held (Alt in the classic-editor key profile, Ctrl in
+    // Krita's own), which bent the box out of shape on any drag. The
+    // classic editor's keys are read directly instead: Alt scales from the
+    // center, Shift keeps proportions, Ctrl on a side handle skews and Ctrl
+    // on a corner distorts (handed to the four-point strategy).
+    Q_UNUSED(perspectiveModifierActive);
+
+    const Qt::KeyboardModifiers mods = QGuiApplication::queryKeyboardModifiers();
+    const bool ctrl = mods & Qt::ControlModifier;
+    const bool alt = mods & Qt::AltModifier;
+
+    m_d->fourPointHandoff = false;
+    m_d->lastMousePos = mousePos;
 
     QTransform boundsFullTransform = m_d->boundsTransform * m_d->transform;
     QPolygonF transformedPolygon = boundsFullTransform.map(QPolygonF(m_d->bounds));
     qreal handleRadius = KisTransformUtils::effectiveHandleGrabRadius(m_d->converter);
-    qreal rotationHandleRadius = KisTransformUtils::effectiveHandleGrabRadius(m_d->converter);
 
+    const bool inside = transformedPolygon.containsPoint(mousePos, Qt::OddEvenFill);
 
     StrokeFunction defaultFunction;
-    if (transformedPolygon.containsPoint(mousePos, Qt::OddEvenFill))
+    if (inside)
         defaultFunction = MOVE;
-    else if (m_d->transaction.boundsRotationAllowed() && altModifierActive)
+    else if (m_d->transaction.boundsRotationAllowed() && alt && ctrl)
         defaultFunction = ROTATEBOUNDS;
     else
         defaultFunction = ROTATE;
+
+    if (m_d->restriction == RotateOnly) {
+        // Rotate: inside moves, everywhere else (handles too) rotates
+        m_d->function = defaultFunction == MOVE ? MOVE : ROTATE;
+        return;
+    }
+
     KisTransformUtils::HandleChooser<StrokeFunction>
         handleChooser(mousePos, defaultFunction);
 
@@ -238,26 +273,50 @@ void KisFreeTransformStrategy::setTransformFunction(const QPointF &mousePos, boo
                               handleRadius, LEFTSCALE);
     handleChooser.addFunction(m_d->transformedHandles.topLeft,
                               handleRadius, TOPLEFTSCALE);
-    handleChooser.addFunction(m_d->transformedHandles.rotationCenter,
-                              rotationHandleRadius, MOVECENTER);
 
     m_d->function = handleChooser.function();
 
-    if (m_d->function == ROTATE || m_d->function == MOVE) {
-        QRectF bounds = m_d->bounds;
-        QPointF t = boundsFullTransform.inverted().map(mousePos);
-
-        if (t.x() >= bounds.left() && t.x() <= bounds.right()) {
-            if (fabs(t.y() - bounds.top()) <= handleRadius)
-                m_d->function = TOPSHEAR;
-            if (fabs(t.y() - bounds.bottom()) <= handleRadius)
-                m_d->function = BOTTOMSHEAR;
+    if (m_d->restriction == ScaleOnly) {
+        // Scale: handles scale, inside moves, nothing else
+        if (m_d->function == ROTATE || m_d->function == ROTATEBOUNDS) {
+            m_d->function = NONE;
         }
-        if (t.y() >= bounds.top() && t.y() <= bounds.bottom()) {
-            if (fabs(t.x() - bounds.left()) <= handleRadius)
-                m_d->function = LEFTSHEAR;
-            if (fabs(t.x() - bounds.right()) <= handleRadius)
-                m_d->function = RIGHTSHEAR;
+        return;
+    }
+
+    if (ctrl) {
+        switch (m_d->function) {
+        case TOPLEFTSCALE:
+        case TOPRIGHTSCALE:
+        case BOTTOMLEFTSCALE:
+        case BOTTOMRIGHTSCALE:
+            m_d->fourPointHandoff = true;
+            return;
+        case TOPSCALE:    m_d->function = TOPSHEAR; return;
+        case BOTTOMSCALE: m_d->function = BOTTOMSHEAR; return;
+        case LEFTSCALE:   m_d->function = LEFTSHEAR; return;
+        case RIGHTSCALE:  m_d->function = RIGHTSHEAR; return;
+        default:
+            break;
+        }
+
+        // Ctrl on an edge (not on a handle) skews too
+        if (m_d->function == ROTATE || m_d->function == MOVE) {
+            QRectF bounds = m_d->bounds;
+            QPointF t = boundsFullTransform.inverted().map(mousePos);
+
+            if (t.x() >= bounds.left() && t.x() <= bounds.right()) {
+                if (fabs(t.y() - bounds.top()) <= handleRadius)
+                    m_d->function = TOPSHEAR;
+                if (fabs(t.y() - bounds.bottom()) <= handleRadius)
+                    m_d->function = BOTTOMSHEAR;
+            }
+            if (t.y() >= bounds.top() && t.y() <= bounds.bottom()) {
+                if (fabs(t.x() - bounds.left()) <= handleRadius)
+                    m_d->function = LEFTSHEAR;
+                if (fabs(t.x() - bounds.right()) <= handleRadius)
+                    m_d->function = RIGHTSHEAR;
+            }
         }
     }
 }
@@ -295,6 +354,9 @@ QCursor KisFreeTransformStrategy::getCurrentCursor() const
     QCursor cursor;
 
     switch (m_d->function) {
+    case NONE:
+        cursor = KisCursor::arrowCursor();
+        break;
     case MOVE:
         cursor = KisCursor::moveCursor();
         break;
@@ -362,124 +424,80 @@ void KisFreeTransformStrategy::paint(QPainter &gc)
 
     gc.restore();
 
-    // Draw Handles
+    // ImageStudio: the classic editor's box (thin blue outline, small
+    // screen-aligned handles), fully visible while dragging. The reference
+    // point is hidden, as in the classic editor's default.
+    const QTransform &ht = m_d->handlesTransform;
+    const QRectF &b = m_d->bounds;
 
-    QRectF handleRect =
-        KisTransformUtils::handleRect(KisTransformUtils::handleVisualRadius,
-                                      m_d->handlesTransform,
-                                      m_d->bounds, 0, 0);
+    QPolygonF quad;
+    quad << ht.map(b.topLeft()) << ht.map(b.topRight())
+         << ht.map(b.bottomRight()) << ht.map(b.bottomLeft());
 
-    qreal rX = 1;
-    qreal rY = 1;
-    QRectF rotationCenterRect =
-        KisTransformUtils::handleRect(KisTransformUtils::rotationHandleVisualRadius,
-                                      m_d->handlesTransform,
-                                      m_d->bounds,
-                                      &rX,
-                                      &rY);
+    QVector<QPointF> handles;
+    handles << ht.map(b.topLeft()) << ht.map(topMiddle(b)) << ht.map(b.topRight())
+            << ht.map(middleRight(b)) << ht.map(b.bottomRight()) << ht.map(bottomMiddle(b))
+            << ht.map(b.bottomLeft()) << ht.map(middleLeft(b));
 
-    QPainterPath handles;
-
-    handles.moveTo(m_d->bounds.topLeft());
-    handles.lineTo(m_d->bounds.topRight());
-    handles.lineTo(m_d->bounds.bottomRight());
-    handles.lineTo(m_d->bounds.bottomLeft());
-    handles.lineTo(m_d->bounds.topLeft());
-
-    handles.addRect(handleRect.translated(m_d->bounds.topLeft()));
-    handles.addRect(handleRect.translated(m_d->bounds.topRight()));
-    handles.addRect(handleRect.translated(m_d->bounds.bottomLeft()));
-    handles.addRect(handleRect.translated(m_d->bounds.bottomRight()));
-    handles.addRect(handleRect.translated(middleLeft(m_d->bounds)));
-    handles.addRect(handleRect.translated(middleRight(m_d->bounds)));
-    handles.addRect(handleRect.translated(topMiddle(m_d->bounds)));
-    handles.addRect(handleRect.translated(bottomMiddle(m_d->bounds)));
-
-    QPointF rotationCenter = m_d->boundsTransform.inverted().map(m_d->currentArgs.originalCenter() + m_d->currentArgs.rotationCenterOffset());
-    QPointF dx(rX + 3, 0);
-    QPointF dy(0, rY + 3);
-    handles.addEllipse(rotationCenterRect.translated(rotationCenter));
-    handles.moveTo(rotationCenter - dx);
-    handles.lineTo(rotationCenter + dx);
-    handles.moveTo(rotationCenter - dy);
-    handles.lineTo(rotationCenter + dy);
-
-    gc.save();
-
-    if (m_d->isTransforming) {
-        gc.setOpacity(0.1);
-    }
-
-    //gc.setTransform(m_d->handlesTransform, true); <-- don't do like this!
-    QPainterPath mappedHandles = m_d->handlesTransform.map(handles);
-
-    QPen pen[2];
-    pen[0].setWidth(decorationThickness());
-    pen[0].setCosmetic(true);
-    pen[1].setWidth(decorationThickness() * 2);
-    pen[1].setCosmetic(true);
-    pen[1].setColor(Qt::lightGray);
-
-    for (int i = 1; i >= 0; --i) {
-        gc.setPen(pen[i]);
-        gc.drawPath(mappedHandles);
-    }
-
-    gc.restore();
-
-    paintSizeReadout(gc);
+    KisTransformUtils::paintTransformBox(gc, quad, handles, decorationThickness());
 }
 
-void KisFreeTransformStrategy::paintSizeReadout(QPainter &gc)
+QList<QPair<QString, QString>> KisFreeTransformStrategy::measureTagRows() const
 {
-    // While a scale handle is dragged, show the new size next to that
-    // handle, as the classic editor does ("W : 602 px / H : 587 px").
-    if (!m_d->isTransforming) return;
-
-    QPointF handle;
-    const QRectF &b = m_d->bounds;
-    switch (m_d->function) {
-    case RIGHTSCALE:       handle = middleRight(b); break;
-    case TOPRIGHTSCALE:    handle = b.topRight(); break;
-    case TOPSCALE:         handle = topMiddle(b); break;
-    case TOPLEFTSCALE:     handle = b.topLeft(); break;
-    case LEFTSCALE:        handle = middleLeft(b); break;
-    case BOTTOMLEFTSCALE:  handle = b.bottomLeft(); break;
-    case BOTTOMSCALE:      handle = bottomMiddle(b); break;
-    case BOTTOMRIGHTSCALE: handle = b.bottomRight(); break;
-    default:
-        return;
-    }
+    QList<QPair<QString, QString>> rows;
+    if (!m_d->isTransforming) return rows;
 
     const QRectF original = m_d->transaction.originalRect();
-    const int w = qRound(qAbs(original.width() * m_d->currentArgs.scaleX()));
-    const int h = qRound(qAbs(original.height() * m_d->currentArgs.scaleY()));
 
-    const QString text = QString("W : %1 px\nH : %2 px").arg(w).arg(h);
-
-    gc.save();
-    QFont font = gc.font();
-    font.setPixelSize(12);
-    gc.setFont(font);
-    const QFontMetrics fm(font);
-    const QStringList lines = text.split('\n');
-    int textWidth = 0;
-    Q_FOREACH (const QString &line, lines) {
-        textWidth = qMax(textWidth, fm.horizontalAdvance(line));
+    switch (m_d->function) {
+    case RIGHTSCALE:
+    case TOPRIGHTSCALE:
+    case TOPSCALE:
+    case TOPLEFTSCALE:
+    case LEFTSCALE:
+    case BOTTOMLEFTSCALE:
+    case BOTTOMSCALE:
+    case BOTTOMRIGHTSCALE: {
+        const int w = qRound(qAbs(original.width() * m_d->currentArgs.scaleX()));
+        const int h = qRound(qAbs(original.height() * m_d->currentArgs.scaleY()));
+        rows << qMakePair(QStringLiteral("W :"), QString("%1 px").arg(w));
+        rows << qMakePair(QStringLiteral("H :"), QString("%1 px").arg(h));
+        break;
     }
-    const int pad = 6;
-    const QSizeF size(textWidth + 2 * pad, lines.size() * fm.height() + pad);
+    case ROTATE:
+    case ROTATEBOUNDS: {
+        const qreal angle = KisTransformUtils::topEdgeAngleDegrees(m_d->transform, original);
+        rows << qMakePair(QString(), QString("%1\u00B0").arg(angle, 0, 'f', 1));
+        break;
+    }
+    case MOVE: {
+        const QPointF d = m_d->currentArgs.transformedCenter() - m_d->clickArgs.transformedCenter();
+        rows << qMakePair(QString::fromUtf8("\u0394X :"), QString("%1 px").arg(qRound(d.x())));
+        rows << qMakePair(QString::fromUtf8("\u0394Y :"), QString("%1 px").arg(qRound(d.y())));
+        break;
+    }
+    case TOPSHEAR:
+    case BOTTOMSHEAR:
+    case LEFTSHEAR:
+    case RIGHTSHEAR: {
+        const bool horizontal = m_d->function == TOPSHEAR || m_d->function == BOTTOMSHEAR;
+        const qreal shear = horizontal ? m_d->currentArgs.shearX() : m_d->currentArgs.shearY();
+        const qreal angle = kisRadiansToDegrees(std::atan(shear));
+        rows << qMakePair(horizontal ? QStringLiteral("H :") : QStringLiteral("V :"),
+                          QString("%1\u00B0").arg(angle, 0, 'f', 1));
+        break;
+    }
+    default:
+        break;
+    }
+    return rows;
+}
 
-    const QPointF viewHandle = m_d->handlesTransform.map(handle);
-    QRectF box(viewHandle + QPointF(16, 12), size);
-
-    gc.setRenderHint(QPainter::Antialiasing, true);
-    gc.setPen(Qt::NoPen);
-    gc.setBrush(QColor(50, 50, 50, 235));
-    gc.drawRoundedRect(box, 4, 4);
-    gc.setPen(QColor(240, 240, 240));
-    gc.drawText(box.adjusted(pad, pad / 2, -pad, 0), Qt::AlignLeft | Qt::AlignTop, text);
-    gc.restore();
+QPointF KisFreeTransformStrategy::measureTagAnchor() const
+{
+    const QTransform viewScaleTransform =
+        m_d->converter->imageToDocumentTransform() * m_d->converter->documentToFlakeTransform();
+    return viewScaleTransform.map(m_d->lastMousePos);
 }
 
 void KisFreeTransformStrategy::externalConfigChanged()
@@ -489,6 +507,9 @@ void KisFreeTransformStrategy::externalConfigChanged()
 
 bool KisFreeTransformStrategy::beginPrimaryAction(const QPointF &pt)
 {
+    if (m_d->function == NONE) return false;
+
+    m_d->lastMousePos = pt;
     m_d->clickArgs = m_d->currentArgs;
     m_d->clickPos = pt;
 
@@ -510,9 +531,12 @@ void KisFreeTransformStrategy::continuePrimaryAction(const QPointF &mousePos,
     // Note: "altModifierActive" just tells us if the alt key is being pressed
 
     m_d->isTransforming = true;
+    m_d->lastMousePos = mousePos;
     const QPointF anchorPoint = m_d->clickArgs.originalCenter() + m_d->clickArgs.rotationCenterOffset();
 
     switch (m_d->function) {
+    case NONE:
+        break;
     case MOVE: {
         QPointF diff = mousePos - m_d->clickPos;
 

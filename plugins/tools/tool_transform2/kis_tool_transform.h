@@ -112,6 +112,21 @@ public:
     };
     Q_ENUMS(TransformToolMode)
 
+    /**
+     * ImageStudio: the classic editor's Edit > Transform commands. Free,
+     * Scale and Rotate use the free transform model; Skew, Distort and
+     * Perspective (and Free Transform after a Ctrl-dragged corner) use the
+     * four-point model, which keeps any quadrilateral.
+     */
+    enum ClassicKind {
+        ClassicFree,
+        ClassicScale,
+        ClassicRotate,
+        ClassicSkew,
+        ClassicDistort,
+        ClassicPerspective
+    };
+
     enum WarpType {
         RigidWarpType,
         AffineWarpType,
@@ -161,6 +176,10 @@ public:
     void newActivationWithExternalSource(KisPaintDeviceSP externalSource) override;
 
     void setNextActivationTransformMode(TransformToolMode mode);
+
+    /// ImageStudio: switch the running transform to @p kind, keeping the box
+    void setClassicKind(ClassicKind kind);
+    void setNextActivationClassicKind(ClassicKind kind);
     TransformToolMode transformMode() const;
 
     double translateX() const;
@@ -290,6 +309,12 @@ private:
 
     TransformToolMode nextActivationTransformMode {FreeTransformMode};
 
+    // ImageStudio
+    ClassicKind m_classicKind {ClassicFree};
+    ClassicKind nextActivationClassicKind {ClassicFree};
+    void applyClassicKindToStrategies();
+    void convertFreeToFourPoint();
+
     /// actions for the context click menu
     KisAction* warpAction {0};
     KisAction* meshAction {0};
@@ -391,6 +416,7 @@ public:
 
 private:
     void activateSubtool(KisToolTransform::TransformToolMode mode);
+    void activateClassic(KisToolTransform::ClassicKind kind);
 
 private Q_SLOTS:
     void activateSubtoolFree();
@@ -399,6 +425,13 @@ private Q_SLOTS:
     void activateSubtoolCage();
     void activateSubtoolLiquify();
     void activateSubtoolMesh();
+
+    // ImageStudio: Edit > Transform > Scale, Rotate, Skew, Distort, Perspective
+    void activateClassicScale();
+    void activateClassicRotate();
+    void activateClassicSkew();
+    void activateClassicDistort();
+    void activateClassicPerspective();
 };
 
 
