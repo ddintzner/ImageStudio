@@ -209,7 +209,7 @@ public:
 
     /// the options bar's eraser Mode (Brush, Pencil, Block) and Erase to History
     enum Mode { BrushMode = 0, PencilMode, BlockMode };
-    static Mode mode();
+    static Mode eraserMode();
     static bool eraseToHistory();
 
 protected:

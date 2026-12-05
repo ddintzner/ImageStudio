@@ -746,7 +746,7 @@ void KisToolEraser::activate(const QSet<KoShape*> &shapes)
     resources->setResource(KoCanvasResource::EraserMode, !eraseToHistory());
 }
 
-KisToolEraser::Mode KisToolEraser::mode()
+KisToolEraser::Mode KisToolEraser::eraserMode()
 {
     KisConfig cfg(true);
     const int m = cfg.readEntry("ImageStudioEraserMode", int(BrushMode));
@@ -762,7 +762,7 @@ bool KisToolEraser::eraseToHistory()
 void KisToolEraser::beginPrimaryAction(KoPointerEvent *event)
 {
     // Block mode erases a square of fixed size on screen, whatever the zoom
-    if (mode() == BlockMode && !eraseToHistory()) {
+    if (eraserMode() == BlockMode && !eraseToHistory()) {
         KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
         if (kisCanvas && kisCanvas->viewManager()) {
             const qreal zoom = qMax(0.0001, kisCanvas->coordinatesConverter()->effectiveZoom());
