@@ -104,6 +104,7 @@ KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const
     , m_resourceProvider(viewManager->canvasResourceProvider())
     , m_viewManager(viewManager)
     , m_optionWidgetUpdateCompressor(100, KisSignalCompressor::FIRST_ACTIVE)
+    , m_tipButtonUpdateCompressor(150, KisSignalCompressor::POSTPONE)
 {
     Q_ASSERT(viewManager != 0);
 
@@ -620,6 +621,7 @@ KisPaintopBox::KisPaintopBox(KisViewManager *viewManager, QWidget *parent, const
             this, SLOT(slotCanvasResourceChangeAttempted(int,QVariant)));
 
     connect(&m_optionWidgetUpdateCompressor, SIGNAL(timeout()), this, SLOT(slotUpdateOptionsWidgetPopup()));
+    connect(&m_tipButtonUpdateCompressor, &KisSignalCompressor::timeout, this, [this]() { updateTipButton(); });
 
     slotInputDeviceChanged(KoToolManager::instance()->currentInputDevice());
 
@@ -765,12 +767,15 @@ void KisPaintopBox::setCurrentPaintop(KisPaintOpPresetSP preset)
     m_optionsWidgetConnections.reset(new KisAcyclicSignalConnector());
     m_optionsWidgetConnections->connectForwardVoid(m_optionWidget, SIGNAL(sigConfigurationUpdated()), this, SLOT(slotGuiChangedCurrentPreset()));
     m_optionsWidgetConnections->connectBackwardVoid(preset->updateProxy(), SIGNAL(sigSettingsChangedUncompressed()), &m_optionWidgetUpdateCompressor, SLOT(start()));
+    // the tip button follows hardness, roundness, angle and tip changes
+    m_presetConnections.addConnection(preset->updateProxy(), SIGNAL(sigSettingsChangedUncompressed()), &m_tipButtonUpdateCompressor, SLOT(start()));
 
     m_presetConnections.addConnection(m_optionWidget, SIGNAL(sigSaveLockedConfig(KisPropertiesConfigurationSP)), this, SLOT(slotSaveLockedOptionToPreset(KisPropertiesConfigurationSP)));
     m_presetConnections.addConnection(m_optionWidget, SIGNAL(sigDropLockedConfig(KisPropertiesConfigurationSP)), this, SLOT(slotDropLockedOption(KisPropertiesConfigurationSP)));
 
-    // load the current preset icon to the preset selector toolbar button
-    m_presetSelectorPopupButton->setThumbnail(preset->image());
+    // ImageStudio: the tip button shows the brush tip, like the classic
+    // editor, not the preset's thumbnail art
+    updateTipButton();
     m_presetsEditor->setCurrentPaintOpId(paintop.id());
 
 
@@ -2006,6 +2011,26 @@ void KisPaintopBox::setPresetPicker(QWidget *picker)
 void KisPaintopBox::hidePresetPicker()
 {
     m_presetSelectorPopupButton->hidePopupWidget();
+}
+
+void KisPaintopBox::setPresetTipRenderer(const PresetTipRenderer &renderer)
+{
+    m_presetTipRenderer = renderer;
+    updateTipButton();
+}
+
+void KisPaintopBox::updateTipButton()
+{
+    if (!m_presetSelectorPopupButton) return;
+    KisPaintOpPresetSP preset = m_resourceProvider ? m_resourceProvider->currentPreset() : KisPaintOpPresetSP();
+    QImage tip;
+    if (preset && m_presetTipRenderer) {
+        const qreal dpr = m_presetSelectorPopupButton->devicePixelRatioF();
+        tip = m_presetTipRenderer(preset, QSize(qRound(26 * dpr), qRound(20 * dpr)));
+        tip.setDevicePixelRatio(dpr);
+    }
+    // a null image paints a soft round dot
+    m_presetSelectorPopupButton->setThumbnail(tip);
 }
 
 void KisPaintopBox::applyStampTool(const QString &toolId)

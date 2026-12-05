@@ -14,6 +14,8 @@
 #include <QWidget>
 #include <QPointer>
 #include <QList>
+#include <QImage>
+#include <functional>
 
 #include <KoResource.h>
 #include <KoID.h>
@@ -119,6 +121,15 @@ public:
     void setPresetPicker(QWidget *picker);
     /// close the picker of the options bar
     void hidePresetPicker();
+
+    /**
+     * ImageStudio: paints a preset's brush tip (one dab) for the options
+     * bar's tip button, like the classic editor's brush picker button.
+     * The Brushes panel plugin gives its renderer here. Without one the
+     * button shows a plain soft dot, never the preset's thumbnail art.
+     */
+    using PresetTipRenderer = std::function<QImage(KisPaintOpPresetSP preset, const QSize &devicePixels)>;
+    void setPresetTipRenderer(const PresetTipRenderer &renderer);
 
 public Q_SLOTS:
 
@@ -319,6 +330,10 @@ private:
     KisSignalAutoConnectionsStore m_presetConnections;
     QScopedPointer<KisAcyclicSignalConnector> m_optionsWidgetConnections;
     KisSignalCompressor m_optionWidgetUpdateCompressor;
+    /// redraws the tip button after the brush's settings changed
+    KisSignalCompressor m_tipButtonUpdateCompressor;
+    PresetTipRenderer m_presetTipRenderer;
+    void updateTipButton();
 
     QString m_eraserName;
     QString m_defaultPresetName;

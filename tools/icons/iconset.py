@@ -217,9 +217,19 @@ def _():
     return rot(-45, band)
 
 
+def brush_full_upright():
+    # the Brush tool's own, heavier round brush: thicker tapered handle,
+    # a solid ferrule and a full, bellied tip (long axis -3..35.5)
+    handle = '<path fill="C" d="M14.8-1.8a1.2 1.2 0 0 1 2.4 0l1.6 15.3h-5.6Z"/>'
+    ferrule = '<path fill="C" d="M12.9 14.5h6.2l.3 5.3h-6.8Z"/>'
+    tip = ('<path fill="C" d="M12.4 20.9h7.2c2.3 2.6 2.7 6.4 1.1 9.4'
+           'L16 35.5l-4.7-5.2c-1.6-3-1.2-6.8 1.1-9.4Z"/>')
+    return handle + ferrule + tip
+
+
 @icon("krita_tool_freehand", "Brush")
 def _():
-    return rot(45, brush_upright())
+    return rot(45, brush_full_upright(), 16, 16)
 
 
 @icon("tool_pencil", "Pencil  (new)")
