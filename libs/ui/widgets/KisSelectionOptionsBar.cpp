@@ -12,8 +12,16 @@
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QFormLayout>
+#include <QFrame>
+#include <QGridLayout>
+#include <QPainter>
 #include <QPushButton>
+#include <QRadialGradient>
+#include <QSlider>
+#include <QSpinBox>
 #include <QToolButton>
+#include <QtMath>
 
 #include <kis_icon_utils.h>
 #include <klocalizedstring.h>
@@ -123,6 +131,135 @@ KisSelectionOptionsBar::KisSelectionOptionsBar(QWidget *parent)
     }
     layout->addWidget(m_wandChecks);
     m_wandChecks->hide();
+
+    // Quick Selection / Object Selection:
+    //   [brush v]  or  Mode: [Rectangle v]  |  [ ] Sample All Layers
+    //   [ ] Auto-Enhance  [x] Object Subtract  |  [Select Subject][v]
+    m_smartGroup = new QWidget(this);
+    {
+        QHBoxLayout *l = new QHBoxLayout(m_smartGroup);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(4);
+
+        m_brushTip = new KisOptionsBarBrushTip(m_smartGroup);
+        m_brushTip->setToolTip(i18n("Open the brush picker"));
+        m_brushTip->setFixedSize(KisOptionsBar::BrushTipWidth, KisOptionsBar::BrushTipHeight);
+        l->addWidget(m_brushTip);
+
+        m_objectModeGroup = new QWidget(m_smartGroup);
+        {
+            QHBoxLayout *ml = new QHBoxLayout(m_objectModeGroup);
+            ml->setContentsMargins(0, 0, 0, 0);
+            ml->setSpacing(4);
+            ml->addWidget(new QLabel(i18n("Mode:"), m_objectModeGroup));
+            m_objectMode = new QComboBox(m_objectModeGroup);
+            m_objectMode->addItem(KisIconUtils::loadIcon("tool_rect_selection"), i18n("Rectangle"));
+            m_objectMode->addItem(KisIconUtils::loadIcon("tool_outline_selection"), i18n("Lasso"));
+            m_objectMode->setFixedHeight(KisOptionsBar::ControlHeight - 2);
+            m_objectMode->setMinimumWidth(110);
+            m_objectMode->setToolTip(i18n("Draw a rectangle or a lasso around the object"));
+            connect(m_objectMode, qOverload<int>(&QComboBox::activated), this,
+                    &KisSelectionOptionsBar::objectModeChanged);
+            ml->addWidget(m_objectMode);
+        }
+        l->addWidget(m_objectModeGroup);
+
+        l->addSpacing(4);
+        l->addWidget(KisOptionsBar::makeSeparator(m_smartGroup));
+        l->addSpacing(4);
+
+        m_smartSampleAll = new QCheckBox(i18n("Sample All Layers"), m_smartGroup);
+        m_smartSampleAll->setToolTip(i18n("Make the selection from all visible layers, not only the current one"));
+        connect(m_smartSampleAll, &QCheckBox::toggled, this, &KisSelectionOptionsBar::sampleAllLayersChanged);
+        l->addWidget(m_smartSampleAll);
+        l->addSpacing(6);
+        m_autoEnhance = new QCheckBox(i18n("Auto-Enhance"), m_smartGroup);
+        m_autoEnhance->setToolTip(i18n("Smooth the selection edge and let it flow towards image edges"));
+        connect(m_autoEnhance, &QCheckBox::toggled, this, &KisSelectionOptionsBar::autoEnhanceChanged);
+        l->addWidget(m_autoEnhance);
+        l->addSpacing(6);
+        m_objectSubtract = new QCheckBox(i18n("Object Subtract"), m_smartGroup);
+        m_objectSubtract->setChecked(true);
+        m_objectSubtract->setToolTip(i18n("When subtracting, find the object inside the region and remove it, "
+                                          "instead of removing the whole region"));
+        connect(m_objectSubtract, &QCheckBox::toggled, this, &KisSelectionOptionsBar::objectSubtractChanged);
+        l->addWidget(m_objectSubtract);
+
+        l->addSpacing(4);
+        l->addWidget(KisOptionsBar::makeSeparator(m_smartGroup));
+        l->addSpacing(4);
+        // Select Subject needs a subject-detection model; not available yet
+        QPushButton *subject = new QPushButton(i18n("Select Subject"), m_smartGroup);
+        subject->setFixedHeight(KisOptionsBar::ControlHeight);
+        subject->setEnabled(false);
+        subject->setToolTip(i18n("Select Subject is not available yet"));
+        l->addWidget(subject);
+        QToolButton *subjectMenu = new QToolButton(m_smartGroup);
+        subjectMenu->setArrowType(Qt::DownArrow);
+        subjectMenu->setFixedSize(KisOptionsBar::ControlHeight, KisOptionsBar::ControlHeight);
+        subjectMenu->setEnabled(false);
+        l->addWidget(subjectMenu);
+    }
+    layout->addWidget(m_smartGroup);
+    m_smartGroup->hide();
+
+    // The brush picker of the Quick Selection tool: Size, Hardness,
+    // Spacing and what drives the size, as in the classic editor
+    m_brushPopup = new QFrame(this, Qt::Popup);
+    m_brushPopup->setObjectName(QStringLiteral("quickSelectionBrushPicker"));
+    m_brushPopup->setFrameShape(QFrame::StyledPanel);
+    {
+        QGridLayout *g = new QGridLayout(m_brushPopup);
+        g->setContentsMargins(10, 10, 10, 10);
+        g->setHorizontalSpacing(8);
+        g->setVerticalSpacing(6);
+        auto row = [&](int r, const QString &caption, int min, int max, const QString &suffix,
+                       QSlider *&slider, QSpinBox *&spin) {
+            g->addWidget(new QLabel(caption, m_brushPopup), r, 0);
+            spin = new QSpinBox(m_brushPopup);
+            spin->setRange(min, max);
+            spin->setSuffix(suffix);
+            spin->setFixedWidth(76);
+            g->addWidget(spin, r, 2);
+            slider = new QSlider(Qt::Horizontal, m_brushPopup);
+            slider->setRange(min, max);
+            slider->setMinimumWidth(150);
+            g->addWidget(slider, r + 1, 0, 1, 3);
+            connect(slider, &QSlider::valueChanged, spin, &QSpinBox::setValue);
+            connect(spin, qOverload<int>(&QSpinBox::valueChanged), slider, &QSlider::setValue);
+        };
+        row(0, i18n("Size:"), 1, 5000, i18n(" px"), m_sizeSlider, m_sizeSpin);
+        row(2, i18n("Hardness:"), 0, 100, i18n("%"), m_hardnessSlider, m_hardnessSpin);
+        row(4, i18n("Spacing:"), 1, 1000, i18n("%"), m_spacingSlider, m_spacingSpin);
+        g->addWidget(new QLabel(i18n("Size:"), m_brushPopup), 6, 0);
+        m_sizeControl = new QComboBox(m_brushPopup);
+        m_sizeControl->addItem(i18n("Off"));
+        m_sizeControl->addItem(i18n("Pen Pressure"));
+        m_sizeControl->addItem(i18n("Stylus Wheel"));
+        m_sizeControl->setItemData(2, false, Qt::UserRole - 1);   // no stylus wheel input yet
+        g->addWidget(m_sizeControl, 6, 1, 1, 2);
+        // the size slider is easier to use on a square-root scale, but the
+        // classic editor's is linear; keep it linear and let the field type
+        m_sizeSpin->setValue(30);
+        m_hardnessSpin->setValue(100);
+        m_spacingSpin->setValue(25);
+
+        connect(m_sizeSpin, qOverload<int>(&QSpinBox::valueChanged), this, [this](int v) {
+            updateBrushTip();
+            Q_EMIT brushSizeChanged(v);
+        });
+        auto settings = [this]() {
+            updateBrushTip();
+            Q_EMIT brushSettingsChanged(m_hardnessSpin->value(), m_spacingSpin->value(),
+                                        m_sizeControl->currentIndex());
+        };
+        connect(m_hardnessSpin, qOverload<int>(&QSpinBox::valueChanged), this, settings);
+        connect(m_spacingSpin, qOverload<int>(&QSpinBox::valueChanged), this, settings);
+        connect(m_sizeControl, qOverload<int>(&QComboBox::activated), this, settings);
+    }
+    m_brushPopup->hide();
+    connect(m_brushTip, &QToolButton::clicked, this, &KisSelectionOptionsBar::showBrushPopup);
+    updateBrushTip();
 
     // Style: [Normal v]  Width: [ ] <-> Height: [ ]
     m_styleGroup = new QWidget(this);
@@ -279,4 +416,106 @@ void KisSelectionOptionsBar::emitStyle()
 {
     const qreal *pair = m_style == FixedSize ? m_size : m_ratio;
     Q_EMIT styleChanged(m_style, pair[0], pair[1]);
+}
+
+void KisSelectionOptionsBar::showBrushPopup()
+{
+    m_brushPopup->adjustSize();
+    m_brushPopup->move(m_brushTip->mapToGlobal(QPoint(0, m_brushTip->height() + 2)));
+    m_brushPopup->show();
+}
+
+void KisSelectionOptionsBar::updateBrushTip()
+{
+    // a round dab whose soft edge follows Hardness
+    const int side = 40;
+    QImage tip(side, side, QImage::Format_ARGB32_Premultiplied);
+    tip.fill(Qt::transparent);
+    QPainter p(&tip);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor c = palette().color(QPalette::Text);
+    QRadialGradient g(QPointF(side / 2.0, side / 2.0), side / 2.0 - 1);
+    const qreal hard = m_hardnessSpin ? m_hardnessSpin->value() / 100.0 : 1.0;
+    g.setColorAt(0, c);
+    g.setColorAt(qBound(0.0, hard * 0.98, 0.98), c);
+    QColor clear = c;
+    clear.setAlpha(0);
+    g.setColorAt(1, clear);
+    p.setPen(Qt::NoPen);
+    p.setBrush(g);
+    p.drawEllipse(QRectF(1, 1, side - 2, side - 2));
+    p.end();
+    m_brushTip->setThumbnail(tip);
+    m_brushTip->setBrushSize(m_sizeSpin ? m_sizeSpin->value() : 30);
+    m_brushTip->update();
+}
+
+void KisSelectionOptionsBar::updateSmartGroup()
+{
+    const bool smart = m_quick || m_object;
+    m_smartGroup->setVisible(smart);
+    m_brushTip->setVisible(m_quick);
+    m_objectModeGroup->setVisible(m_object);
+    m_objectSubtract->setVisible(m_object);
+    // the Quick Selection tool has no Intersect mode
+    m_modeButtons[Intersect]->setVisible(!m_quick);
+    if (smart) {
+        m_feather->hide();
+        m_antiAlias->hide();
+        m_styleGroup->hide();
+        m_wandSampleGroup->hide();
+        m_wandChecks->hide();
+    } else {
+        m_antiAlias->show();
+    }
+}
+
+void KisSelectionOptionsBar::setQuickVisible(bool visible)
+{
+    m_quick = visible;
+    if (visible) m_object = false;
+    updateSmartGroup();
+    if (!visible && !m_object) m_feather->setVisible(!m_wandChecks->isVisible());
+}
+
+void KisSelectionOptionsBar::setObjectVisible(bool visible)
+{
+    m_object = visible;
+    if (visible) m_quick = false;
+    updateSmartGroup();
+    if (!visible && !m_quick) m_feather->setVisible(!m_wandChecks->isVisible());
+}
+
+void KisSelectionOptionsBar::setQuickOptions(qreal brushSize, int hardness, int spacing, int sizeControl,
+                                             bool sampleAllLayers, bool autoEnhance)
+{
+    const QSignalBlocker b1(m_sizeSpin), b2(m_hardnessSpin), b3(m_spacingSpin), b4(m_sizeControl),
+        b5(m_smartSampleAll), b6(m_autoEnhance), b7(m_sizeSlider), b8(m_hardnessSlider), b9(m_spacingSlider);
+    m_sizeSpin->setValue(qRound(brushSize));
+    m_sizeSlider->setValue(qRound(brushSize));
+    m_hardnessSpin->setValue(hardness);
+    m_hardnessSlider->setValue(hardness);
+    m_spacingSpin->setValue(spacing);
+    m_spacingSlider->setValue(spacing);
+    m_sizeControl->setCurrentIndex(qBound(0, sizeControl, 2));
+    m_smartSampleAll->setChecked(sampleAllLayers);
+    m_autoEnhance->setChecked(autoEnhance);
+    updateBrushTip();
+}
+
+void KisSelectionOptionsBar::setObjectOptions(int objectMode, bool sampleAllLayers, bool autoEnhance, bool objectSubtract)
+{
+    const QSignalBlocker b1(m_objectMode), b2(m_smartSampleAll), b3(m_autoEnhance), b4(m_objectSubtract);
+    m_objectMode->setCurrentIndex(qBound(0, objectMode, 1));
+    m_smartSampleAll->setChecked(sampleAllLayers);
+    m_autoEnhance->setChecked(autoEnhance);
+    m_objectSubtract->setChecked(objectSubtract);
+}
+
+void KisSelectionOptionsBar::setQuickBrushSize(qreal px)
+{
+    const QSignalBlocker b1(m_sizeSpin), b2(m_sizeSlider);
+    m_sizeSpin->setValue(qRound(px));
+    m_sizeSlider->setValue(qRound(px));
+    updateBrushTip();
 }

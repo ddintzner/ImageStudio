@@ -9,6 +9,7 @@
 #include <QImage>
 #include <QPointF>
 #include <QPolygonF>
+#include <QSharedPointer>
 #include <QVector>
 
 #include "kritaui_export.h"
@@ -45,16 +46,34 @@ struct Edit {
         LassoAdd,
         LassoSubtract,
         Clear,          ///< Clear Selection button
-        Invert          ///< Invert button
+        Invert,         ///< Invert button
+        QuickAdd,       ///< Quick Selection tool stroke
+        QuickSubtract,  ///< Quick Selection tool stroke with Alt / minus
+        ObjectAdd,      ///< Object Selection tool rectangle or lasso
+        ObjectSubtract  ///< ... with Alt / minus
     };
     Kind kind {PaintAdd};
     QVector<QPointF> points;   ///< stroke points or lasso polygon
     qreal radius {12};         ///< brush radius
+
+    /// Quick/Object Selection edits are slow to redo on every slider
+    /// change: the last result is kept, keyed by the mask it started from
+    struct Cache {
+        QSize size;
+        uint inputKey {0};
+        QImage result;
+    };
+    QSharedPointer<Cache> cache {new Cache};
+
+    bool isSmart() const { return kind >= QuickAdd; }
 };
 
 /// Applies @p edits to the starting @p mask (brush/lasso) and the
-/// refinement area @p area (Refine Edge Brush), both at scale @p scale
-KRITAUI_EXPORT void applyEdits(QImage &mask, QImage &area, const QVector<Edit> &edits, qreal scale);
+/// refinement area @p area (Refine Edge Brush), both at scale @p scale.
+/// Quick and Object Selection edits need the image @p guide (same size
+/// as @p mask); without it they are skipped.
+KRITAUI_EXPORT void applyEdits(QImage &mask, QImage &area, const QVector<Edit> &edits, qreal scale,
+                               const QImage &guide = QImage());
 
 /// The refined mask. @p area may be null (no Refine Edge Brush strokes).
 /// When @p band is not null it receives the refinement band (Show Edge).

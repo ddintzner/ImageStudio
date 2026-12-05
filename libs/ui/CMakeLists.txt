@@ -89,6 +89,7 @@ set(kritaui_LIB_SRCS
     selectandmask/KisSelectAndMask.cpp
     selectandmask/KisSelectAndMaskDialog.cpp
     selectandmask/KisSelectAndMaskRefiner.cpp
+    selectandmask/KisSmartSelect.cpp
     dialogs/KisNewDocumentDialog.cpp
     dialogs/KisNewDocumentDialog_create.cpp
 

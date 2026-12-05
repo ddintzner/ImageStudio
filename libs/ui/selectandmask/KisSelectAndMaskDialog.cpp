@@ -302,14 +302,15 @@ public:
         const KisSelectAndMaskDialog::Tool t = d->m_tool;
         if (m_space || t == KisSelectAndMaskDialog::Hand) setCursor(m_panning ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
         else if (t == KisSelectAndMaskDialog::Zoom) setCursor(Qt::CrossCursor);
-        else if (t == KisSelectAndMaskDialog::Lasso) setCursor(Qt::CrossCursor);
+        else if (t == KisSelectAndMaskDialog::Lasso || t == KisSelectAndMaskDialog::ObjectSelection) setCursor(Qt::CrossCursor);
         else setCursor(Qt::BlankCursor);
         update();
     }
 
     bool brushTool() const
     {
-        return !m_space && (d->m_tool == KisSelectAndMaskDialog::RefineEdgeBrush || d->m_tool == KisSelectAndMaskDialog::Brush);
+        return !m_space && (d->m_tool == KisSelectAndMaskDialog::RefineEdgeBrush || d->m_tool == KisSelectAndMaskDialog::Brush
+                            || d->m_tool == KisSelectAndMaskDialog::QuickSelection);
     }
 
 protected:
@@ -338,14 +339,21 @@ protected:
         if (m_drawing && !m_current.points.isEmpty()) {
             QPolygonF poly;
             for (const QPointF &pt : m_current.points) poly << toWidget().map(pt * d->m_scale);
-            if (m_current.kind == Edit::LassoAdd || m_current.kind == Edit::LassoSubtract) {
+            if (m_current.kind == Edit::ObjectAdd || m_current.kind == Edit::ObjectSubtract) {
+                // the rectangle being dragged
+                if (poly.size() >= 2) poly = QPolygonF(QRectF(poly.first(), poly.last()).normalized());
+                poly << poly.first();
+            }
+            if (m_current.kind == Edit::LassoAdd || m_current.kind == Edit::LassoSubtract
+                || m_current.kind == Edit::ObjectAdd || m_current.kind == Edit::ObjectSubtract) {
                 p.setPen(QPen(Qt::black, 1));
                 p.drawPolyline(poly);
                 p.setPen(QPen(Qt::white, 1, Qt::DashLine));
                 p.drawPolyline(poly);
             } else {
                 const qreal r = m_current.radius * d->m_scale * effectiveZoom();
-                QColor c = (m_current.kind == Edit::RefineAdd || m_current.kind == Edit::PaintAdd)
+                QColor c = (m_current.kind == Edit::RefineAdd || m_current.kind == Edit::PaintAdd
+                            || m_current.kind == Edit::QuickAdd)
                     ? QColor(255, 255, 255, 70) : QColor(0, 0, 0, 70);
                 p.setRenderHint(QPainter::Antialiasing);
                 p.setPen(QPen(c, 2 * r, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -394,6 +402,12 @@ protected:
         case KisSelectAndMaskDialog::Lasso:
             m_current.kind = sub ? Edit::LassoSubtract : Edit::LassoAdd;
             break;
+        case KisSelectAndMaskDialog::QuickSelection:
+            m_current.kind = sub ? Edit::QuickSubtract : Edit::QuickAdd;
+            break;
+        case KisSelectAndMaskDialog::ObjectSelection:
+            m_current.kind = sub ? Edit::ObjectSubtract : Edit::ObjectAdd;
+            break;
         default:
             return;
         }
@@ -413,7 +427,14 @@ protected:
             return;
         }
         m_cursor = pos;
-        if (m_drawing) m_current.points << toImage(pos);
+        if (m_drawing) {
+            // the Object Selection rectangle keeps only its two corners
+            if ((m_current.kind == Edit::ObjectAdd || m_current.kind == Edit::ObjectSubtract)
+                && m_current.points.size() > 1) {
+                m_current.points.resize(1);
+            }
+            m_current.points << toImage(pos);
+        }
         update();
     }
 
@@ -428,6 +449,13 @@ protected:
             m_drawing = false;
             if (m_current.kind == Edit::LassoAdd || m_current.kind == Edit::LassoSubtract) {
                 if (m_current.points.size() >= 3) d->addEdit(m_current);
+            } else if (m_current.kind == Edit::ObjectAdd || m_current.kind == Edit::ObjectSubtract) {
+                const QRectF r = m_current.points.size() >= 2
+                    ? QRectF(m_current.points.first(), m_current.points.last()).normalized() : QRectF();
+                if (r.width() > 2 && r.height() > 2) {
+                    m_current.points = {r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft()};
+                    d->addEdit(m_current);
+                }
             } else {
                 d->addEdit(m_current);
             }
@@ -585,10 +613,10 @@ QWidget *KisSelectAndMaskDialog::buildToolStrip()
     m_tools = new QButtonGroup(this);
     struct T { Tool id; const char *icon; QString tip; bool available; };
     const QList<T> tools = {
-        {QuickSelection, "tool_quick_selection", i18n("Quick Selection Tool (W) - not available yet"), false},
+        {QuickSelection, "tool_quick_selection", i18n("Quick Selection Tool (W)"), true},
         {RefineEdgeBrush, "tool_refine_edge_brush", i18n("Refine Edge Brush Tool (R)"), true},
         {Brush, "krita_tool_freehand", i18n("Brush Tool (B)"), true},
-        {ObjectSelection, "tool_object_selection", i18n("Object Selection Tool (W) - not available yet"), false},
+        {ObjectSelection, "tool_object_selection", i18n("Object Selection Tool (W)"), true},
         {Lasso, "tool_outline_selection", i18n("Lasso Tool (L)"), true},
         {Hand, "tool_pan", i18n("Hand Tool (H)"), true},
         {Zoom, "tool_zoom", i18n("Zoom Tool (Z)"), true},
@@ -858,7 +886,7 @@ void KisSelectAndMaskDialog::refineNow()
     QApplication::setOverrideCursor(Qt::BusyCursor);
     m_editedMask = m_baseMask.copy();
     m_area = QImage();
-    KisSelectAndMaskRefiner::applyEdits(m_editedMask, m_area, m_edits, m_scale);
+    KisSelectAndMaskRefiner::applyEdits(m_editedMask, m_area, m_edits, m_scale, m_guide);
     bool anyArea = false;
     for (int y = 0; y < m_area.height() && !anyArea; ++y) {
         const uchar *r = m_area.constScanLine(y);
@@ -937,16 +965,15 @@ void KisSelectAndMaskDialog::updateOutputItems()
 
 void KisSelectAndMaskDialog::setTool(Tool tool)
 {
-    if (tool == QuickSelection || tool == ObjectSelection) return;
     m_tool = tool;
     if (QAbstractButton *b = m_tools->button(tool)) {
         b->setChecked(true);
         m_toolIcon->setIcon(b->icon());
         m_toolIcon->setToolTip(b->toolTip());
     }
-    const bool brush = tool == RefineEdgeBrush || tool == Brush;
-    m_addMode->setVisible(brush || tool == Lasso);
-    m_subMode->setVisible(brush || tool == Lasso);
+    const bool brush = tool == RefineEdgeBrush || tool == Brush || tool == QuickSelection;
+    m_addMode->setVisible(brush || tool == Lasso || tool == ObjectSelection);
+    m_subMode->setVisible(brush || tool == Lasso || tool == ObjectSelection);
     m_sizeBox->setVisible(brush);
     if (m_canvas) m_canvas->updateCursor();
 }
@@ -1017,6 +1044,10 @@ void KisSelectAndMaskDialog::keyPressEvent(QKeyEvent *e)
     case Qt::Key_R: setTool(RefineEdgeBrush); return;
     case Qt::Key_B: setTool(Brush); return;
     case Qt::Key_L: setTool(Lasso); return;
+    // W picks Quick Selection; Shift+W steps to Object Selection and back
+    case Qt::Key_W:
+        setTool((mods & Qt::ShiftModifier) && m_tool == QuickSelection ? ObjectSelection : QuickSelection);
+        return;
     case Qt::Key_H: setTool(Hand); return;
     case Qt::Key_Z: setTool(Zoom); return;
     case Qt::Key_BracketLeft: m_size->setValue(m_size->value() - qMax(1, m_size->value() / 10)); m_canvas->update(); return;
