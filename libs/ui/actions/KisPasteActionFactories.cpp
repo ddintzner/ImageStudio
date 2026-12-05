@@ -38,6 +38,10 @@
 #include "kis_time_span.h"
 #include "kis_keyframe_channel.h"
 #include "kis_raster_keyframe_channel.h"
+#include "kis_transparency_mask.h"
+#include "kis_coordinates_converter.h"
+#include "kis_tool.h"
+#include <KoToolManager.h>
 #include "kis_painter.h"
 #include <KisPart.h>
 #include <KisDocument.h>
@@ -206,6 +210,122 @@ bool tryPasteShapes(KisPasteActionFactory::Flags flags, KisViewManager *view)
 
 }
 
+namespace {
+
+/// The clipboard's pixels as one device, whether copied as layers (a
+/// selection copy) or as an image from another application.
+KisPaintDeviceSP clipboardPixels(KisImageSP image)
+{
+    KisPaintDeviceSP clip;
+    if (KisClipboard::instance()->hasLayers()) {
+        KisPaintDeviceSP dev = KisClipboard::instance()->clipFromKritaLayers(image->colorSpace());
+        if (dev) clip = new KisPaintDevice(*dev);
+    }
+    if (!clip) {
+        clip = KisClipboard::instance()->clip(image->bounds(), true, -1, nullptr);
+    }
+    if (clip && clip->exactBounds().isEmpty()) {
+        clip = nullptr;
+    }
+    return clip;
+}
+
+/// Where a paste lands: over the selection if there is one, otherwise in
+/// the middle of the view (image pixels).
+QPointF pasteTarget(KisViewManager *view)
+{
+    KisSelectionSP selection = view->selection();
+    if (selection) {
+        const QRect rc = selection->selectedExactRect();
+        if (!rc.isEmpty()) return QRectF(rc).center();
+    }
+    KisCanvas2 *canvas = view->canvasBase();
+    const QPointF widgetCenter = QRectF(canvas->canvasWidget()->rect()).center();
+    return canvas->coordinatesConverter()->widgetToImage(widgetCenter);
+}
+
+void centerClipOn(KisPaintDeviceSP clip, const QPointF &target)
+{
+    const QPoint offset = (target - QRectF(clip->exactBounds()).center()).toPoint();
+    clip->setX(clip->x() + offset.x());
+    clip->setY(clip->y() + offset.y());
+}
+
+/**
+ * ImageStudio (Dk's choice, Dec 2026): Ctrl+V puts the pixels on the
+ * selected layer, over the selection (or in the middle of the view), with
+ * the Free Transform box to place them; Enter commits. Paste in Place keeps
+ * the copied position. Returns false when the selected layer can't take
+ * pixels (group, vector layer, locked), so the caller makes a new layer.
+ */
+bool pasteIntoActiveLayer(KisViewManager *view, bool inPlace)
+{
+    KisImageSP image = view->image();
+    KisPaintLayerSP layer = dynamic_cast<KisPaintLayer*>(view->activeNode().data());
+    if (!image || !layer || !layer->isEditable() || !view->activeDevice()) return false;
+
+    KisPaintDeviceSP clip = clipboardPixels(image);
+    if (!clip) return false;
+
+    KisImportCatcher::adaptClipToImageColorSpace(clip, image);
+
+    if (!inPlace) {
+        centerClipOn(clip, pasteTarget(view));
+    } else if (!clip->exactBounds().intersects(image->bounds())) {
+        centerClipOn(clip, QRectF(image->bounds()).center());
+    }
+
+    KisTool *tool = dynamic_cast<KisTool*>(KoToolManager::instance()->toolById(view->canvasBase(), "KisToolTransform"));
+    if (!tool) return false;
+
+    if (view->selection()) {
+        KUndo2Command *deselectCmd = new KisDeselectActiveSelectionCommand(view->selection(), image);
+        KisProcessingApplicator::runSingleCommandStroke(image, deselectCmd);
+    }
+
+    tool->newActivationWithExternalSource(clip);
+    return true;
+}
+
+}
+
+void KisPasteIntoSelectionActionFactory::run(KisViewManager *view)
+{
+    KisImageSP image = view->image();
+    if (!image) return;
+
+    KisSelectionSP selection = view->selection();
+    if (!selection || selection->selectedExactRect().isEmpty()) {
+        // Without a selection there is nothing to paste into
+        KisPasteActionFactory().run(KisPasteActionFactory::None, view);
+        return;
+    }
+
+    KisPaintDeviceSP clip = clipboardPixels(image);
+    if (!clip) return;
+    KisImportCatcher::adaptClipToImageColorSpace(clip, image);
+    centerClipOn(clip, QRectF(selection->selectedExactRect()).center());
+
+    KisPaintLayerSP newLayer = new KisPaintLayer(image.data(), image->nextLayerName(), OPACITY_OPAQUE_U8);
+    const QRect rc = clip->extent();
+    KisPainter::copyAreaOptimized(rc.topLeft(), clip, newLayer->paintDevice(), rc);
+
+    KisNodeSP aboveNode = view->activeLayer();
+    KisNodeSP parentNode = aboveNode ? aboveNode->parent() : image->root();
+
+    KisTransparencyMaskSP mask = new KisTransparencyMask(image, i18n("Layer Mask"));
+    mask->initSelection(selection, newLayer);
+
+    KisProcessingApplicator *ap = beginAction(view, kundo2_i18n("Paste Into"));
+    ap->applyCommand(new KisImageLayerAddCommand(image, newLayer, parentNode, aboveNode),
+                     KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
+    ap->applyCommand(new KisImageLayerAddCommand(image, mask, newLayer, KisNodeSP()),
+                     KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
+    ap->applyCommand(new KisDeselectActiveSelectionCommand(selection, image),
+                     KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
+    endAction(ap, KisOperationConfiguration(id()).toXML());
+}
+
 void KisPasteActionFactory::run(Flags flags, KisViewManager *view)
 {
     bool pasteAtCursorPosition = flags.testFlag(PasteAtCursor);
@@ -223,6 +343,11 @@ void KisPasteActionFactory::run(Flags flags, KisViewManager *view)
 
     // Paste shapes
     if (tryPasteShapes(flags, view)) {
+        return;
+    }
+
+    if (!flags.testFlag(ForceNewLayer) && !pasteAtCursorPosition &&
+        pasteIntoActiveLayer(view, flags.testFlag(PasteInPlace))) {
         return;
     }
 
