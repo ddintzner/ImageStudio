@@ -34,6 +34,10 @@ class QToolButton;
  * Bars that use the shared blend Mode and Opacity controls (Gradient,
  * Paint Bucket, shapes in Pixels mode) leave an empty modeSlot() where the
  * owner puts those controls while the bar is shown.
+ *
+ * The shape tools and the Pen have three groups the owner shows by the
+ * mode list: "shapeGroup" (Fill, Stroke, W/H), "pixelsGroup" (Mode,
+ * Opacity, Anti-alias) and "pathGroup" (Make: Selection, Mask, Shape).
  */
 class KRITAUI_EXPORT KisToolOptionsBar : public QWidget
 {
@@ -54,6 +58,8 @@ public:
 
     /// A button the owner fills in, such as the gradient or pattern picker
     QToolButton *button(const QString &key) const;
+    /// The widget of control @p key (a field, list, button or group), or nullptr
+    QWidget *control(const QString &key) const { return m_controls.value(key); }
 
     /// Shows a gradient or pattern on its picker button
     void setSwatch(const QString &key, const QImage &image);
@@ -99,6 +105,12 @@ private:
     void readout(const QString &key, const QString &caption, int width = 52);
     void swatch(const QString &key, const QString &toolTip, int width);
     void addModeSlot();
+    /// Puts what is added until endGroup() in one widget, shown and hidden
+    /// as a whole with setOptionVisible(@p key)
+    void beginGroup(const QString &key);
+    void endGroup();
+    /// Fill, Stroke, stroke width / type and W, link, H of the shape tools and the Pen
+    void shapeStyleControls();
     void commitCancel();
     void stretch();
 
@@ -123,6 +135,9 @@ private:
 
     QString m_barId;
     QHBoxLayout *m_layout {nullptr};
+    QHBoxLayout *m_outerLayout {nullptr};     ///< while a group is being built
+    QWidget *m_group {nullptr};
+    QString m_groupKey;
     QWidget *m_modeSlot {nullptr};
     QHash<QString, QPointer<QWidget>> m_controls;
     QHash<QString, QButtonGroup *> m_groups;

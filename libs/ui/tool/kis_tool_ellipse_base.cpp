@@ -34,6 +34,10 @@ void KisToolEllipseBase::paintRectangle(QPainter &gc, const QRectF &imageRect)
         paintSelectionAnts(&gc, path);
         return;
     }
+    if (usesDrawModes()) {
+        paintToolOutline(&gc, path);
+        return;
+    }
 
     path.addPath(drawX(pixelToView(m_dragStart)));
     path.addPath(drawX(pixelToView(m_dragCenter)));

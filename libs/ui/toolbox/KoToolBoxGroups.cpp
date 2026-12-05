@@ -67,7 +67,8 @@ const QString SHAPE_SEL = QStringLiteral("InteractionTool");
 const QString DIRECT_SEL = QStringLiteral("PathTool");
 const QString RECT = QStringLiteral("KritaShape/KisToolRectangle");
 const QString ELLIPSE = QStringLiteral("KritaShape/KisToolEllipse");
-const QString POLYGON = QStringLiteral("KisToolPolygon");
+const QString POLYGON = QStringLiteral("ImageStudioPolygonTool");
+const QString CUSTOM_SHAPE = QStringLiteral("ImageStudioCustomShapeTool");
 const QString LINE = QStringLiteral("KritaShape/KisToolLine");
 const QString POLYLINE = QStringLiteral("KisToolPolyline");
 const QString ASSISTANT = QStringLiteral("KisAssistantTool");
@@ -86,7 +87,8 @@ const QChar TOOL_SEP(',');
 // Stamp. 6: Free Transform leaves the Move group. 7: Blur, Sharpen, Smudge,
 // Dodge, Burn and Sponge; Rotate View under the Hand. 8: Pencil, Color
 // Replacement, Mixer Brush, History Brush and Magic Eraser (merged with 7).
-const int LAYOUT_VERSION = 8;
+// 9: the classic Polygon and the Custom Shape tool in the shape tools.
+const int LAYOUT_VERSION = 9;
 }
 
 const QList<Family> &families()
@@ -113,7 +115,7 @@ const QList<Family> &families()
         {"pen",        i18n("Pen Tools"),              'P', {PEN, FREEFORM_PEN, CALLIGRAPHY}},
         {"type",       i18n("Type Tools"),             'T', {TEXT}},
         {"pathselect", i18n("Path Selection Tools"),   'A', {SHAPE_SEL, DIRECT_SEL}},
-        {"shape",      i18n("Shape Tools"),            'U', {RECT, ELLIPSE, POLYGON, LINE, POLYLINE}},
+        {"shape",      i18n("Shape Tools"),            'U', {RECT, ELLIPSE, POLYGON, LINE, CUSTOM_SHAPE, POLYLINE}},
         {"hand",       i18n("Hand Tool"),              'H', {HAND}},
         {"rotateview", i18n("Rotate View Tool"),       'R', {ROTATE_VIEW}},
         {"zoom",       i18n("Zoom Tool"),              'Z', {ZOOM}},
@@ -168,6 +170,7 @@ QString displayName(const QString &toolId)
         {ELLIPSE,       i18n("Ellipse Tool")},
         {POLYGON,       i18n("Polygon Tool")},
         {LINE,          i18n("Line Tool")},
+        {CUSTOM_SHAPE,  i18n("Custom Shape Tool")},
         {HAND,          i18n("Hand Tool")},
         {ZOOM,          i18n("Zoom Tool")},
         {ROTATE_VIEW,   i18n("Rotate View Tool")},
@@ -233,7 +236,7 @@ Layout defaultLayout()
         {{PEN, FREEFORM_PEN, CALLIGRAPHY, ADD_ANCHOR, DELETE_ANCHOR, CONVERT_POINT, KNIFE},
          {TEXT},
          {SHAPE_SEL, DIRECT_SEL},
-         {RECT, ELLIPSE, POLYGON, LINE, POLYLINE}},
+         {RECT, ELLIPSE, POLYGON, LINE, CUSTOM_SHAPE, POLYLINE}},
         // drawing aids kept from Krita
         {{ASSISTANT},
          {REFERENCE}},

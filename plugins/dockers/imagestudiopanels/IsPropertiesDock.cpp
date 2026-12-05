@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "IsTypeProperties.h"
+#include "IsShapeProperties.h"
+#include <KisShapeLayerUtils.h>
 #include <KisTypeLayerUtils.h>
 #include <kis_canvas_resource_provider.h>
 #include "IsPropertiesDock.h"
@@ -354,6 +356,8 @@ void IsPropertiesDock::rebuild()
     m_alignButtons.clear();
     m_type = nullptr;
     m_typeLayer = false;
+    m_shape = nullptr;
+    m_shapeLayer = false;
 
     if (m_bottom) {
         m_bottom->deleteLater();
@@ -385,6 +389,14 @@ void IsPropertiesDock::rebuild()
         m_typeLayer = KisTypeLayerUtils::isTypeLayer(m_node);
         if (m_typeLayer) {
             setHeader("type", i18n("Type Layer"));
+            v->addWidget(buildLayer(content));
+            break;
+        }
+        m_shapeLayer = KisShapeLayerUtils::isShapeLayer(m_node);
+        if (m_shapeLayer) {
+            // ImageStudio: like the classic editor's Live Shape Properties
+            setHeader("shape", KisShapeLayerUtils::isLiveShape(m_node) ? i18n("Live Shape Properties")
+                                                                       : i18n("Shape Properties"));
             v->addWidget(buildLayer(content));
             break;
         }
@@ -703,6 +715,16 @@ QWidget *IsPropertiesDock::buildLayer(QWidget *parent)
         v->addWidget(section(box, "paragraph", i18n("Paragraph"), m_type->paragraphBody()));
         v->addWidget(section(box, "texttoshape", i18n("Text to Shape"), m_type->textToShapeBody()));
         return box;
+    }
+
+    if (m_shapeLayer) {
+        // ImageStudio: a shape layer's appearance, corners and path operations
+        m_shape = new IsShapeProperties(view(), box);
+        v->addWidget(section(box, "shapeappearance", i18n("Appearance"), m_shape->appearanceBody()));
+        if (QWidget *corners = m_shape->cornersBody()) {
+            v->addWidget(section(box, "shapecorners", i18n("Corners"), corners));
+        }
+        v->addWidget(section(box, "shapepathops", i18n("Path Operations"), m_shape->pathOperationsBody()));
     }
 
     // Align and Distribute
@@ -1109,6 +1131,15 @@ void IsPropertiesDock::slotRefreshValues()
     }
     if (m_context == Layer && m_type) {
         m_type->refresh();
+    }
+    // a vector layer became (or stopped being) a shape layer
+    if (m_context == Layer && KisShapeLayerUtils::isShapeLayer(m_node) != m_shapeLayer) {
+        m_updating = false;
+        QTimer::singleShot(0, this, [this]() { rebuild(); });
+        return;
+    }
+    if (m_context == Layer && m_shape) {
+        m_shape->refresh();
     }
 
     if (m_context == Layer && m_w) {

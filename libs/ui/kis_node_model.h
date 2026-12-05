@@ -150,6 +150,11 @@ public:
         // text); the row draws a "T" in place of a thumbnail
         TypeLayerRole,
 
+        // ImageStudio: for a shape layer (vector layer of filled / stroked
+        // paths) its fill colour (QColor, invalid for no fill); not set for
+        // other layers. The row draws the colour with a shape badge.
+        ShapeLayerFillRole,
+
         /// This is to ensure that we can extend the data role in the future, since it's not possible to add a role after BeginThumbnailRole (due to "Hack")
         ReservedRole = Qt::UserRole + 99,
 

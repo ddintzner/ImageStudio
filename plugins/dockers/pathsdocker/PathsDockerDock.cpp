@@ -44,6 +44,8 @@
 #include <KisSelectionTags.h>
 #include <kis_action.h>
 #include <kis_action_manager.h>
+#include <kis_node_manager.h>
+#include <KisShapeLayerUtils.h>
 
 namespace {
 constexpr int ROW_HEIGHT = 56;
@@ -414,6 +416,21 @@ void PathsDockerDock::setCanvas(KoCanvasBase *canvas)
         m_decoration = dynamic_cast<PathsDecoration *>(deco.data());
     }
     setEnabled(bool(m_canvas));
+    for (const QMetaObject::Connection &c : qAsConst(m_canvasConnections)) disconnect(c);
+    m_canvasConnections.clear();
+    if (m_canvas && m_canvas->viewManager() && m_canvas->viewManager()->nodeManager()) {
+        // the shape path row follows the active layer and its edits
+        m_canvasConnections << connect(m_canvas->viewManager()->nodeManager(), &KisNodeManager::sigNodeActivated,
+                                       this, [this]() {
+            if (m_selectedRow >= currentPaths().size()) m_selectedRow = -1;
+            refreshRows();
+        });
+        if (KisImageSP image = m_canvas->image()) {
+            m_canvasConnections << connect(image.data(), &KisImage::sigImageModified, this, [this]() {
+                if (shapePathNode()) refreshRows();
+            });
+        }
+    }
     refreshRows();
     createPathActions();
 }
@@ -439,6 +456,18 @@ void PathsDockerDock::createPathActions()
     connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::targetPathShownChanged, this, [this]() { refreshRows(); });
 }
 
+KisNodeSP PathsDockerDock::shapePathNode() const
+{
+    KisNodeSP node = m_canvas && m_canvas->viewManager() ? m_canvas->viewManager()->activeNode() : KisNodeSP();
+    return KisShapeLayerUtils::isShapeLayer(node) ? node : KisNodeSP();
+}
+
+QString PathsDockerDock::shapePathName() const
+{
+    KisNodeSP node = shapePathNode();
+    return node ? i18nc("Paths panel row of a shape layer", "%1 Shape Path", node->name()) : QString();
+}
+
 void PathsDockerDock::unsetCanvas()
 {
     setCanvas(nullptr);
@@ -453,6 +482,15 @@ QList<KisImagePath> PathsDockerDock::currentPaths() const
 bool PathsDockerDock::selectedPath(KisImagePath *out) const
 {
     const QList<KisImagePath> paths = currentPaths();
+    if (m_selectedRow >= 0 && m_selectedRow == paths.size() && shapePathNode()) {
+        // the active shape layer's outline (its vector mask in the classic editor)
+        KisImagePath shapePath;
+        shapePath.name = shapePathName();
+        shapePath.path = KisShapeLayerUtils::outline(shapePathNode());
+        if (shapePath.path.isEmpty()) return false;
+        *out = shapePath;
+        return true;
+    }
     if (m_selectedRow < 0 || m_selectedRow >= paths.size() || paths[m_selectedRow].path.isEmpty()) return false;
     *out = paths[m_selectedRow];
     return true;
@@ -480,14 +518,26 @@ void PathsDockerDock::refreshRows()
         r.thumbnail = pathThumbnail(path.path, imageSize, devicePixelRatioF());
         rows << r;
     }
+    // ImageStudio: with a shape layer selected its outline is listed last,
+    // in italics, as "<layer> Shape Path" like the classic editor
+    const bool hasShapeRow = bool(shapePathNode());
+    if (hasShapeRow) {
+        PathRowsView::Row r;
+        r.name = shapePathName();
+        r.workPath = true;
+        r.thumbnail = pathThumbnail(KisShapeLayerUtils::outline(shapePathNode()), imageSize, devicePixelRatioF());
+        rows << r;
+    }
     if (m_selectedRow >= rows.size()) m_selectedRow = -1;
+    const bool shapeRowSelected = hasShapeRow && m_selectedRow == paths.size();
 
     m_view->rows = rows;
     m_view->selected = m_selectedRow;
     m_view->thumbBox = thumbnailBox(imageSize);
     if (m_canvas && m_canvas->image()) {
+        // the shape path is edited through its layer, so the Pen doesn't target it
         KisImagePathsNotifier::instance()->setActivePath(m_canvas->image().data(),
-            m_selectedRow >= 0 ? paths[m_selectedRow].name : QString());
+            m_selectedRow >= 0 && !shapeRowSelected ? paths[m_selectedRow].name : QString());
     }
     m_view->updateGeometry();
     m_view->update();
@@ -499,11 +549,11 @@ void PathsDockerDock::refreshRows()
     m_bnLoad->setEnabled(hasPath);
     m_bnFromSelection->setEnabled(hasSelection);
     m_bnNew->setEnabled(bool(m_canvas));
-    m_bnDelete->setEnabled(hasPath);
+    m_bnDelete->setEnabled(hasPath && !shapeRowSelected);
 
     if (m_decoration) {
         const bool targetShown = KisImagePathsNotifier::instance()->targetPathShown();
-        const QPainterPath shown = hasPath && targetShown ? paths[m_selectedRow].path : QPainterPath();
+        const QPainterPath shown = hasPath && targetShown && !shapeRowSelected ? paths[m_selectedRow].path : QPainterPath();
         if (shown != m_decoration->path) {
             m_decoration->path = shown;
             m_canvas->updateCanvasDecorations();
@@ -532,6 +582,17 @@ void PathsDockerDock::selectRow(int row)
 void PathsDockerDock::rowDoubleClicked(int row)
 {
     const QList<KisImagePath> paths = currentPaths();
+    if (row == paths.size() && shapePathNode()) {
+        // Save Path: the shape's outline becomes a saved path
+        QList<KisImagePath> copy = paths;
+        KisImagePath saved;
+        saved.name = KisImagePaths::nextPathName(paths);
+        saved.path = KisShapeLayerUtils::outline(shapePathNode());
+        copy << saved;
+        m_selectedRow = copy.size() - 1;
+        setPaths(copy, kundo2_i18n("Save Path"));
+        return;
+    }
     if (row < 0 || row >= paths.size()) return;
     if (paths[row].isWorkPath) savePath(row);
     else renamePath(row);

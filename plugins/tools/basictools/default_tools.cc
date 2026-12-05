@@ -31,6 +31,7 @@
 #include "kis_tool_pan.h"
 #include "kis_tool_rotate_view.h"
 #include "KisToolMagicEraser.h"
+#include "kis_tool_ps_shapes.h"
 
 K_PLUGIN_FACTORY_WITH_JSON(DefaultToolsFactory, "kritadefaulttools.json", registerPlugin<DefaultTools>();)
 
@@ -60,6 +61,8 @@ DefaultTools::DefaultTools(QObject *parent, const QVariantList &)
     KoToolRegistry::instance()->add(new KisToolLineFactory());
     KoToolRegistry::instance()->add(new KisToolEllipseFactory());
     KoToolRegistry::instance()->add(new KisToolRectangleFactory());
+    KoToolRegistry::instance()->add(new ImageStudioPolygonToolFactory());
+    KoToolRegistry::instance()->add(new ImageStudioCustomShapeToolFactory());
     KoToolRegistry::instance()->add(new KisToolMeasureFactory());
     KoToolRegistry::instance()->add(new KisToolPathFactory());
     KoToolRegistry::instance()->add(new KisToolMoveFactory());

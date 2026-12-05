@@ -30,8 +30,10 @@
 #include "tool/KisPaintSymmetry.h"
 #include "kis_signal_auto_connection.h"
 #include "kis_signal_compressor.h"
+#include "KisShapeLayerUtils.h"
 
 class QMenu;
+class QTimer;
 class QAction;
 class QToolButton;
 class QString;
@@ -240,6 +242,12 @@ private Q_SLOTS:
     void applyRetouchSettings(const QString &toolId);
     void applyRetouchResources(const QString &toolId);
     void applyCropPreset(KisToolOptionsBar *bar, QObject *tool);
+    /// ImageStudio shape layers: Fill / Stroke / Stroke Options / Custom
+    /// Shape pop-ups, the bar's values and its connections
+    void setupShapeBarPopups(KisToolOptionsBar *bar);
+    void syncShapeBar(KisToolOptionsBar *bar);
+    void connectShapeBar(const QString &toolId, KisToolOptionsBar *bar, QPointer<QObject> tool);
+    KisShapeLayerUtils::Style currentShapeStyle() const;
     void setPresetOption(const QString &property, bool on);
     void setSmoothingPercent(qreal percent);
 
@@ -330,6 +338,8 @@ private:
     KisToolOptionsBar*  m_obActiveToolBar {0};
     QList<QPointer<QWidget>> m_obHiddenForToolBar;
     QList<QMetaObject::Connection> m_obToolBarConnections;
+    QTimer *m_obShapeRefresh {nullptr};
+    QPointer<KisToolOptionsBar> m_obShapeBar;
     QWidget*            m_obModeAnchor {0};
     QWidget*            m_obOpacityAnchor {0};
     QLabel*             m_obModeLabel {0};

@@ -127,6 +127,11 @@
 #include "widgets/kis_selection_options.h"
 #include "tool/kis_tool_rectangle_base.h"
 #include <KoToolBase.h>
+#include "KisShapeLayerUtils.h"
+#include "widgets/KisShapeStylePopups.h"
+#include "kis_node_manager.h"
+#include <QApplication>
+#include <QTimer>
 
 
 namespace {
@@ -2897,7 +2902,9 @@ QString barForTool(const QString &id)
         {"InteractionTool", "pathselect"}, {"PathTool", "pathselect"},
         {"KritaShape/KisToolRectangle", "rectangle"},
         {"KritaShape/KisToolEllipse", "ellipse"},
-        {"KisToolPolygon", "polygon"},
+        {"ImageStudioPolygonTool", "polygon"},
+        {"ImageStudioCustomShapeTool", "custom"},
+        {"KisToolPolygon", "extra"},
         {"KritaShape/KisToolLine", "line"},
         {"PanTool", "hand"},
         {"ZoomTool", "zoom"},
@@ -2907,6 +2914,25 @@ QString barForTool(const QString &id)
         {"KarbonCalligraphyTool", "extra"}, {"KisToolPolyline", "extra"},
     };
     return table.value(id);
+}
+
+/// the shape tools' bars (Shape / Path / Pixels list, Fill, Stroke, W/H)
+bool isShapeBar(const QString &barId)
+{
+    return barId == "rectangle" || barId == "ellipse" || barId == "polygon" || barId == "line" || barId == "custom";
+}
+
+/// the custom shape as the picker button's picture
+QImage customShapeSwatch(const QString &id, const QSize &size)
+{
+    QImage img(size, QImage::Format_ARGB32_Premultiplied);
+    img.fill(QColor(0x3a, 0x3a, 0x3a));
+    QPainter p(&img);
+    const int side = qMin(size.width(), size.height()) - 2;
+    const QPixmap pm = KisShapeLayerUtils::customShapeIcon(id).pixmap(side, side);
+    p.drawPixmap((size.width() - side) / 2, (size.height() - side) / 2, pm);
+    p.end();
+    return img;
 }
 
 /// bars that follow the painting bar's tool preset, brush tip and Brush Settings
@@ -3048,8 +3074,7 @@ KisToolOptionsBar *KisPaintopBox::toolOptionsBar(const QString &barId)
 
     // what is not built yet stays greyed, in every bar that shows it
     for (const QString &key : {"protectTones", "vibrance", "transparency", "deleteCropped", "contentAware",
-                               "straighten", "measurementScale", "makeMask", "makeShape", "pathOperations",
-                               "pathAlignment", "pathArrangement", "pathSettings", "alignEdges", "scrollAll",
+                               "straighten", "measurementScale", "makeMask", "pathSettings", "alignEdges", "scrollAll",
                                "resizeWindows", "zoomAll", "scrubby", "rotateAll", "pressureWidth",
                                "constrainDragging", "selectFrom", "cropSettings"}) {
         if (bar->hasOption(key)) bar->setOptionEnabled(key, false);
@@ -3069,22 +3094,27 @@ KisToolOptionsBar *KisPaintopBox::toolOptionsBar(const QString &barId)
         for (int i = 2; i < 6; ++i) bar->setItemEnabled("overlay", i, false);
         bar->setItemEnabled("overlayShow", 1, false);
     }
-    if (barId == "pen") {
-        // Shape mode makes a vector layer, so it works for the Pen
-        bar->setItemEnabled("toolMode", 0, true);
+    if (barId == "pen" || barId == "freeformpen" || barId == "pathselect" || isShapeBar(barId)) {
+        setupShapeBarPopups(bar);
     }
     if (barId == "freeformpen") {
-        for (const QString &key : {"toolMode", "makeSelection", "magnetic"}) bar->setOptionEnabled(key, false);
+        for (const QString &key : {"toolMode", "makeSelection", "magnetic", "makeShape"}) bar->setOptionEnabled(key, false);
+        bar->setOptionVisible("shapeGroup", false);
+        for (const QString &key : {"pathOperations", "pathAlignment", "pathArrangement"}) bar->setOptionEnabled(key, false);
     }
-    if (barId == "rectangle" || barId == "ellipse" || barId == "polygon" || barId == "line") {
-        bar->setItemEnabled("toolMode", 1, false);
+    if (barId == "pathselect") {
+        // the path selection tools don't edit shape components yet
+        for (const QString &key : {"pathOperations", "pathAlignment", "pathArrangement"}) bar->setOptionEnabled(key, false);
+    }
+    if (isShapeBar(barId)) {
+        // still to come: anti-alias choice, fixed / proportional sizes,
+        // From Center as a setting (Alt works), arrowheads
         bar->setOptionEnabled("antiAlias", false);
-        bar->setOptionEnabled("sides", false);
         if (bar->hasOption("constraint")) {
             bar->setItemEnabled("constraint", 2, false);
             bar->setItemEnabled("constraint", 3, false);
         }
-        for (const QString &key : {"fromCenter", "arrowStart", "arrowEnd", "smoothCorners", "starShape"}) {
+        for (const QString &key : {"fromCenter", "arrowStart", "arrowEnd"}) {
             if (bar->hasOption(key)) bar->setOptionEnabled(key, false);
         }
     }
@@ -3145,6 +3175,8 @@ void KisPaintopBox::leaveToolOptionsBar()
     m_obToolBarConnections.clear();
 
     takeBackModeControls();
+    if (m_obShapeRefresh) m_obShapeRefresh->stop();
+    m_obShapeBar = nullptr;
     m_obActiveToolBar->hide();
     const bool magnetic = m_obActiveToolBar->barId() == "magnetic";
     m_obActiveToolBar = nullptr;
@@ -3380,7 +3412,12 @@ void KisPaintopBox::connectToolOptionsBar(const QString &toolId, KisToolOptionsB
         return;
     }
 
-    if (barId == "eyedropper" || barId == "gradient" || barId == "fill" || barId == "pen") {
+    if (barId == "pen" || isShapeBar(barId)) {
+        connectShapeBar(toolId, bar, tool);
+        return;
+    }
+
+    if (barId == "eyedropper" || barId == "gradient" || barId == "fill") {
         // these tools answer barOption / setBarOption themselves
         for (const QString &key : {"sampleSize", "sample", "shape", "reverse", "dither", "source", "tolerance",
                                    "antiAlias", "contiguous", "allLayers", "toolMode", "autoAddDelete"}) {
@@ -3452,29 +3489,6 @@ void KisPaintopBox::connectToolOptionsBar(const QString &toolId, KisToolOptionsB
                 image->rotateNode(node, qDegreesToRadians(angle), m_viewManager->selection());
                 if (tool) QMetaObject::invokeMethod(tool, "clearLine");
                 show(QPointF(), QPointF());
-            }
-        });
-        return;
-    }
-
-    if (barId == "rectangle" || barId == "ellipse" || barId == "polygon" || barId == "line") {
-        KConfigGroup cfg = barConfig();
-        if (barId == "rectangle") {
-            const int radius = cfg.readEntry("rectangleRadius", 0);
-            bar->setOption("radius", radius);
-            if (tool) QMetaObject::invokeMethod(tool, "roundCornersChanged", Q_ARG(int, radius), Q_ARG(int, radius));
-        }
-        if (barId == "line") bar->setOption("weight", m_resourceProvider->size());
-        on([this, tool, barId](const QString &key, const QVariant &value) {
-            if (key == "radius") {
-                barConfig().writeEntry("rectangleRadius", value.toInt());
-                if (tool) QMetaObject::invokeMethod(tool, "roundCornersChanged", Q_ARG(int, value.toInt()), Q_ARG(int, value.toInt()));
-            } else if (key == "weight") {
-                m_resourceProvider->setSize(value.toReal());
-            } else if (key == "constraint") {
-                const bool square = value.toInt() == 1;
-                if (tool) QMetaObject::invokeMethod(tool, "constraintsChanged", Q_ARG(bool, square), Q_ARG(bool, false),
-                                                    Q_ARG(bool, false), Q_ARG(float, 1.0f), Q_ARG(float, 0.0f), Q_ARG(float, 0.0f));
             }
         });
         return;
@@ -3638,4 +3652,250 @@ int KisPaintopBox::copyTextureToOtherTools()
         count++;
     }
     return count;
+}
+
+// ---------------------------------------------------------------------------
+// ImageStudio: the shape tools' and the Pen's Shape controls
+
+void KisPaintopBox::setupShapeBarPopups(KisToolOptionsBar *bar)
+{
+    using namespace KisShapeLayerUtils;
+    auto addPopup = [](QToolButton *b, QWidget *popup) {
+        QMenu *menu = b->menu();
+        QWidgetAction *wa = new QWidgetAction(menu);
+        popup->setParent(menu);
+        wa->setDefaultWidget(popup);
+        menu->addAction(wa);
+    };
+    if (QToolButton *b = bar->button("fill")) {
+        KisShapeFillPopup *popup = new KisShapeFillPopup(i18n("Color Picker (Fill Color)"));
+        addPopup(b, popup);
+        connect(b->menu(), &QMenu::aboutToShow, popup, [this, popup]() {
+            const Style s = currentShapeStyle();
+            popup->setCurrent(s.fillNone, s.fill);
+        });
+        connect(popup, &KisShapeFillPopup::picked, this, [this, bar, b](bool none, const QColor &c) {
+            Style s = currentShapeStyle();
+            s.fillNone = none;
+            s.fill = c;
+            applyToSelection(m_viewManager, s, FieldFill);
+            b->menu()->hide();
+            syncShapeBar(bar);
+        });
+    }
+    if (QToolButton *b = bar->button("stroke")) {
+        KisShapeFillPopup *popup = new KisShapeFillPopup(i18n("Color Picker (Stroke Color)"));
+        addPopup(b, popup);
+        connect(b->menu(), &QMenu::aboutToShow, popup, [this, popup]() {
+            const Style s = currentShapeStyle();
+            popup->setCurrent(s.strokeNone, s.stroke);
+        });
+        connect(popup, &KisShapeFillPopup::picked, this, [this, bar, b](bool none, const QColor &c) {
+            Style s = currentShapeStyle();
+            s.strokeNone = none;
+            s.stroke = c;
+            applyToSelection(m_viewManager, s, FieldStroke);
+            b->menu()->hide();
+            syncShapeBar(bar);
+        });
+    }
+    if (QToolButton *b = bar->button("strokeType")) {
+        KisShapeStrokePopup *popup = new KisShapeStrokePopup();
+        addPopup(b, popup);
+        connect(b->menu(), &QMenu::aboutToShow, popup, [this, popup]() {
+            const Style s = currentShapeStyle();
+            popup->setCurrent(s.strokeType, s.strokeAlign, s.cap, s.join, s.dash, s.gap);
+        });
+        connect(popup, &KisShapeStrokePopup::changed, this,
+                [this, bar](int type, int align, int cap, int join, qreal dash, qreal gap) {
+            Style s = currentShapeStyle();
+            s.strokeType = type;
+            s.strokeAlign = align;
+            s.cap = cap;
+            s.join = join;
+            s.dash = dash;
+            s.gap = gap;
+            applyToSelection(m_viewManager, s, FieldStrokeType | FieldStrokeOptions);
+            syncShapeBar(bar);
+        });
+    }
+    if (QToolButton *b = bar->button("customShape")) {
+        KisCustomShapePopup *popup = new KisCustomShapePopup();
+        addPopup(b, popup);
+        connect(b->menu(), &QMenu::aboutToShow, popup, [popup]() {
+            popup->rebuild();
+            popup->setCurrent(currentCustomShape());
+        });
+        connect(popup, &KisCustomShapePopup::picked, this, [bar, b](const QString &id) {
+            setCurrentCustomShape(id);
+            bar->setSwatch("customShape", customShapeSwatch(id, b->iconSize()));
+            b->menu()->hide();
+        });
+        bar->setSwatch("customShape", customShapeSwatch(currentCustomShape(), b->iconSize()));
+    }
+}
+
+KisShapeLayerUtils::Style KisPaintopBox::currentShapeStyle() const
+{
+    const KisNodeList layers = KisShapeLayerUtils::selectedShapeLayers(m_viewManager);
+    return layers.isEmpty() ? KisShapeLayerUtils::nextStyle(m_viewManager)
+                            : KisShapeLayerUtils::styleOf(layers.first());
+}
+
+void KisPaintopBox::syncShapeBar(KisToolOptionsBar *bar)
+{
+    using namespace KisShapeLayerUtils;
+    if (!bar || !bar->hasOption("shapeGroup")) return;
+    const Style s = currentShapeStyle();
+    if (QToolButton *b = bar->button("fill")) {
+        bar->setSwatch("fill", KisShapeFillPopup::swatchImage(s.fillNone, s.fill, b->iconSize()));
+    }
+    if (QToolButton *b = bar->button("stroke")) {
+        bar->setSwatch("stroke", KisShapeFillPopup::swatchImage(s.strokeNone, s.stroke, b->iconSize()));
+    }
+    if (QToolButton *b = bar->button("strokeType")) {
+        bar->setSwatch("strokeType", KisShapeStrokePopup::strokeTypeImage(s.strokeType, b->iconSize(),
+                                                                           b->palette().color(QPalette::ButtonText)));
+    }
+    // a field being typed in keeps its text
+    QWidget *focus = QApplication::focusWidget();
+    auto editing = [bar, focus](const QString &key) {
+        QWidget *w = bar->control(key);
+        return focus && w && (w == focus || w->isAncestorOf(focus));
+    };
+    if (!editing("strokeWidth")) bar->setOption("strokeWidth", s.strokeWidth);
+    const KisNodeList layers = selectedShapeLayers(m_viewManager);
+    QRectF r;
+    for (KisNodeSP node : layers) r |= bounds(node);
+    if (!editing("shapeW")) bar->setOption("shapeW", qRound(r.width()));
+    if (!editing("shapeH")) bar->setOption("shapeH", qRound(r.height()));
+    bar->setOptionEnabled("shapeW", !layers.isEmpty());
+    bar->setOptionEnabled("shapeH", !layers.isEmpty());
+    bar->setOptionEnabled("linkWH", !layers.isEmpty());
+    bar->setOption("pathOperation", pathOperation() + 1);
+    const bool canEditLayer = !layers.isEmpty();
+    bar->setOptionEnabled("pathAlignment", canEditLayer);
+    bar->setOptionEnabled("pathArrangement", canEditLayer);
+}
+
+void KisPaintopBox::connectShapeBar(const QString &toolId, KisToolOptionsBar *bar, QPointer<QObject> tool)
+{
+    using namespace KisShapeLayerUtils;
+    const QString barId = bar->barId();
+    const bool pen = barId == "pen";
+
+    auto showMode = [bar, pen](int mode) {
+        bar->setOptionVisible("shapeGroup", mode == ShapeMode);
+        bar->setOptionVisible("pathGroup", mode == PathMode);
+        if (!pen) bar->setOptionVisible("pixelsGroup", mode == PixelsMode);
+        bar->setOptionEnabled("pathOperations", mode != PixelsMode);
+    };
+    const int mode = pen ? toolBarOption(tool, "toolMode").toInt() : drawMode(toolId);
+    bar->setOption("toolMode", mode);
+    showMode(mode);
+    if (pen) {
+        const QVariant v = toolBarOption(tool, "autoAddDelete");
+        if (v.isValid()) bar->setOption("autoAddDelete", v);
+    }
+    bar->setOption("linkWH", KSharedConfig::openConfig()->group("ImageStudioShapeLayers").readEntry("linkWH", false));
+
+    // tool-specific fields
+    KConfigGroup cfg = barConfig();
+    if (barId == "rectangle") {
+        const int radius = cfg.readEntry("rectangleRadius", 0);
+        bar->setOption("radius", radius);
+        if (tool) QMetaObject::invokeMethod(tool, "roundCornersChanged", Q_ARG(int, radius), Q_ARG(int, radius));
+    }
+    if (barId == "line") bar->setOption("weight", m_resourceProvider->size());
+    if (barId == "polygon") {
+        for (const QString &key : {"sides", "starShape", "smoothCorners"}) {
+            const QVariant v = toolBarOption(tool, key);
+            if (v.isValid()) bar->setOption(key, v);
+        }
+    }
+
+    syncShapeBar(bar);
+    // follow the selected layers and edits made elsewhere (Properties, undo);
+    // leaveToolOptionsBar stops it
+    if (!m_obShapeRefresh) {
+        m_obShapeRefresh = new QTimer(this);
+        m_obShapeRefresh->setInterval(400);
+        connect(m_obShapeRefresh, &QTimer::timeout, this, [this]() {
+            if (m_obShapeBar && m_obShapeBar->isVisible()) syncShapeBar(m_obShapeBar);
+        });
+    }
+    m_obShapeBar = bar;
+    m_obShapeRefresh->start();
+
+    m_obToolBarConnections << connect(bar, &KisToolOptionsBar::optionChanged, this,
+        [this, bar, tool, toolId, pen, showMode](const QString &key, const QVariant &value) {
+        if (key == "toolMode") {
+            if (pen) setToolBarOption(tool, key, value);
+            else setDrawMode(toolId, value.toInt());
+            showMode(value.toInt());
+        } else if (key == "autoAddDelete") {
+            setToolBarOption(tool, key, value);
+        } else if (key == "strokeWidth") {
+            Style s = currentShapeStyle();
+            s.strokeWidth = value.toReal();
+            applyToSelection(m_viewManager, s, FieldStrokeWidth);
+        } else if (key == "shapeW" || key == "shapeH") {
+            const KisNodeList layers = selectedShapeLayers(m_viewManager);
+            QRectF r;
+            for (KisNodeSP node : layers) r |= bounds(node);
+            if (r.isEmpty()) return;
+            QSizeF size = r.size();
+            const qreal v = qMax<qreal>(1.0, value.toReal());
+            const bool link = bar->option("linkWH").toBool();
+            if (key == "shapeW") {
+                if (link) size.setHeight(size.height() * v / size.width());
+                size.setWidth(v);
+            } else {
+                if (link) size.setWidth(size.width() * v / size.height());
+                size.setHeight(v);
+            }
+            setBounds(m_viewManager, QRectF(r.topLeft(), size));
+        } else if (key == "linkWH") {
+            KSharedConfig::openConfig()->group("ImageStudioShapeLayers").writeEntry("linkWH", value.toBool());
+        } else if (key == "pathOperation") {
+            setPathOperation(value.toInt() - 1);
+        } else if (key == "alignTo") {
+            barConfig().writeEntry("shapeAlignTo", value.toInt());
+        } else if (key == "radius") {
+            barConfig().writeEntry("rectangleRadius", value.toInt());
+            if (tool) QMetaObject::invokeMethod(tool, "roundCornersChanged", Q_ARG(int, value.toInt()), Q_ARG(int, value.toInt()));
+        } else if (key == "weight") {
+            m_resourceProvider->setSize(value.toReal());
+        } else if (key == "constraint") {
+            const bool square = value.toInt() == 1;
+            if (tool) QMetaObject::invokeMethod(tool, "constraintsChanged", Q_ARG(bool, square), Q_ARG(bool, false),
+                                                Q_ARG(bool, false), Q_ARG(float, 1.0f), Q_ARG(float, 0.0f), Q_ARG(float, 0.0f));
+        } else if (key == "sides" || key == "starShape" || key == "smoothCorners") {
+            setToolBarOption(tool, key, value);
+        }
+    });
+
+    m_obToolBarConnections << connect(bar, &KisToolOptionsBar::actionTriggered, this, [this, bar](const QString &key) {
+        auto trigger = [this](const char *name) {
+            if (QAction *a = m_viewManager->actionManager()->actionByName(QString::fromLatin1(name))) a->trigger();
+        };
+        static const QStringList align = {"alignLeft", "alignHCenter", "alignRight", "alignTop", "alignVCenter",
+                                          "alignBottom", "distributeWidth", "distributeHeight"};
+        static const QStringList arrange = {"toFront", "forward", "backward", "toBack"};
+        if (key == "fill" || key == "stroke" || key == "strokeType" || key == "customShape") {
+            if (QToolButton *b = bar->button(key)) b->showMenu();
+        } else if (key == "makeSelection") {
+            trigger("is_path_to_selection");
+        } else if (key == "makeShape") {
+            if (!makeShapeFromActivePath(m_viewManager)) {
+                m_viewManager->showFloatingMessage(i18n("Draw or select a path first"), QIcon());
+            }
+        } else if (key == "mergeComponents") {
+            mergeComponents(m_viewManager);
+        } else if (align.contains(key)) {
+            alignShapeLayers(m_viewManager, align.indexOf(key), bar->option("alignTo").toInt() == 1);
+        } else if (arrange.contains(key)) {
+            arrangeShapes(m_viewManager, arrange.indexOf(key));
+        }
+    });
 }

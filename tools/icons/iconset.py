@@ -1293,6 +1293,35 @@ def _():
     return ('<path fill="C" d="M15 15C12.5 9 8 4.5 4 5.2 1.8 5.8 2.5 10.5 4.2 13.5c1.1 2 3.1 3 5.3 3.2-2.7.9-4.7 3-4.7 5.6 0 3.1 2.8 4.8 5.1 4.1 2.6-.7 4.1-4.3 5.1-8.2Z'
             'M17 15c2.5-6 7-10.5 11-9.8 2.2.6 1.5 5.3-.2 8.3-1.1 2-3.1 3-5.3 3.2 2.7.9 4.7 3 4.7 5.6 0 3.1-2.8 4.8-5.1 4.1-2.6-.7-4.1-4.3-5.1-8.2Z"/>')
 
+@icon("optionsbar_link", "Link Width and Height")
+def _():
+    # two chain links on a diagonal
+    return ('<path fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round" '
+            'd="M13.5 18.5 18.5 13.5M12 15l-3.5 3.5a4.2 4.2 0 0 0 6 6L18 21M20 17l3.5-3.5a4.2 4.2 0 0 0-6-6L14 11"/>')
+
+
+@icon("shape_path_op_combine", "Combine Shapes")
+def _():
+    return '<path fill="C" d="M4 4h15v15H4Z"/><path fill="C" d="M13 13h15v15H13Z"/>'
+
+
+@icon("shape_path_op_subtract", "Subtract Front Shape")
+def _():
+    return ('<path fill="C" fill-rule="evenodd" d="M4 4h15v9h-6v6H4Z"/>'
+            '<path fill="none" stroke="C" stroke-width="1.6" d="M13.8 13.8h13.4v13.4H13.8Z"/>')
+
+
+@icon("shape_path_op_intersect", "Intersect Shape Areas")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="1.6" d="M4.8 4.8h13.4v13.4H4.8ZM13.8 13.8h13.4v13.4H13.8Z"/>'
+            '<path fill="C" d="M13 13h6v6h-6Z"/>')
+
+
+@icon("shape_path_op_exclude", "Exclude Overlapping Shapes")
+def _():
+    return '<path fill="C" fill-rule="evenodd" d="M4 4h15v9h-6v6H4ZM19 13h9v15H13v-9h6Z"/>'
+
+
 # --------------------------------------------------------------------------
 
 def render(body, color):

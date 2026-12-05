@@ -21,6 +21,7 @@ set(kritadefaulttools_static_SRCS
     kis_tool_pan.cpp
     kis_tool_rotate_view.cpp
     KisToolMagicEraser.cpp
+    kis_tool_ps_shapes.cc
 )
 
 ki18n_wrap_ui(kritadefaulttools_static_SRCS wdgcolorsampler.ui wdgmovetool.ui wdgmultihandtool.ui)

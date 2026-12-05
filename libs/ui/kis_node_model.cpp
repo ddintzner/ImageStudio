@@ -6,6 +6,7 @@
  */
 #include "kis_node_model.h"
 #include "KisTypeLayerUtils.h"
+#include "KisShapeLayerUtils.h"
 
 #include <iostream>
 
@@ -701,6 +702,9 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
     }
     case TypeLayerRole:
         return KisTypeLayerUtils::isTypeLayer(node);
+    case ShapeLayerFillRole:
+        if (!KisShapeLayerUtils::isShapeLayer(node)) return QVariant();
+        return QVariant::fromValue(KisShapeLayerUtils::thumbnailColor(node));
     case InlineMaskActiveRole: {
         if (adjustmentWithOwnMask(node)) {
             // which of the two the row frames (and Properties shows)

@@ -63,7 +63,17 @@ void KisToolPath::requestStrokeEnd()
 
 void KisToolPath::requestStrokeCancellation()
 {
-    localTool()->cancelPath();
+    // ImageStudio: Esc ends the path and keeps it (an open path still makes
+    // a shape layer or a work path), like the classic editor
+    localTool()->endPathWithoutLastPoint();
+}
+
+void KisToolPath::deactivate()
+{
+    if (localTool()->pathStarted()) {
+        localTool()->endPathWithoutLastPoint();
+    }
+    DelegatedPathTool::deactivate();
 }
 
 KisPopupWidgetInterface* KisToolPath::popupWidget()
@@ -132,8 +142,14 @@ void KisToolPath::beginPrimaryAction(KoPointerEvent* event)
             }
         }
     }
-    // a path belongs to the document, so it can be drawn over any layer
-    if (m_toolMode != PathMode && !nodeEditable()) return;
+    // ImageStudio: Ctrl+click away ends the path and keeps it, open or
+    // closed, like the classic editor
+    if (localTool()->pathStarted() && (event->modifiers() & Qt::ControlModifier)) {
+        localTool()->endPathWithoutLastPoint();
+        return;
+    }
+    // a path belongs to the document and Shape mode makes a new layer, so
+    // either can be drawn over any layer
     DelegatedPathTool::mousePressEvent(event);
 }
 
@@ -234,6 +250,11 @@ void __KisToolPathLocalTool::paintPath(KoPathShape &pathShape, QPainter &painter
 
 void __KisToolPathLocalTool::addPathShape(KoPathShape* pathShape)
 {
+    // a single click is no path yet
+    if (!pathShape || pathShape->pointCount() < 2) {
+        delete pathShape;
+        return;
+    }
     if (m_parentTool->toolMode() == KisToolPath::PathMode) {
         m_parentTool->addToImagePaths(pathShape);
         return;
