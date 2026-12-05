@@ -26,6 +26,7 @@ namespace
 const QString Tip8Bit = "11111111-2222-3333-4444-555555555555";
 const QString Tip16Bit = "66666666-7777-8888-9999-000000000000";
 const QString PatternId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+const QString MissingTip = "ffffffff-0000-0000-0000-000000000000";
 
 KisAbrFile::Contents readTestFile()
 {
@@ -91,6 +92,40 @@ KisBrushSettingsModel::TipLookup testTipLookup()
     const KisAbrPresetTranslator::TipResolver tips = testTips();
     return [tips](const QString &md5sum, const QString &filename) {
         return tips(KisBrushSettingsModel::resourceId(md5sum, filename));
+    };
+}
+
+/// tips by the file's own UUIDs only, the way KisAbrBrushCollection finds them
+KisAbrPresetTranslator::TipResolver fileTips()
+{
+    const KisAbrFile::Contents contents = readTestFile();
+    return [contents](const QString &id) {
+        KisAbrPresetTranslator::TipInfo info;
+        for (int i = 0; i < contents.samples.size(); i++) {
+            if (contents.samples[i].id == id) {
+                info.valid = true;
+                info.filename = QString("abr_dynamics_test_%1").arg(i + 1);
+                info.md5sum = "0123";
+                info.image = contents.samples[i].image;
+                info.size = info.image.size();
+            }
+        }
+        return info;
+    };
+}
+
+KisAbrPresetTranslator::PatternResolver filePatterns()
+{
+    return [](const QString &id, const QString &name) {
+        KisAbrPresetTranslator::PatternInfo info;
+        if (id == PatternId) {
+            info.valid = true;
+            info.name = name;
+            info.filename = "abr_dynamics_test_" + PatternId + ".pat";
+            info.md5sum = "4567";
+            info.data = "pattern";
+        }
+        return info;
     };
 }
 
@@ -503,7 +538,8 @@ void KisAbrPresetTranslatorTest::testModelFromProperties()
         QCOMPARE(m.value("purity").toInt(), -20);
 
         QVERIFY(m.value("useTexture").toBool());
-        QCOMPARE(m.value("textureBlendMode").toString(), QString("linearHeight"));
+        // the test file uses the old "linearHeight" spelling: it comes back as Photoshop's key
+        QCOMPARE(m.value("textureBlendMode").toString(), QString("lHgt"));
         QCOMPARE(qRound(m.value("textureScale").toDouble()), 50);
         QCOMPARE(qRound(m.value("textureDepth").toDouble()), 70);
         QCOMPARE(qRound(m.value("minimumDepth").toDouble()), 20);
@@ -549,6 +585,93 @@ void KisAbrPresetTranslatorTest::testDefaultModel()
     for (int s = KisBrushSettingsModel::ShapeDynamics; s < KisBrushSettingsModel::SectionCount; s++) {
         QVERIFY(!KisBrushSettingsModel::isSectionEnabled(model, KisBrushSettingsModel::Section(s)));
     }
+}
+
+void KisAbrPresetTranslatorTest::testImportWithFileIds()
+{
+    // KisAbrBrushCollection only knows the UUIDs used inside the file. The
+    // saved model switches to resourceId()s, but the translation must still
+    // find every tip and pattern (it used to turn them all into round tips).
+    const QVariantList presets = readPresets();
+    QVERIFY(!presets.isEmpty());
+    int sampled = 0;
+    int textured = 0;
+
+    for (int i = 0; i < presets.size(); i++) {
+        const QVariantMap preset = presets[i].toMap();
+        if (preset.value("Brsh").toMap().value("sampledData").toString() == MissingTip) {
+            continue;   // testMissingTip() covers this one
+        }
+        const KisAbrPresetTranslator::Result r = KisBrushSettingsModel::toProperties(preset, fileTips(), filePatterns());
+        QVERIFY(r.valid);
+        Q_FOREACH (const QString &note, r.notes) {
+            QVERIFY2(!note.contains("missing from the file"), qPrintable(note));
+            QVERIFY2(!note.contains("is not in the file"), qPrintable(note));
+        }
+        if (preset.value("Brsh").toMap().value("_class").toString() == "sampledBrush") {
+            sampled++;
+            QVERIFY(r.properties.value("brush_definition").contains("abr_dynamics_test_"));
+        }
+        if (preset.value("useTexture").toBool()) {
+            textured++;
+            QCOMPARE(r.properties.value("Texture/Pattern/Enabled"), QString("true"));
+        }
+
+        // the saved model refers to the imported resources
+        bool ok = false;
+        const QVariantMap model = KisBrushSettingsModel::fromJson(r.properties.value(KisBrushSettingsModel::ModelProperty).toUtf8(), &ok);
+        QVERIFY(ok);
+        const QString tipId = model.value("Brsh").toMap().value("sampledData").toString();
+        QVERIFY(tipId.isEmpty() || KisBrushSettingsModel::parseResourceId(tipId, nullptr, nullptr));
+    }
+    QVERIFY(sampled > 0);
+    QVERIFY(textured > 0);
+}
+
+void KisAbrPresetTranslatorTest::testPhotoshopBlendModeKeys()
+{
+    using T = KisAbrPresetTranslator;
+
+    // the keys Photoshop writes, and the spellings older presets used
+    QCOMPARE(T::textureModeForBlendMode("hght"), 14);
+    QCOMPARE(T::textureModeForBlendMode("Hght"), 14);
+    QCOMPARE(T::textureModeForBlendMode("lHgt"), 15);
+    QCOMPARE(T::textureModeForBlendMode("linearHeight"), 15);
+    QCOMPARE(T::textureModeForBlendMode("hMix"), 10);
+    QCOMPARE(T::textureModeForBlendMode("lbrn"), 9);
+
+    bool supported = false;
+    QCOMPARE(T::dualBrushOpForBlendMode("lHgt", &supported), QString("multiply"));
+    QVERIFY(supported);
+    QCOMPARE(T::dualBrushOpForBlendMode("hght", &supported), QString("multiply"));
+    QVERIFY(supported);
+    QCOMPARE(T::dualBrushOpForBlendMode("hMix", &supported), QString("hard_mix_photoshop"));
+    QCOMPARE(T::dualBrushOpForBlendMode("hardMix", &supported), QString("hard_mix_photoshop"));
+    QCOMPARE(T::dualBrushOpForBlendMode("lbrn", &supported), QString("linear_burn"));
+    QVERIFY(supported);
+
+    QCOMPARE(T::compositeOpForBlendMode("lbrn"), QString("linear_burn"));
+
+    Q_FOREACH (const QString &mode, T::textureBlendModes()) {
+        QCOMPARE(T::canonicalBlendMode(mode), mode);
+        T::textureModeForBlendMode(mode, &supported);
+        QVERIFY2(supported, qPrintable(mode));
+    }
+    Q_FOREACH (const QString &mode, T::dualBrushBlendModes()) {
+        QCOMPARE(T::canonicalBlendMode(mode), mode);
+        T::dualBrushOpForBlendMode(mode, &supported);
+        QVERIFY2(supported, qPrintable(mode));
+    }
+
+    // a model saved with an old spelling opens with Photoshop's key
+    QVariantMap old = KisBrushSettingsModel::defaultModel();
+    old["textureBlendMode"] = "linearHeight";
+    QVariantMap dual = old.value("dualBrush").toMap();
+    dual["BlnM"] = "hardMix";
+    old["dualBrush"] = dual;
+    const QVariantMap model = KisBrushSettingsModel::withDefaults(old);
+    QCOMPARE(model.value("textureBlendMode").toString(), QString("lHgt"));
+    QCOMPARE(model.value("dualBrush").toMap().value("BlnM").toString(), QString("hMix"));
 }
 
 SIMPLE_TEST_MAIN(KisAbrPresetTranslatorTest)

@@ -10,6 +10,8 @@
 #include <QContextMenuEvent>
 #include <QDrag>
 #include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QSizeGrip>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMimeData>
@@ -661,4 +663,133 @@ void BrushesPanel::setSearchVisible(bool visible)
 void BrushesPanel::setRecentVisible(bool visible)
 {
     m_recent->setVisible(visible);
+}
+
+// ---- BrushPresetPicker ------------------------------------------------------------------
+
+BrushPresetPicker::BrushPresetPicker(QWidget *parent)
+    : QWidget(parent)
+{
+    setFont(panelFont(font()));
+    const QColor iconColor = palette().color(QPalette::WindowText);
+
+    QVBoxLayout *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    // the tip, Size and Hardness, and the gear and New Brush at the right
+    QHBoxLayout *top = new QHBoxLayout();
+    top->setContentsMargins(8, 8, 6, 4);
+    top->setSpacing(10);
+    m_angle = new BrushTipAngleWidget(this);
+    m_angle->setFixedSize(70, 70);
+    m_angle->setToolTip(i18n("Drag the arrow to turn the tip, drag the dots to flatten it"));
+    top->addWidget(m_angle, 0, Qt::AlignTop);
+
+    QVBoxLayout *fields = new QVBoxLayout();
+    fields->setSpacing(6);
+    m_size = new BrushSettingsSlider(i18n("Size:"), 1, 5000, i18n(" px"), this);
+    m_size->setExponential(true);
+    m_hardness = new BrushSettingsSlider(i18n("Hardness:"), 0, 100, i18n("%"), this);
+    fields->addWidget(m_size);
+    fields->addWidget(m_hardness);
+    QWidget *fieldBox = new QWidget(this);
+    fieldBox->setLayout(fields);
+    fields->setContentsMargins(0, 0, 0, 0);
+    fieldBox->setFixedWidth(170);
+    top->addWidget(fieldBox, 0, Qt::AlignTop);
+    top->addStretch(1);
+
+    QVBoxLayout *buttons = new QVBoxLayout();
+    buttons->setSpacing(12);
+    m_menuButton = barButton(BrushPanelIcons::Gear, i18n("Brush picker menu"), this);
+    m_menuButton->setPopupMode(QToolButton::InstantPopup);
+    m_menuButton->setStyleSheet("QToolButton::menu-indicator { image: none; }");
+    QToolButton *newBrush = barButton(BrushPanelIcons::NewItem, i18n("Create a new preset from this brush"), this);
+    buttons->addWidget(m_menuButton);
+    buttons->addWidget(newBrush);
+    buttons->addStretch(1);
+    top->addLayout(buttons);
+    layout->addLayout(top);
+
+    // search
+    m_searchRow = new QWidget(this);
+    QHBoxLayout *search = new QHBoxLayout(m_searchRow);
+    search->setContentsMargins(8, 2, 8, 5);
+    search->setSpacing(5);
+    QLabel *magnifier = new QLabel(m_searchRow);
+    magnifier->setPixmap(BrushPanelIcons::icon(BrushPanelIcons::Search, iconColor, 12).pixmap(12, 12));
+    m_search = new QLineEdit(m_searchRow);
+    m_search->setPlaceholderText(i18n("Search Brushes"));
+    m_search->setClearButtonEnabled(true);
+    m_search->setFixedHeight(17);
+    m_search->setMaximumWidth(203);
+    search->addWidget(magnifier);
+    search->addWidget(m_search, 1);
+    search->addStretch(0);
+    layout->addWidget(m_searchRow);
+
+    m_recent = new BrushRecentStrip(this);
+    layout->addWidget(m_recent);
+    layout->addSpacing(5);
+
+    QFrame *line = new QFrame(this);
+    line->setFrameShape(QFrame::HLine);
+    line->setFixedHeight(1);
+    line->setStyleSheet(QString("background: %1; border: none;").arg(lineColor(palette()).name()));
+    layout->addWidget(line);
+
+    m_view = new BrushGroupView(this);
+    layout->addWidget(m_view, 1);
+
+    // bottom: thumbnail size, and the corner to resize the picker
+    QHBoxLayout *bar = new QHBoxLayout();
+    bar->setContentsMargins(10, 3, 0, 0);
+    bar->setSpacing(4);
+    m_thumbSlider = new QSlider(Qt::Horizontal, this);
+    m_thumbSlider->setRange(30, 90);
+    m_thumbSlider->setValue(45);
+    m_thumbSlider->setToolTip(i18n("Thumbnail size"));
+    bar->addWidget(m_thumbSlider, 1);
+    bar->addSpacing(6);
+    bar->addWidget(new QSizeGrip(this), 0, Qt::AlignBottom | Qt::AlignRight);
+    layout->addLayout(bar);
+
+    connect(newBrush, &QToolButton::clicked, this, &BrushPresetPicker::newBrushRequested);
+    connect(m_search, &QLineEdit::textChanged, m_view, &BrushGroupView::setFilter);
+    connect(m_thumbSlider, &QSlider::valueChanged, m_view, &BrushGroupView::setThumbnailHeight);
+    // in the picker a double-click picks the brush and closes, as in Photoshop
+    connect(m_view, &BrushGroupView::brushRenameRequested, this, &BrushPresetPicker::closeRequested);
+}
+
+QSize BrushPresetPicker::sizeHint() const
+{
+    return m_preferredSize;
+}
+
+void BrushPresetPicker::setSearchVisible(bool visible)
+{
+    m_searchRow->setVisible(visible);
+    if (!visible) m_search->clear();
+}
+
+void BrushPresetPicker::setRecentVisible(bool visible)
+{
+    m_recent->setVisible(visible);
+}
+
+void BrushPresetPicker::setTipControlsEnabled(bool hardness, bool angle)
+{
+    m_hardness->setEnabled(hardness);
+    m_angle->setEnabled(angle);
+}
+
+void BrushPresetPicker::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+        Q_EMIT closeRequested();
+        event->accept();
+        return;
+    }
+    QWidget::keyPressEvent(event);
 }
