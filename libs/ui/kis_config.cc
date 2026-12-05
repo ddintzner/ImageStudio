@@ -991,7 +991,11 @@ void KisConfig::setRulersTrackMouse(bool value) const
 
 qint32 KisConfig::pasteBehaviour(bool defaultValue) const
 {
-    return (defaultValue ? 2 : m_cfg.readEntry("pasteBehaviour", 2));
+    // ImageStudio: untagged clipboard images are treated as sRGB and
+    // converted into the document, as in Photoshop; never ask (the old
+    // "ask" value saved by earlier versions reads as sRGB too)
+    const qint32 value = defaultValue ? 0 : m_cfg.readEntry("pasteBehaviour", 0);
+    return value == 2 ? 0 : value;
 }
 
 void KisConfig::setPasteBehaviour(qint32 renderIntent) const

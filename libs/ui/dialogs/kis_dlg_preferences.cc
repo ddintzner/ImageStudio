@@ -1453,6 +1453,8 @@ ColorSettingsTab::ColorSettingsTab(QWidget *parent, const char *name)
     m_pasteBehaviourGroup.addButton(m_page->radioPasteWeb, KisClipboard::PASTE_ASSUME_WEB);
     m_pasteBehaviourGroup.addButton(m_page->radioPasteMonitor, KisClipboard::PASTE_ASSUME_MONITOR);
     m_pasteBehaviourGroup.addButton(m_page->radioPasteAsk, KisClipboard::PASTE_ASK);
+    // ImageStudio: pasting never asks about the colour profile
+    m_page->radioPasteAsk->setVisible(false);
 
     QAbstractButton *button = m_pasteBehaviourGroup.button(cfg.pasteBehaviour());
     Q_ASSERT(button);

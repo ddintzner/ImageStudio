@@ -10,6 +10,7 @@
  */
 
 #include "kis_selection_manager.h"
+#include "dialogs/KisDlgFill.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QColor>
@@ -125,6 +126,11 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
     action = actionManager->createAction("is_planned_paste_into_selection");
     action->setToolTip(i18n("Paste Into"));
     connect(action, SIGNAL(triggered()), this, SLOT(pasteIntoSelection()));
+
+    // Edit > Fill (Shift+F5, Shift+Backspace)
+    action = actionManager->createAction("is_planned_fill");
+    action->setToolTip(i18n("Fill"));
+    connect(action, &QAction::triggered, this, [this]() { KisDlgFill::run(m_view); });
 
     m_pasteAsReference = actionManager->createAction("paste_as_reference");
     connect(m_pasteAsReference, SIGNAL(triggered()), this, SLOT(pasteAsReference()));
