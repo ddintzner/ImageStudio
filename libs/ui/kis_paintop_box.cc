@@ -11,6 +11,17 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <QDialog>
+#include <QTimer>
+#include <QFormLayout>
+#include <QPushButton>
+#include <QSpinBox>
+#include <KSharedConfig>
+#include <KConfigGroup>
+#include <KisImagePaths.h>
+#include "tool/KisPaintSymmetry.h"
+#include "tool/KisPaintSymmetryDocument.h"
+#include "canvas/KisPaintSymmetryDecoration.h"
 #include "kis_paintop_box.h"
 
 #include <QHBoxLayout>
@@ -1900,41 +1911,97 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     m_obSymmetry = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_symmetry"), i18n("Set paint symmetry options"));
     m_obSymmetry->setPopupMode(QToolButton::InstantPopup);
     {
+        // Photoshop's butterfly menu: every symmetry is a path in the document
         QMenu *menu = new QMenu(m_obSymmetry);
         connect(menu, &QMenu::aboutToShow, this, [this, menu]() {
             menu->clear();
-            const bool v = m_hMirrorAction->isChecked();   // mirrored left/right: a vertical axis
-            const bool h = m_vMirrorAction->isChecked();
-            QActionGroup *group = new QActionGroup(menu);
-            auto mode = [this, menu, group](const QString &text, bool on, bool vertical, bool horizontal) {
+            using Sym = KisPaintSymmetry;
+            KisImageSP image = m_viewManager ? KisImageSP(m_viewManager->image()) : KisImageSP();
+            const Sym active = image ? KisPaintSymmetryDocument::active(image) : Sym();
+            const bool hidden = image && KisPaintSymmetryDocument::isHidden(image);
+            const QString selectedPath = image ? KisImagePathsNotifier::instance()->activePath(image.data()) : QString();
+            KisPaintSymmetryDecoration *deco = symmetryDecoration();
+
+            auto item = [this, menu](const QString &text, bool enabled, std::function<void()> fn) {
                 QAction *a = menu->addAction(text);
-                a->setCheckable(true);
-                a->setChecked(on);
-                group->addAction(a);
-                connect(a, &QAction::triggered, this, [this, vertical, horizontal]() {
-                    m_hMirrorAction->setChecked(vertical);
-                    m_vMirrorAction->setChecked(horizontal);
-                });
+                a->setEnabled(enabled);
+                connect(a, &QAction::triggered, this, fn);
+                return a;
             };
-            mode(i18n("Symmetry Off"), !v && !h, false, false);
+
+            item(i18n("Symmetry Off"), image && active.isOn(), [this]() {
+                if (KisImageSP img = m_viewManager->image()) KisPaintSymmetryDocument::turnOff(img);
+            });
+            item(i18n("Last Used Symmetry"), image && KisPaintSymmetryDocument::hasLastUsed(image), [this]() {
+                if (KisImageSP img = m_viewManager->image()) KisPaintSymmetryDocument::useLast(img);
+            });
             menu->addSeparator();
-            mode(i18n("Vertical"), v && !h, true, false);
-            mode(i18n("Horizontal"), h && !v, false, true);
-            mode(i18n("Dual Axis"), v && h, true, true);
-            for (const QString &planned : {i18n("Diagonal"), i18n("Wavy"), i18n("Circle"), i18n("Spiral"),
-                                           i18n("Parallel Lines"), i18n("Radial"), i18n("Mandala")}) {
-                QAction *a = menu->addAction(planned);
-                a->setEnabled(false);
+
+            for (Sym::Kind kind : {Sym::Vertical, Sym::Horizontal, Sym::DualAxis, Sym::Diagonal, Sym::Wavy,
+                                   Sym::Circle, Sym::Spiral, Sym::ParallelLines, Sym::Radial, Sym::Mandala}) {
+                const bool asks = kind == Sym::Radial || kind == Sym::Mandala;
+                QString text;
+                switch (kind) {
+                case Sym::Vertical: text = i18n("Vertical"); break;
+                case Sym::Horizontal: text = i18n("Horizontal"); break;
+                case Sym::DualAxis: text = i18n("Dual Axis"); break;
+                case Sym::Diagonal: text = i18n("Diagonal"); break;
+                case Sym::Wavy: text = i18n("Wavy"); break;
+                case Sym::Circle: text = i18n("Circle"); break;
+                case Sym::Spiral: text = i18n("Spiral"); break;
+                case Sym::ParallelLines: text = i18n("Parallel Lines"); break;
+                case Sym::Radial: text = i18n("Radial..."); break;
+                default: text = i18n("Mandala..."); break;
+                }
+                QAction *a = item(text, bool(image), [this, kind, asks]() { chooseSymmetry(kind, asks); });
+                a->setIcon(KisIconUtils::loadIcon(Sym::iconName(kind)));
+                a->setCheckable(true);
+                a->setChecked(active.kind() == kind);
             }
             menu->addSeparator();
-            menu->addAction(hideCanvasDecorationsX);
-            menu->addAction(moveToCenterActionX);
-            menu->addAction(moveToCenterActionY);
+
+            item(i18n("Selected Path"), image && !selectedPath.isEmpty(), [this, selectedPath]() {
+                if (KisImageSP img = m_viewManager->image()) KisPaintSymmetryDocument::makeActive(img, selectedPath);
+            });
+            item(i18n("Transform Symmetry"), active.isOn() && deco && !deco->isTransforming(), [this]() {
+                if (KisPaintSymmetryDecoration *d = symmetryDecoration()) d->beginTransform();
+            });
+            item(hidden ? i18n("Show Symmetry") : i18n("Hide Symmetry"), active.isOn(), [this, hidden]() {
+                if (KisImageSP img = m_viewManager->image()) KisPaintSymmetryDocument::setHidden(img, !hidden);
+            });
         });
         m_obSymmetry->setMenu(menu);
     }
     layout->addWidget(m_obSymmetry);
     m_obBrushOnly << m_obSymmetry;
+
+    // Commit / Cancel while Transform Symmetry runs, at the right end like Free Transform
+    m_obSymmetryCancel = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("dialog-cancel"), i18n("Cancel transform (Esc)"));
+    m_obSymmetryCommit = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("dialog-ok"), i18n("Commit transform (Enter)"));
+    for (QToolButton *b : {m_obSymmetryCancel, m_obSymmetryCommit}) {
+        b->setVisible(false);
+        layout->addWidget(b);
+    }
+    connect(m_obSymmetryCancel, &QToolButton::clicked, this, [this]() {
+        if (KisImageSP img = m_viewManager->image())
+            Q_EMIT KisImagePathsNotifier::instance()->symmetryTransformEndRequested(img.data(), false);
+    });
+    connect(m_obSymmetryCommit, &QToolButton::clicked, this, [this]() {
+        if (KisImageSP img = m_viewManager->image())
+            Q_EMIT KisImagePathsNotifier::instance()->symmetryTransformEndRequested(img.data(), true);
+    });
+    connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::symmetryTransformChanged, this,
+            [this](KisImage *image, bool transforming) {
+        KisImageSP current = m_viewManager ? KisImageSP(m_viewManager->image()) : KisImageSP();
+        if (!current || current.data() != image) return;
+        m_obSymmetryCancel->setVisible(transforming);
+        m_obSymmetryCommit->setVisible(transforming);
+    });
+    connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::symmetryChanged, this,
+            [this](KisImage *image) {
+        KisImageSP current = m_viewManager ? KisImageSP(m_viewManager->image()) : KisImageSP();
+        if (current && current.data() == image) syncSymmetryButton();
+    });
 
     // the field and the stroke engine must agree from the start: a fresh
     // config shows 10% but the engine would still run Krita's own default
@@ -1947,6 +2014,7 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
 void KisPaintopBox::syncOptionsBar()
 {
     if (!m_obOpacity) return;
+    syncSymmetryButton();
     m_presetSelectorPopupButton->setOptionsBarBrushSize(m_resourceProvider->size());
     m_obOpacity->setValue(m_resourceProvider->opacity() * 100.0);
     m_obFlow->setValue(m_resourceProvider->flow() * 100.0);
@@ -2112,4 +2180,71 @@ void KisPaintopBox::setSmoothingPercent(qreal percent)
         cfg.setLineSmoothingDelayDistance(qMax(5.0, percent));
     }
     KisSmoothingOptions::reloadAllFromConfig();
+}
+
+
+KisPaintSymmetryDecoration *KisPaintopBox::symmetryDecoration() const
+{
+    if (!m_viewManager || !m_viewManager->canvasBase()) return nullptr;
+    KisCanvasDecorationSP deco = m_viewManager->canvasBase()->decoration(KisPaintSymmetryDecoration::Id);
+    return qobject_cast<KisPaintSymmetryDecoration *>(deco.data());
+}
+
+void KisPaintopBox::syncSymmetryButton()
+{
+    if (!m_obSymmetry) return;
+    KisImageSP image = m_viewManager ? KisImageSP(m_viewManager->image()) : KisImageSP();
+    const bool on = image && KisPaintSymmetryDocument::active(image).isOn();
+    // the butterfly stays pressed while a symmetry paints, like Photoshop's
+    m_obSymmetry->setCheckable(true);
+    m_obSymmetry->setChecked(on);
+}
+
+void KisPaintopBox::chooseSymmetry(KisPaintSymmetry::Kind kind, bool askSegments)
+{
+    KisImageSP image = m_viewManager ? KisImageSP(m_viewManager->image()) : KisImageSP();
+    if (!image) return;
+
+    int segments = 5;
+    if (askSegments) {
+        KisConfig cfg(true);
+        const bool mandala = kind == KisPaintSymmetry::Mandala;
+        const QString key = mandala ? QStringLiteral("ImageStudioMandalaSegments") : QStringLiteral("ImageStudioRadialSegments");
+        KConfigGroup group = KSharedConfig::openConfig()->group(QStringLiteral("ImageStudioSymmetry"));
+
+        QDialog dlg(this);
+        dlg.setWindowTitle(mandala ? i18n("Mandala Symmetry") : i18n("Radial Symmetry"));
+        QHBoxLayout *row = new QHBoxLayout(&dlg);
+        QFormLayout *form = new QFormLayout;
+        QSpinBox *count = new QSpinBox(&dlg);
+        count->setRange(2, mandala ? 10 : 12);
+        count->setValue(group.readEntry(key, mandala ? 8 : 5));
+        form->addRow(i18n("Segment Count:"), count);
+        row->addLayout(form);
+        QVBoxLayout *buttons = new QVBoxLayout;
+        QPushButton *ok = new QPushButton(i18n("OK"), &dlg);
+        QPushButton *cancel = new QPushButton(i18n("Cancel"), &dlg);
+        ok->setDefault(true);
+        connect(ok, &QPushButton::clicked, &dlg, &QDialog::accept);
+        connect(cancel, &QPushButton::clicked, &dlg, &QDialog::reject);
+        buttons->addWidget(ok);
+        buttons->addWidget(cancel);
+        buttons->addStretch();
+        row->addLayout(buttons);
+        row->setSizeConstraint(QLayout::SetFixedSize);
+        count->selectAll();
+        if (dlg.exec() != QDialog::Accepted) return;
+        segments = count->value();
+        group.writeEntry(key, segments);
+    }
+
+    // Krita's own mirror axes would paint a second set of copies
+    if (m_hMirrorAction) m_hMirrorAction->setChecked(false);
+    if (m_vMirrorAction) m_vMirrorAction->setChecked(false);
+
+    KisPaintSymmetryDocument::create(image, kind, segments);
+    // like Photoshop, a new symmetry opens in Transform Symmetry so it can be placed
+    if (KisPaintSymmetryDecoration *deco = symmetryDecoration()) {
+        QTimer::singleShot(0, deco, [deco]() { deco->beginTransform(); });
+    }
 }

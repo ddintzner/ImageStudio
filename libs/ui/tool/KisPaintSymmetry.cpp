@@ -57,7 +57,7 @@ QString pathToString(const QPainterPath &path)
     QStringList out;
     for (int i = 0; i < path.elementCount(); ++i) {
         const QPainterPath::Element e = path.elementAt(i);
-        const QString xy = QString::number(e.x, 'g', 10) + QLatin1Char(' ') + QString::number(e.y, 'g', 10);
+        const QString xy = QString::number(e.x, 'g', 17) + QLatin1Char(' ') + QString::number(e.y, 'g', 17);
         switch (e.type) {
         case QPainterPath::MoveToElement: out << QStringLiteral("M ") + xy; break;
         case QPainterPath::LineToElement: out << QStringLiteral("L ") + xy; break;
@@ -233,7 +233,7 @@ QPainterPath KisPaintSymmetry::guide() const
         g.addEllipse(QPointF(), CircleRadius, CircleRadius);
         break;
     case Wavy: {
-        const int n = int(2 * L / 0.01);
+        const int n = qMin(20000, int(2 * L / 0.01));
         for (int i = 0; i <= n; ++i) {
             const qreal y = -L + 2 * L * i / n;
             const qreal x = WavyAmplitude * std::sin(2 * M_PI * y / WavyLength);
@@ -253,6 +253,45 @@ QPainterPath KisPaintSymmetry::guide() const
     }
     }
     return placement().map(g);
+}
+
+QPainterPath KisPaintSymmetry::clippedGuide(const QRectF &rect) const
+{
+    if (m_kind == Circle || m_kind == CustomPath) return guide();
+
+    // Liang-Barsky for every segment, joining the pieces that stay inside
+    auto clip = [&rect](QPointF a, QPointF b, QPointF *ca, QPointF *cb) -> bool {
+        qreal t0 = 0, t1 = 1;
+        const qreal dx = b.x() - a.x(), dy = b.y() - a.y();
+        const qreal p[4] = {-dx, dx, -dy, dy};
+        const qreal q[4] = {a.x() - rect.left(), rect.right() - a.x(), a.y() - rect.top(), rect.bottom() - a.y()};
+        for (int i = 0; i < 4; ++i) {
+            if (qFuzzyIsNull(p[i])) {
+                if (q[i] < 0) return false;
+                continue;
+            }
+            const qreal r = q[i] / p[i];
+            if (p[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+        *ca = a + t0 * (b - a);
+        *cb = a + t1 * (b - a);
+        return true;
+    };
+
+    QPainterPath out;
+    for (const QPolygonF &poly : guide().toSubpathPolygons()) {
+        bool open = false;
+        for (int i = 0; i + 1 < poly.size(); ++i) {
+            QPointF a, b;
+            if (!clip(poly[i], poly[i + 1], &a, &b)) { open = false; continue; }
+            if (!open || out.currentPosition() != a) out.moveTo(a);
+            out.lineTo(b);
+            // a cut end starts a new piece
+            open = (b == poly[i + 1]);
+        }
+    }
+    return out;
 }
 
 int KisPaintSymmetry::copyCount() const
@@ -478,12 +517,12 @@ QString KisPaintSymmetry::toString() const
     QStringList s;
     s << QStringLiteral("kind=") + QString::fromLatin1(info(m_kind).id)
       << QStringLiteral("segments=") + QString::number(m_segments)
-      << QStringLiteral("w=") + QString::number(m_canvas.width(), 'g', 10)
-      << QStringLiteral("h=") + QString::number(m_canvas.height(), 'g', 10)
-      << QStringLiteral("cx=") + QString::number(m_center.x(), 'g', 10)
-      << QStringLiteral("cy=") + QString::number(m_center.y(), 'g', 10)
-      << QStringLiteral("angle=") + QString::number(m_angle, 'g', 10)
-      << QStringLiteral("scale=") + QString::number(m_scale, 'g', 10);
+      << QStringLiteral("w=") + QString::number(m_canvas.width(), 'g', 17)
+      << QStringLiteral("h=") + QString::number(m_canvas.height(), 'g', 17)
+      << QStringLiteral("cx=") + QString::number(m_center.x(), 'g', 17)
+      << QStringLiteral("cy=") + QString::number(m_center.y(), 'g', 17)
+      << QStringLiteral("angle=") + QString::number(m_angle, 'g', 17)
+      << QStringLiteral("scale=") + QString::number(m_scale, 'g', 17);
     if (m_kind == CustomPath) s << QStringLiteral("path=") + pathToString(m_customPath);
     return s.join(QLatin1Char(';'));
 }

@@ -82,6 +82,8 @@ public:
     /// The blue guide, in image pixels. Lines are long enough to cross the
     /// whole canvas; the caller clips to the canvas when drawing.
     QPainterPath guide() const;
+    /// The guide cut to @p rect (the canvas): what the Paths panel stores
+    QPainterPath clippedGuide(const QRectF &rect) const;
     /// The guide's center handle / pivot, in image pixels
     QPointF pivot() const;
     /// The Transform Symmetry box, in image pixels (four corners, may be rotated)
