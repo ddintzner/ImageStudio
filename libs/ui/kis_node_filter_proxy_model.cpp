@@ -16,6 +16,9 @@
 #include "kis_signal_auto_connection.h"
 
 #include "kis_image.h"
+#include "kis_mask.h"
+#include "flake/kis_shape_layer.h"
+#include <KoSvgTextShape.h>
 
 
 struct KisNodeFilterProxyModel::Private
@@ -30,6 +33,7 @@ struct KisNodeFilterProxyModel::Private
     KisNodeSP activeNode;
     QSet<int> acceptedColorLabels;
     boost::optional<QString> activeTextFilter;
+    int acceptedKinds = 0;
     KisSignalCompressor activeNodeCompressor;
     bool isUpdatingFilter = false;
     KisSignalAutoConnectionsStore modelConnections;
@@ -80,8 +84,11 @@ bool KisNodeFilterProxyModel::Private::checkIndexAllowedRecursively(QModelIndex 
     Q_UNUSED(directParentTextFilterMatch);
 
     const bool nodeColorMatch = (acceptedColorLabels.count() == 0 || acceptedColorLabels.contains(node->colorLabelIndex()));
+    // a mask is shown with the layer it belongs to
+    KisNodeSP kindNode = (node->inherits("KisMask") && node->parent()) ? node->parent() : node;
+    const bool nodeKindMatch = (!acceptedKinds || (KisNodeFilterProxyModel::kindOfNode(kindNode) & acceptedKinds));
     if ( node == activeNode ||
-         ( nodeColorMatch && nodeTextFilterMatch )) {
+         ( nodeColorMatch && nodeTextFilterMatch && nodeKindMatch )) {
         return true;
     }
 
@@ -108,8 +115,11 @@ bool KisNodeFilterProxyModel::filterAcceptsRow(int source_row, const QModelIndex
 
     KisNodeSP node = m_d->nodeModel->nodeFromIndex(index);
 
+    // ImageStudio: a layer mask is drawn on its layer's row, not as a row
+    if (KisNodeModel::isInlineMask(node)) return false;
+
     return !node ||
-        (m_d->acceptedColorLabels.isEmpty() && !m_d->activeTextFilter) ||
+        (m_d->acceptedColorLabels.isEmpty() && !m_d->activeTextFilter && !m_d->acceptedKinds) ||
         m_d->checkIndexAllowedRecursively(index);
 }
 
@@ -125,6 +135,11 @@ QModelIndex KisNodeFilterProxyModel::indexFromNode(KisNodeSP node) const
 {
     KIS_ASSERT_RECOVER(m_d->nodeModel) { return QModelIndex(); }
 
+    // ImageStudio: an inline mask is shown on its layer's row
+    if (KisNodeModel::isInlineMask(node)) {
+        node = node->parent();
+    }
+
     QModelIndex srcIndex = m_d->nodeModel->indexFromNode(node);
     return mapFromSource(srcIndex);
 }
@@ -139,6 +154,27 @@ void KisNodeFilterProxyModel::setTextFilter(const QString &text)
 {
     m_d->activeTextFilter = !text.isEmpty() ? boost::make_optional(text) : boost::none;
     invalidateFilter();
+}
+
+void KisNodeFilterProxyModel::setAcceptedKinds(int kinds)
+{
+    m_d->acceptedKinds = kinds;
+    invalidateFilter();
+}
+
+int KisNodeFilterProxyModel::kindOfNode(KisNodeSP node)
+{
+    if (!node) return 0;
+    if (node->inherits("KisPaintLayer")) return PixelKind;
+    if (node->inherits("KisAdjustmentLayer") || node->inherits("KisGeneratorLayer")) return AdjustmentKind;
+    if (node->inherits("KisFileLayer")) return EmbeddedKind;
+    if (KisShapeLayer *shapeLayer = dynamic_cast<KisShapeLayer *>(node.data())) {
+        Q_FOREACH (KoShape *shape, shapeLayer->shapes()) {
+            if (dynamic_cast<KoSvgTextShape *>(shape)) return TypeKind;
+        }
+        return ShapeKind;
+    }
+    return 0;
 }
 
 void KisNodeFilterProxyModel::setActiveNode(KisNodeSP node)

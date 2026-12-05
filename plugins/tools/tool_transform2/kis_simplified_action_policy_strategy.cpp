@@ -164,8 +164,10 @@ bool KisSimplifiedActionPolicyStrategy::beginAlternateAction(KoPointerEvent *eve
 {
     Q_UNUSED(action);
 
-    if (!m_d->changeSizeModifierActive && !m_d->anySamplerModifierActive) return false;
-
+    // ImageStudio: modifier drags (Alt, Shift, Alt+Shift, Ctrl+Shift...) are
+    // all ordinary box drags in the classic editor; the strategies read the
+    // keys themselves. Krita only let a few alternate actions through, so
+    // e.g. Alt+Shift (scale proportionally from the center) did nothing.
     const QPointF pos = snapDocPoint(event->point, event->modifiers());
     QPointF imagePos = m_d->converter->documentToImage(pos);
     m_d->lastImagePos = imagePos;
@@ -177,21 +179,19 @@ void KisSimplifiedActionPolicyStrategy::continueAlternateAction(KoPointerEvent *
 {
     Q_UNUSED(action);
 
-    if (!m_d->changeSizeModifierActive && !m_d->anySamplerModifierActive) return;
+    const bool shiftIsActive = event->modifiers() & Qt::ShiftModifier;
     const bool altIsActive = event->modifiers() & Qt::AltModifier;
 
     const QPointF pos = snapDocPoint(event->point, event->modifiers());
     QPointF imagePos = m_d->converter->documentToImage(pos);
     m_d->lastImagePos = imagePos;
 
-    continuePrimaryAction(imagePos, m_d->changeSizeModifierActive, altIsActive);
+    continuePrimaryAction(imagePos, shiftIsActive, altIsActive);
 }
 
 bool KisSimplifiedActionPolicyStrategy::endAlternateAction(KoPointerEvent *event, KisTool::AlternateAction action)
 {
     Q_UNUSED(action);
-
-    if (!m_d->changeSizeModifierActive && !m_d->anySamplerModifierActive) return false;
 
     const QPointF pos = snapDocPoint(event->point, event->modifiers());
     QPointF imagePos = m_d->converter->documentToImage(pos);

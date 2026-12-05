@@ -10,6 +10,8 @@
  */
 
 #include "kis_selection_manager.h"
+#include "dialogs/KisDlgFill.h"
+#include "selectandmask/KisSelectAndMask.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QColor>
@@ -71,6 +73,8 @@
 #include "kis_figure_painting_tool_helper.h"
 #include "KisView.h"
 #include "dialogs/kis_dlg_stroke_selection_properties.h"
+#include "dialogs/KisDlgLoadSaveSelection.h"
+#include <KisImagePaths.h>
 
 #include "actions/kis_selection_action_factories.h"
 #include "actions/KisPasteActionFactories.h"
@@ -114,6 +118,26 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
     m_pasteInto = actionManager->createAction("paste_into");
     connect(m_pasteInto, SIGNAL(triggered()), this, SLOT(pasteInto()));
 
+    // ImageStudio: the planned Paste Special entries, now real (a real action
+    // with the planned name replaces the greyed placeholder)
+    action = actionManager->createAction("is_planned_paste_in_place");
+    action->setToolTip(i18n("Paste in Place"));
+    connect(action, SIGNAL(triggered()), this, SLOT(pasteInPlace()));
+
+    action = actionManager->createAction("is_planned_paste_into_selection");
+    action->setToolTip(i18n("Paste Into"));
+    connect(action, SIGNAL(triggered()), this, SLOT(pasteIntoSelection()));
+
+    // Edit > Fill (Shift+F5, Shift+Backspace)
+    action = actionManager->createAction("is_planned_fill");
+    action->setToolTip(i18n("Fill"));
+    connect(action, &QAction::triggered, this, [this]() { KisDlgFill::run(m_view); });
+
+    // Select > Select and Mask (Ctrl+Alt+R)
+    action = actionManager->createAction("is_planned_select_and_mask");
+    action->setToolTip(i18n("Select and Mask"));
+    connect(action, &QAction::triggered, this, [this]() { KisSelectAndMask::run(m_view); });
+
     m_pasteAsReference = actionManager->createAction("paste_as_reference");
     connect(m_pasteAsReference, SIGNAL(triggered()), this, SLOT(pasteAsReference()));
 
@@ -134,6 +158,12 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
 
     m_reselect = actionManager->createAction("reselect");
     connect(m_reselect, SIGNAL(triggered()), this, SLOT(reselect()));
+
+    // Select > Load Selection / Save Selection (document alpha channels)
+    action = actionManager->createAction("is_load_selection");
+    connect(action, &QAction::triggered, this, [this]() { KisLoadSaveSelection::loadSelection(m_view); });
+    action = actionManager->createAction("is_save_selection");
+    connect(action, &QAction::triggered, this, [this]() { KisLoadSaveSelection::saveSelection(m_view); });
 
     m_invert = actionManager->createAction("invert_selection");
     m_invert->setOperationID("invertselection");
@@ -171,6 +201,18 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
     connect(m_toggleDisplaySelection, SIGNAL(triggered()), this, SLOT(toggleDisplaySelection()));
     m_toggleDisplaySelection->setChecked(true);
 
+    // ImageStudio: View > Show > Target Path (Ctrl+Shift+H) shows or hides
+    // the outline of the path selected in the Paths panel
+    {
+        KisAction *targetPath = actionManager->createAction("is_show_target_path");
+        targetPath->setCheckable(true);
+        targetPath->setChecked(KisImagePathsNotifier::instance()->targetPathShown());
+        connect(targetPath, &QAction::toggled, KisImagePathsNotifier::instance(), &KisImagePathsNotifier::setTargetPathShown);
+        connect(KisImagePathsNotifier::instance(), &KisImagePathsNotifier::targetPathShownChanged, targetPath, [targetPath](bool shown) {
+            if (targetPath->isChecked() != shown) targetPath->setChecked(shown);
+        });
+    }
+
     m_imageResizeToSelection  = actionManager->createAction("resizeimagetoselection");
     connect(m_imageResizeToSelection, SIGNAL(triggered()), this, SLOT(imageResizeToSelection()));
 
@@ -193,6 +235,8 @@ void KisSelectionManager::setup(KisActionManager* actionManager)
     m_enableSelectionActionsPanel = actionManager->createAction("enable_sap");
     m_enableSelectionActionsPanel->setChecked(cfg.selectionActionBar());
     connect(m_enableSelectionActionsPanel, SIGNAL(triggered(bool)), SLOT(enableSelectionActionsPanel(bool)));
+    // the floating selection actions bar is removed in ImageStudio
+    m_enableSelectionActionsPanel->setVisible(false);
 
     action = actionManager->createAction("configure_sap");
     action->setVisible(false);
@@ -396,6 +440,18 @@ void KisSelectionManager::pasteAt()
     factory.run(KisPasteActionFactory::PasteAtCursor, m_view);
 }
 
+void KisSelectionManager::pasteInPlace()
+{
+    KisPasteActionFactory factory;
+    factory.run(KisPasteActionFactory::PasteInPlace, m_view);
+}
+
+void KisSelectionManager::pasteIntoSelection()
+{
+    KisPasteIntoSelectionActionFactory factory;
+    factory.run(m_view);
+}
+
 void KisSelectionManager::pasteInto()
 {
     KisPasteIntoActionFactory factory;
@@ -571,6 +627,13 @@ void KisSelectionManager::fillPatternOpacity()
 
 void KisSelectionManager::copySelectionToNewLayer()
 {
+    // Photoshop's Layer via Copy (Ctrl+J) duplicates the whole layer when
+    // nothing is selected.
+    if (!haveAnySelectionWithPixels() && !haveShapesSelected()) {
+        m_view->nodeManager()->duplicateActiveNode();
+        return;
+    }
+
     copy();
     KisPasteActionFactory factory;
     factory.run(KisPasteActionFactory::ForceNewLayer, m_view);

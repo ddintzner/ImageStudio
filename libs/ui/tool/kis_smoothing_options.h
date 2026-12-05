@@ -63,6 +63,12 @@ public:
     void setStabilizeSensors(bool value);
     bool stabilizeSensors() const;
 
+    /**
+     * ImageStudio: re-read the saved smoothing settings into every live
+     * instance (the options bar writes them for all painting tools at once)
+     */
+    static void reloadAllFromConfig();
+
 Q_SIGNALS:
     void sigSmoothingTypeChanged();
 

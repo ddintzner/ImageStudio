@@ -15,6 +15,7 @@
 #include <QListWidgetItem>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QTreeWidget>
 #include <QUuid>
 #include <QWidget>
@@ -48,6 +49,26 @@
 
 #include <KoFileDialog.h>
 #include <QMessageBox>
+#include <QMenu>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPolygonF>
+#include <QSlider>
+#include <QStyledItemDelegate>
+#include <QTimer>
+#include <QToolButton>
+#include <kis_icon_utils.h>
+#include <kis_slider_spin_box.h>
+#include <kis_color_button.h>
+#include <QComboBox>
+#include <KisAngleSelector.h>
+#include "KisLayerStyleAngleSelector.h"
+#include <kis_image.h>
+#include <kis_undo_stores.h>
+#include <kis_paint_layer.h>
+#include <kis_paint_device.h>
+#include <KoColor.h>
 
 
 template <typename Type, typename TypeSP = QSharedPointer<Type>>
@@ -96,6 +117,275 @@ KoAbstractGradientSP cloneAndPrepareGradientFromGUI(KoAbstractGradientSP gradien
     return clonedGradient;
 }
 
+
+/********************************************************************/
+/***** ImageStudio: classic editor look ******************************/
+/********************************************************************/
+
+namespace {
+
+const int EffectKindRole = Qt::UserRole + 1;
+const int EffectInstanceRole = Qt::UserRole + 2;
+const int EffectPlusRole = Qt::UserRole + 3;
+const int EffectIndentRole = Qt::UserRole + 4;
+
+/**
+ * Draws the effect list rows: an indent for Contour and Texture, and a "+"
+ * button at the right end of effects that can be added more than once.
+ */
+class EffectListDelegate : public QStyledItemDelegate
+{
+public:
+    EffectListDelegate(std::function<void(int, int)> plusClicked, QObject *parent)
+        : QStyledItemDelegate(parent)
+        , m_plusClicked(plusClicked)
+    {
+    }
+
+    static QRect plusRect(const QRect &row)
+    {
+        const int side = 16;
+        return QRect(row.right() - side - 8, row.center().y() - side / 2 + 1, side, side);
+    }
+
+    /// the check box of a row, at the left after the indent
+    static QRect checkRect(const QRect &row, bool indent)
+    {
+        const int side = 14;
+        return QRect(row.left() + (indent ? 26 : 10), row.center().y() - side / 2 + 1, side, side);
+    }
+
+    static bool isCheckable(const QModelIndex &index)
+    {
+        return index.flags() & Qt::ItemIsUserCheckable;
+    }
+
+    /**
+     * ImageStudio: rows drawn like the classic editor: dark list, the selected
+     * row a lighter gray band with white text, an outlined check box, and the
+     * name after it. Styles and Blending Options start where the boxes do.
+     */
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        const QRect row = option.rect;
+        const bool indent = index.data(EffectIndentRole).toBool();
+        const bool enabled = (option.state & QStyle::State_Enabled) && (index.flags() & Qt::ItemIsEnabled);
+        const bool selected = option.state & QStyle::State_Selected;
+        const QColor base = option.palette.color(QPalette::Base);
+        QColor text = option.palette.color(QPalette::Text);
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, false);
+
+        if (selected) {
+            // a lighter band, never the light theme highlight
+            painter->fillRect(row, base.lightness() < 128 ? base.lighter(145) : base.darker(115));
+            text = base.lightness() < 128 ? QColor(Qt::white) : QColor(Qt::black);
+        }
+        if (!enabled) text.setAlphaF(0.4);
+
+        // separator line under each row
+        painter->setPen(QPen(option.palette.color(QPalette::Window).darker(125), 1));
+        painter->drawLine(row.bottomLeft(), row.bottomRight());
+
+        int textLeft = row.left() + (indent ? 26 : 10);
+        if (isCheckable(index)) {
+            const QRect box = checkRect(row, indent);
+            QColor frame = text;
+            frame.setAlphaF(enabled ? 0.75 : 0.3);
+            painter->setPen(QPen(frame, 1));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRect(QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5));
+
+            if (index.data(Qt::CheckStateRole).toInt() == Qt::Checked) {
+                painter->setRenderHint(QPainter::Antialiasing, true);
+                painter->setPen(QPen(text, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                const QPointF o = box.topLeft();
+                QPolygonF tick;
+                tick << o + QPointF(3.0, 7.2) << o + QPointF(5.8, 10.2) << o + QPointF(11.0, 3.8);
+                painter->drawPolyline(tick);
+                painter->setRenderHint(QPainter::Antialiasing, false);
+            }
+            textLeft = box.right() + 9;
+        }
+
+        QFont font = option.font;
+        painter->setFont(font);
+        painter->setPen(text);
+        QRect textRect(textLeft, row.top(), row.right() - textLeft - 30, row.height());
+        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,
+                          option.fontMetrics.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideRight, textRect.width()));
+
+        if (index.data(EffectPlusRole).toBool()) {
+            const QRectF r = QRectF(plusRect(row)).adjusted(0.5, 0.5, -0.5, -0.5);
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            painter->setPen(QPen(text, 1.3));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRoundedRect(r, 2, 2);
+            const QPointF center = r.center();
+            painter->drawLine(QPointF(center.x() - 4, center.y()), QPointF(center.x() + 4, center.y()));
+            painter->drawLine(QPointF(center.x(), center.y() - 4), QPointF(center.x(), center.y() + 4));
+        }
+        painter->restore();
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QSize size = QStyledItemDelegate::sizeHint(option, index);
+        size.setHeight(qMax(size.height(), option.fontMetrics.height() + 14));
+        return size;
+    }
+
+    bool editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index) override
+    {
+        const bool isMouse = event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::MouseButtonPress ||
+                             event->type() == QEvent::MouseButtonDblClick;
+        if (!isMouse) {
+            // Space toggles the selected row's check box
+            if (event->type() == QEvent::KeyPress && isCheckable(index) &&
+                static_cast<QKeyEvent*>(event)->key() == Qt::Key_Space) {
+                toggle(model, index);
+                return true;
+            }
+            return false;
+        }
+
+        QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
+        if (mouseEvent->button() != Qt::LeftButton) return false;
+
+        if (index.data(EffectPlusRole).toBool() && plusRect(option.rect).contains(mouseEvent->pos())) {
+            if (event->type() == QEvent::MouseButtonRelease) {
+                const int kind = index.data(EffectKindRole).toInt();
+                const int instance = index.data(EffectInstanceRole).toInt();
+                // the list is rebuilt by the callback, call it once the
+                // event has been handled
+                auto callback = m_plusClicked;
+                QTimer::singleShot(0, [callback, kind, instance] () { callback(kind, instance); });
+            }
+            return true;
+        }
+
+        if (!isCheckable(index) || !(index.flags() & Qt::ItemIsEnabled)) return false;
+
+        const bool onBox = checkRect(option.rect, index.data(EffectIndentRole).toBool())
+                               .adjusted(-4, -4, 4, 4).contains(mouseEvent->pos());
+
+        if (event->type() == QEvent::MouseButtonRelease) {
+            if (onBox) {
+                // the box switches the effect on or off
+                toggle(model, index);
+            } else if (index.data(Qt::CheckStateRole).toInt() != Qt::Checked) {
+                // clicking the name of an effect that is off switches it on
+                // and shows its page, as in the classic editor
+                model->setData(index, Qt::Checked, Qt::CheckStateRole);
+            }
+        }
+        // presses select the row (the view does that); a double click on
+        // the box must not toggle twice
+        return onBox && event->type() == QEvent::MouseButtonDblClick;
+    }
+
+    static void toggle(QAbstractItemModel *model, const QModelIndex &index)
+    {
+        const bool checked = index.data(Qt::CheckStateRole).toInt() == Qt::Checked;
+        model->setData(index, checked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
+    }
+
+private:
+    std::function<void(int, int)> m_plusClicked;
+};
+
+/**
+ * Replaces a Krita slider spin box by the classic editor's row: a thin slider,
+ * a value box and the unit after it. The original box stays (hidden) as the
+ * value holder, so the page code that reads and writes it keeps working.
+ */
+void makeClassicSliderRow(KisSliderSpinBox *box)
+{
+    QWidget *parent = box->parentWidget();
+    if (!parent || !parent->layout()) return;
+
+    QLayout *ownerLayout = nullptr;
+    QList<QLayout*> layouts = parent->findChildren<QLayout*>();
+    layouts.prepend(parent->layout());
+    Q_FOREACH (QLayout *layout, layouts) {
+        if (layout->indexOf(box) >= 0) {
+            ownerLayout = layout;
+            break;
+        }
+    }
+    if (!ownerLayout) return;
+
+    QWidget *row = new QWidget(parent);
+    QHBoxLayout *rowLayout = new QHBoxLayout(row);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(8);
+
+    QSlider *slider = new QSlider(Qt::Horizontal, row);
+    slider->setFixedWidth(116);
+    slider->setRange(box->minimum(), box->maximum());
+    slider->setValue(box->value());
+
+    QSpinBox *spin = new QSpinBox(row);
+    spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    spin->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    spin->setFixedWidth(52);
+    spin->setRange(box->minimum(), box->maximum());
+    spin->setValue(box->value());
+
+    QString unit = box->suffix().trimmed();
+    QLabel *unitLabel = new QLabel(unit, row);
+    unitLabel->setMinimumWidth(22);
+
+    rowLayout->addWidget(slider);
+    rowLayout->addWidget(spin);
+    rowLayout->addWidget(unitLabel);
+    rowLayout->addStretch(1);
+
+    row->setToolTip(box->toolTip());
+    row->setEnabled(box->isEnabled());
+
+    ownerLayout->replaceWidget(box, row);
+    box->hide();
+
+    QObject::connect(slider, &QSlider::valueChanged, box, [box] (int value) { box->setValue(value); });
+    QObject::connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), box, [box] (int value) { box->setValue(value); });
+    QObject::connect(box, QOverload<int>::of(&KisSliderSpinBox::valueChanged), row, [box, slider, spin] (int value) {
+        // the page may change the range (units, modes) at any time
+        if (slider->maximum() != box->maximum() || slider->minimum() != box->minimum()) {
+            slider->setRange(box->minimum(), box->maximum());
+            spin->setRange(box->minimum(), box->maximum());
+        }
+        KisSignalsBlocker b(slider, spin);
+        slider->setValue(value);
+        spin->setValue(value);
+    });
+
+    // the label buddies pointed at the hidden box
+    Q_FOREACH (QLabel *label, parent->findChildren<QLabel*>()) {
+        if (label->buddy() == box) label->setBuddy(spin);
+    }
+
+    // follow enabled state changes of the original box
+    class EnableWatcher : public QObject {
+    public:
+        EnableWatcher(QWidget *source, QWidget *target) : QObject(source), m_target(target) {
+            source->installEventFilter(this);
+        }
+        bool eventFilter(QObject *, QEvent *event) override {
+            if (event->type() == QEvent::EnabledChange) {
+                m_target->setEnabled(static_cast<QWidget*>(parent())->isEnabled());
+            }
+            return false;
+        }
+    private:
+        QWidget *m_target;
+    };
+    new EnableWatcher(box, row);
+}
+
+} // namespace
+
 KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResourceProvider *resourceProvider, QWidget *parent)
     : KoDialog(parent)
     , m_layerStyle(layerStyle)
@@ -104,20 +394,80 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
     , m_sanityLayerStyleDirty(false)
     , m_temporaryStorageLock("temporary layer style dependencies storage", std::defer_lock)
 {
-    setCaption(i18n("Layer Styles"));
-    setButtons(Ok | Cancel);
-    setDefaultButton(Ok);
+    // ImageStudio: title and buttons as in the classic editor. OK, Cancel
+    // and New Style... sit in the right column of the page.
+    setCaption(i18n("Layer Style"));
+    setButtons(None);
 
+    // ImageStudio: read the effect picked in the Layers panel's fx menu (or
+    // the last page) before anything below selects a row. Building the list
+    // selects a row too, and changePage() saves that row as "current", which
+    // used to overwrite the pick, so the dialog opened on Blending Options
+    // with nothing switched on.
+    int openKind = int(KindBlending);
+    bool enableOnOpen = false;
+    {
+        KisConfig rcfg(true);
+        openKind = qBound(int(KindStyles), rcfg.readEntry("KisDlgLayerStyle::current", int(KindBlending)), int(KindStroke));
+        if (openKind == KindStyles) openKind = KindBlending;
+        enableOnOpen = rcfg.readEntry("KisDlgLayerStyle::enableOnOpen", false);
+        if (enableOnOpen) {
+            KisConfig(false).writeEntry("KisDlgLayerStyle::enableOnOpen", false);
+        }
+    }
+
+    // ImageStudio: show the first change on the canvas at once, then at most
+    // about four previews a second while a slider is dragged. Krita waited
+    // for one second without changes (POSTPONE), so the preview seemed stuck
+    // until the user stopped and clicked somewhere else.
     m_configChangedCompressor =
-        new KisSignalCompressor(1000, KisSignalCompressor::POSTPONE, this);
+        new KisSignalCompressor(250, KisSignalCompressor::FIRST_ACTIVE, this);
     connect(m_configChangedCompressor, SIGNAL(timeout()), SIGNAL(configChanged()));
 
     QWidget *page = new QWidget(this);
     wdgLayerStyles.setupUi(page);
     setMainWidget(page);
-    wdgLayerStyles.chkPreview->setVisible(false);
+    // ImageStudio: Preview switches the live canvas preview, the swatch below
+    // it shows the effects on a gray square
+    connect(wdgLayerStyles.chkPreview, SIGNAL(toggled(bool)), SLOT(slotPreviewToggled(bool)));
+    connect(wdgLayerStyles.btnOk, SIGNAL(clicked()), SLOT(accept()));
+    connect(wdgLayerStyles.btnCancel, SIGNAL(clicked()), SLOT(reject()));
+    wdgLayerStyles.btnOk->setDefault(true);
+    wdgLayerStyles.btnLoadStyle->setVisible(false);
+    wdgLayerStyles.btnSaveStyle->setVisible(false);
+    wdgLayerStyles.chkMasterFxSwitch->setVisible(false);
+    wdgLayerStyles.lblName->setVisible(false);
+    wdgLayerStyles.txtName->setVisible(false);
 
-    connect(wdgLayerStyles.lstStyleSelector, SIGNAL(itemChanged(QListWidgetItem*)), SLOT(notifyGuiConfigChanged()));
+    m_previewSwatchCompressor = new KisSignalCompressor(150, KisSignalCompressor::POSTPONE, this);
+    connect(m_previewSwatchCompressor, SIGNAL(timeout()), SLOT(slotUpdatePreviewSwatch()));
+
+    wdgLayerStyles.lstStyleSelector->setItemDelegate(
+        new EffectListDelegate([this] (int kind, int instance) { slotAddEffectCopy(kind, instance); },
+                               wdgLayerStyles.lstStyleSelector));
+    wdgLayerStyles.lstStyleSelector->setSelectionMode(QAbstractItemView::SingleSelection);
+
+    wdgLayerStyles.btnFxMenu->setIcon(KisIconUtils::loadIcon("layer_fx"));
+    wdgLayerStyles.btnMoveUp->setIcon(KisIconUtils::loadIcon("arrowup"));
+    wdgLayerStyles.btnMoveDown->setIcon(KisIconUtils::loadIcon("arrowdown"));
+    wdgLayerStyles.btnDelete->setIcon(KisIconUtils::loadIcon("layer_delete"));
+    Q_FOREACH (QToolButton *button, QList<QToolButton*>({wdgLayerStyles.btnFxMenu, wdgLayerStyles.btnMoveUp,
+                                                          wdgLayerStyles.btnMoveDown, wdgLayerStyles.btnDelete})) {
+        button->setIconSize(QSize(16, 16));
+    }
+    {
+        QMenu *fxMenu = new QMenu(wdgLayerStyles.btnFxMenu);
+        fxMenu->addAction(i18n("Show All Effects"), this, SLOT(slotShowAllEffects()));
+        fxMenu->addAction(i18n("Show Used Effects"), this, SLOT(slotShowUsedEffects()));
+        fxMenu->addSeparator();
+        fxMenu->addAction(i18n("Reset to Default List"), this, SLOT(slotResetEffectList()));
+        wdgLayerStyles.btnFxMenu->setMenu(fxMenu);
+    }
+    connect(wdgLayerStyles.btnMoveUp, SIGNAL(clicked()), SLOT(slotMoveEffectUp()));
+    connect(wdgLayerStyles.btnMoveDown, SIGNAL(clicked()), SLOT(slotMoveEffectDown()));
+    connect(wdgLayerStyles.btnDelete, SIGNAL(clicked()), SLOT(slotDeleteEffect()));
+
+    connect(wdgLayerStyles.lstStyleSelector, SIGNAL(itemChanged(QListWidgetItem*)), SLOT(slotEffectItemChanged(QListWidgetItem*)));
 
     m_stylesSelector = new StylesSelector(this);
     connect(m_stylesSelector, SIGNAL(styleSelected(KisPSDLayerStyleSP)), SLOT(notifyPredefinedStyleSelected(KisPSDLayerStyleSP)));
@@ -125,8 +475,6 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
 
     m_blendingOptions = new BlendingOptions(this);
     wdgLayerStyles.stylesStack->addWidget(m_blendingOptions);
-    // currently unimplemented, hide for now
-    wdgLayerStyles.lstStyleSelector->item(1)->setHidden(true);
 
     m_dropShadow = new DropShadow(DropShadow::DropShadowMode, this);
     wdgLayerStyles.stylesStack->addWidget(m_dropShadow);
@@ -154,8 +502,6 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
     wdgLayerStyles.stylesStack->addWidget(m_contour);
     wdgLayerStyles.stylesStack->addWidget(m_texture);
 
-    // slotBevelAndEmbossChanged(QListWidgetItem*) enables/disables Contour and Texture on "Bevel and Emboss" toggle.
-    connect(wdgLayerStyles.lstStyleSelector, SIGNAL(itemClicked(QListWidgetItem*)), SLOT(slotBevelAndEmbossChanged(QListWidgetItem*)));
     connect(m_bevelAndEmboss, SIGNAL(configChanged()), SLOT(notifyGuiConfigChanged()));
 
     m_satin = new Satin(this);
@@ -178,22 +524,38 @@ KisDlgLayerStyle::KisDlgLayerStyle(KisPSDLayerStyleSP layerStyle, KisCanvasResou
     wdgLayerStyles.stylesStack->addWidget(m_stroke);
     connect(m_stroke, SIGNAL(configChanged()), SLOT(notifyGuiConfigChanged()));
 
-    KisConfig cfg(true);
-    wdgLayerStyles.stylesStack->setCurrentIndex(cfg.readEntry("KisDlgLayerStyle::current", 0));
-    wdgLayerStyles.lstStyleSelector->setCurrentRow(cfg.readEntry("KisDlgLayerStyle::current", 0));
+    decoratePages();
 
     connect(wdgLayerStyles.lstStyleSelector,
             SIGNAL(currentItemChanged(QListWidgetItem*,QListWidgetItem*)),
              this, SLOT(changePage(QListWidgetItem*,QListWidgetItem*)));
 
-    // improve the checkbox visibility by altering the style sheet list a bit
-    // the dark themes make them hard to see
-    QPalette newPalette = palette();
-    newPalette.setColor(QPalette::Active, QPalette::Window, palette().text().color() );
-    wdgLayerStyles.lstStyleSelector->setPalette(newPalette);
+    // ImageStudio: the delegate draws its own check boxes and selected row,
+    // so the list keeps the theme's palette (Krita lightened the Window
+    // color here, which turned the selected row white)
 
 
     notifyPredefinedStyleSelected(layerStyle);
+
+    // ImageStudio: open on the effect picked in the Layers panel's fx menu
+    // (stored as a page number) and switch it on, like the classic editor
+    {
+        selectEffect(openKind, 0);
+
+        if (enableOnOpen) {
+            QListWidgetItem *item = currentEffectItem();
+            if (item && item->data(EffectKindRole).toInt() == openKind &&
+                (item->flags() & Qt::ItemIsUserCheckable) && item->checkState() != Qt::Checked) {
+                // switches the effect on in the style (slotEffectItemChanged)
+                item->setCheckState(Qt::Checked);
+                // the caller applies this to the canvas as soon as the dialog
+                // is created, without waiting for the change signal (it
+                // starts before the caller can connect to it)
+                m_changedOnOpen = true;
+            }
+        }
+    }
+    m_previewSwatchCompressor->start();
 
     connect(m_dropShadow, SIGNAL(globalAngleChanged(int)), SLOT(syncGlobalAngle(int)));
     connect(m_innerShadow, SIGNAL(globalAngleChanged(int)), SLOT(syncGlobalAngle(int)));
@@ -216,11 +578,10 @@ KisDlgLayerStyle::~KisDlgLayerStyle()
 
 void KisDlgLayerStyle::slotMasterFxSwitchChanged(bool value)
 {
-    wdgLayerStyles.lstStyleSelector->setEnabled(value);
-    wdgLayerStyles.stylesStack->setEnabled(value);
-    wdgLayerStyles.btnNewStyle->setEnabled(value);
-    wdgLayerStyles.btnLoadStyle->setEnabled(value);
-    wdgLayerStyles.btnSaveStyle->setEnabled(value);
+    // ImageStudio: the switch is hidden (the Effects eye in the Layers panel
+    // does this job), so the dialog stays editable when effects are off
+    Q_UNUSED(value);
+    updateListButtons();
     notifyGuiConfigChanged();
 }
 
@@ -229,6 +590,7 @@ void KisDlgLayerStyle::notifyGuiConfigChanged()
     if (m_isSwitchingPredefinedStyle) return;
 
     m_configChangedCompressor->start();
+    if (m_previewSwatchCompressor) m_previewSwatchCompressor->start();
     m_sanityLayerStyleDirty = true;
 
     m_stylesSelector->notifyExternalStyleChanged(m_layerStyle->name(), m_layerStyle->uuid());
@@ -242,30 +604,17 @@ void KisDlgLayerStyle::notifyPredefinedStyleSelected(KisPSDLayerStyleSP style)
     m_configChangedCompressor->start();
 }
 
-void KisDlgLayerStyle::slotBevelAndEmbossChanged(QListWidgetItem*) {
-    QListWidgetItem *item;
-
-    if (wdgLayerStyles.lstStyleSelector->item(6)->checkState() == Qt::Checked) {
-        // Enable "Contour" (list item 7)
-        item = wdgLayerStyles.lstStyleSelector->item(7);
-        Qt::ItemFlags currentFlags7 = item->flags();
-        item->setFlags(currentFlags7 | Qt::ItemIsEnabled);
-
-        // Enable "Texture" (list item 8)
-        item = wdgLayerStyles.lstStyleSelector->item(8);
-        Qt::ItemFlags currentFlags8 = item->flags();
-        item->setFlags(currentFlags8 | Qt::ItemIsEnabled);
-    }
-    else {
-        // Disable "Contour"
-        item = wdgLayerStyles.lstStyleSelector->item(7);
-        Qt::ItemFlags currentFlags7 = item->flags();
-        item->setFlags(currentFlags7 & (~Qt::ItemIsEnabled));
-
-        // Disable "Texture"
-        item = wdgLayerStyles.lstStyleSelector->item(8);
-        Qt::ItemFlags currentFlags8 = item->flags();
-        item->setFlags(currentFlags8 & (~Qt::ItemIsEnabled));
+void KisDlgLayerStyle::slotBevelAndEmbossChanged(QListWidgetItem*)
+{
+    // Contour and Texture only apply while Bevel & Emboss is on
+    const bool bevelOn = m_layerStyle->bevelAndEmboss()->effectEnabled();
+    QListWidget *list = wdgLayerStyles.lstStyleSelector;
+    for (int row = 0; row < list->count(); row++) {
+        QListWidgetItem *item = list->item(row);
+        const int kind = item->data(EffectKindRole).toInt();
+        if (kind == KindContour || kind == KindTexture) {
+            item->setFlags(bevelOn ? (item->flags() | Qt::ItemIsEnabled) : (item->flags() & ~Qt::ItemIsEnabled));
+        }
     }
 }
 
@@ -457,10 +806,24 @@ void KisDlgLayerStyle::slotSaveStyle()
 
 void KisDlgLayerStyle::changePage(QListWidgetItem *current, QListWidgetItem *previous)
 {
+    if (m_rebuildingList) return;
+
     if (!current) {
         current = previous;
     }
-    wdgLayerStyles.stylesStack->setCurrentIndex(wdgLayerStyles.lstStyleSelector->row(current));
+    if (!current) return;
+
+    const int kind = current->data(EffectKindRole).toInt();
+    const int instance = current->data(EffectInstanceRole).toInt();
+
+    if (isRepeatable(kind) && instance != currentInstanceOf(kind)) {
+        storeCurrentInstances();
+        loadInstanceToPage(kind, instance);
+    }
+
+    wdgLayerStyles.stylesStack->setCurrentIndex(kind);
+    KisConfig(false).writeEntry("KisDlgLayerStyle::current", kind);
+    updateListButtons();
 }
 
 void KisDlgLayerStyle::setStyle(KisPSDLayerStyleSP style)
@@ -505,42 +868,9 @@ void KisDlgLayerStyle::setStyle(KisPSDLayerStyleSP style)
         m_stylesSelector->notifyExternalStyleChanged(m_layerStyle->name(), m_layerStyle->uuid());
     }
 
-    QListWidgetItem *item;
-    item = wdgLayerStyles.lstStyleSelector->item(2);
-    item->setCheckState(m_layerStyle->dropShadow()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(3);
-    item->setCheckState(m_layerStyle->innerShadow()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(4);
-    item->setCheckState(m_layerStyle->outerGlow()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(5);
-    item->setCheckState(m_layerStyle->innerGlow()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(6);
-    item->setCheckState(m_layerStyle->bevelAndEmboss()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(7);
-    item->setCheckState(m_layerStyle->bevelAndEmboss()->contourEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(8);
-    item->setCheckState(m_layerStyle->bevelAndEmboss()->textureEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(9);
-    item->setCheckState(m_layerStyle->satin()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(10);
-    item->setCheckState(m_layerStyle->colorOverlay()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(11);
-    item->setCheckState(m_layerStyle->gradientOverlay()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(12);
-    item->setCheckState(m_layerStyle->patternOverlay()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
-
-    item = wdgLayerStyles.lstStyleSelector->item(13);
-    item->setCheckState(m_layerStyle->stroke()->effectEnabled() ? Qt::Checked : Qt::Unchecked);
+    // ImageStudio: every copy starts on its first instance
+    m_currentInstance.clear();
+    rebuildEffectList();
 
     m_dropShadow->setShadow(m_layerStyle->dropShadow());
     m_innerShadow->setShadow(m_layerStyle->innerShadow());
@@ -566,30 +896,34 @@ KisPSDLayerStyleSP KisDlgLayerStyle::style() const
 
     m_layerStyle->setEnabled(wdgLayerStyles.chkMasterFxSwitch->isChecked());
 
-    m_layerStyle->dropShadow()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(2)->checkState() == Qt::Checked);
-    m_layerStyle->innerShadow()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(3)->checkState() == Qt::Checked);
-    m_layerStyle->outerGlow()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(4)->checkState() == Qt::Checked);
-    m_layerStyle->innerGlow()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(5)->checkState() == Qt::Checked);
-    m_layerStyle->bevelAndEmboss()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(6)->checkState() == Qt::Checked);
-    m_layerStyle->bevelAndEmboss()->setContourEnabled(wdgLayerStyles.lstStyleSelector->item(7)->checkState() == Qt::Checked);
-    m_layerStyle->bevelAndEmboss()->setTextureEnabled(wdgLayerStyles.lstStyleSelector->item(8)->checkState() == Qt::Checked);
-    m_layerStyle->satin()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(9)->checkState() == Qt::Checked);
-    m_layerStyle->colorOverlay()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(10)->checkState() == Qt::Checked);
-    m_layerStyle->gradientOverlay()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(11)->checkState() == Qt::Checked);
-    m_layerStyle->patternOverlay()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(12)->checkState() == Qt::Checked);
-    m_layerStyle->stroke()->setEffectEnabled(wdgLayerStyles.lstStyleSelector->item(13)->checkState() == Qt::Checked);
+    // ImageStudio: the check boxes already wrote the enabled flags into the
+    // style (slotEffectItemChanged). Copies that are not on their page keep
+    // their resources from the old snapshot.
+    const KisResourcesInterfaceSP oldResources = m_layerStyle->resourcesInterface();
+    auto keepResource = [newLocalStyleResources] (KoResourceSP resource) {
+        if (resource) newLocalStyleResources->addResource(resource);
+    };
+    for (int i = 0; i < m_layerStyle->gradientOverlayCount(); i++) {
+        if (i == currentInstanceOf(KindGradientOverlay)) continue;
+        keepResource(m_layerStyle->gradientOverlay(i)->gradient(oldResources));
+    }
+    for (int i = 0; i < m_layerStyle->strokeCount(); i++) {
+        if (i == currentInstanceOf(KindStroke)) continue;
+        const psd_layer_effects_stroke *stroke = m_layerStyle->stroke(i);
+        if (stroke->fillType() == psd_fill_gradient) keepResource(stroke->gradient(oldResources));
+        if (stroke->fillType() == psd_fill_pattern) keepResource(stroke->pattern(oldResources));
+    }
 
-
-    m_dropShadow->fetchShadow(m_layerStyle->dropShadow());
-    m_innerShadow->fetchShadow(m_layerStyle->innerShadow());
+    m_dropShadow->fetchShadow(m_layerStyle->dropShadow(currentInstanceOf(KindDropShadow)));
+    m_innerShadow->fetchShadow(m_layerStyle->innerShadow(currentInstanceOf(KindInnerShadow)));
     m_outerGlow->fetchConfig(m_layerStyle->outerGlow(), newLocalStyleResources);
     m_innerGlow->fetchConfig(m_layerStyle->innerGlow(), newLocalStyleResources);
     m_bevelAndEmboss->fetchBevelAndEmboss(m_layerStyle->bevelAndEmboss(), newLocalStyleResources);
     m_satin->fetchSatin(m_layerStyle->satin());
-    m_colorOverlay->fetchColorOverlay(m_layerStyle->colorOverlay());
-    m_gradientOverlay->fetchGradientOverlay(m_layerStyle->gradientOverlay(), newLocalStyleResources);
+    m_colorOverlay->fetchColorOverlay(m_layerStyle->colorOverlay(currentInstanceOf(KindColorOverlay)));
+    m_gradientOverlay->fetchGradientOverlay(m_layerStyle->gradientOverlay(currentInstanceOf(KindGradientOverlay)), newLocalStyleResources);
     m_patternOverlay->fetchPatternOverlay(m_layerStyle->patternOverlay(), newLocalStyleResources);
-    m_stroke->fetchStroke(m_layerStyle->stroke(), newLocalStyleResources);
+    m_stroke->fetchStroke(m_layerStyle->stroke(currentInstanceOf(KindStroke)), newLocalStyleResources);
 
     // reset the resources interface to the one with new resources
     m_layerStyle->setResourcesInterface(newLocalStyleResources);
@@ -602,18 +936,694 @@ KisPSDLayerStyleSP KisDlgLayerStyle::style() const
 
 void KisDlgLayerStyle::syncGlobalAngle(int angle)
 {
-    if (m_layerStyle->dropShadow()->useGlobalLight()) {
-        m_layerStyle->dropShadow()->setAngle(angle);
-        m_dropShadow->setShadow(m_layerStyle->dropShadow());
+    // ImageStudio: keep the edits on the pages, then move every copy that
+    // uses the global light, including the ones not shown on a page
+    storeCurrentInstances();
+
+    for (int i = 0; i < m_layerStyle->dropShadowCount(); i++) {
+        if (m_layerStyle->dropShadow(i)->useGlobalLight()) m_layerStyle->dropShadow(i)->setAngle(angle);
     }
-    if (m_layerStyle->innerShadow()->useGlobalLight()) {
-        m_layerStyle->innerShadow()->setAngle(angle);
-        m_innerShadow->setShadow(m_layerStyle->innerShadow());
+    for (int i = 0; i < m_layerStyle->innerShadowCount(); i++) {
+        if (m_layerStyle->innerShadow(i)->useGlobalLight()) m_layerStyle->innerShadow(i)->setAngle(angle);
     }
+
+    {
+        KisSignalsBlocker b(m_dropShadow, m_innerShadow);
+        m_dropShadow->setShadow(m_layerStyle->dropShadow(currentInstanceOf(KindDropShadow)));
+        m_innerShadow->setShadow(m_layerStyle->innerShadow(currentInstanceOf(KindInnerShadow)));
+    }
+
     if (m_layerStyle->bevelAndEmboss()->useGlobalLight()) {
+        QSharedPointer<KisLocalStrokeResources> resources = m_layerStyle->resourcesInterface().dynamicCast<KisLocalStrokeResources>();
+        if (resources) {
+            m_bevelAndEmboss->fetchBevelAndEmboss(m_layerStyle->bevelAndEmboss(), resources);
+        }
         m_layerStyle->bevelAndEmboss()->setAngle(angle);
+        KisSignalsBlocker b(m_bevelAndEmboss);
         m_bevelAndEmboss->setBevelAndEmboss(m_layerStyle->bevelAndEmboss(), m_layerStyle->resourcesInterface());
     }
+}
+
+/********************************************************************/
+/***** ImageStudio: effect list, copies, preview **********************/
+/********************************************************************/
+
+bool KisDlgLayerStyle::isRepeatable(int kind)
+{
+    return kind == KindStroke || kind == KindInnerShadow || kind == KindColorOverlay ||
+           kind == KindGradientOverlay || kind == KindDropShadow;
+}
+
+int KisDlgLayerStyle::instanceCount(int kind) const
+{
+    switch (kind) {
+    case KindDropShadow: return m_layerStyle->dropShadowCount();
+    case KindInnerShadow: return m_layerStyle->innerShadowCount();
+    case KindColorOverlay: return m_layerStyle->colorOverlayCount();
+    case KindGradientOverlay: return m_layerStyle->gradientOverlayCount();
+    case KindStroke: return m_layerStyle->strokeCount();
+    default: return 1;
+    }
+}
+
+int KisDlgLayerStyle::currentInstanceOf(int kind) const
+{
+    return qBound(0, m_currentInstance.value(kind, 0), instanceCount(kind) - 1);
+}
+
+bool KisDlgLayerStyle::effectChecked(int kind, int instance) const
+{
+    switch (kind) {
+    case KindDropShadow: return m_layerStyle->dropShadow(instance)->effectEnabled();
+    case KindInnerShadow: return m_layerStyle->innerShadow(instance)->effectEnabled();
+    case KindOuterGlow: return m_layerStyle->outerGlow()->effectEnabled();
+    case KindInnerGlow: return m_layerStyle->innerGlow()->effectEnabled();
+    case KindBevelEmboss: return m_layerStyle->bevelAndEmboss()->effectEnabled();
+    case KindContour: return m_layerStyle->bevelAndEmboss()->contourEnabled();
+    case KindTexture: return m_layerStyle->bevelAndEmboss()->textureEnabled();
+    case KindSatin: return m_layerStyle->satin()->effectEnabled();
+    case KindColorOverlay: return m_layerStyle->colorOverlay(instance)->effectEnabled();
+    case KindGradientOverlay: return m_layerStyle->gradientOverlay(instance)->effectEnabled();
+    case KindPatternOverlay: return m_layerStyle->patternOverlay()->effectEnabled();
+    case KindStroke: return m_layerStyle->stroke(instance)->effectEnabled();
+    default: return false;
+    }
+}
+
+void KisDlgLayerStyle::setEffectChecked(int kind, int instance, bool value)
+{
+    psd_layer_effects_shadow_base *effect = nullptr;
+
+    switch (kind) {
+    case KindDropShadow: effect = m_layerStyle->dropShadow(instance); break;
+    case KindInnerShadow: effect = m_layerStyle->innerShadow(instance); break;
+    case KindOuterGlow: effect = m_layerStyle->outerGlow(); break;
+    case KindInnerGlow: effect = m_layerStyle->innerGlow(); break;
+    case KindBevelEmboss: effect = m_layerStyle->bevelAndEmboss(); break;
+    case KindContour: m_layerStyle->bevelAndEmboss()->setContourEnabled(value); return;
+    case KindTexture: m_layerStyle->bevelAndEmboss()->setTextureEnabled(value); return;
+    case KindSatin: effect = m_layerStyle->satin(); break;
+    case KindColorOverlay: effect = m_layerStyle->colorOverlay(instance); break;
+    case KindGradientOverlay: effect = m_layerStyle->gradientOverlay(instance); break;
+    case KindPatternOverlay: effect = m_layerStyle->patternOverlay(); break;
+    case KindStroke: effect = m_layerStyle->stroke(instance); break;
+    default: return;
+    }
+
+    effect->setEffectEnabled(value);
+    // unticking an effect in this dialog takes it out of the style, as in
+    // the classic editor (hiding it with the eye in the Layers panel keeps it)
+    if (!value) effect->setEffectPresent(false);
+}
+
+void KisDlgLayerStyle::rebuildEffectList()
+{
+    struct Row { int kind; QString text; bool indent; };
+    const QList<Row> rows = {
+        {KindStyles, i18n("Styles"), false},
+        {KindBlending, i18n("Blending Options"), false},
+        {KindBevelEmboss, i18n("Bevel & Emboss"), false},
+        {KindContour, i18n("Contour"), true},
+        {KindTexture, i18n("Texture"), true},
+        {KindStroke, i18n("Stroke"), false},
+        {KindInnerShadow, i18n("Inner Shadow"), false},
+        {KindInnerGlow, i18n("Inner Glow"), false},
+        {KindSatin, i18n("Satin"), false},
+        {KindColorOverlay, i18n("Color Overlay"), false},
+        {KindGradientOverlay, i18n("Gradient Overlay"), false},
+        {KindPatternOverlay, i18n("Pattern Overlay"), false},
+        {KindOuterGlow, i18n("Outer Glow"), false},
+        {KindDropShadow, i18n("Drop Shadow"), false},
+    };
+
+    QListWidget *list = wdgLayerStyles.lstStyleSelector;
+    const int selectedKind = currentKind();
+    const int selectedInstance = currentInstanceOf(selectedKind);
+
+    m_rebuildingList = true;
+    {
+        KisSignalsBlocker b(list);
+        list->clear();
+
+        Q_FOREACH (const Row &row, rows) {
+            const int count = instanceCount(row.kind);
+            for (int i = 0; i < count; i++) {
+                QListWidgetItem *item = new QListWidgetItem(row.text, list);
+                item->setData(EffectKindRole, row.kind);
+                item->setData(EffectInstanceRole, i);
+                item->setData(EffectIndentRole, row.indent);
+                item->setData(EffectPlusRole, isRepeatable(row.kind) &&
+                              count < KisAslLayerStyleSerializer::maxEffectInstances);
+
+                if (row.kind != KindStyles && row.kind != KindBlending) {
+                    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+                    item->setCheckState(effectChecked(row.kind, i) ? Qt::Checked : Qt::Unchecked);
+                } else {
+                    item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+                }
+
+                const bool used = row.kind == KindStyles || row.kind == KindBlending || effectChecked(row.kind, i);
+                item->setHidden(m_showUsedEffectsOnly && !used);
+            }
+        }
+    }
+    m_rebuildingList = false;
+
+    slotBevelAndEmbossChanged(nullptr);
+    selectEffect(selectedKind, selectedInstance);
+}
+
+QListWidgetItem *KisDlgLayerStyle::currentEffectItem() const
+{
+    return wdgLayerStyles.lstStyleSelector->currentItem();
+}
+
+int KisDlgLayerStyle::currentKind() const
+{
+    QListWidgetItem *item = currentEffectItem();
+    return item ? item->data(EffectKindRole).toInt() : wdgLayerStyles.stylesStack->currentIndex();
+}
+
+void KisDlgLayerStyle::selectEffect(int kind, int instance)
+{
+    QListWidget *list = wdgLayerStyles.lstStyleSelector;
+    QListWidgetItem *found = nullptr;
+    for (int row = 0; row < list->count(); row++) {
+        QListWidgetItem *item = list->item(row);
+        if (item->data(EffectKindRole).toInt() == kind) {
+            if (!found) found = item;
+            if (item->data(EffectInstanceRole).toInt() == instance) {
+                found = item;
+                break;
+            }
+        }
+    }
+
+    if (found) {
+        // changePage() stores the old copy and loads the new one
+        list->setCurrentItem(found);
+        changePage(found, nullptr);
+    }
+}
+
+void KisDlgLayerStyle::storeCurrentInstances() const
+{
+    QSharedPointer<KisLocalStrokeResources> resources =
+        m_layerStyle->resourcesInterface().dynamicCast<KisLocalStrokeResources>();
+
+    m_dropShadow->fetchShadow(m_layerStyle->dropShadow(currentInstanceOf(KindDropShadow)));
+    m_innerShadow->fetchShadow(m_layerStyle->innerShadow(currentInstanceOf(KindInnerShadow)));
+    m_colorOverlay->fetchColorOverlay(m_layerStyle->colorOverlay(currentInstanceOf(KindColorOverlay)));
+
+    if (resources) {
+        m_gradientOverlay->fetchGradientOverlay(m_layerStyle->gradientOverlay(currentInstanceOf(KindGradientOverlay)), resources);
+        m_stroke->fetchStroke(m_layerStyle->stroke(currentInstanceOf(KindStroke)), resources);
+    }
+}
+
+void KisDlgLayerStyle::loadInstanceToPage(int kind, int instance)
+{
+    m_currentInstance[kind] = instance;
+
+    // loading a page is not a change of the style
+    const bool wasSwitching = m_isSwitchingPredefinedStyle;
+    m_isSwitchingPredefinedStyle = true;
+
+    switch (kind) {
+    case KindDropShadow:
+        m_dropShadow->setShadow(m_layerStyle->dropShadow(instance));
+        break;
+    case KindInnerShadow:
+        m_innerShadow->setShadow(m_layerStyle->innerShadow(instance));
+        break;
+    case KindColorOverlay:
+        m_colorOverlay->setColorOverlay(m_layerStyle->colorOverlay(instance));
+        break;
+    case KindGradientOverlay:
+        m_gradientOverlay->setGradientOverlay(m_layerStyle->gradientOverlay(instance), m_layerStyle->resourcesInterface());
+        break;
+    case KindStroke:
+        m_stroke->setStroke(m_layerStyle->stroke(instance), m_layerStyle->resourcesInterface());
+        break;
+    default:
+        break;
+    }
+
+    m_isSwitchingPredefinedStyle = wasSwitching;
+}
+
+void KisDlgLayerStyle::slotEffectItemChanged(QListWidgetItem *item)
+{
+    if (m_rebuildingList || !item) return;
+    if (!(item->flags() & Qt::ItemIsUserCheckable)) return;
+
+    const int kind = item->data(EffectKindRole).toInt();
+    const int instance = item->data(EffectInstanceRole).toInt();
+    const bool checked = item->checkState() == Qt::Checked;
+
+    if (effectChecked(kind, instance) == checked) return;
+
+    setEffectChecked(kind, instance, checked);
+
+    // ticking Contour or Texture switches Bevel & Emboss on, as in the
+    // classic editor
+    if (checked && (kind == KindContour || kind == KindTexture) &&
+        !m_layerStyle->bevelAndEmboss()->effectEnabled()) {
+        setEffectChecked(KindBevelEmboss, 0, true);
+        rebuildEffectList();
+    }
+
+    if (kind == KindBevelEmboss) {
+        slotBevelAndEmbossChanged(item);
+    }
+
+    // a ticked row shows its page, like clicking its name
+    if (checked && currentEffectItem() != item) {
+        wdgLayerStyles.lstStyleSelector->setCurrentItem(item);
+    }
+
+    updateListButtons();
+    notifyGuiConfigChanged();
+}
+
+void KisDlgLayerStyle::slotAddEffectCopy(int kind, int instance)
+{
+    if (!isRepeatable(kind)) return;
+    if (instanceCount(kind) >= KisAslLayerStyleSerializer::maxEffectInstances) return;
+
+    storeCurrentInstances();
+
+    // the new copy starts with the settings of the row whose "+" was
+    // clicked, switched on, and goes above it
+    switch (kind) {
+    case KindDropShadow: {
+        psd_layer_effects_drop_shadow copy = *m_layerStyle->dropShadow(instance);
+        copy.setEffectEnabled(true);
+        m_layerStyle->insertDropShadow(instance, copy);
+        break;
+    }
+    case KindInnerShadow: {
+        psd_layer_effects_inner_shadow copy = *m_layerStyle->innerShadow(instance);
+        copy.setEffectEnabled(true);
+        m_layerStyle->insertInnerShadow(instance, copy);
+        break;
+    }
+    case KindColorOverlay: {
+        psd_layer_effects_color_overlay copy = *m_layerStyle->colorOverlay(instance);
+        copy.setEffectEnabled(true);
+        m_layerStyle->insertColorOverlay(instance, copy);
+        break;
+    }
+    case KindGradientOverlay: {
+        psd_layer_effects_gradient_overlay copy = *m_layerStyle->gradientOverlay(instance);
+        copy.setEffectEnabled(true);
+        m_layerStyle->insertGradientOverlay(instance, copy);
+        break;
+    }
+    case KindStroke: {
+        psd_layer_effects_stroke copy = *m_layerStyle->stroke(instance);
+        copy.setEffectEnabled(true);
+        m_layerStyle->insertStroke(instance, copy);
+        break;
+    }
+    }
+
+    // the other copies of this kind moved down by one
+    m_currentInstance[kind] = instance;
+    loadInstanceToPage(kind, instance);
+    rebuildEffectList();
+    selectEffect(kind, instance);
+    notifyGuiConfigChanged();
+}
+
+void KisDlgLayerStyle::moveCurrentEffect(int offset)
+{
+    const int kind = currentKind();
+    if (!isRepeatable(kind)) return;
+
+    const int from = currentInstanceOf(kind);
+    const int to = from + offset;
+    if (to < 0 || to >= instanceCount(kind)) return;
+
+    storeCurrentInstances();
+
+    switch (kind) {
+    case KindDropShadow: m_layerStyle->moveDropShadow(from, to); break;
+    case KindInnerShadow: m_layerStyle->moveInnerShadow(from, to); break;
+    case KindColorOverlay: m_layerStyle->moveColorOverlay(from, to); break;
+    case KindGradientOverlay: m_layerStyle->moveGradientOverlay(from, to); break;
+    case KindStroke: m_layerStyle->moveStroke(from, to); break;
+    }
+
+    // the page still shows the same copy, now at its new place
+    m_currentInstance[kind] = to;
+    rebuildEffectList();
+    selectEffect(kind, to);
+    notifyGuiConfigChanged();
+}
+
+void KisDlgLayerStyle::slotMoveEffectUp()
+{
+    moveCurrentEffect(-1);
+}
+
+void KisDlgLayerStyle::slotMoveEffectDown()
+{
+    moveCurrentEffect(1);
+}
+
+void KisDlgLayerStyle::slotDeleteEffect()
+{
+    const int kind = currentKind();
+    if (kind == KindStyles || kind == KindBlending) return;
+
+    const int instance = currentInstanceOf(kind);
+
+    if (isRepeatable(kind) && instanceCount(kind) > 1) {
+        switch (kind) {
+        case KindDropShadow: m_layerStyle->removeDropShadow(instance); break;
+        case KindInnerShadow: m_layerStyle->removeInnerShadow(instance); break;
+        case KindColorOverlay: m_layerStyle->removeColorOverlay(instance); break;
+        case KindGradientOverlay: m_layerStyle->removeGradientOverlay(instance); break;
+        case KindStroke: m_layerStyle->removeStroke(instance); break;
+        }
+        const int next = qMin(instance, instanceCount(kind) - 1);
+        loadInstanceToPage(kind, next);
+        rebuildEffectList();
+        selectEffect(kind, next);
+    } else {
+        // the last copy of an effect is switched off
+        setEffectChecked(kind, instance, false);
+        rebuildEffectList();
+    }
+
+    notifyGuiConfigChanged();
+}
+
+void KisDlgLayerStyle::updateListButtons()
+{
+    const int kind = currentKind();
+    const int instance = currentInstanceOf(kind);
+    const int count = instanceCount(kind);
+    const bool enabled = wdgLayerStyles.lstStyleSelector->isEnabled();
+
+    wdgLayerStyles.btnMoveUp->setEnabled(enabled && isRepeatable(kind) && instance > 0);
+    wdgLayerStyles.btnMoveDown->setEnabled(enabled && isRepeatable(kind) && instance < count - 1);
+    wdgLayerStyles.btnDelete->setEnabled(enabled && kind != KindStyles && kind != KindBlending &&
+                                         (count > 1 || effectChecked(kind, instance)));
+}
+
+void KisDlgLayerStyle::slotShowAllEffects()
+{
+    m_showUsedEffectsOnly = false;
+    rebuildEffectList();
+}
+
+void KisDlgLayerStyle::slotShowUsedEffects()
+{
+    m_showUsedEffectsOnly = true;
+    rebuildEffectList();
+}
+
+void KisDlgLayerStyle::slotResetEffectList()
+{
+    // one copy of every effect, the extra copies are removed
+    storeCurrentInstances();
+    while (m_layerStyle->dropShadowCount() > 1) m_layerStyle->removeDropShadow(m_layerStyle->dropShadowCount() - 1);
+    while (m_layerStyle->innerShadowCount() > 1) m_layerStyle->removeInnerShadow(m_layerStyle->innerShadowCount() - 1);
+    while (m_layerStyle->colorOverlayCount() > 1) m_layerStyle->removeColorOverlay(m_layerStyle->colorOverlayCount() - 1);
+    while (m_layerStyle->gradientOverlayCount() > 1) m_layerStyle->removeGradientOverlay(m_layerStyle->gradientOverlayCount() - 1);
+    while (m_layerStyle->strokeCount() > 1) m_layerStyle->removeStroke(m_layerStyle->strokeCount() - 1);
+
+    Q_FOREACH (int kind, QList<int>({KindDropShadow, KindInnerShadow, KindColorOverlay, KindGradientOverlay, KindStroke})) {
+        loadInstanceToPage(kind, 0);
+    }
+
+    m_showUsedEffectsOnly = false;
+    rebuildEffectList();
+    notifyGuiConfigChanged();
+}
+
+KisPSDLayerStyleSP KisDlgLayerStyle::loadDefaultsStyle() const
+{
+    KisConfig cfg(true);
+    const QByteArray data = QByteArray::fromBase64(cfg.readEntry("LayerStyleDefaults", QString()).toLatin1());
+
+    if (!data.isEmpty()) {
+        QBuffer buffer;
+        buffer.setData(data);
+        buffer.open(QIODevice::ReadOnly);
+
+        KisAslLayerStyleSerializer serializer;
+        serializer.readFromDevice(buffer);
+        if (serializer.isValid() && !serializer.styles().isEmpty()) {
+            return serializer.styles().first();
+        }
+    }
+
+    return KisPSDLayerStyleSP();
+}
+
+void KisDlgLayerStyle::slotMakeDefault()
+{
+    // the current page becomes the starting point of that effect from now on
+    const int kind = currentKind();
+    KisPSDLayerStyleSP defaults = loadDefaultsStyle();
+    if (!defaults) {
+        defaults = toQShared(new KisPSDLayerStyle("", KisGlobalResourcesInterface::instance()));
+        defaults->setName("ImageStudio defaults");
+    }
+
+    QSharedPointer<KisLocalStrokeResources> resources(new KisLocalStrokeResources());
+
+    switch (kind) {
+    case KindDropShadow: m_dropShadow->fetchShadow(defaults->dropShadow()); break;
+    case KindInnerShadow: m_innerShadow->fetchShadow(defaults->innerShadow()); break;
+    case KindOuterGlow: m_outerGlow->fetchConfig(defaults->outerGlow(), resources); break;
+    case KindInnerGlow: m_innerGlow->fetchConfig(defaults->innerGlow(), resources); break;
+    case KindBevelEmboss:
+    case KindContour:
+    case KindTexture: m_bevelAndEmboss->fetchBevelAndEmboss(defaults->bevelAndEmboss(), resources); break;
+    case KindSatin: m_satin->fetchSatin(defaults->satin()); break;
+    case KindColorOverlay: m_colorOverlay->fetchColorOverlay(defaults->colorOverlay()); break;
+    case KindGradientOverlay: m_gradientOverlay->fetchGradientOverlay(defaults->gradientOverlay(), resources); break;
+    case KindPatternOverlay: m_patternOverlay->fetchPatternOverlay(defaults->patternOverlay(), resources); break;
+    case KindStroke: m_stroke->fetchStroke(defaults->stroke(), resources); break;
+    default: return;
+    }
+
+    // the serializer saves present effects only
+    Q_FOREACH (psd_layer_effects_shadow_base *effect,
+               QList<psd_layer_effects_shadow_base*>({defaults->dropShadow(), defaults->innerShadow(),
+                                                      defaults->outerGlow(), defaults->innerGlow(),
+                                                      defaults->bevelAndEmboss(), defaults->satin(),
+                                                      defaults->colorOverlay(), defaults->gradientOverlay(),
+                                                      defaults->patternOverlay(), defaults->stroke()})) {
+        effect->setEffectEnabled(false);
+    }
+    switch (kind) {
+    case KindDropShadow: defaults->dropShadow()->setEffectPresent(true); break;
+    case KindInnerShadow: defaults->innerShadow()->setEffectPresent(true); break;
+    case KindOuterGlow: defaults->outerGlow()->setEffectPresent(true); break;
+    case KindInnerGlow: defaults->innerGlow()->setEffectPresent(true); break;
+    case KindBevelEmboss:
+    case KindContour:
+    case KindTexture: defaults->bevelAndEmboss()->setEffectPresent(true); break;
+    case KindSatin: defaults->satin()->setEffectPresent(true); break;
+    case KindColorOverlay: defaults->colorOverlay()->setEffectPresent(true); break;
+    case KindGradientOverlay: defaults->gradientOverlay()->setEffectPresent(true); break;
+    case KindPatternOverlay: defaults->patternOverlay()->setEffectPresent(true); break;
+    case KindStroke: defaults->stroke()->setEffectPresent(true); break;
+    }
+
+    // keep the effects saved as default before, and add the resources of
+    // the new one
+    QSharedPointer<KisLocalStrokeResources> oldResources = defaults->resourcesInterface().dynamicCast<KisLocalStrokeResources>();
+    if (oldResources) {
+        Q_FOREACH (KoResourceSP resource, oldResources->resources()) {
+            resources->addResource(resource);
+        }
+    }
+    defaults->setResourcesInterface(resources);
+
+    KisAslLayerStyleSerializer serializer;
+    serializer.setStyles(QVector<KisPSDLayerStyleSP>() << defaults);
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly);
+    serializer.saveToDevice(buffer);
+    buffer.close();
+
+    KisConfig(false).writeEntry("LayerStyleDefaults", QString::fromLatin1(buffer.data().toBase64()));
+}
+
+void KisDlgLayerStyle::slotResetToDefault()
+{
+    const int kind = currentKind();
+    KisPSDLayerStyleSP defaults = loadDefaultsStyle();
+    if (!defaults) {
+        // nothing saved yet: the built-in values
+        defaults = toQShared(new KisPSDLayerStyle("", KisGlobalResourcesInterface::instance()));
+        KisRequiredResourcesOperators::createLocalResourcesSnapshot(defaults.data(), KisGlobalResourcesInterface::instance());
+    }
+
+    const KisResourcesInterfaceSP resources = defaults->resourcesInterface();
+
+    switch (kind) {
+    case KindDropShadow: m_dropShadow->setShadow(defaults->dropShadow()); break;
+    case KindInnerShadow: m_innerShadow->setShadow(defaults->innerShadow()); break;
+    case KindOuterGlow: m_outerGlow->setConfig(defaults->outerGlow(), resources); break;
+    case KindInnerGlow: m_innerGlow->setConfig(defaults->innerGlow(), resources); break;
+    case KindBevelEmboss:
+    case KindContour:
+    case KindTexture: m_bevelAndEmboss->setBevelAndEmboss(defaults->bevelAndEmboss(), resources); break;
+    case KindSatin: m_satin->setSatin(defaults->satin()); break;
+    case KindColorOverlay: m_colorOverlay->setColorOverlay(defaults->colorOverlay()); break;
+    case KindGradientOverlay: m_gradientOverlay->setGradientOverlay(defaults->gradientOverlay(), resources); break;
+    case KindPatternOverlay: m_patternOverlay->setPatternOverlay(defaults->patternOverlay(), resources); break;
+    case KindStroke: m_stroke->setStroke(defaults->stroke(), resources); break;
+    default: return;
+    }
+
+    notifyGuiConfigChanged();
+}
+
+void KisDlgLayerStyle::decoratePages()
+{
+    QList<QWidget*> pages = {m_dropShadow, m_innerShadow, m_outerGlow, m_innerGlow, m_bevelAndEmboss,
+                             m_contour, m_texture, m_satin, m_colorOverlay, m_gradientOverlay,
+                             m_patternOverlay, m_stroke};
+
+    Q_FOREACH (QWidget *page, pages) {
+        // slider + value box + unit rows
+        Q_FOREACH (KisSliderSpinBox *box, page->findChildren<KisSliderSpinBox*>()) {
+            makeClassicSliderRow(box);
+        }
+
+        // a round dial with the value box next to it, flip options in its
+        // context menu
+        Q_FOREACH (KisLayerStyleAngleSelector *angle, page->findChildren<KisLayerStyleAngleSelector*>()) {
+            angle->angleSelector()->setFlipOptionsMode(KisAngleSelector::FlipOptionsMode_ContextMenu);
+            angle->angleSelector()->setWidgetsHeight(38);
+        }
+
+        // ImageStudio: color chips sit right after the blend mode list, a
+        // flat swatch as in the classic editor, instead of a wide button
+        // pushed to the far edge of the page
+        Q_FOREACH (KisColorButton *color, page->findChildren<KisColorButton*>()) {
+            color->setProperty("imagestudioSwatch", true);
+            color->setAttribute(Qt::WA_Hover, true);
+            color->setFixedSize(40, 24);
+            color->setToolTip(i18n("Set the color"));
+
+            QList<QHBoxLayout*> rows = page->findChildren<QHBoxLayout*>();
+            Q_FOREACH (QHBoxLayout *rowLayout, rows) {
+                if (rowLayout->indexOf(color) < 0) continue;
+                for (int i = 0; i < rowLayout->count(); i++) {
+                    QComboBox *combo = qobject_cast<QComboBox*>(rowLayout->itemAt(i)->widget());
+                    if (combo) {
+                        combo->setSizePolicy(QSizePolicy::Fixed, combo->sizePolicy().verticalPolicy());
+                        combo->setFixedWidth(170);
+                    }
+                }
+                if (!rowLayout->itemAt(rowLayout->count() - 1)->spacerItem()) {
+                    rowLayout->addStretch(1);
+                }
+                break;
+            }
+        }
+
+        // Make Default / Reset to Default under the page
+        QVBoxLayout *layout = qobject_cast<QVBoxLayout*>(page->layout());
+        if (layout) {
+            QHBoxLayout *buttons = new QHBoxLayout();
+            buttons->addStretch(1);
+            QPushButton *makeDefault = new QPushButton(i18n("Make Default"), page);
+            QPushButton *resetToDefault = new QPushButton(i18n("Reset to Default"), page);
+            buttons->addWidget(makeDefault);
+            buttons->addSpacing(12);
+            buttons->addWidget(resetToDefault);
+            buttons->addStretch(1);
+
+            // above the trailing spacer, if the page has one
+            int index = layout->count();
+            if (index > 0 && layout->itemAt(index - 1)->spacerItem()) index--;
+            layout->insertLayout(index, buttons);
+
+            connect(makeDefault, SIGNAL(clicked()), SLOT(slotMakeDefault()));
+            connect(resetToDefault, SIGNAL(clicked()), SLOT(slotResetToDefault()));
+        }
+    }
+}
+
+void KisDlgLayerStyle::setLayerName(const QString &name)
+{
+    wdgLayerStyles.txtName->setText(name);
+    wdgLayerStyles.lblName->setVisible(true);
+    wdgLayerStyles.txtName->setVisible(true);
+}
+
+QString KisDlgLayerStyle::layerName() const
+{
+    return wdgLayerStyles.txtName->text();
+}
+
+bool KisDlgLayerStyle::changedOnOpen() const
+{
+    return m_changedOnOpen;
+}
+
+bool KisDlgLayerStyle::isPreviewEnabled() const
+{
+    return wdgLayerStyles.chkPreview->isChecked();
+}
+
+KisPSDLayerStyleSP KisDlgLayerStyle::previewStyle() const
+{
+    return isPreviewEnabled() ? style() : m_initialLayerStyle;
+}
+
+void KisDlgLayerStyle::slotPreviewToggled(bool value)
+{
+    Q_UNUSED(value);
+    // show or take back the edits on the canvas at once
+    m_configChangedCompressor->stop();
+    Q_EMIT configChanged();
+}
+
+void KisDlgLayerStyle::slotUpdatePreviewSwatch()
+{
+    // a gray square with the effects, drawn at the swatch's size
+    const QSize swatchSize = wdgLayerStyles.lblPreview->size() - QSize(4, 4);
+    if (swatchSize.isEmpty()) return;
+
+    const qreal dpr = wdgLayerStyles.lblPreview->devicePixelRatioF();
+    const QSize pixelSize = swatchSize * dpr;
+
+    const KoColorSpace *cs = KoColorSpaceRegistry::instance()->rgb8();
+    KisImageSP image = new KisImage(new KisSurrogateUndoStore(), pixelSize.width(), pixelSize.height(), cs, "layer style swatch");
+
+    KisPaintLayerSP background = new KisPaintLayer(image, "background", OPACITY_OPAQUE_U8);
+    background->paintDevice()->fill(image->bounds(), KoColor(palette().color(QPalette::Base), cs));
+    image->addNode(background);
+
+    KisPaintLayerSP layer = new KisPaintLayer(image, "swatch", OPACITY_OPAQUE_U8);
+    const int side = qRound(qMin(pixelSize.width(), pixelSize.height()) * 0.5);
+    const QRect square(QPoint((pixelSize.width() - side) / 2, (pixelSize.height() - side) / 2), QSize(side, side));
+    layer->paintDevice()->fill(square, KoColor(QColor(136, 136, 136), cs));
+    image->addNode(layer);
+
+    if (wdgLayerStyles.chkMasterFxSwitch->isChecked()) {
+        KisPSDLayerStyleSP swatchStyle =
+            style()->cloneWithResourcesSnapshot(KisGlobalResourcesInterface::instance(), nullptr);
+        layer->setLayerStyle(swatchStyle);
+    }
+
+    image->initialRefreshGraph();
+    image->waitForDone();
+
+    QImage swatch = image->projection()->convertToQImage(nullptr, 0, 0, pixelSize.width(), pixelSize.height());
+    swatch.setDevicePixelRatio(dpr);
+    wdgLayerStyles.lblPreview->setPixmap(QPixmap::fromImage(swatch));
 }
 
 /********************************************************************/
@@ -997,7 +2007,9 @@ BlendingOptions::BlendingOptions(QWidget *parent)
     ui.setupUi(this);
 
     // FIXME: Blend options are not implemented yet
-    ui.grpBlendingOptions->setTitle(QString("%1 (%2)").arg(ui.grpBlendingOptions->title()).arg(i18n("Not Implemented Yet")));
+    // ImageStudio: the engine has no advanced blending yet; the page stays
+    // greyed out, with the reason in its tooltip instead of its title
+    ui.grpBlendingOptions->setToolTip(i18n("Blending options are not available yet."));
     ui.grpBlendingOptions->setEnabled(false);
 
 }

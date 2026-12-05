@@ -4,9 +4,12 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "kis_tool.h"
+#include "KisImageStudioCursors.h"
 #include <QCursor>
 #include <QLabel>
 #include <QWidget>
+#include <QApplication>
+#include <QFontMetricsF>
 #include <QPolygonF>
 #include <QTransform>
 
@@ -58,6 +61,9 @@
 #include "kis_action_registry.h"
 #include "kis_tool_utils.h"
 #include <KisOptimizedBrushOutline.h>
+#include <QTimer>
+#include <QElapsedTimer>
+#include "kis_painting_tweaks.h"
 
 
 struct Q_DECL_HIDDEN KisTool::Private {
@@ -73,6 +79,10 @@ struct Q_DECL_HIDDEN KisTool::Private {
     QWidget* optionWidget{0};
     ToolMode m_mode{HOVER_MODE};
     bool m_isActive{false};
+
+    // marching ants for in-progress selection shapes
+    QTimer *antsTimer{nullptr};
+    QRectF antsDocRect;
 };
 
 KisTool::KisTool(KoCanvasBase * canvas, const QCursor & cursor)
@@ -610,8 +620,135 @@ void KisTool::paintToolOutline(QPainter* painter, const KisOptimizedBrushOutline
     }
 }
 
+namespace {
+QFont measureTagFont()
+{
+    QFont font = QApplication::font();
+    font.setPixelSize(11);
+    return font;
+}
+}
+
+QRectF KisTool::measureTagRect(const QPointF &viewAnchor,
+                               const QList<QPair<QString, QString>> &rows) const
+{
+    const QFontMetricsF fm(measureTagFont());
+    qreal labelWidth = 0;
+    qreal valueWidth = 0;
+    for (const auto &row : rows) {
+        labelWidth = qMax(labelWidth, fm.horizontalAdvance(row.first));
+        valueWidth = qMax(valueWidth, fm.horizontalAdvance(row.second));
+    }
+    const qreal padX = 7.0;
+    const qreal padY = 4.0;
+    const qreal gap = 4.0;
+    const QSizeF size(padX * 2 + labelWidth + gap + valueWidth,
+                      padY * 2 + fm.height() * rows.size());
+
+    const qreal offset = 16.0;
+    QRectF rect(viewAnchor + QPointF(offset, offset), size);
+
+    const QWidget *widget = canvas() ? canvas()->canvasWidget() : nullptr;
+    if (widget) {
+        const QRectF bounds = widget->rect();
+        if (rect.right() > bounds.right() - 2) {
+            rect.moveRight(viewAnchor.x() - offset);
+        }
+        if (rect.bottom() > bounds.bottom() - 2) {
+            rect.moveBottom(viewAnchor.y() - offset);
+        }
+    }
+    return rect;
+}
+
+QRectF KisTool::paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
+                                const QList<QPair<QString, QString>> &rows)
+{
+    if (rows.isEmpty()) return QRectF();
+
+    const QRectF rect = measureTagRect(viewAnchor, rows);
+    const QFont font = measureTagFont();
+    const QFontMetricsF fm(font);
+    qreal labelWidth = 0;
+    for (const auto &row : rows) {
+        labelWidth = qMax(labelWidth, fm.horizontalAdvance(row.first));
+    }
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setPen(QPen(QColor(78, 78, 78), 1.0));
+    painter->setBrush(QColor(38, 38, 38, 235));
+    painter->drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 4.0, 4.0);
+
+    painter->setFont(font);
+    painter->setPen(QColor(232, 232, 232));
+    qreal y = rect.top() + 4.0;
+    for (const auto &row : rows) {
+        const QRectF labelRect(rect.left() + 7.0, y, labelWidth, fm.height());
+        painter->drawText(labelRect, Qt::AlignRight | Qt::AlignVCenter, row.first);
+        const QRectF valueRect(labelRect.right() + 4.0, y,
+                               rect.right() - 7.0 - labelRect.right() - 4.0, fm.height());
+        painter->drawText(valueRect, Qt::AlignLeft | Qt::AlignVCenter, row.second);
+        y += fm.height();
+    }
+    painter->restore();
+    return rect;
+}
+
+void KisTool::paintSelectionAnts(QPainter *painter, const QPainterPath &viewPath)
+{
+    // Same look as the finished selection (KisSelectionDecoration): a white
+    // solid line under black 4px dashes, scaled by the decoration thickness.
+    static const int antLength = 4;
+    static const int antSpace = 4;
+    static const int antStepMs = 150;
+    static QElapsedTimer clock;
+    if (!clock.isValid()) clock.start();
+
+    QPen antsPen;
+    QPen outlinePen;
+    KisPaintingTweaks::initAntsPen(&antsPen, &outlinePen, antLength, antSpace);
+    antsPen.setWidth(decorationThickness());
+    outlinePen.setWidth(decorationThickness());
+    antsPen.setDashOffset((clock.elapsed() / antStepMs) % (antLength + antSpace));
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, false);
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(outlinePen);
+    painter->drawPath(viewPath);
+    painter->setPen(antsPen);
+    painter->drawPath(viewPath);
+    painter->restore();
+
+    // Keep the ants marching: ask for one more repaint of this area after a
+    // step. Each repaint that still draws ants schedules the next one, so the
+    // animation stops on its own once the shape is finished or cancelled.
+    const qreal margin = 2.0 * decorationThickness() + 2.0;
+    d->antsDocRect = canvas()->viewConverter()->viewToDocument(
+        viewPath.boundingRect().adjusted(-margin, -margin, margin, margin));
+
+    if (!d->antsTimer) {
+        d->antsTimer = new QTimer(this);
+        d->antsTimer->setSingleShot(true);
+        connect(d->antsTimer, &QTimer::timeout, this, [this]() {
+            if (canvas() && !d->antsDocRect.isEmpty()) {
+                canvas()->updateCanvas(d->antsDocRect);
+            }
+        });
+    }
+    if (!d->antsTimer->isActive()) {
+        d->antsTimer->start(antStepMs);
+    }
+}
+
 void KisTool::resetCursorStyle()
 {
+    // ImageStudio: Preferences > Cursors > Other Cursors: Precise (or Caps Lock)
+    if (!(flags() & FLAG_USES_CUSTOM_PRESET) && KisImageStudioCursors::effectiveOtherCursorsPrecise()) {
+        useCursor(KisCursor::crossCursor());
+        return;
+    }
     useCursor(d->cursor);
 }
 

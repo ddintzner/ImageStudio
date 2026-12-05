@@ -118,11 +118,11 @@ def icon(name, label):
 
 @icon("krita_tool_move", "Move")
 def _():
-    arrow = '<path fill="C" d="M4 2v17.5l4.2-4 2.7 6.2 2.7-1.2-2.7-6.1H17Z"/>'
-    cross = '<path d="M23 17.5v11M17.5 23h11" fill="none" stroke="C" stroke-width="2"/>'
-    heads = ('<path fill="C" d="M23 15l3.2 3.6h-6.4ZM23 31l3.2-3.6h-6.4Z'
-             'M15 23l3.6-3.2v6.4ZM31 23l-3.6-3.2v6.4Z"/>')
-    return arrow + cross + heads
+    # a four-way cross with solid heads: reads as "move", not as a pointer
+    cross = '<path d="M16 7v18M7 16h18" fill="none" stroke="C" stroke-width="2.6"/>'
+    heads = ('<path fill="C" d="M16 1.5l5.5 6.5h-11ZM16 30.5l5.5-6.5h-11Z'
+             'M1.5 16l6.5-5.5v11ZM30.5 16l-6.5-5.5v11Z"/>')
+    return cross + heads
 
 
 @icon("tool_rect_selection", "Rectangular Marquee")
@@ -175,6 +175,21 @@ def _():
     return dashed_circle(11, 21, 8.5, n=9, start=0.3) + brush
 
 
+@icon("tool_refine_edge_brush", "Refine Edge Brush  (new)")
+def _():
+    # brush over a half-solid, half-dashed edge: "refine this border"
+    brush = rot(45, brush_upright(), 16, 16)
+    brush = f'<g transform="translate(6 -6) scale(.72)">{brush}</g>'
+    solid = '<path fill="none" stroke="C" stroke-width="2" d="M3.5 21a8.5 8.5 0 0 0 8.5 8.5"/>'
+    return solid + dashed_circle(12, 21, 8.5, n=7, start=0.55) + brush
+
+
+@icon("tool_object_selection", "Object Selection  (new)")
+def _():
+    arrow = '<path fill="C" d="M15 14l13 8.5-6 1.2 3.6 6.3-2.6 1.5-3.6-6.3-4.4 4.2Z"/>'
+    return dashed_rect(3, 3, 25, 25, corner=3) + arrow
+
+
 @icon("tool_similar_selection", "Select Color Range")
 def _():
     # three swatches joined by marching ants: "everything this colour"
@@ -217,9 +232,20 @@ def _():
     return rot(-45, band)
 
 
+# Dk's own Brush icon (2026-12-05): traced from Dk's drawing on the 32 grid,
+# kept in the trace's own units (4x px, y up) and placed by one matrix.
+BRUSH_DK_D = ("M1575 1652 c-2 -1 -10 -6 -17 -12 -7 -7 -20 -17 -28 -23 -8 -7 -21 -17 -28 -23 -7 -6 -23 -19 -35 -29 -13 -9 -30 -24 -39 -31 -9 -8 -24 -20 -33 -27 -10 -8 -21 -17 -26 -21 -5 -4 -18 -15 -30 -25 -13 -9 -27 -21 -32 -25 -5 -5 -19 -16 -30 -25 -11 -9 -25 -20 -31 -25 -7 -5 -18 -15 -26 -22 -9 -6 -22 -17 -31 -24 -9 -7 -28 -23 -43 -35 -15 -12 -32 -26 -36 -30 -5 -4 -14 -11 -20 -16 -13 -11 -17 -15 -37 -39 -9 -9 -19 -21 -23 -26 -4 -4 -14 -15 -22 -24 -7 -8 -20 -22 -27 -31 -7 -8 -21 -23 -30 -33 -9 -10 -21 -25 -28 -32 -25 -28 -28 -21 32 -81 63 -63 52 -61 98 -20 10 9 23 20 29 26 6 5 16 14 23 19 6 6 18 17 28 25 9 8 22 20 29 26 7 6 20 18 30 26 18 16 22 20 32 32 3 5 10 13 14 18 4 4 16 19 25 31 10 12 21 25 24 29 4 4 14 17 23 28 9 11 21 26 27 33 5 7 19 24 31 39 11 14 24 30 28 35 4 4 15 18 24 29 9 11 21 26 26 32 5 6 16 19 24 29 7 10 17 22 21 26 7 9 20 24 76 95 14 17 30 36 35 43 20 24 20 26 -1 46 -15 14 -19 16 -26 12z M865 1011 c-2 -1 -32 -35 -69 -77 -11 -12 -27 -30 -36 -40 -23 -26 -25 -31 -20 -38 2 -4 77 -78 81 -80 8 -5 8 -5 118 93 10 9 21 19 26 23 18 16 20 13 -40 72 -53 52 -51 51 -60 47z M657 844 c-5 -2 -13 -3 -17 -4 -9 -1 -18 -5 -39 -15 -9 -4 -19 -9 -23 -10 -20 -7 -53 -32 -70 -52 -26 -34 -38 -57 -41 -78 -1 -5 -2 -13 -4 -19 -1 -6 -3 -17 -3 -24 -1 -14 -3 -32 -5 -41 -1 -3 -2 -11 -3 -18 -1 -7 -2 -17 -4 -24 -2 -6 -4 -17 -5 -23 -1 -6 -3 -16 -4 -21 -13 -51 -12 -51 38 -39 13 3 39 9 57 13 35 9 59 15 70 19 4 1 12 3 17 4 5 1 13 3 17 4 4 1 13 3 19 4 35 8 78 35 104 67 15 18 17 21 22 34 3 7 7 17 11 23 14 26 20 71 12 85 -4 6 -110 112 -115 115 -6 3 -22 3 -34 0z")
+
+
+def brush_dk():
+    s = 1 / 41.44
+    return (f'<g transform="matrix({s:.6f} 0 0 {-s:.6f} -8.456 41.351)">'
+            f'<path fill="C" d="{BRUSH_DK_D}"/></g>')
+
+
 @icon("krita_tool_freehand", "Brush")
 def _():
-    return rot(45, brush_upright())
+    return brush_dk()
 
 
 @icon("tool_pencil", "Pencil  (new)")
@@ -728,14 +754,18 @@ def _():
 
 @icon("toolbox_default_colors", "Default Colors (D)")
 def _():
-    return ('<rect x="12" y="12" width="15" height="15" fill="none" stroke="C" stroke-width="2"/>'
-            '<rect x="4" y="4" width="15" height="15" fill="C"/>')
+    # fixed black over white on every theme, as in the classic editor, with
+    # a mid-gray edge so both squares read on light and dark toolbars
+    return ('<rect x="11.5" y="11.5" width="19" height="19" fill="#ffffff" stroke="#8c8c8c" stroke-width="3"/>'
+            '<rect x="1.5" y="1.5" width="19" height="19" fill="#000000" stroke="#bdbdbd" stroke-width="3"/>')
 
 
 @icon("toolbox_swap_colors", "Swap Colors (X)")
 def _():
-    return ('<path d="M7 25V13a6 6 0 0 1 6-6h12" fill="none" stroke="C" stroke-width="2.2"/>'
-            '<path fill="C" d="M24 2.5 30 7l-6 4.5ZM2.5 24 7 30l4.5-6Z"/>')
+    # the bend sits top-right; one head points left at the foreground
+    # square, the other points down at the background square
+    return ('<path d="M9 8h9a7 7 0 0 1 7 7v9" fill="none" stroke="C" stroke-width="3.4"/>'
+            '<path fill="C" d="M1 8 10 1v14ZM25 31l-7-9h14Z"/>')
 
 
 @icon("toolbox_quick_mask", "Quick Mask (Q)")
@@ -777,6 +807,519 @@ def _():
 def _():
     return ('<rect x="4" y="4" width="24" height="24" fill="none" stroke="C" stroke-width="2"/>'
             '<path d="M12 4v24M20 4v24M4 12h24M4 20h24" fill="none" stroke="C" stroke-width="1.6"/>')
+
+
+# ---- Layers panel ----------------------------------------------------------
+# bottom bar, Kind filter and Lock row
+
+@icon("layer_link", "Link Layers")
+def _():
+    link = ('<path d="M13 11h-4a5 5 0 0 0 0 10h4M19 11h4a5 5 0 0 1 0 10h-4M11 16h10" '
+            'fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round"/>')
+    return link
+
+
+@icon("layer_fx", "Add a Layer Style")
+def _():
+    f = ('<path d="M15 6.5c-2.6-1-4.6 0-5.2 3L7.4 26c-.5 2.6-2.2 3.4-4.4 2.6M6 13.5h7.5" '
+         'fill="none" stroke="C" stroke-width="2.2" stroke-linecap="round"/>')
+    x = ('<path d="M15.5 14.5l9.5 11M25.5 14.5l-10 11" fill="none" stroke="C" stroke-width="2.2" '
+         'stroke-linecap="round"/>')
+    return f + x
+
+
+@icon("layer_mask", "Add Layer Mask")
+def _():
+    return ('<path fill="C" fill-rule="evenodd" d="M5 6h22a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z'
+            + circle_path(16, 16, 6) + '"/>')
+
+
+@icon("layer_adjustment", "Create New Fill or Adjustment Layer")
+def _():
+    return ('<circle cx="16" cy="16" r="11" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M16 5a11 11 0 0 0 0 22Z" transform="rotate(45 16 16)"/>')
+
+
+@icon("layer_group", "Create a New Group")
+def _():
+    return ('<path fill="C" d="M3 8a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>')
+
+
+@icon("layer_new", "Create a New Layer")
+def _():
+    return ('<rect x="5" y="5" width="22" height="22" rx="1" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path d="M16 10.5v11M10.5 16h11" fill="none" stroke="C" stroke-width="2.2"/>')
+
+
+@icon("layer_delete", "Delete Layer")
+def _():
+    return ('<path d="M5 8h22M12.5 8V5h7v3" fill="none" stroke="C" stroke-width="2.2" stroke-linejoin="round"/>'
+            '<path d="M8 11h16l-1.4 16a2 2 0 0 1-2 1.8h-9.2a2 2 0 0 1-2-1.8Z" fill="none" stroke="C" '
+            'stroke-width="2.2" stroke-linejoin="round"/>'
+            '<path d="M13 15v9M16 15v9M19 15v9" fill="none" stroke="C" stroke-width="1.8"/>')
+
+
+@icon("layer_filter_pixel", "Filter for Pixel Layers")
+def _():
+    return ('<rect x="4" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M7 23l6-8 4 5 3-3.5 5 6.5Z"/><circle cx="21.5" cy="11.5" r="2.2" fill="C"/>')
+
+
+@icon("layer_filter_adjustment", "Filter for Adjustment Layers")
+def _():
+    return ('<circle cx="16" cy="16" r="10.5" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M16 5.5a10.5 10.5 0 0 0 0 21Z"/>')
+
+
+@icon("layer_filter_type", "Filter for Type Layers")
+def _():
+    return '<path fill="C" d="M5 5h22v6h-2.6l-.8-3.2H18v17.4l3 .8V28H11v-2l3-.8V7.8H8.4L7.6 11H5Z"/>'
+
+
+@icon("layer_filter_shape", "Filter for Shape Layers")
+def _():
+    handles = "".join(f'<rect x="{x}" y="{y}" width="6" height="6" fill="C"/>'
+                      for x, y in ((3, 3), (23, 3), (3, 23), (23, 23)))
+    return ('<path d="M6 9v14M26 9v14M9 6h14M9 26h14" fill="none" stroke="C" stroke-width="2"/>' + handles)
+
+
+@icon("layer_filter_embedded", "Filter for Embedded Objects")
+def _():
+    return ('<path d="M7 3h12l7 7v19H7Z" fill="none" stroke="C" stroke-width="2.2" stroke-linejoin="round"/>'
+            '<path d="M18.5 3.5V10.5H25.5" fill="none" stroke="C" stroke-width="2"/>'
+            '<rect x="11" y="15" width="11" height="10" fill="C"/>')
+
+
+@icon("layer_filter_search", "Search Layers")
+def _():
+    return ('<circle cx="13" cy="13" r="8.5" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<path d="M19.5 19.5 28 28" fill="none" stroke="C" stroke-width="3.6" stroke-linecap="round"/>')
+
+
+@icon("layer_visible", "Layer Visible (eye)")
+def _():
+    # full almond eye, large dark iris and a bright pupil, like the
+    # classic editor's visibility eye
+    return ('<path fill="C" fill-rule="evenodd" d="M1 16C5 9.2 10.2 6 16 6s11 3.2 15 10c-4 6.8-9.2 10-15 10S5 22.8 1 16Z'
+            'M16 9.8a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 1 0 0-12.4Z"/>'
+            '<circle cx="16" cy="16" r="3" fill="C"/>')
+
+
+@icon("layer_hidden", "Layer Hidden (empty box)")
+def _():
+    return '<rect x="6" y="6" width="20" height="20" fill="none" stroke="C" stroke-width="1.8"/>'
+
+
+@icon("channel_load_selection", "Load Channel or Path as Selection")
+def _():
+    return dashed_circle(16, 16, 11, n=12, w=2.2)
+
+
+@icon("path_fill", "Fill Path with Foreground Color")
+def _():
+    return '<circle cx="16" cy="16" r="11.5" fill="C"/>'
+
+
+@icon("path_stroke", "Stroke Path with Brush")
+def _():
+    return '<circle cx="16" cy="16" r="11" fill="none" stroke="C" stroke-width="2.4"/>'
+
+
+@icon("path_from_selection", "Make Work Path from Selection")
+def _():
+    knots = "".join(f'<rect x="{x - 3}" y="{y - 3}" width="6" height="6" fill="C"/>'
+                    for x, y in ((16, 4), (28, 16), (16, 28), (4, 16)))
+    return '<circle cx="16" cy="16" r="12" fill="none" stroke="C" stroke-width="2"/>' + knots
+
+
+@icon("layer_row_locked", "Layer Locked (row badge)")
+def _():
+    # outlined padlock with a keyhole dot, as shown at the end of a layer row
+    return ('<path d="M9.5 13.5V9a6.5 6.5 0 0 1 13 0v4.5" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<rect x="4.3" y="13.8" width="23.4" height="16.4" rx="2.4" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<circle cx="16" cy="22" r="2.6" fill="C"/>')
+
+
+@icon("layer_row_unlocked", "Layer Unlocked (row badge)")
+def _():
+    return ('<path d="M9.5 13.5V9a6.5 6.5 0 0 1 12.6-2.3" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<rect x="4.3" y="13.8" width="23.4" height="16.4" rx="2.4" fill="none" stroke="C" stroke-width="2.6"/>'
+            '<circle cx="16" cy="22" r="2.6" fill="C"/>')
+
+
+@icon("layer_filter_switch", "Turn Layer Filtering On or Off")
+def _():
+    return ('<rect x="10" y="3" width="12" height="26" rx="6" fill="none" stroke="C" stroke-width="2"/>'
+            '<circle cx="16" cy="10" r="4" fill="C"/>')
+
+
+@icon("layer_lock_transparent", "Lock Transparent Pixels")
+def _():
+    cells = "".join(f'<rect x="{x}" y="{y}" width="6" height="6" fill="C"/>'
+                    for x, y in ((5, 5), (17, 5), (11, 11), (23, 11), (5, 17), (17, 17), (11, 23), (23, 23)))
+    return '<rect x="5" y="5" width="24" height="24" fill="none" stroke="C" stroke-width="1.6"/>' + cells
+
+
+@icon("layer_lock_pixels", "Lock Image Pixels")
+def _():
+    return ('<path fill="C" d="M27.5 3.2c1 .8 1 2 .2 3L18 18.5l-3.4-3.2L25 3.6c.8-.9 1.8-1.1 2.5-.4Z"/>'
+            '<path fill="C" d="M13.2 16.7l3.1 2.9c-.3 4.8-3.5 8.4-11.3 9.2 2.4-2.1 2-5.1 3.4-8 1-2 2.7-3.5 4.8-4.1Z"/>')
+
+
+@icon("layer_lock_position", "Lock Position")
+def _():
+    return ('<path d="M16 6v20M6 16h20" fill="none" stroke="C" stroke-width="2.2"/>'
+            '<path fill="C" d="M16 2l4.4 5h-8.8ZM16 30l4.4-5h-8.8ZM2 16l5-4.4v8.8ZM30 16l-5-4.4v8.8Z"/>')
+
+
+@icon("layer_lock_all", "Lock All")
+def _():
+    return ('<path d="M10.5 14v-3.5a5.5 5.5 0 0 1 11 0V14" fill="none" stroke="C" stroke-width="2.4"/>'
+            '<path fill="C" fill-rule="evenodd" d="M7 14h18v14H7Z' + circle_path(16, 20, 2) + 'M15 21h2v4h-2Z"/>')
+
+
+
+# ---- Options bar (brush) --------------------------------------------------
+
+@icon("optionsbar_home", "Home")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2.4" stroke-linejoin="round" '
+            'd="M5 15 16 5.5 27 15M8.5 12.5V27h5.5v-7.5h4V27h5.5V12.5"/>')
+
+
+# ---- Options bar (selection tools) ---------------------------------------
+
+@icon("optionsbar_sel_new", "New Selection")
+def _():
+    return '<path fill="C" d="M7 7h18v18H7Z"/>'
+
+
+@icon("optionsbar_sel_add", "Add to Selection")
+def _():
+    return '<path fill="C" d="M4 4h16v8h8v16H12v-8H4Z"/>'
+
+
+@icon("optionsbar_sel_subtract", "Subtract from Selection")
+def _():
+    return ('<path fill="C" d="M4 4h16v8h-8v8H4Z"/>'
+            '<path fill="none" stroke="C" stroke-width="1.6" d="M12.8 12.8h14.4v14.4H12.8Z"/>')
+
+
+@icon("optionsbar_sel_intersect", "Intersect with Selection")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="1.6" d="M4.8 4.8h14.4v14.4H4.8ZM12.8 12.8h14.4v14.4H12.8Z"/>'
+            '<path fill="C" d="M12 12h8v8h-8Z"/>')
+
+
+@icon("optionsbar_swap", "Swap Width and Height")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2" d="M6 12h17M17 21H26"/>'
+            '<path fill="C" d="M23 7.5l5 4.5-5 4.5ZM9 16.5 4 21l5 4.5Z"/>'
+            '<path fill="none" stroke="C" stroke-width="2" d="M9 21h8"/>')
+
+
+@icon("optionsbar_brush_settings", "Brush Settings Panel")
+def _():
+    folder = ('<path fill="none" stroke="C" stroke-width="2" stroke-linejoin="round" '
+              'd="M3.5 9.5h8l2.5 2.5h14.5v14.5H3.5Z"/>')
+    brush = ('<path fill="C" d="M28.6 2.2c.8.6.9 1.6.3 2.4L22 13.4l-2.4-2.2 7-8.6c.5-.7 1.4-.9 2-.4Z"/>'
+             '<path fill="C" d="M18.6 12.3l2.3 2.1c-.3 3.4-2.6 5.7-7.4 6.1 1.6-1.4 1.3-3.4 2.3-5.3.7-1.4 1.6-2.4 2.8-2.9Z"/>')
+    return folder + brush
+
+
+def _stylus():
+    # a stylus pressing down on the bottom right, shared by the pressure toggles
+    return ('<path fill="C" d="M27.6 2.4c1 1 1 2.4.1 3.4L18.4 15l-3.4-3.4L24.2 2.4c1-.9 2.4-.9 3.4 0Z"/>'
+            '<path fill="C" d="M14 12.6l3.4 3.4-4.6 1.8c-.5.2-1-.3-.8-.8Z"/>')
+
+
+@icon("optionsbar_pressure_opacity", "Pressure for Opacity")
+def _():
+    ring = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(11, 21, 8.5) + circle_path(11, 21, 6.5) + '"/>'
+            '<path fill="C" d="M11 14.5a6.5 6.5 0 0 0 0 13Z"/>')
+    return ring + _stylus()
+
+
+@icon("optionsbar_pressure_size", "Pressure for Size")
+def _():
+    rings = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(11, 21, 8.5) + circle_path(11, 21, 6.7)
+             + circle_path(11, 21, 4) + circle_path(11, 21, 2.2) + '"/>')
+    return rings + _stylus()
+
+
+@icon("optionsbar_airbrush", "Airbrush")
+def _():
+    body = ('<path fill="C" d="M7 13.5h13.5c1.4 0 2.5 1.1 2.5 2.5s-1.1 2.5-2.5 2.5H7Z"/>'
+            '<path fill="C" d="M7 13.5 3 15v2l4 1.5Z"/>'
+            '<path fill="C" d="M14 18.5h3.4l1 9.5h-5.4Z"/>'
+            '<path fill="C" d="M13 9.5h4v4h-4Z"/>'
+            '<rect x="12" y="7.5" width="6" height="2" rx="1" fill="C"/>')
+    spray = ('<circle cx="26" cy="12" r="1.2" fill="C"/><circle cx="28.5" cy="16" r="1.2" fill="C"/>'
+             '<circle cx="26" cy="20" r="1.2" fill="C"/><circle cx="29.5" cy="11" r=".9" fill="C"/>'
+             '<circle cx="29.5" cy="21" r=".9" fill="C"/>')
+    return body + spray
+
+
+@icon("optionsbar_settings", "Smoothing Options")
+def _():
+    teeth = 8
+    pts = []
+    for i in range(teeth * 4):
+        a = 2 * math.pi * i / (teeth * 4) - math.pi / 2
+        r = 12.5 if (i % 4) in (1, 2) else 9.8
+        pts.append(f"{16 + r * math.cos(a):.2f} {16 + r * math.sin(a):.2f}")
+    gear = "M" + "L".join(pts) + "Z" + circle_path(16, 16, 4.2)
+    return f'<path fill="C" fill-rule="evenodd" d="{gear}"/>'
+
+
+@icon("optionsbar_angle", "Brush Angle")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2.2" stroke-linejoin="round" d="M27 26H5L22 7"/>'
+            '<path fill="none" stroke="C" stroke-width="1.8" d="M15 26a10 10 0 0 0-3.3-7.4"/>')
+
+
+@icon("optionsbar_symmetry", "Paint Symmetry")
+def _():
+    wings = ('<path fill="none" stroke="C" stroke-width="2" stroke-linejoin="round" '
+             'd="M14.6 15C12 9.5 7.5 5 4 5.5 2.5 6 3 10 4.5 13c1 2 3 3 5 3.2-2.5.8-4.4 2.8-4.4 5.4 0 3 2.6 4.6 4.8 4 2.4-.6 3.8-4 4.7-7.6'
+             'M17.4 15C20 9.5 24.5 5 28 5.5c1.5.5 1 4.5-.5 7.5-1 2-3 3-5 3.2 2.5.8 4.4 2.8 4.4 5.4 0 3-2.6 4.6-4.8 4-2.4-.6-3.8-4-4.7-7.6"/>')
+    body = '<path fill="C" d="M15 11h2v14.5l-1 1.5-1-1.5Z"/>'
+    return wings + body
+
+
+# ---- Options bar (other tools) --------------------------------------------
+
+def _steps(xs, w, y0=6, y1=26):
+    return "".join(f'<rect x="{x:g}" y="{y0}" width="{w:g}" height="{y1 - y0}" fill="C" fill-opacity="{o:.2f}"/>'
+                   for x, o in xs)
+
+
+@icon("optionsbar_gradient_linear", "Linear Gradient")
+def _():
+    return _steps([(5 + i * 4, 0.12 + i * 0.16) for i in range(6)], 4) + \
+        '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>'
+
+
+@icon("optionsbar_gradient_radial", "Radial Gradient")
+def _():
+    rings = "".join(f'<circle cx="17" cy="16" r="{r}" fill="C" fill-opacity="{o}"/>'
+                    for r, o in ((10, .25), (7.5, .3), (5, .45), (2.6, .9)))
+    return '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>' + rings
+
+
+@icon("optionsbar_gradient_angle", "Angle Gradient")
+def _():
+    out = '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>'
+    n = 8
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        x0, y0 = 17 + 13 * math.cos(a0), 16 + 13 * math.sin(a0)
+        x1, y1 = 17 + 13 * math.cos(a1), 16 + 13 * math.sin(a1)
+        out += (f'<path fill="C" fill-opacity="{0.1 + i * 0.11:.2f}" '
+                f'd="M17 16L{max(5, min(29, x0)):.2f} {max(6, min(26, y0)):.2f}L{max(5, min(29, x1)):.2f} {max(6, min(26, y1)):.2f}Z"/>')
+    return out
+
+
+@icon("optionsbar_gradient_reflected", "Reflected Gradient")
+def _():
+    ops = [0.95, 0.6, 0.3, 0.12, 0.3, 0.6, 0.95]
+    return _steps([(5 + i * 24 / 7, o) for i, o in enumerate(ops)], 24 / 7) + \
+        '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>'
+
+
+@icon("optionsbar_gradient_diamond", "Diamond Gradient")
+def _():
+    out = '<rect x="5" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="1.4"/>'
+    for r, o in ((10, .25), (7, .35), (4.4, .55), (2, .95)):
+        out += f'<path fill="C" fill-opacity="{o}" d="M17 {16 - r}L{17 + r} 16 17 {16 + r} {17 - r} 16Z"/>'
+    return out
+
+
+@icon("optionsbar_crop_overlay", "Crop Overlay Options")
+def _():
+    return ('<rect x="4" y="6" width="24" height="20" fill="none" stroke="C" stroke-width="2"/>'
+            '<path fill="none" stroke="C" stroke-width="1.4" d="M12 6v20M20 6v20M4 12.7h24M4 19.3h24"/>')
+
+
+@icon("optionsbar_straighten", "Straighten")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2" stroke-linecap="round" d="M4 24 28 10"/>'
+            '<path fill="none" stroke="C" stroke-width="1.6" d="M4 24h24M13 24a9 9 0 0 0-1.3-4.6"/>'
+            '<circle cx="4" cy="24" r="2.2" fill="C"/><circle cx="28" cy="10" r="2.2" fill="C"/>')
+
+
+def _magnifier(sign):
+    glass = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(13, 13, 9.5) + circle_path(13, 13, 7.3) + '"/>'
+             '<path fill="C" d="M19.6 21.2l2-2 7.4 7.4c.6.6.6 1.4 0 2-.6.6-1.4.6-2 0Z"/>')
+    bar = '<rect x="8.5" y="12" width="9" height="2.2" fill="C"/>'
+    if sign == "+":
+        bar += '<rect x="11.9" y="8.6" width="2.2" height="9" fill="C"/>'
+    return glass + bar
+
+
+@icon("optionsbar_zoom_in", "Zoom In")
+def _():
+    return _magnifier("+")
+
+
+@icon("optionsbar_zoom_out", "Zoom Out")
+def _():
+    return _magnifier("-")
+
+
+@icon("optionsbar_path_operations", "Path Operations")
+def _():
+    return ('<path fill="C" d="M4 4h15v15H4Z"/>'
+            '<path fill="none" stroke="C" stroke-width="1.8" d="M12.9 12.9h15.2v15.2H12.9Z"/>')
+
+
+@icon("optionsbar_path_alignment", "Path Alignment")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="2" d="M5 4v24"/>'
+            '<rect x="8" y="7" width="18" height="6" fill="C"/><rect x="8" y="18" width="11" height="6" fill="C"/>')
+
+
+@icon("optionsbar_path_arrangement", "Path Arrangement")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="1.8" stroke-linejoin="round" d="M16 20.5 4 15l12-5.5 12 5.5Z"/>'
+            '<path fill="C" d="M16 15.5 4 10l12-5.5L28 10Z"/>'
+            '<path fill="none" stroke="C" stroke-width="1.8" stroke-linejoin="round" d="M4 20l12 5.5L28 20"/>')
+
+
+@icon("optionsbar_clone_source", "Clone Source Panel")
+def _():
+    panel = '<rect x="3" y="4" width="26" height="24" rx="1.5" fill="none" stroke="C" stroke-width="2"/>'
+    stamp = ('<path fill="C" d="M13.2 8.5h5.6l-1 6h3.7c1 0 1.8.8 1.8 1.8V19H8.7v-2.7c0-1 .8-1.8 1.8-1.8h3.7Z"/>'
+             '<rect x="8.7" y="20.5" width="14.6" height="2.2" fill="C"/>')
+    return panel + stamp
+
+
+@icon("optionsbar_ignore_adjustments", "Ignore Adjustment Layers When Cloning")
+def _():
+    disc = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(16, 16, 10) + circle_path(16, 16, 8) + '"/>'
+            '<path fill="C" d="M16 8a8 8 0 0 1 0 16Z"/>')
+    slash = '<path fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round" d="M5 27 27 5"/>'
+    return disc + slash
+
+
+# ---- Paint symmetry menu (options bar butterfly) ---------------------------
+# A rounded frame stands for the canvas; the bold line is the mirror.
+
+SYM_FRAME = '<rect x="4" y="4" width="24" height="24" rx="4" fill="none" stroke="C" stroke-width="1.6"/>'
+SYM_DOT = '<circle cx="{x:g}" cy="{y:g}" r="1.9" fill="C"/>'
+
+
+def sym(axis, dots=()):
+    return SYM_FRAME + axis + "".join(SYM_DOT.format(x=x, y=y) for x, y in dots)
+
+
+def sym_line(d, w=2.6):
+    return f'<path fill="none" stroke="C" stroke-width="{w}" stroke-linecap="round" d="{d}"/>'
+
+
+@icon("symmetry_vertical", "Vertical")
+def _():
+    return sym(sym_line("M16 7v18"))
+
+
+@icon("symmetry_horizontal", "Horizontal")
+def _():
+    return sym(sym_line("M7 16h18"))
+
+
+@icon("symmetry_dual_axis", "Dual Axis")
+def _():
+    return sym(sym_line("M16 7v18M7 16h18"))
+
+
+@icon("symmetry_diagonal", "Diagonal")
+def _():
+    return sym(sym_line("M8.5 23.5 23.5 8.5"))
+
+
+@icon("symmetry_wavy", "Wavy")
+def _():
+    return sym(sym_line("M16 7c-4 3-4 6 0 9s4 6 0 9", 2.4))
+
+
+@icon("symmetry_circle", "Circle")
+def _():
+    return sym(f'<path fill="none" stroke="C" stroke-width="2.4" d="{circle_path(16, 16, 6.5)}"/>',
+               )
+
+
+@icon("symmetry_spiral", "Spiral")
+def _():
+    pts = []
+    for i in range(0, 181):
+        th = 2.6 * 2 * math.pi * i / 180
+        r = 0.55 + 9.6 * i / 180
+        pts.append(f"{16 + r * math.cos(th):.2f} {16 + r * math.sin(th):.2f}")
+    return SYM_FRAME + sym_line("M" + "L".join(pts), 2.0)
+
+
+@icon("symmetry_parallel", "Parallel Lines")
+def _():
+    return sym(sym_line("M12 7v18M20 7v18"))
+
+
+@icon("symmetry_radial", "Radial")
+def _():
+    spokes = "".join(
+        f"M16 16L{16 + 10 * math.cos(a):.2f} {16 + 10 * math.sin(a):.2f}"
+        for a in (-math.pi / 2 + 2 * math.pi * k / 5 for k in range(5)))
+    dots = [(16 + 6.5 * math.cos(a), 16 + 6.5 * math.sin(a))
+            for a in (-math.pi / 2 + math.pi / 5 + 2 * math.pi * k / 5 for k in range(5))]
+    return SYM_FRAME + sym_line(spokes, 2.0) + "".join(SYM_DOT.format(x=x, y=y) for x, y in dots)
+
+
+@icon("symmetry_mandala", "Mandala")
+def _():
+    spokes = "".join(
+        f"M16 16L{16 + 10 * math.cos(a):.2f} {16 + 10 * math.sin(a):.2f}"
+        for a in (-math.pi / 2 + 2 * math.pi * k / 6 for k in range(6)))
+    petals = ""
+    for k in range(6):
+        a = -math.pi / 2 + math.pi / 6 + 2 * math.pi * k / 6
+        for side in (-1, 1):
+            b = a + side * 0.28
+            petals += SYM_DOT.format(x=round(16 + 7 * math.cos(b), 2), y=round(16 + 7 * math.sin(b), 2)).replace('r="1.9"', 'r="1.3"')
+    return SYM_FRAME + sym_line(spokes, 1.6) + petals
+
+
+@icon("symmetry_path_badge", "Symmetry Path (Paths panel badge)")
+def _():
+    # a small solid butterfly for the corner of a Paths panel thumbnail
+    return ('<path fill="C" d="M15 15C12.5 9 8 4.5 4 5.2 1.8 5.8 2.5 10.5 4.2 13.5c1.1 2 3.1 3 5.3 3.2-2.7.9-4.7 3-4.7 5.6 0 3.1 2.8 4.8 5.1 4.1 2.6-.7 4.1-4.3 5.1-8.2Z'
+            'M17 15c2.5-6 7-10.5 11-9.8 2.2.6 1.5 5.3-.2 8.3-1.1 2-3.1 3-5.3 3.2 2.7.9 4.7 3 4.7 5.6 0 3.1-2.8 4.8-5.1 4.1-2.6-.7-4.1-4.3-5.1-8.2Z"/>')
+
+@icon("optionsbar_link", "Link Width and Height")
+def _():
+    # two chain links on a diagonal
+    return ('<path fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round" '
+            'd="M13.5 18.5 18.5 13.5M12 15l-3.5 3.5a4.2 4.2 0 0 0 6 6L18 21M20 17l3.5-3.5a4.2 4.2 0 0 0-6-6L14 11"/>')
+
+
+@icon("shape_path_op_combine", "Combine Shapes")
+def _():
+    return '<path fill="C" d="M4 4h15v15H4Z"/><path fill="C" d="M13 13h15v15H13Z"/>'
+
+
+@icon("shape_path_op_subtract", "Subtract Front Shape")
+def _():
+    return ('<path fill="C" fill-rule="evenodd" d="M4 4h15v9h-6v6H4Z"/>'
+            '<path fill="none" stroke="C" stroke-width="1.6" d="M13.8 13.8h13.4v13.4H13.8Z"/>')
+
+
+@icon("shape_path_op_intersect", "Intersect Shape Areas")
+def _():
+    return ('<path fill="none" stroke="C" stroke-width="1.6" d="M4.8 4.8h13.4v13.4H4.8ZM13.8 13.8h13.4v13.4H13.8Z"/>'
+            '<path fill="C" d="M13 13h6v6h-6Z"/>')
+
+
+@icon("shape_path_op_exclude", "Exclude Overlapping Shapes")
+def _():
+    return '<path fill="C" fill-rule="evenodd" d="M4 4h15v9h-6v6H4ZM19 13h9v15H13v-9h6Z"/>'
 
 
 # --------------------------------------------------------------------------

@@ -6,6 +6,8 @@
 
 #include "kis_node_view_color_scheme.h"
 
+#include <cmath>
+
 #include <QTreeView>
 #include <QStyle>
 
@@ -66,24 +68,53 @@ QColor KisNodeViewColorScheme::gridColor(const QStyleOptionViewItem &option, QTr
 
 int KisNodeViewColorScheme::visibilitySize() const
 {
+    // ImageStudio: the eye column matches the classic editor's at 100% scale
     return 16;
 }
 
 int KisNodeViewColorScheme::visibilityMargin() const
 {
-    return 2;
+    return 7;
 }
 
 
+// ImageStudio: thumbnailSize() and thumbnailWidth() are called many times
+// per row on every Layers panel repaint and layout; each used to build a
+// KisConfig and look the settings up, so they are kept here instead.
+// LayerBox writes both settings and calls reloadThumbnailSettings().
+static int s_thumbnailSizeSetting = -1;
+static bool s_thumbnailsHiddenSetting = false;
+
+static void ensureThumbnailSettings()
+{
+    if (s_thumbnailSizeSetting >= 0) return;
+    KisConfig cfg(true);
+    s_thumbnailsHiddenSetting = cfg.readEntry("ImageStudioLayerThumbnailsHidden", false);
+    s_thumbnailSizeSetting = cfg.layerThumbnailSize(false);
+}
+
+void KisNodeViewColorScheme::reloadThumbnailSettings()
+{
+    s_thumbnailSizeSetting = -1;
+    ensureThumbnailSettings();
+}
+
 int KisNodeViewColorScheme::thumbnailSize() const
 {
-    KisConfig cfg(true);
-    return cfg.layerThumbnailSize(false);
+    ensureThumbnailSettings();
+    // ImageStudio: "No Thumbnails" (thumbnail right-click menu) keeps rows
+    // at the height of their icons
+    if (s_thumbnailsHiddenSetting) {
+        return 16;
+    }
+    // ImageStudio: the classic editor's rows top out at about 57px, so older
+    // saved sizes from Krita's 20-80 slider are clamped to the new range
+    return qBound(16, s_thumbnailSizeSetting, 48);
 }
 
 int KisNodeViewColorScheme::thumbnailMargin() const
 {
-    return 3;
+    return 4;
 }
 
 int KisNodeViewColorScheme::decorationSize() const
@@ -134,7 +165,10 @@ int KisNodeViewColorScheme::indentation() const
 {
     KisConfig cfg(true);
     int percentage = cfg.layerTreeIndentation();
-    int absoluteMax = 2 * thumbnailMargin() + thumbnailSize() + border();
+    // ImageStudio: a fixed step like the classic editor's, so a group's
+    // layers start under the group's folder whatever the thumbnail size;
+    // the default 50% gives 38px
+    const int absoluteMax = 76;
 
     return qMax(8, percentage*absoluteMax/100);
 }
@@ -153,9 +187,49 @@ QRect KisNodeViewColorScheme::relVisibilityRect() const
 
 QRect KisNodeViewColorScheme::relThumbnailRect() const
 {
+    // ImageStudio: a landscape box like the classic editor's thumbnails
     return QRect(0, 0,
-                 thumbnailSize() + 2 * thumbnailMargin() + 2 * border(),
+                 thumbnailWidth() + 2 * thumbnailMargin() + 2 * border(),
                  thumbnailSize() + 2 * thumbnailMargin() + 1 * border());
+}
+
+// ImageStudio: thumbnails take the document's shape, as in the classic
+// editor, from square up to four times as wide as tall, and never wider
+// than 100px (or the old 5:3 box for small sizes)
+static qreal s_thumbnailAspectRatio = 5.0 / 3.0;
+
+static int thumbnailWidthFor(int height, qreal aspectRatio)
+{
+    const int maxWidth = qMax(100, height * 5 / 3);
+    return qMin(maxWidth, qRound(height * qBound(1.0, aspectRatio, 4.0)));
+}
+
+void KisNodeViewColorScheme::setThumbnailAspectRatio(qreal aspectRatio)
+{
+    if (aspectRatio > 0.0 && std::isfinite(aspectRatio)) {
+        s_thumbnailAspectRatio = aspectRatio;
+    }
+}
+
+qreal KisNodeViewColorScheme::thumbnailAspectRatio()
+{
+    return s_thumbnailAspectRatio;
+}
+
+int KisNodeViewColorScheme::thumbnailWidth() const
+{
+    ensureThumbnailSettings();
+    if (s_thumbnailsHiddenSetting) {
+        return 0;
+    }
+    const int height = thumbnailSize();
+    return thumbnailWidthFor(height, s_thumbnailAspectRatio);
+}
+
+QSize KisNodeViewColorScheme::thumbnailBoxFor(const QSize &imageSize, int height)
+{
+    const qreal aspect = imageSize.isEmpty() ? 1.0 : qreal(imageSize.width()) / imageSize.height();
+    return QSize(thumbnailWidthFor(height, aspect), height);
 }
 
 QRect KisNodeViewColorScheme::relDecorationRect() const

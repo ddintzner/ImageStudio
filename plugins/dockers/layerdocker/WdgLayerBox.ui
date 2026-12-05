@@ -109,7 +109,7 @@
       </widget>
      </item>
      <item>
-      <widget class="KisDoubleSliderSpinBox" name="doubleOpacity">
+      <widget class="KisPopupSliderField" name="doubleOpacity">
        <property name="sizePolicy">
         <sizepolicy hsizetype="MinimumExpanding" vsizetype="Minimum">
          <horstretch>0</horstretch>
@@ -180,7 +180,7 @@
       <number>0</number>
      </property>
      <item>
-      <widget class="KisToolButton" name="bnAdd">
+      <widget class="QToolButton" name="bnAdd">
        <property name="minimumSize">
         <size>
          <width>0</width>
@@ -356,10 +356,9 @@
    <header>kis_double_parse_spin_box.h</header>
   </customwidget>
   <customwidget>
-   <class>KisDoubleSliderSpinBox</class>
-   <extends>KisDoubleParseSpinBox</extends>
-   <header location="global">kis_slider_spin_box.h</header>
-   <container>1</container>
+   <class>KisPopupSliderField</class>
+   <extends>QWidget</extends>
+   <header>widgets/KisPopupSliderField.h</header>
   </customwidget>
   <customwidget>
    <class>KisCompositeOpComboBox</class>
@@ -370,11 +369,6 @@
    <class>NodeView</class>
    <extends></extends>
    <header location="global">NodeView.h</header>
-  </customwidget>
-  <customwidget>
-   <class>KisToolButton</class>
-   <extends>QToolButton</extends>
-   <header>kis_tool_button.h</header>
   </customwidget>
   <customwidget>
    <class>KisLayerFilterWidgetToolButton</class>

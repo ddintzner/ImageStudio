@@ -228,6 +228,8 @@ set(kritaimage_LIB_SRCS
    kis_time_span.cpp
    kis_node_graph_listener.cpp
    kis_image.cc
+   KisImagePaths.cpp
+   KisAlphaChannels.cpp
    kis_image_signal_router.cpp
    KisImageSignals.cpp
    kis_image_config.cpp
@@ -243,6 +245,7 @@ set(kritaimage_LIB_SRCS
    kis_abstract_projection_plane.cpp
    kis_layer_projection_plane.cpp
    kis_layer_utils.cpp
+   KisHistorySnapshot.cpp
    kis_mask_projection_plane.cpp
    kis_projection_leaf.cpp
    KisSafeNodeProjectionStore.cpp

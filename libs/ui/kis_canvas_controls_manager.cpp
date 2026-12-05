@@ -6,6 +6,7 @@
  */
 
 #include "kis_canvas_controls_manager.h"
+#include "tool/KisBrushTipEdit.h"
 
 #include <kactioncollection.h>
 #include <QAction>
@@ -17,6 +18,11 @@
 #include "KisViewManager.h"
 #include "kis_canvas2.h"
 #include "kis_canvas_resource_provider.h"
+#include "kis_node_manager.h"
+#include "widgets/kis_floating_message.h"
+#include "tool/kis_tool.h"
+#include <KoToolManager.h>
+#include <kis_node.h>
 
 #include <brushengine/kis_locked_properties_proxy.h>
 #include <brushengine/kis_locked_properties_server.h>
@@ -27,6 +33,9 @@
 #include <ksharedconfig.h>
 
 #include <math.h>
+#include <QDateTime>
+#include <brushengine/kis_paintop_preset.h>
+#include <brushengine/kis_paintop_settings.h>
 
 const int STEP = 25;
 
@@ -99,6 +108,94 @@ void KisCanvasControlsManager::setup(KisActionManager *actionManager)
 
     KisAction *decreaseScatter = actionManager->createAction("decrease_scatter");
     connect(decreaseScatter, SIGNAL(triggered()), SLOT(decreaseScatter()));
+
+    KisAction *softer = actionManager->createAction("is_decrease_brush_hardness");
+    connect(softer, &QAction::triggered, this, [this]() { stepBrushHardness(false); });
+    KisAction *harder = actionManager->createAction("is_increase_brush_hardness");
+    connect(harder, &QAction::triggered, this, [this]() { stepBrushHardness(true); });
+
+    for (int digit = 0; digit <= 9; ++digit) {
+        KisAction *plain = actionManager->createAction(QStringLiteral("is_quick_value_%1").arg(digit));
+        connect(plain, &QAction::triggered, this, [this, digit]() { quickValue(digit, false); });
+        KisAction *shifted = actionManager->createAction(QStringLiteral("is_quick_value_shift_%1").arg(digit));
+        connect(shifted, &QAction::triggered, this, [this, digit]() { quickValue(digit, true); });
+    }
+}
+
+void KisCanvasControlsManager::quickValue(int digit, bool shifted)
+{
+    if (!m_view) return;
+    if (!m_view->canvasBase()) return;
+    KoCanvasResourceProvider *resources = m_view->canvasBase()->resourceManager();
+    if (!resources) return;
+
+    // Two digits within a short time make one exact value ("4", "5" = 45%,
+    // "0", "5" = 5%); a single digit d means d*10%, and 0 means 100%.
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    int percent = digit == 0 ? 100 : digit * 10;
+    if (m_lastDigit >= 0 && m_lastDigitShifted == shifted && now - m_lastDigitTime < 700) {
+        percent = m_lastDigit * 10 + digit;
+        m_lastDigit = -1;
+    } else {
+        m_lastDigit = digit;
+    }
+    m_lastDigitTime = now;
+    m_lastDigitShifted = shifted;
+
+    // ImageStudio: with a tool that does not paint (Move, selections, ...)
+    // the number keys set the active layer's opacity, as in Photoshop
+    {
+        const QString id = KoToolManager::instance()->activeToolId();
+        KisTool *tool = dynamic_cast<KisTool *>(KoToolManager::instance()->toolById(m_view->canvasBase(), id));
+        if (!tool || !(tool->flags() & KisTool::FLAG_USES_CUSTOM_PRESET)) {
+            if (shifted) return; // Shift+number sets Fill in Photoshop; Fill is not built yet
+            KisNodeSP node = m_view->nodeManager() ? m_view->nodeManager()->activeNode() : KisNodeSP();
+            if (!node || !node->inherits("KisLayer")) return;
+            const qint32 opacity = qRound(qBound(0, percent, 100) * 255 / 100.0);
+            m_view->nodeManager()->setNodeOpacity(node, opacity);
+            m_view->showFloatingMessage(i18n("Layer Opacity: %1%", qBound(0, percent, 100)), QIcon(), 1000, KisFloatingMessage::High,
+                                        Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
+            return;
+        }
+    }
+
+    bool airbrush = false;
+    KisPaintOpPresetSP preset = m_view->canvasResourceProvider()->currentPreset();
+    if (preset && preset->settings()) {
+        airbrush = preset->settings()->isAirbrushing();
+    }
+    const bool setFlow = shifted != airbrush;
+    const qreal value = qBound(0, percent, 100) / 100.0;
+
+    if (setFlow) {
+        resources->setResource(KoCanvasResource::Flow, value);
+        const qreal flow = resources->resource(KoCanvasResource::Flow).toReal();
+        m_view->showFloatingMessage(i18nc("Brush Option Flow", "Flow: %1%", qRound(flow * 100)), QIcon(), 1000, KisFloatingMessage::High,
+                                    Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
+    } else {
+        resources->setResource(KoCanvasResource::Opacity, value);
+        m_view->showFloatingMessage(i18n("Brush Opacity: %1%", qRound(value * 100)), QIcon(), 1000, KisFloatingMessage::High,
+                                    Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
+    }
+}
+
+void KisCanvasControlsManager::stepBrushHardness(bool up)
+{
+    if (!m_view || !m_view->canvasResourceProvider()) return;
+    KisPaintOpPresetSP preset = m_view->canvasResourceProvider()->currentPreset();
+    if (!preset || !preset->settings()) return;
+
+    const qreal hardness = KisBrushTipEdit::hardness(preset->settings());
+    if (hardness < 0.0) {
+        // as in the classic editor: tips made from an image have no hardness
+        m_view->showFloatingMessage(i18n("This brush tip has no hardness"), QIcon(), 1000, KisFloatingMessage::Medium,
+                                    Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
+        return;
+    }
+    const qreal value = KisBrushTipEdit::steppedHardness(hardness, up);
+    KisBrushTipEdit::setHardness(preset->settings(), value);
+    m_view->showFloatingMessage(i18n("Hardness: %1%", qRound(value * 100.0)), QIcon(), 1000, KisFloatingMessage::High,
+                                Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
 }
 
 void KisCanvasControlsManager::setView(QPointer<KisView>imageView)

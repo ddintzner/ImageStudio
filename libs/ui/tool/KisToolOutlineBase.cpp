@@ -228,7 +228,12 @@ void KisToolOutlineBase::paint(QPainter& gc, const KoViewConverter &converter)
         if (m_continuedMode && mode() != KisTool::PAINT_MODE) {
             outline.lineTo(pixelToView(m_lastCursorPos));
         }
-        paintToolOutline(&gc, outline);
+        if (m_type == SELECT) {
+            // ImageStudio: lasso selections draw as marching ants while drawing
+            paintSelectionAnts(&gc, outline);
+        } else {
+            paintToolOutline(&gc, outline);
+        }
     }
 
     KisToolShape::paint(gc, converter);

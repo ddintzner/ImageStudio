@@ -10,6 +10,8 @@
 #ifndef KIS_COMPOSITEOP_WIDGETS_H_
 #define KIS_COMPOSITEOP_WIDGETS_H_
 
+#include <functional>
+
 #include <KisSqueezedComboBox.h>
 #include <kritaui_export.h>
 #include "kis_categorized_list_view.h"
@@ -43,6 +45,16 @@ class KRITAUI_EXPORT KisCompositeOpComboBox: public KisSqueezedComboBox
 public:
      KisCompositeOpComboBox(QWidget* parent = 0);
      KisCompositeOpComboBox(bool limitToLayerStyles, QWidget* parent = 0);
+
+    /**
+     * ImageStudio: the painting tools' Mode menu, as in the classic editor:
+     * its modes in its order, with separators between the groups (Normal,
+     * Dissolve, Behind, Clear | Darken ... | Lighten ... | Overlay ... |
+     * Difference ... | Hue ...). A mode a brush brings that is not in the
+     * list is added at the end.
+     */
+    enum PhotoshopPaintingModesTag { PhotoshopPaintingModes };
+    explicit KisCompositeOpComboBox(PhotoshopPaintingModesTag, QWidget* parent = 0);
     ~KisCompositeOpComboBox() override;
 
     void hidePopup() override;
@@ -52,6 +64,19 @@ public:
     KoID selectedCompositeOp() const;
 
     void connectBlendmodeActions(KisActionManager *manager);
+
+    /**
+     * ImageStudio: the blending mode keys (Shift+Alt+letter, Shift+plus and
+     * Shift+minus) set the brush's mode only while a painting tool is
+     * active; with any other tool they set the active layer's mode, as in
+     * Photoshop. When set, the handler gets the mode the key asks for and
+     * returns true if it applied it elsewhere.
+     */
+    void setBlendmodeActionHandler(std::function<bool(const KoID &)> handler);
+    /// returns true while the blending mode keys should go to the handler
+    void setBlendmodeActionRedirect(std::function<bool()> redirect);
+    /// the mode after (down) or before @p op in this list, or @p op itself
+    KoID neighbourOf(const KoID &op, bool down) const;
 
     void wheelEvent(QWheelEvent *e) override;
     void keyPressEvent(QKeyEvent *e) override;
@@ -91,11 +116,19 @@ private Q_SLOTS:
 
 private:
     void selectNeighbouringBlendMode(bool down);
+    void selectFromAction(const KoID &op);
+
+    bool entryAtRow(int row, KoID *op) const;
+    int rowOf(const KoID &op);
+    void buildPhotoshopModes();
 
 private:
     KisSortedCompositeOpListModel *m_model;
     KisCategorizedListView *m_view;
     bool m_allowToHidePopup;
+    std::function<bool(const KoID &)> m_actionHandler;
+    std::function<bool()> m_actionRedirect;
+    class QStandardItemModel *m_psModel {nullptr};
 };
 
 class KRITAUI_EXPORT KisLayerStyleCompositeOpComboBox: public KisCompositeOpComboBox

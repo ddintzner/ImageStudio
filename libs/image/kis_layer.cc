@@ -267,6 +267,10 @@ void KisLayer::setLayerStyle(KisPSDLayerStyleSP layerStyle)
         m_d->layerStyleProjectionPlane.clear();
         m_d->layerStyle.clear();
     }
+
+    // ImageStudio: tell the Layers panel, so the fx badge and the effects
+    // rows update right away instead of on the next unrelated repaint
+    baseNodeChangedCallback();
 }
 
 KisBaseNode::PropertyList KisLayer::sectionModelProperties() const

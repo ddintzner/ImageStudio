@@ -1,0 +1,685 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ImageStudio actions that are not in Krita. -->
+<ActionCollection version="2" name="Krita">
+  <Actions category="Painting">
+    <text>Painting</text>
+    <Action name="is_decrease_brush_hardness">
+      <icon/>
+      <text>Decrease Brush Hardness</text>
+      <whatsThis/>
+      <toolTip>Makes a round brush 25% softer.</toolTip>
+      <iconText>Decrease Brush Hardness</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+[</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_increase_brush_hardness">
+      <icon/>
+      <text>Increase Brush Hardness</text>
+      <whatsThis/>
+      <toolTip>Makes a round brush 25% harder.</toolTip>
+      <iconText>Increase Brush Hardness</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+]</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_0">
+      <icon/>
+      <text>Quick Opacity/Flow 100%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 100%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>0</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_1">
+      <icon/>
+      <text>Quick Opacity/Flow 10%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 10%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>1</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_2">
+      <icon/>
+      <text>Quick Opacity/Flow 20%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 20%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>2</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_3">
+      <icon/>
+      <text>Quick Opacity/Flow 30%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 30%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>3</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_4">
+      <icon/>
+      <text>Quick Opacity/Flow 40%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 40%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>4</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_5">
+      <icon/>
+      <text>Quick Opacity/Flow 50%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 50%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>5</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_6">
+      <icon/>
+      <text>Quick Opacity/Flow 60%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 60%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>6</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_7">
+      <icon/>
+      <text>Quick Opacity/Flow 70%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 70%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_8">
+      <icon/>
+      <text>Quick Opacity/Flow 80%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 80%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>8</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_9">
+      <icon/>
+      <text>Quick Opacity/Flow 90%</text>
+      <whatsThis/>
+      <toolTip>Sets brush opacity (or flow when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Opacity/Flow 90%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>9</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_0">
+      <icon/>
+      <text>Quick Flow/Opacity 100%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 100%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+0</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_1">
+      <icon/>
+      <text>Quick Flow/Opacity 10%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 10%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+1</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_2">
+      <icon/>
+      <text>Quick Flow/Opacity 20%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 20%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+2</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_3">
+      <icon/>
+      <text>Quick Flow/Opacity 30%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 30%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+3</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_4">
+      <icon/>
+      <text>Quick Flow/Opacity 40%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 40%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+4</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_5">
+      <icon/>
+      <text>Quick Flow/Opacity 50%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 50%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+5</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_6">
+      <icon/>
+      <text>Quick Flow/Opacity 60%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 60%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+6</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_7">
+      <icon/>
+      <text>Quick Flow/Opacity 70%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 70%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_8">
+      <icon/>
+      <text>Quick Flow/Opacity 80%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 80%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+8</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_value_shift_9">
+      <icon/>
+      <text>Quick Flow/Opacity 90%</text>
+      <whatsThis/>
+      <toolTip>Sets brush flow (or opacity when airbrush build-up is on). Type two digits quickly for an exact value.</toolTip>
+      <iconText>Quick Flow/Opacity 90%</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+9</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+  <Actions category="Select">
+    <text>Select</text>
+    <Action name="is_load_selection">
+      <icon/>
+      <text>&amp;Load Selection...</text>
+      <whatsThis/>
+      <toolTip>Load a saved selection (alpha channel) or a layer's transparency as the selection</toolTip>
+      <iconText>Load Selection...</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_save_selection">
+      <icon/>
+      <text>Sa&amp;ve Selection...</text>
+      <whatsThis/>
+      <toolTip>Save the selection as an alpha channel</toolTip>
+      <iconText>Save Selection...</iconText>
+      <activationFlags>100000000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+  <Actions category="Layers">
+    <text>Layers</text>
+    <Action name="is_new_layer">
+      <icon/>
+      <text>&amp;Layer...</text>
+      <whatsThis/>
+      <toolTip>New layer, then its name and settings</toolTip>
+      <iconText>Layer...</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+N</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_select_top_layer">
+      <icon/>
+      <text>Select Top Layer</text>
+      <whatsThis/>
+      <toolTip>Select the top layer</toolTip>
+      <iconText>Select Top Layer</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Alt+.</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_select_bottom_layer">
+      <icon/>
+      <text>Select Bottom Layer</text>
+      <whatsThis/>
+      <toolTip>Select the bottom layer</toolTip>
+      <iconText>Select Bottom Layer</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Alt+,</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_add_layer_above_to_selection">
+      <icon/>
+      <text>Add Layer Above to Selection</text>
+      <whatsThis/>
+      <toolTip>Add the layer above to the selected layers</toolTip>
+      <iconText>Add Layer Above to Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Alt+Shift+]</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_add_layer_below_to_selection">
+      <icon/>
+      <text>Add Layer Below to Selection</text>
+      <whatsThis/>
+      <toolTip>Add the layer below to the selected layers</toolTip>
+      <iconText>Add Layer Below to Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Alt+Shift+[</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_bring_to_front">
+      <icon/>
+      <text>Bring to &amp;Front</text>
+      <whatsThis/>
+      <toolTip>Move the selected layers to the top of their group</toolTip>
+      <iconText>Bring to Front</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+]</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_send_to_back">
+      <icon/>
+      <text>Send to &amp;Back</text>
+      <whatsThis/>
+      <toolTip>Move the selected layers to the bottom of their group</toolTip>
+      <iconText>Send to Back</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+[</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_merge_visible">
+      <icon/>
+      <text>Merge Visible</text>
+      <whatsThis/>
+      <toolTip>Merge the visible layers into one; hidden layers stay</toolTip>
+      <iconText>Merge Visible</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+E</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_toggle_layers_panel">
+      <icon/>
+      <text>Layers Panel</text>
+      <whatsThis/>
+      <toolTip>Show or hide the Layers panel</toolTip>
+      <iconText>Layers Panel</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>F7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+  <Actions category="Channels">
+    <text>Channels</text>
+    <Action name="is_channel_2">
+      <icon/>
+      <text>Select Channel 2</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+2 in the Channels panel</toolTip>
+      <iconText>Select Channel 2</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+2</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_3">
+      <icon/>
+      <text>Select Channel 3</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+3 in the Channels panel</toolTip>
+      <iconText>Select Channel 3</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+3</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_4">
+      <icon/>
+      <text>Select Channel 4</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+4 in the Channels panel</toolTip>
+      <iconText>Select Channel 4</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+4</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_5">
+      <icon/>
+      <text>Select Channel 5</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+5 in the Channels panel</toolTip>
+      <iconText>Select Channel 5</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+5</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_6">
+      <icon/>
+      <text>Select Channel 6</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+6 in the Channels panel</toolTip>
+      <iconText>Select Channel 6</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+6</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_7">
+      <icon/>
+      <text>Select Channel 7</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+7 in the Channels panel</toolTip>
+      <iconText>Select Channel 7</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_8">
+      <icon/>
+      <text>Select Channel 8</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+8 in the Channels panel</toolTip>
+      <iconText>Select Channel 8</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+8</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_9">
+      <icon/>
+      <text>Select Channel 9</text>
+      <whatsThis/>
+      <toolTip>Select the channel shown with Ctrl+9 in the Channels panel</toolTip>
+      <iconText>Select Channel 9</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+9</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_2">
+      <icon/>
+      <text>Load Channel 2 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+2 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 2 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+2</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_3">
+      <icon/>
+      <text>Load Channel 3 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+3 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 3 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+3</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_4">
+      <icon/>
+      <text>Load Channel 4 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+4 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 4 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+4</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_5">
+      <icon/>
+      <text>Load Channel 5 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+5 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 5 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+5</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_6">
+      <icon/>
+      <text>Load Channel 6 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+6 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 6 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+6</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_7">
+      <icon/>
+      <text>Load Channel 7 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+7 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 7 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+7</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_8">
+      <icon/>
+      <text>Load Channel 8 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+8 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 8 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+8</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_channel_load_9">
+      <icon/>
+      <text>Load Channel 9 as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the channel shown with Ctrl+9 in the Channels panel as a selection</toolTip>
+      <iconText>Load Channel 9 as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+9</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+  <Actions category="Paths">
+    <text>Paths</text>
+    <Action name="is_show_target_path">
+      <icon/>
+      <text>&amp;Target Path</text>
+      <whatsThis/>
+      <toolTip>Show or hide the outline of the path selected in the Paths panel</toolTip>
+      <iconText>Target Path</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+H</shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_path_to_selection">
+      <icon/>
+      <text>Load Path as Selection</text>
+      <whatsThis/>
+      <toolTip>Load the selected path (or the Work Path) as a selection</toolTip>
+      <iconText>Load Path as Selection</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Return</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+  <Actions category="Help">
+    <text>Help</text>
+    <Action name="help_whats_new">
+      <icon/>
+      <text>What's &amp;New...</text>
+      <whatsThis/>
+      <toolTip>Show what changed in this version of ImageStudio</toolTip>
+      <iconText>What's New</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="help_gpu_compatibility">
+      <icon/>
+      <text>&amp;GPU Compatibility...</text>
+      <whatsThis/>
+      <toolTip>Show the graphics processor and whether GPU acceleration is on</toolTip>
+      <iconText>GPU Compatibility</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+  <Actions category="File">
+    <text>File</text>
+    <Action name="is_save_copy">
+      <icon/>
+      <text>Save a &amp;Copy...</text>
+      <whatsThis/>
+      <toolTip>Save a copy of the image under a new name; the open document keeps its name</toolTip>
+      <iconText>Save a Copy</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+S</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_revert">
+      <icon/>
+      <text>Re&amp;vert</text>
+      <whatsThis/>
+      <toolTip>Go back to the last saved version of the file</toolTip>
+      <iconText>Revert</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>F12</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+</ActionCollection>

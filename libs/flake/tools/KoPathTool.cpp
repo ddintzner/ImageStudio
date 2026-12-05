@@ -8,6 +8,7 @@
  */
 
 #include "KoPathTool.h"
+#include "KoDocumentPathHook.h"
 #include "KoCanvasBase.h"
 #include "KoDocumentResourceManager.h"
 #include "KoParameterChangeStrategy.h"
@@ -552,6 +553,13 @@ void KoPathTool::repaintDecorations()
 
 void KoPathTool::mousePressEvent(KoPointerEvent *event)
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->mousePress(canvas(), KoDocumentPathHook::DirectMode, event);
+            return;
+        }
+    }
     // When using touch drawing, we only ever receive move events after the
     // finger has pressed down. We have to issue an artificial move here so that
     // the tool's state is updated properly to handle the press.
@@ -615,6 +623,13 @@ void KoPathTool::mousePressEvent(KoPointerEvent *event)
 
 void KoPathTool::mouseMoveEvent(KoPointerEvent *event)
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->mouseMove(canvas(), KoDocumentPathHook::DirectMode, event);
+            return;
+        }
+    }
     if (event->button() & Qt::RightButton)
         return;
 
@@ -740,6 +755,13 @@ void KoPathTool::mouseMoveEvent(KoPointerEvent *event)
 
 void KoPathTool::mouseReleaseEvent(KoPointerEvent *event)
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->mouseRelease(canvas(), KoDocumentPathHook::DirectMode, event);
+            return;
+        }
+    }
     Q_D(KoToolBase);
     if (m_currentStrategy) {
         const bool hadNoSelection = !m_pointSelection.hasSelection();
@@ -759,6 +781,12 @@ void KoPathTool::mouseReleaseEvent(KoPointerEvent *event)
 
 void KoPathTool::keyPressEvent(QKeyEvent *event)
 {
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas()) && hook->keyPress(canvas(), KoDocumentPathHook::DirectMode, event)) {
+            event->accept();
+            return;
+        }
+    }
     if (m_currentStrategy) {
         switch (event->key()) {
         case Qt::Key_Control:
@@ -817,6 +845,13 @@ void KoPathTool::keyReleaseEvent(QKeyEvent *event)
 
 void KoPathTool::mouseDoubleClickEvent(KoPointerEvent *event)
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            event->accept();
+            return;
+        }
+    }
     Q_D(KoToolBase);
     // check if we are doing something else at the moment
     if (m_currentStrategy) return;
@@ -1072,6 +1107,7 @@ void KoPathTool::updateActions()
 
 void KoPathTool::deactivate()
 {
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) hook->deactivate(canvas());
     Q_D(KoToolBase);
 
     m_shapeFillResourceConnector.disconnect();
@@ -1191,6 +1227,13 @@ QMenu *KoPathTool::popupActionsMenu()
 
 void KoPathTool::deleteSelection()
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->deleteSelection(canvas(), KoDocumentPathHook::DirectMode);
+            return;
+        }
+    }
     removePoints();
 }
 

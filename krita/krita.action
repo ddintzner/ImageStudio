@@ -5,8 +5,8 @@
     <Action name="open_resources_directory">
       <icon/>
       <text>Open Resources Folder</text>
-      <whatsThis>Opens a file browser at the location Krita saves resources such as brushes to.</whatsThis>
-      <toolTip>Opens a file browser at the location Krita saves resources such as brushes to.</toolTip>
+      <whatsThis>Opens a file browser at the location ImageStudio saves resources such as brushes to.</whatsThis>
+      <toolTip>Opens a file browser at the location ImageStudio saves resources such as brushes to.</toolTip>
       <iconText>Open Resources Folder</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
@@ -164,50 +164,50 @@
     </Action>
     <Action name="buginfo">
       <icon>krita_log</icon>
-      <text>Show ImageStudio log for bug reports.</text>
+      <text>Show &amp;Log File...</text>
       <whatsThis/>
-      <toolTip>Show ImageStudio log for bug reports.</toolTip>
-      <iconText>Show ImageStudio log for bug reports.</iconText>
+      <toolTip>Show the ImageStudio log for bug reports</toolTip>
+      <iconText>Show Log File</iconText>
       <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
     <Action name="sysinfo">
       <icon>system-information</icon>
-      <text>Show system information for bug reports.</text>
+      <text>&amp;System Info...</text>
       <whatsThis/>
-      <toolTip>Show system information for bug reports.</toolTip>
-      <iconText>Show system information for bug reports.</iconText>
+      <toolTip>Show system information for bug reports</toolTip>
+      <iconText>System Info</iconText>
       <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
     <Action name="color_management_report">
       <icon/>
-      <text>Show color management information</text>
+      <text>Color &amp;Management Info...</text>
       <whatsThis/>
       <toolTip>Show color management information for the surface of the current image</toolTip>
-      <iconText>Show system information for bug reports</iconText>
+      <iconText>Color Management Info</iconText>
       <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
     <Action name="logcatdump">
       <icon>show_android_log</icon>
-      <text>Show Android log for bug reports.</text>
+      <text>Show Android Log...</text>
       <whatsThis/>
-      <toolTip>Show Android log for bug reports.</toolTip>
-      <iconText>Show Android log for bug reports.</iconText>
+      <toolTip>Show the Android log for bug reports</toolTip>
+      <iconText>Show Android Log</iconText>
       <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
     <Action name="crashlog">
       <icon>show_crash_log</icon>
-      <text>Show crash log for bug reports.</text>
+      <text>Show &amp;Crash Log...</text>
       <whatsThis/>
-      <toolTip>Show crash log for bug reports.</toolTip>
-      <iconText>Show crash log for bug reports.</iconText>
+      <toolTip>Show the crash log for bug reports</toolTip>
+      <iconText>Show Crash Log</iconText>
       <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
@@ -453,7 +453,7 @@
       <iconText>Increase Opacity</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>O</shortcut>
+      <shortcut></shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -549,7 +549,7 @@
       <iconText>Set eraser mode</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>E</shortcut>
+      <shortcut></shortcut>
       <isCheckable>true</isCheckable>
       <statusTip/>
     </Action>
@@ -2707,10 +2707,10 @@
     </Action>
     <Action name="add_new_adjustment_layer">
       <icon>filterLayer</icon>
-      <text>Add &amp;Filter Layer...</text>
+      <text>New &amp;Adjustment Layer</text>
       <whatsThis/>
-      <toolTip>Add a new Filter Layer</toolTip>
-      <iconText>Filter Layer</iconText>
+      <toolTip>Add a new Adjustment Layer</toolTip>
+      <iconText>Adjustment Layer</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -2887,10 +2887,10 @@
     </Action>
     <Action name="toggle_layer_inherit_alpha">
       <icon>transparency-enabled</icon>
-      <text>Toggle layer alpha &amp;inheritance</text>
+      <text>Create/Release &amp;Clipping Mask</text>
       <whatsThis/>
-      <toolTip>Toggle layer alpha inheritance</toolTip>
-      <iconText>Toggle layer alpha inheritance</iconText>
+      <toolTip>Clip the layer to the layers below it, or release it</toolTip>
+      <iconText>Create/Release Clipping Mask</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -2951,7 +2951,7 @@
       <whatsThis/>
       <toolTip>Copy Selection to New Layer</toolTip>
       <iconText>Copy Selection to New Layer</iconText>
-      <activationFlags>11000000000</activationFlags>
+      <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>Ctrl+Alt+J</shortcut>
       <isCheckable>false</isCheckable>
@@ -3929,6 +3929,106 @@
       <toolTip>Step to the next of the brush tools</toolTip>
       <iconText>Cycle Brush Tools</iconText>
       <shortcut>Shift+B</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_stamp">
+      <icon/>
+      <text>Select Stamp Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the stamp tools</toolTip>
+      <iconText>Select Stamp Tools</iconText>
+      <shortcut>S</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_stamp_cycle">
+      <icon/>
+      <text>Cycle Stamp Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the stamp tools</toolTip>
+      <iconText>Cycle Stamp Tools</iconText>
+      <shortcut>Shift+S</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_blur">
+      <icon/>
+      <text>Select Blur Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the Blur, Sharpen and Smudge tools</toolTip>
+      <iconText>Select Blur Tools</iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_blur_cycle">
+      <icon/>
+      <text>Cycle Blur Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the Blur, Sharpen and Smudge tools</toolTip>
+      <iconText>Cycle Blur Tools</iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_dodge">
+      <icon/>
+      <text>Select Dodge Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the Dodge, Burn and Sponge tools</toolTip>
+      <iconText>Select Dodge Tools</iconText>
+      <shortcut>O</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_dodge_cycle">
+      <icon/>
+      <text>Cycle Dodge Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the Dodge, Burn and Sponge tools</toolTip>
+      <iconText>Cycle Dodge Tools</iconText>
+      <shortcut>Shift+O</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_rotateview">
+      <icon/>
+      <text>Select Rotate View Tool</text>
+      <whatsThis/>
+      <toolTip>Select the Rotate View tool</toolTip>
+      <iconText>Select Rotate View Tool</iconText>
+      <shortcut>R</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_rotateview_cycle">
+      <icon/>
+      <text>Cycle Rotate View Tool</text>
+      <whatsThis/>
+      <toolTip>Select the Rotate View tool</toolTip>
+      <iconText>Cycle Rotate View Tool</iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_eraser">
+      <icon/>
+      <text>Select Eraser Tools</text>
+      <whatsThis/>
+      <toolTip>Select the last used of the eraser tools</toolTip>
+      <iconText>Select Eraser Tools</iconText>
+      <shortcut>E</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="toolfamily_eraser_cycle">
+      <icon/>
+      <text>Cycle Eraser Tools</text>
+      <whatsThis/>
+      <toolTip>Step to the next of the eraser tools</toolTip>
+      <iconText>Cycle Eraser Tools</iconText>
+      <shortcut>Shift+E</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

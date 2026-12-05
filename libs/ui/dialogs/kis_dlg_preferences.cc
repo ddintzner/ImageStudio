@@ -94,6 +94,8 @@
 #include <kis_signals_blocker.h>
 
 #include "input/config/kis_input_configuration_page.h"
+#include "KisGuidesGridPrefsPage.h"
+#include "KisCursorsPrefsPage.h"
 #include "input/wintab/drawpile_tablettester/tablettester.h"
 
 #include "KisDlgConfigureCumulativeUndo.h"
@@ -425,6 +427,8 @@ GeneralTab::GeneralTab(QWidget *_parent, const char *_name)
     bool sapEnabled = cfg.selectionActionBar();
 
     chkEnableSelectionActionBar->setChecked(sapEnabled);
+    // the floating selection actions bar is removed in ImageStudio
+    groupBox_5->setVisible(false);
 
     //
     // File handling
@@ -1451,6 +1455,8 @@ ColorSettingsTab::ColorSettingsTab(QWidget *parent, const char *name)
     m_pasteBehaviourGroup.addButton(m_page->radioPasteWeb, KisClipboard::PASTE_ASSUME_WEB);
     m_pasteBehaviourGroup.addButton(m_page->radioPasteMonitor, KisClipboard::PASTE_ASSUME_MONITOR);
     m_pasteBehaviourGroup.addButton(m_page->radioPasteAsk, KisClipboard::PASTE_ASK);
+    // ImageStudio: pasting never asks about the colour profile
+    m_page->radioPasteAsk->setVisible(false);
 
     QAbstractButton *button = m_pasteBehaviourGroup.button(cfg.pasteBehaviour());
     Q_ASSERT(button);
@@ -2572,6 +2578,22 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     addPage(page);
     m_displaySettings = new DisplaySettingsTab(vbox);
 
+    // Cursors (Photoshop: Preferences > Cursors)
+    m_cursorsSettings = new KisCursorsPrefsPage();
+    page = addPage(m_cursorsSettings, i18n("Cursors"));
+    page->setObjectName("cursors");
+    page->setHeader(i18n("Cursors"));
+    page->setIcon(KisIconUtils::loadIcon("krita_tool_freehand"));
+    m_pages << page;
+
+    // Guides & Grid (Photoshop: Preferences > Guides, Grid & Slices)
+    m_guidesGridSettings = new KisGuidesGridPrefsPage();
+    page = addPage(m_guidesGridSettings, i18n("Guides & Grid"));
+    page->setObjectName("guidesgrid");
+    page->setHeader(i18n("Guides & Grid"));
+    page->setIcon(KisIconUtils::loadIcon("view-grid"));
+    m_pages << page;
+
     // Color
     vbox = new KoVBox();
     page = new KPageWidgetItem(vbox, i18n("Color Management"));
@@ -2716,6 +2738,12 @@ void KisDlgPreferences::slotDefault()
     }
     else if (currentPage()->objectName() == "display") {
         m_displaySettings->setDefault();
+    }
+    else if (currentPage()->objectName() == "guidesgrid") {
+        m_guidesGridSettings->load(true);
+    }
+    else if (currentPage()->objectName() == "cursors") {
+        m_cursorsSettings->load(true);
     }
     else if (currentPage()->objectName() == "colormanagement") {
         m_colorSettings->setDefault();
@@ -3088,6 +3116,9 @@ bool KisDlgPreferences::editPreferences(std::optional<PageDesc>page)
         cfg.setOpenGLFilteringMode(m_displaySettings->cmbFilterMode->currentIndex());
         cfg.setRootSurfaceFormat(&kritarc, indexToFormat(m_displaySettings->cmbPreferedRootSurfaceFormat->currentIndex()));
         cfg.setAssistantsDrawMode(indexToAssistantDrawMode(m_displaySettings->cmbAssistantsDrawMode->currentIndex()));
+
+        m_guidesGridSettings->apply();
+        m_cursorsSettings->apply();
 
         cfg.setCheckSize(m_displaySettings->intCheckSize->value());
         cfg.setScrollingCheckers(m_displaySettings->chkMoving->isChecked());

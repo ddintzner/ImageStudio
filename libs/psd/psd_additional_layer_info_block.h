@@ -1363,6 +1363,7 @@ public:
     void writeLuniBlockEx(QIODevice &io, const QString &layerName);
     void writeLsctBlockEx(QIODevice &io, psd_section_type sectionType, bool isPassThrough, const QString &blendModeKey);
     void writeLfx2BlockEx(QIODevice &io, const QDomDocument &stylesXmlDoc, bool useLfxsLayerStyleFormat);
+    void writeLmfxBlockEx(QIODevice &io, const QDomDocument &stylesXmlDoc);
     void writePattBlockEx(QIODevice &io, const QDomDocument &patternsXmlDoc);
     void writeLclrBlockEx(QIODevice &io, const quint16 &labelColor);
 
@@ -1381,6 +1382,7 @@ public:
 
     QString unicodeLayerName;
     QDomDocument layerStyleXml;
+    bool layerStyleXmlIsMulti {false}; // ImageStudio: read from 'lmfx'
 
     QVector<QDomDocument> embeddedPatterns;
     QVariantHash txt2Data;
@@ -1412,6 +1414,8 @@ private:
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writeLfx2BlockExImpl(QIODevice &io, const QDomDocument &stylesXmlDoc, bool useLfxsLayerStyleFormat);
+    template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
+    void writeLmfxBlockExImpl(QIODevice &io, const QDomDocument &stylesXmlDoc);
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writePattBlockExImpl(QIODevice &io, const QDomDocument &patternsXmlDoc);

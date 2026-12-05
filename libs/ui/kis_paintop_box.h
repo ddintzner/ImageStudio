@@ -12,7 +12,10 @@
 
 #include <QMap>
 #include <QWidget>
+#include <QPointer>
 #include <QList>
+#include <QImage>
+#include <functional>
 
 #include <KoResource.h>
 #include <KoID.h>
@@ -24,21 +27,34 @@
 #include <brushengine/kis_locked_properties_server.h>
 #include <brushengine/kis_locked_properties.h>
 #include "kritaui_export.h"
+#include "tool/KisPaintSymmetry.h"
 #include "kis_signal_auto_connection.h"
 #include "kis_signal_compressor.h"
+#include "KisShapeLayerUtils.h"
 
 class QMenu;
+class QTimer;
+class QAction;
 class QToolButton;
 class QString;
 class QHBoxLayout;
+class QCheckBox;
+class QComboBox;
 
 class KoColorSpace;
 class KoCanvasController;
 
 class KisViewManager;
+class KisPaintSymmetryDecoration;
+class KisSelectionOptionsBar;
+class KisMoveOptionsBar;
+class KisTypeOptionsBar;
+class KisToolOptionsBar;
 class KisCanvasResourceProvider;
 class KisPopupButton;
 class KisIconWidget;
+class KisOptionsBarField;
+class QLabel;
 class KisToolOptionsPopup;
 class KisPaintOpPresetsEditor;
 class KisPaintOpPresetsChooserPopup;
@@ -104,6 +120,31 @@ public:
     void newOptionWidgets(const QList<QPointer<QWidget> > & optionWidgetList);
 
     KisFavoriteResourceManager *favoriteResourcesManager() { return m_favoriteResourceManager; }
+
+    /**
+     * ImageStudio: put @p picker in place of the preset chooser that the
+     * brush tip of the options bar opens. The Brushes panel plugin gives its
+     * Photoshop-style picker here; the paintop box takes ownership.
+     */
+    void setPresetPicker(QWidget *picker);
+    /// close the picker of the options bar
+    void hidePresetPicker();
+    /// ImageStudio: right-click in the canvas with a painting tool opens the
+    /// brush picker at the pointer
+    void showPresetPickerAt(const QPoint &globalPos);
+    /// Brush Settings > Copy Texture To Other Tools: the texture of the
+    /// current brush goes to the brushes the other painting tools keep;
+    /// returns how many tools got it
+    int copyTextureToOtherTools();
+
+    /**
+     * ImageStudio: paints a preset's brush tip (one dab) for the options
+     * bar's tip button, like the classic editor's brush picker button.
+     * The Brushes panel plugin gives its renderer here. Without one the
+     * button shows a plain soft dot, never the preset's thumbnail art.
+     */
+    using PresetTipRenderer = std::function<QImage(KisPaintOpPresetSP preset, const QSize &devicePixels)>;
+    void setPresetTipRenderer(const PresetTipRenderer &renderer);
 
 public Q_SLOTS:
 
@@ -176,6 +217,55 @@ private Q_SLOTS:
 
     void slotUpdateOptionsWidgetPopup();
 
+    /// ImageStudio: the brush options bar, laid out like the classic editor's
+    void buildOptionsBar(QHBoxLayout *layout);
+    /// Photoshop-style paint symmetry (butterfly menu)
+    KisPaintSymmetryDecoration *symmetryDecoration() const;
+    void syncSymmetryButton();
+    void chooseSymmetry(KisPaintSymmetry::Kind kind, bool askSegments);
+    void syncOptionsBar();
+    /// ImageStudio: show the selection tools' bar instead of the painting
+    /// controls while a selection tool is active, wired to that tool
+    void updateSelectionOptionsBar();
+    /// ImageStudio: wire the Move tool's bar (Auto-Select, Show Transform Controls)
+    void connectMoveOptionsBar(const QString &toolId);
+    /// ImageStudio: the bars of every other tool (KisToolOptionsBar). Leave
+    /// runs before the selection bar's update, enter after it.
+    void leaveToolOptionsBar();
+    void enterToolOptionsBar(const QString &toolId);
+    void connectToolOptionsBar(const QString &toolId, KisToolOptionsBar *bar);
+    KisToolOptionsBar *toolOptionsBar(const QString &barId);
+    void lendModeControls(KisToolOptionsBar *bar);
+    void takeBackModeControls();
+    /// the retouching tools' presets and their settings
+    KisPaintOpPresetSP retouchPreset(const QString &toolId);
+    void applyRetouchSettings(const QString &toolId);
+    void applyRetouchResources(const QString &toolId);
+    void applyCropPreset(KisToolOptionsBar *bar, QObject *tool);
+    /// ImageStudio shape layers: Fill / Stroke / Stroke Options / Custom
+    /// Shape pop-ups, the bar's values and its connections
+    void setupShapeBarPopups(KisToolOptionsBar *bar);
+    void syncShapeBar(KisToolOptionsBar *bar);
+    void connectShapeBar(const QString &toolId, KisToolOptionsBar *bar, QPointer<QObject> tool);
+    KisShapeLayerUtils::Style currentShapeStyle() const;
+    void setPresetOption(const QString &property, bool on);
+    void setSmoothingPercent(qreal percent);
+
+    /// ImageStudio: the Clone Stamp and Pattern Stamp tools paint with
+    /// their own presets, and the previous brush comes back afterwards
+    void applyStampTool(const QString &toolId);
+    KisPaintOpPresetSP stampPreset(const QString &toolId);
+    /// the special brush a tool paints with ("" for the tool's own brush):
+    /// the stamp tools, the History Brush and the Eraser's Pencil, Block
+    /// and Erase to History modes
+    static QString stampKeyFor(const QString &toolId);
+    bool isStampPreset(KisPaintOpPresetSP preset) const;
+    void refreshStampTool();
+    void syncToolOptions(const QString &toolId);
+    void setHistorySourceToCurrentState();
+    void setStampToolTip(KisPaintOpPresetSP source);
+    void syncStampOptions();
+
     void togglePresetEditor();
     void updatePresetConfig();
 
@@ -197,7 +287,8 @@ private:
     QToolButton*                        m_wrapAroundButton {0};
     KisToolOptionsPopup*                m_toolOptionsPopup {0};
     KisPaintOpPresetsEditor*            m_presetsEditor {0};
-    KisPaintOpPresetsChooserPopup*      m_presetsChooserPopup {0};
+    QPointer<KisPaintOpPresetsChooserPopup> m_presetsChooserPopup;
+    QAction *m_showPresetsAction {nullptr};
     KisViewManager*                     m_viewManager {0};
     KisPopupButton*                     m_workspaceWidget {0};
     KisWidgetChooser*                   m_sliderChooser[5];
@@ -217,6 +308,74 @@ private:
     QMenu*     toolbarMenuXMirror{nullptr};
     QMenu*     toolbarMenuYMirror{nullptr};
 
+    QToolButton*        m_obHome {0};
+    QToolButton*        m_obToolPreset {0};
+    KisOptionsBarField* m_obOpacity {0};
+    KisOptionsBarField* m_obFlow {0};
+    KisOptionsBarField* m_obSmoothing {0};
+    KisOptionsBarField* m_obAngle {0};
+    QToolButton*        m_obPressureOpacity {0};
+    QToolButton*        m_obAirbrush {0};
+    QToolButton*        m_obPressureSize {0};
+    QToolButton*        m_obSymmetry {0};
+    QToolButton*        m_obSymmetryCancel {0};
+    QToolButton*        m_obSymmetryCommit {0};
+    QWidget*            m_obCloneGroup {0};
+    QWidget*            m_obPatternGroup {0};
+    QCheckBox*          m_obCloneAligned {0};
+    QComboBox*          m_obCloneSample {0};
+    QToolButton*        m_obPattern {0};
+    QCheckBox*          m_obPatternAligned {0};
+    QList<QWidget*>     m_obBrushOnly;
+    KisSelectionOptionsBar* m_obSelection {0};
+    KisMoveOptionsBar*  m_obMove {0};
+    KisTypeOptionsBar*  m_obType {0};
+    QList<QPointer<QWidget>> m_obPaintingWidgets;
+    QList<QPointer<QWidget>> m_obHiddenForSelection;
+    bool                m_obSelectionShown {false};
+    QList<QMetaObject::Connection> m_obSelectionConnections;
+    QHash<QString, KisToolOptionsBar*> m_obToolBars;
+    KisToolOptionsBar*  m_obActiveToolBar {0};
+    QList<QPointer<QWidget>> m_obHiddenForToolBar;
+    QList<QMetaObject::Connection> m_obToolBarConnections;
+    QTimer *m_obShapeRefresh {nullptr};
+    QPointer<KisToolOptionsBar> m_obShapeBar;
+    QWidget*            m_obModeAnchor {0};
+    QWidget*            m_obOpacityAnchor {0};
+    QLabel*             m_obModeLabel {0};
+    bool                m_obModeLent {false};
+    QHash<QString, KisPaintOpPresetSP> m_retouchPresets;
+    QString             m_stampTool;
+    KisPaintOpPresetSP  m_presetBeforeStamp;
+
+    // ImageStudio: like the classic editor, each painting tool (Brush,
+    // Eraser, Pencil, ...) keeps its own brush, size, mode, opacity, flow
+    // and smoothing. Kept in memory and in the ImageStudioToolBrushes group.
+    struct ToolBrushMemory {
+        KisPaintOpPresetSP preset;
+        QString presetName;
+        qreal size {0.0};
+        qreal opacity {1.0};
+        qreal flow {1.0};
+        qreal smoothing {10.0};
+        QString compositeOp;
+    };
+    QHash<QString, ToolBrushMemory> m_toolMemory;
+    QString m_memoryToolId;
+    bool m_restoringToolMemory {false};
+    static bool isToolMemoryTool(const QString &toolId);
+    void saveToolMemory(const QString &toolId);
+    bool restoreToolMemory(const QString &toolId);
+    KisPaintOpPresetSP  m_patternStampPreset;
+    KisPaintOpPresetSP  m_historyPreset;
+    KisPaintOpPresetSP  m_eraserPencilPreset;
+    KisPaintOpPresetSP  m_eraserBlockPreset;
+    QComboBox*          m_obEraserMode {0};
+    QWidget*            m_obEraserGroup {0};
+    QCheckBox*          m_obEraseToHistory {0};
+    QWidget*            m_obPencilGroup {0};
+    QCheckBox*          m_obAutoErase {0};
+    QWidget*            m_obHistoryGroup {0};
     KisAction* m_hMirrorAction {0};
     KisAction* m_vMirrorAction {0};
 
@@ -270,6 +429,10 @@ private:
     KisSignalAutoConnectionsStore m_presetConnections;
     QScopedPointer<KisAcyclicSignalConnector> m_optionsWidgetConnections;
     KisSignalCompressor m_optionWidgetUpdateCompressor;
+    /// redraws the tip button after the brush's settings changed
+    KisSignalCompressor m_tipButtonUpdateCompressor;
+    PresetTipRenderer m_presetTipRenderer;
+    void updateTipButton();
 
     QString m_eraserName;
     QString m_defaultPresetName;

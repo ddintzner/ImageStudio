@@ -8,6 +8,10 @@
  */
 
 #include "kis_tool_brush.h"
+#include "kis_tool_line_helper.h"
+#include <kis_image.h>
+#include <kis_node.h>
+#include <kis_paint_information.h>
 #include <kis_icon.h>
 
 #include <QCheckBox>
@@ -23,6 +27,7 @@
 
 #include <kis_action_registry.h>
 #include "kis_cursor.h"
+#include <KoPointerEvent.h>
 #include "kis_config.h"
 #include "kis_slider_spin_box.h"
 #include "kundo2magicstring.h"
@@ -36,6 +41,13 @@
 #include "kis_floating_message.h"
 #include "canvas/kis_canvas2.h"
 #include "KisViewManager.h"
+#include <KoCanvasResourcesIds.h>
+#include <KoCanvasResourceProvider.h>
+#include <KoColor.h>
+#include <KoColorSpace.h>
+#include <kis_paint_device.h>
+#include <kis_coordinates_converter.h>
+#include <kis_canvas_resource_provider.h>
 
 #define MAXIMUM_SMOOTHNESS_DISTANCE 1000.0 // 0..1000.0 == weight in gui
 #define MAXIMUM_MAGNETISM 1000
@@ -60,6 +72,10 @@ KisToolBrush::KisToolBrush(KoCanvasBase * canvas)
     setObjectName("tool_brush");
     setIsOpacityPresetMode(true);
 
+    m_lineHelper.reset(new KisToolLineHelper(paintingInformationBuilder(),
+                                             canvas->resourceManager(),
+                                             kundo2_i18n("Straight Line Stroke")));
+
     connect(this, SIGNAL(smoothingTypeChanged()), this, SLOT(resetCursorStyle()));
 
     addSmoothingAction(KisSmoothingOptions::NO_SMOOTHING, "set_no_brush_smoothing");
@@ -71,6 +87,98 @@ KisToolBrush::KisToolBrush(KoCanvasBase * canvas)
 
 KisToolBrush::~KisToolBrush()
 {
+}
+
+void KisToolBrush::beginPrimaryAction(KoPointerEvent *event)
+{
+    m_lineClick = false;
+    m_axisLock = false;
+    m_axis = -1;
+
+    const bool shift = event->modifiers() & Qt::ShiftModifier;
+    KisNodeSP node = currentNode();
+
+    if (shift && m_hasLastStrokeEnd && node && KisNodeSP(m_lastStrokeNode) == node && nodeEditable() &&
+            nodePaintAbility() == KisToolPaint::PAINT && !m_lineHelper->isRunning()) {
+        // join the last stroke's end to this click
+        const QPointF end = convertToPixelCoord(event);
+
+        m_lineHelper->setEnabled(true);
+        m_lineHelper->setUseSensors(true);
+        m_lineHelper->start(event, canvas()->resourceManager());
+        m_lineHelper->clearPoints();
+        m_lineHelper->addPoint(KisPaintInformation(m_lastStrokeEnd), m_lastStrokeEnd);
+        m_lineHelper->addPoint(event, end);
+        m_lineHelper->repaintLine(image(), node, image().data());
+        m_lineHelper->end();
+
+        m_lastStrokeEnd = end;
+        m_lineClick = true;
+        requestUpdateOutline(event->point, event);
+        return;
+    }
+
+    if (shift) {
+        // nothing to join: keep this stroke horizontal or vertical
+        m_axisLock = true;
+        m_axisOrigin = event->point;
+    }
+
+    KisToolFreehand::beginPrimaryAction(event);
+    m_lastPaintedPoint = event->point;
+}
+
+QPointF KisToolBrush::axisLocked(const QPointF &documentPoint)
+{
+    const QPointF widgetDelta = convertDocumentToWidget(documentPoint) - convertDocumentToWidget(m_axisOrigin);
+    if (m_axis < 0) {
+        // decide once the pointer has really moved
+        if (qAbs(widgetDelta.x()) < 3 && qAbs(widgetDelta.y()) < 3) return m_axisOrigin;
+        m_axis = qAbs(widgetDelta.x()) >= qAbs(widgetDelta.y()) ? 0 : 1;
+    }
+    return m_axis == 0 ? QPointF(documentPoint.x(), m_axisOrigin.y())
+                       : QPointF(m_axisOrigin.x(), documentPoint.y());
+}
+
+void KisToolBrush::continuePrimaryAction(KoPointerEvent *event)
+{
+    if (m_lineClick) return;
+
+    if (m_axisLock) {
+        KoPointerEvent locked(event, axisLocked(event->point));
+        KisToolFreehand::continuePrimaryAction(&locked);
+        m_lastPaintedPoint = locked.point;
+        return;
+    }
+
+    KisToolFreehand::continuePrimaryAction(event);
+    m_lastPaintedPoint = event->point;
+}
+
+void KisToolBrush::endPrimaryAction(KoPointerEvent *event)
+{
+    if (m_lineClick) {
+        m_lineClick = false;
+        return;
+    }
+
+    const bool wasPainting = mode() == KisTool::PAINT_MODE;
+
+    if (m_axisLock) {
+        KoPointerEvent locked(event, axisLocked(event->point));
+        KisToolFreehand::endPrimaryAction(&locked);
+        m_lastPaintedPoint = locked.point;
+    } else {
+        KisToolFreehand::endPrimaryAction(event);
+        m_lastPaintedPoint = event->point;
+    }
+    m_axisLock = false;
+    if (!wasPainting) return;
+
+    // remember where this stroke ended, for the next Shift-click
+    m_lastStrokeEnd = convertToPixelCoord(m_lastPaintedPoint);
+    m_lastStrokeNode = currentNode();
+    m_hasLastStrokeEnd = true;
 }
 
 void KisToolBrush::activate(const QSet<KoShape*> &shapes)
@@ -620,4 +728,176 @@ QList<QAction *> KisToolBrushFactory::createActionsImpl()
 
     return actions;
 
+}
+
+
+KisToolEraser::KisToolEraser(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_eraser");
+}
+
+void KisToolEraser::activate(const QSet<KoShape*> &shapes)
+{
+    KisToolBrush::activate(shapes);
+    KoCanvasResourceProvider *resources = canvas()->resourceManager();
+    m_previousEraserMode = resources->resource(KoCanvasResource::EraserMode).toBool();
+    // Erase to History paints the history snapshot back instead of erasing
+    resources->setResource(KoCanvasResource::EraserMode, !eraseToHistory());
+}
+
+KisToolEraser::Mode KisToolEraser::eraserMode()
+{
+    KisConfig cfg(true);
+    const int m = cfg.readEntry("ImageStudioEraserMode", int(BrushMode));
+    return (m == PencilMode || m == BlockMode) ? Mode(m) : BrushMode;
+}
+
+bool KisToolEraser::eraseToHistory()
+{
+    KisConfig cfg(true);
+    return cfg.readEntry("ImageStudioEraseToHistory", false);
+}
+
+void KisToolEraser::beginPrimaryAction(KoPointerEvent *event)
+{
+    // Block mode erases a square of fixed size on screen, whatever the zoom
+    if (eraserMode() == BlockMode && !eraseToHistory()) {
+        KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
+        if (kisCanvas && kisCanvas->viewManager()) {
+            const qreal zoom = qMax(0.0001, kisCanvas->coordinatesConverter()->effectiveZoom());
+            kisCanvas->viewManager()->canvasResourceProvider()->setSize(16.0 / zoom);
+        }
+    }
+    KisToolBrush::beginPrimaryAction(event);
+}
+
+
+KisToolPencilPaint::KisToolPencilPaint(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_pencil_paint");
+}
+
+bool KisToolPencilPaint::autoErase()
+{
+    KisConfig cfg(true);
+    return cfg.readEntry("ImageStudioPencilAutoErase", false);
+}
+
+void KisToolPencilPaint::beginPrimaryAction(KoPointerEvent *event)
+{
+    m_swappedColors = false;
+    KisNodeSP node = currentNode();
+    if (autoErase() && node && node->paintDevice()) {
+        // a stroke that starts on the foreground color paints the background color
+        KoCanvasResourceProvider *resources = canvas()->resourceManager();
+        const KoColor fg = resources->foregroundColor();
+        const KoColor bg = resources->backgroundColor();
+        const QPoint pos = convertToImagePixelCoordFloored(event);
+        KoColor pixel(node->paintDevice()->colorSpace());
+        node->paintDevice()->pixel(pos.x(), pos.y(), &pixel);
+        KoColor fgHere = fg.convertedTo(pixel.colorSpace());
+        fgHere.setOpacity(pixel.opacityU8());
+        if (pixel.opacityU8() != OPACITY_TRANSPARENT_U8 && fgHere == pixel) {
+            resources->setForegroundColor(bg);
+            resources->setBackgroundColor(fg);
+            m_swappedColors = true;
+        }
+    }
+    KisToolBrush::beginPrimaryAction(event);
+}
+
+void KisToolPencilPaint::endPrimaryAction(KoPointerEvent *event)
+{
+    KisToolBrush::endPrimaryAction(event);
+    if (m_swappedColors) {
+        KoCanvasResourceProvider *resources = canvas()->resourceManager();
+        const KoColor fg = resources->foregroundColor();
+        resources->setForegroundColor(resources->backgroundColor());
+        resources->setBackgroundColor(fg);
+        m_swappedColors = false;
+    }
+}
+
+
+KisToolHistoryBrush::KisToolHistoryBrush(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_history_brush");
+}
+
+
+KisToolMixerBrush::KisToolMixerBrush(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_mixer_brush");
+}
+
+
+KisToolColorReplacement::KisToolColorReplacement(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_color_replacement");
+}
+
+void KisToolEraser::deactivate()
+{
+    canvas()->resourceManager()->setResource(KoCanvasResource::EraserMode, m_previousEraserMode);
+    KisToolBrush::deactivate();
+}
+
+
+KisToolCloneStamp::KisToolCloneStamp(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_clone_stamp");
+}
+
+bool KisToolCloneStamp::isSourceAction(AlternateAction action)
+{
+    return action == SampleFgNode || action == SampleBgNode
+        || action == SampleFgImage || action == SampleBgImage;
+}
+
+void KisToolCloneStamp::beginPrimaryAction(KoPointerEvent *event)
+{
+    KisPaintOpPresetSP preset = currentPaintOpPreset();
+    if (preset && preset->settings() && preset->settings()->needsSourcePoint()) {
+        KisCanvas2 *kiscanvas = dynamic_cast<KisCanvas2*>(canvas());
+        if (kiscanvas && kiscanvas->viewManager()) {
+            kiscanvas->viewManager()->showFloatingMessage(
+                i18n("Alt-click to define a source point to clone from"), QIcon());
+        }
+        event->ignore();
+        return;
+    }
+    KisToolBrush::beginPrimaryAction(event);
+}
+
+void KisToolCloneStamp::activateAlternateAction(AlternateAction action)
+{
+    // Alt sets the clone source here, so show a crosshair, not the
+    // color sampler.
+    if (isSourceAction(action)) {
+        useCursor(KisCursor::crossCursor());
+        return;
+    }
+    KisToolBrush::activateAlternateAction(action);
+}
+
+void KisToolCloneStamp::deactivateAlternateAction(AlternateAction action)
+{
+    if (isSourceAction(action)) {
+        resetCursorStyle();
+        return;
+    }
+    KisToolBrush::deactivateAlternateAction(action);
+}
+
+
+KisToolPatternStamp::KisToolPatternStamp(KoCanvasBase *canvas)
+    : KisToolBrush(canvas)
+{
+    setObjectName("tool_pattern_stamp");
 }

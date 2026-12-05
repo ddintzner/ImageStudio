@@ -15,6 +15,8 @@
 #include <KoCanvasResourceProvider.h>
 
 #include <QPainter>
+#include <KSharedConfig>
+#include <KConfigGroup>
 #include <QPainterPath>
 
 #include <math.h>
@@ -219,16 +221,21 @@ void KoSnapGuide::paint(QPainter &painter, const KoViewConverter &converter)
 
     painter.setBrush(Qt::NoBrush);
 
-    QPen whitePen(Qt::white, thickness);
-    whitePen.setCosmetic(true);
-    whitePen.setStyle(Qt::SolidLine);
-    painter.setPen(whitePen);
-    painter.drawPath(decoration);
+    // Snapping indicators are drawn like Photoshop's smart guides: a solid
+    // line in the Smart Guides color (Preferences > Guides & Grid, default
+    // magenta).
+    // KConfig stores colors as "r,g,b"; read the ints so flake needs no KConfigGui.
+    QColor smartGuidesColor(255, 0, 255);
+    const QList<int> rgb =
+        KSharedConfig::openConfig()->group(QString()).readEntry("smartGuidesColor", QList<int>());
+    if (rgb.size() >= 3) {
+        smartGuidesColor = QColor(qBound(0, rgb[0], 255), qBound(0, rgb[1], 255), qBound(0, rgb[2], 255));
+    }
 
-    QPen redPen(Qt::red, thickness);
-    redPen.setCosmetic(true);
-    redPen.setStyle(Qt::DotLine);
-    painter.setPen(redPen);
+    QPen smartPen(smartGuidesColor, thickness);
+    smartPen.setCosmetic(true);
+    smartPen.setStyle(Qt::SolidLine);
+    painter.setPen(smartPen);
     painter.drawPath(decoration);
 }
 

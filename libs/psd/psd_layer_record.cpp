@@ -680,6 +680,11 @@ void PSDLayerRecord::writeImpl(QIODevice &io,
                 additionalInfoBlock.writeLfx2BlockEx(io, stylesXmlDoc, useLfxsLayerStyleFormat);
             }
 
+            // ImageStudio: write 'lmfx' when an effect has several copies
+            if (!stylesMultiXmlDoc.isNull()) {
+                additionalInfoBlock.writeLmfxBlockEx(io, stylesMultiXmlDoc);
+            }
+
             // write SoCo, GdFl, PtFl data blocks.
             if (!fillConfig.isNull()) {
                 additionalInfoBlock.writeFillLayerBlockEx(io, fillConfig, fillType);

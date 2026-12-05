@@ -67,6 +67,15 @@ protected:
     qreal m_angle;
     qreal m_angleBuffer;
     Qt::KeyboardModifiers m_currentModifiers;
+    /// ImageStudio: Space held while drawing a marquee slides it
+    bool m_spaceHeld {false};
+    /// ImageStudio: last pointer position (image pixels) for the W/H readout
+    QPointF m_lastPointerPos;
+    bool m_hasPointerPos {false};
+    QRectF m_measureTagViewRect;
+
+    QList<QPair<QString, QString>> measureTagRows();
+    void updateMeasureTag();
 
     bool isFixedSize();
     qreal getRotationAngle();

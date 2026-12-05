@@ -1,0 +1,9 @@
+set(kritaimagestudioadjustments_SOURCES
+    IsAdjustmentFilters.cpp
+    IsAdjustmentConfigWidget.cpp
+    IsColorMath.cpp
+)
+kis_add_library(kritaimagestudioadjustments MODULE ${kritaimagestudioadjustments_SOURCES})
+target_link_libraries(kritaimagestudioadjustments kritaui)
+install(TARGETS kritaimagestudioadjustments DESTINATION ${KRITA_PLUGIN_INSTALL_DIR})
+install(FILES imagestudioadjustments.action DESTINATION ${KDE_INSTALL_DATADIR}/krita/actions)

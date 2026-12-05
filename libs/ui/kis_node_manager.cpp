@@ -6,6 +6,11 @@
 
 #include "kis_node_manager.h"
 
+#include <QMenu>
+#include <filter/kis_filter_registry.h>
+#include "KisImageStudioAdjustments.h"
+#include "KisMainWindow.h"
+
 #include <QStandardPaths>
 #include <QMessageBox>
 #include <KisSignalMapper.h>
@@ -130,6 +135,7 @@ struct KisNodeManager::Private {
 
     void mergeTransparencyMaskAsAlpha(bool writeToLayers);
     KisNodeJugglerCompressed* lazyGetJuggler(const KUndo2MagicString &actionName);
+    void endJugglerNow();
 };
 
 bool KisNodeManager::Private::activateNodeImpl(KisNodeSP node)
@@ -336,6 +342,25 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
     action = actionManager->createAction("select_all_layers");
     connect(action, SIGNAL(triggered()), this, SLOT(selectAllNodes()));
 
+    // ImageStudio: Photoshop's keys for selecting and arranging layers
+    action = actionManager->createAction("is_select_top_layer");
+    connect(action, SIGNAL(triggered()), this, SLOT(selectTopLayer()));
+
+    action = actionManager->createAction("is_select_bottom_layer");
+    connect(action, SIGNAL(triggered()), this, SLOT(selectBottomLayer()));
+
+    action = actionManager->createAction("is_add_layer_above_to_selection");
+    connect(action, SIGNAL(triggered()), this, SLOT(addLayerAboveToSelection()));
+
+    action = actionManager->createAction("is_add_layer_below_to_selection");
+    connect(action, SIGNAL(triggered()), this, SLOT(addLayerBelowToSelection()));
+
+    action = actionManager->createAction("is_bring_to_front");
+    connect(action, SIGNAL(triggered()), this, SLOT(bringToFront()));
+
+    action = actionManager->createAction("is_send_to_back");
+    connect(action, SIGNAL(triggered()), this, SLOT(sendToBack()));
+
     action = actionManager->createAction("select_visible_layers");
     connect(action, SIGNAL(triggered()), this, SLOT(selectVisibleNodes()));
 
@@ -371,6 +396,23 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
     NEW_LAYER_ACTION("add_new_shape_layer", "KisShapeLayer");
 
     NEW_LAYER_ACTION("add_new_adjustment_layer", "KisAdjustmentLayer");
+    {
+        // ImageStudio: Layer > New Adjustment Layer is a submenu of the
+        // Photoshop adjustments, each added at once without a dialog
+        QMenu *menu = new QMenu(m_d->view->mainWindow());
+        int group = 0;
+        Q_FOREACH (const KisImageStudioAdjustments::Entry &e, KisImageStudioAdjustments::entries()) {
+            if (e.group != group) {
+                menu->addSeparator();
+                group = e.group;
+            }
+            QAction *a = menu->addAction(e.filterId == QLatin1String("invert") ? e.title : e.title + QStringLiteral("..."));
+            const QString id = e.filterId;
+            a->setEnabled(KisFilterRegistry::instance()->contains(id));
+            connect(a, &QAction::triggered, this, [this, id]() { createAdjustmentLayer(id); });
+        }
+        action->setMenu(menu);
+    }
 
     NEW_LAYER_ACTION("add_new_fill_layer", "KisGeneratorLayer");
 
@@ -543,6 +585,7 @@ void KisNodeManager::moveNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNod
     KUndo2MagicString actionName = kundo2_i18n("Move Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->moveNode(nodes, parent, aboveThis);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::copyNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNodeSP aboveThis)
@@ -550,6 +593,7 @@ void KisNodeManager::copyNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNod
     KUndo2MagicString actionName = kundo2_i18n("Copy Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->copyNode(nodes, parent, aboveThis);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::addNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNodeSP aboveThis)
@@ -557,6 +601,7 @@ void KisNodeManager::addNodesDirect(KisNodeList nodes, KisNodeSP parent, KisNode
     KUndo2MagicString actionName = kundo2_i18n("Add Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->addNode(nodes, parent, aboveThis);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::toggleIsolateActiveNode()
@@ -632,6 +677,32 @@ void KisNodeManager::reinitializeIsolationActionGroup()
 {
     m_d->view->actionManager()->actionByName("isolate_active_layer")->setChecked(false);
     m_d->view->actionManager()->actionByName("isolate_active_group")->setChecked(false);
+}
+
+KisNodeSP KisNodeManager::createAdjustmentLayer(const QString &filterId)
+{
+    if (!m_d->view->blockUntilOperationsFinished(m_d->view->image())) {
+        return 0;
+    }
+    KisNodeSP activeNode = this->activeNode();
+    if (!activeNode) {
+        activeNode = m_d->view->image()->root();
+    }
+    KIS_ASSERT_RECOVER_RETURN_VALUE(activeNode, 0);
+    return m_d->layerManager.addAdjustmentLayer(activeNode, filterId);
+}
+
+KisNodeSP KisNodeManager::createFillLayer(const QString &generatorId)
+{
+    if (!m_d->view->blockUntilOperationsFinished(m_d->view->image())) {
+        return 0;
+    }
+    KisNodeSP activeNode = this->activeNode();
+    if (!activeNode) {
+        activeNode = m_d->view->image()->root();
+    }
+    KIS_ASSERT_RECOVER_RETURN_VALUE(activeNode, 0);
+    return m_d->layerManager.addGeneratorLayer(activeNode, generatorId);
 }
 
 KisNodeSP  KisNodeManager::createNode(const QString & nodeType, bool quiet, KisPaintDeviceSP copyFrom)
@@ -1058,6 +1129,7 @@ void KisNodeManager::duplicateActiveNode()
     KUndo2MagicString actionName = kundo2_i18n("Duplicate Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->duplicateNode(selectedNodes());
+    m_d->endJugglerNow();
 }
 
 KisNodeJugglerCompressed* KisNodeManager::Private::lazyGetJuggler(const KUndo2MagicString &actionName)
@@ -1069,11 +1141,26 @@ KisNodeJugglerCompressed* KisNodeManager::Private::lazyGetJuggler(const KUndo2Ma
              (nodeJuggler->isEnded() ||
               !nodeJuggler->canMergeAction(actionName)))) {
 
-        nodeJuggler = new KisNodeJugglerCompressed(actionName, image, q, 750);
+        // ImageStudio: 250 ms (Krita: 750). The juggler holds its stroke
+        // open for 3x this to merge repeated raise/lower presses, and until
+        // then the canvas update waits and the image never goes idle, so the
+        // Layers, Channels and Navigator thumbnails all waited 2+ seconds.
+        nodeJuggler = new KisNodeJugglerCompressed(actionName, image, q, 250);
         nodeJuggler->setAutoDelete(true);
     }
 
     return nodeJuggler;
+}
+
+void KisNodeManager::Private::endJugglerNow()
+{
+    // ImageStudio: one-shot layer commands (duplicate, delete, group, drag)
+    // are one history step each, as in the classic editor, so their stroke
+    // ends right away: the canvas updates at once and the panels' idle
+    // thumbnail tasks can run as soon as the image is recomposited.
+    if (nodeJuggler && !nodeJuggler->isEnded()) {
+        nodeJuggler->end();
+    }
 }
 
 void KisNodeManager::raiseNode()
@@ -1112,6 +1199,7 @@ void KisNodeManager::removeSelectedNodes(KisNodeList nodes)
     KUndo2MagicString actionName = kundo2_i18n("Remove Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->removeNode(nodes);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::removeNode()
@@ -1578,6 +1666,7 @@ void KisNodeManager::cutLayersToClipboard()
         KUndo2MagicString actionName = kundo2_i18n("Cut Nodes");
         KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
         juggler->removeNode(nodes);
+    m_d->endJugglerNow();
     }
 }
 
@@ -1665,6 +1754,7 @@ void KisNodeManager::createQuickGroup()
     KisNodeSP above;
 
     createQuickGroupImpl(juggler, "", &parent, &above);
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::createQuickClippingGroup()
@@ -1682,6 +1772,7 @@ void KisNodeManager::createQuickClippingGroup()
 
         juggler->addNode(KisNodeList() << maskLayer, parent, above);
     }
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::quickUngroup()
@@ -1741,6 +1832,7 @@ void KisNodeManager::quickUngroup()
             }
         }
     }
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::selectLayersImpl(const KoProperties &props, const KoProperties &invertedProps)
@@ -1818,4 +1910,110 @@ void KisNodeManager::slotUiActivateNode()
             slotUiActivatedNode(node);
         }
     }
+}
+
+
+// ImageStudio: Photoshop's layer selection and arrange keys
+
+namespace {
+void collectLayersTopDown(KisNodeSP parent, KisNodeList &out)
+{
+    for (KisNodeSP child = parent->lastChild(); child; child = child->prevSibling()) {
+        if (!child->inherits("KisLayer")) continue; // masks are not rows of their own
+        out << child;
+        if (child->inherits("KisGroupLayer")) {
+            collectLayersTopDown(child, out);
+        }
+    }
+}
+}
+
+KisNodeList KisNodeManager::layersInPanelOrder() const
+{
+    KisNodeList out;
+    if (!m_d->view) return out;
+    KisImageSP image = m_d->view->image();
+    if (!image) return out;
+    collectLayersTopDown(image->root(), out);
+    return out;
+}
+
+void KisNodeManager::selectTopLayer()
+{
+    const KisNodeList layers = layersInPanelOrder();
+    if (layers.isEmpty()) return;
+    slotImageRequestNodeReselection(layers.first(), KisNodeList() << layers.first());
+}
+
+void KisNodeManager::selectBottomLayer()
+{
+    const KisNodeList layers = layersInPanelOrder();
+    if (layers.isEmpty()) return;
+    slotImageRequestNodeReselection(layers.last(), KisNodeList() << layers.last());
+}
+
+static void addNeighbourToSelection(KisNodeManager *manager, int step)
+{
+    const KisNodeList layers = manager->layersInPanelOrder();
+    KisNodeSP active = manager->activeNode();
+    // a mask is edited on its layer's row
+    while (active && !active->inherits("KisLayer")) active = active->parent();
+    const int at = layers.indexOf(active);
+    if (at < 0) return;
+    const int next = at + step;
+    if (next < 0 || next >= layers.size()) return;
+
+    KisNodeList selected = manager->selectedNodes();
+    if (!selected.contains(active)) selected << active;
+    if (!selected.contains(layers[next])) selected << layers[next];
+    manager->slotImageRequestNodeReselection(layers[next], selected);
+}
+
+void KisNodeManager::addLayerAboveToSelection()
+{
+    addNeighbourToSelection(this, -1);
+}
+
+void KisNodeManager::addLayerBelowToSelection()
+{
+    addNeighbourToSelection(this, 1);
+}
+
+void KisNodeManager::bringToFront()
+{
+    const KisNodeList nodes = selectedNodes();
+    if (nodes.isEmpty() || !canMoveLayers(nodes)) return;
+    KisNodeSP parent = nodes.first()->parent();
+    if (!parent) return;
+    Q_FOREACH (KisNodeSP node, nodes) {
+        if (node->parent() != parent) return; // Photoshop only arranges within one group
+    }
+    KisNodeSP above = parent->lastChild();
+    while (above && nodes.contains(above)) above = above->prevSibling();
+    if (!above) return; // already at the front
+    KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(kundo2_i18n("Bring to Front"));
+    juggler->moveNode(nodes, parent, above);
+    m_d->endJugglerNow();
+}
+
+void KisNodeManager::sendToBack()
+{
+    const KisNodeList nodes = selectedNodes();
+    if (nodes.isEmpty() || !canMoveLayers(nodes)) return;
+    KisNodeSP parent = nodes.first()->parent();
+    if (!parent) return;
+    Q_FOREACH (KisNodeSP node, nodes) {
+        if (node->parent() != parent) return;
+    }
+    // stay above the Background layer, as Photoshop does
+    KisNodeSP above;
+    KisNodeSP bottom = parent->firstChild();
+    while (bottom && !bottom->inherits("KisLayer")) bottom = bottom->nextSibling();
+    if (bottom && !nodes.contains(bottom) && parent == m_d->view->image()->root() &&
+        bottom->inherits("KisPaintLayer") && bottom->name() == i18n("Background")) {
+        above = bottom;
+    }
+    KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(kundo2_i18n("Send to Back"));
+    juggler->moveNode(nodes, parent, above);
+    m_d->endJugglerNow();
 }

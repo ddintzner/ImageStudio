@@ -101,6 +101,8 @@ struct KisPopupButton::Private {
     bool arrowVisible { true };
     bool isPopupDetached { false };
     bool isDetachedGeometrySet { false };
+    bool useForcedPosition { false };
+    QPoint forcedPosition;
 };
 
 KisPopupButton::KisPopupButton(QWidget* parent)
@@ -175,6 +177,16 @@ void KisPopupButton::showPopupWidget()
     } else {
         hidePopupWidget();
     }
+}
+
+void KisPopupButton::showPopupWidgetAt(const QPoint &globalPos)
+{
+    if (!m_d->popupWidget) return;
+    m_d->forcedPosition = globalPos;
+    m_d->useForcedPosition = true;
+    setPopupWidgetVisible(true);
+    adjustPosition();
+    m_d->useForcedPosition = false;
 }
 
 void KisPopupButton::hidePopupWidget()
@@ -253,7 +265,8 @@ void KisPopupButton::adjustPosition()
     }
 
     // Attach to the button if it's visible, else attach to the cursor.
-    QPoint pos = this->isVisible() ? this->mapToGlobal(QPoint(0, this->size().height())) : QCursor().pos();
+    QPoint pos = m_d->useForcedPosition ? m_d->forcedPosition
+               : this->isVisible() ? this->mapToGlobal(QPoint(0, this->size().height())) : QCursor().pos();
     QSize popSize = m_d->popupWidget->size();
     QRect popupRect(pos, popSize);
 
@@ -266,7 +279,7 @@ void KisPopupButton::adjustPosition()
         return getCurrentScreen();
     }();
     QRect screenRect = screen->availableGeometry();
-    if (m_d->isPopupDetached) {
+    if (m_d->isPopupDetached && !m_d->useForcedPosition) {
         if (m_d->isDetachedGeometrySet) {
             popupRect.moveTo(m_d->frame->geometry().topLeft());
         } else {

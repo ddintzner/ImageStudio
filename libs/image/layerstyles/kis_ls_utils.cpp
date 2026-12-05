@@ -93,7 +93,13 @@ namespace KisLsUtils
         }
     }
 
-    QRect growRectFromRadius(const QRect &rc, int radius)
+    qreal psBlurRadius(qreal size)
+    {
+        if (size <= 0) return 0;
+        return qMax(qreal(0.0), (0.42 * size - 0.3) / 0.3);
+    }
+
+    QRect growRectFromRadius(const QRect &rc, qreal radius)
     {
         int halfSize = KisGaussianKernel::kernelSizeFromRadius(radius) / 2;
         return rc.adjusted(-halfSize, -halfSize, halfSize, halfSize);

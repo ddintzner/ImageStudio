@@ -24,6 +24,9 @@
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QMenu>
+#include <klocalizedstring.h>
+#include <kis_layer_properties_icons.h>
+#include <kis_base_node.h>
 #include <QDrag>
 #include <QMouseEvent>
 #include <QPersistentModelIndex>
@@ -84,6 +87,11 @@ NodeView::NodeView(QWidget *parent)
     , d(new Private(this))
 {
     setItemDelegate(&d->delegate);
+    connect(&d->delegate, SIGNAL(sigOpenLayerStyle()), this, SIGNAL(sigOpenLayerStyle()));
+    connect(&d->delegate, SIGNAL(sigOpenProperties()), this, SIGNAL(sigOpenProperties()));
+    connect(&d->delegate, SIGNAL(sigThumbnailDoubleClicked()), this, SIGNAL(sigThumbnailDoubleClicked()));
+    connect(&d->delegate, SIGNAL(sigMaskClicked(int)), this, SIGNAL(sigMaskClicked(int)));
+    connect(&d->delegate, SIGNAL(sigFitLayerToScreen()), this, SIGNAL(sigFitLayerToScreen()));
 
     setMouseTracking(true);
     setSelectionBehavior(SelectRows);
@@ -91,6 +99,8 @@ NodeView::NodeView(QWidget *parent)
     setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
     setSelectionMode(QAbstractItemView::ExtendedSelection);
     setRootIsDecorated(false);
+    // ImageStudio: the layer column always fits the panel, as in the classic editor
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
     header()->hide();
     setDragEnabled(true);
@@ -123,18 +133,51 @@ void NodeView::setModel(QAbstractItemModel *model)
         qWarning() << "NodeView: expected 2 model columns, got " << this->model()->columnCount();
     }
 
-    if (header()->sectionPosition(VISIBILITY_COL) != 0 || header()->sectionPosition(SELECTED_COL) != 1) {
-        header()->moveSection(VISIBILITY_COL, 0);
-        header()->moveSection(SELECTED_COL, 1);
-    }
-
-    KisConfig cfg(true);
-    if (!cfg.useLayerSelectionCheckbox()) {
-        header()->hideSection(SELECTED_COL);
-    }
+    // ImageStudio: the columns are laid out again whenever the model resets
+    // (a document is opened, closed or switched): see syncColumns()
+    connect(this->model(), SIGNAL(modelReset()), this, SLOT(syncColumns()), Qt::QueuedConnection);
+    connect(this->model(), SIGNAL(layoutChanged()), this, SLOT(syncColumns()), Qt::QueuedConnection);
+    connect(this->model(), SIGNAL(columnsInserted(QModelIndex,int,int)), this, SLOT(syncColumns()), Qt::QueuedConnection);
+    connect(this->model(), SIGNAL(columnsRemoved(QModelIndex,int,int)), this, SLOT(syncColumns()), Qt::QueuedConnection);
 
     // the default may be too large for our visibility icon
     header()->setMinimumSectionSize(KisNodeViewColorScheme::instance()->visibilityColumnWidth());
+    syncColumns();
+}
+
+void NodeView::syncColumns()
+{
+    QHeaderView *h = header();
+    if (!model() || h->count() < 3) return;
+
+    // eye column first, then the (optional) checkbox column, then the layer
+    if (h->visualIndex(VISIBILITY_COL) != 0) {
+        h->moveSection(h->visualIndex(VISIBILITY_COL), 0);
+    }
+    if (h->visualIndex(SELECTED_COL) != 1) {
+        h->moveSection(h->visualIndex(SELECTED_COL), 1);
+    }
+
+    KisNodeViewColorScheme scm;
+    const bool useCheckbox = KisConfig(true).useLayerSelectionCheckbox();
+
+    h->setStretchLastSection(false);
+    // ImageStudio: after a model reset Qt can keep a stale width and position
+    // for a hidden section that was moved. The layer column then starts in
+    // the wrong place and the eye column is left unpainted. Showing the
+    // section and hiding it again resets Qt's bookkeeping.
+    h->setSectionHidden(SELECTED_COL, false);
+    h->resizeSection(SELECTED_COL, scm.selectedButtonColumnWidth());
+    h->setSectionHidden(SELECTED_COL, !useCheckbox);
+    h->resizeSection(VISIBILITY_COL, scm.visibilityColumnWidth());
+
+    int otherColumnsWidth = scm.visibilityColumnWidth();
+    if (useCheckbox) {
+        otherColumnsWidth += scm.selectedButtonColumnWidth();
+    }
+    // the layer column fills what the viewport has left, so there is never a
+    // horizontal scroll bar
+    h->resizeSection(DEFAULT_COL, qMax(0, viewport()->width() - otherColumnsWidth));
 }
 
 void NodeView::addPropertyActions(QMenu *menu, const QModelIndex &index)
@@ -209,6 +252,12 @@ QModelIndex NodeView::indexAt(const QPoint &point) const
 
 bool NodeView::viewportEvent(QEvent *e)
 {
+    if (e->type() == QEvent::Resize) {
+        // the viewport narrows when the vertical scroll bar appears
+        const bool result = QTreeView::viewportEvent(e);
+        syncColumns();
+        return result;
+    }
     if (model()) {
         switch(e->type()) {
         case QEvent::MouseButtonPress: {
@@ -241,6 +290,7 @@ bool NodeView::viewportEvent(QEvent *e)
             }
         } break;
         case QEvent::Leave: {
+            viewport()->unsetCursor();
             QEvent e(QEvent::Leave);
             d->delegate.editorEvent(&e, model(), optionForIndex(d->hovered), d->hovered);
             d->hovered = QModelIndex();
@@ -264,6 +314,13 @@ bool NodeView::viewportEvent(QEvent *e)
                     d->delegate.editorEvent(&e, model(), optionForIndex(hovered), hovered);
                 }
                 d->hovered = hovered;
+                // ImageStudio: a pointing hand over the layer rows, the arrow
+                // over the empty space below them, as in the classic editor
+                if (hovered.isValid()) {
+                    viewport()->setCursor(Qt::PointingHandCursor);
+                } else {
+                    viewport()->unsetCursor();
+                }
             }
             /* This is a workaround for a bug in QTreeView that immediately begins a dragging action
             when the mouse lands on the decoration/icon of a different index and moves 1 pixel or more */
@@ -297,10 +354,39 @@ bool NodeView::viewportEvent(QEvent *e)
 void NodeView::contextMenuEvent(QContextMenuEvent *e)
 {
     QTreeView::contextMenuEvent(e);
+    {
+        // ImageStudio: right-click on an eye, as in the classic editor
+        const QModelIndex eye = QTreeView::indexAt(e->pos());
+        if (eye.isValid() && eye.column() == VISIBILITY_COL) {
+            const QModelIndex row = eye.siblingAtColumn(0);
+            bool visible = true;
+            const KisBaseNode::PropertyList props = row.data(KisNodeModel::PropertiesRole).value<KisBaseNode::PropertyList>();
+            Q_FOREACH (const KisBaseNode::Property &p, props) {
+                if (p.id == KisLayerPropertiesIcons::visible.id()) visible = p.state.toBool();
+            }
+            QMenu menu(this);
+            QAction *one = menu.addAction(visible ? i18n("Hide this layer") : i18n("Show this layer"));
+            QAction *others = menu.addAction(i18n("Show/Hide all other layers"));
+            QAction *picked = menu.exec(e->globalPos());
+            if (picked == one) {
+                d->delegate.toggleVisible(eye);
+            } else if (picked == others) {
+                d->delegate.toggleSolo(eye);
+            }
+            e->accept();
+            return;
+        }
+    }
     QModelIndex i = indexAt(e->pos());
     if (model())
         i = model()->buddy(i);
     showContextMenu(e->globalPos(), i);
+}
+
+bool NodeView::isThumbnailAt(const QPoint &globalPos, const QModelIndex &index) const
+{
+    if (!index.isValid()) return false;
+    return d->delegate.isThumbnailAt(optionForIndex(index), index, viewport()->mapFromGlobal(globalPos));
 }
 
 void NodeView::showContextMenu(const QPoint &globalPos, const QModelIndex &index)
@@ -433,21 +519,9 @@ QPixmap NodeView::createDragPixmap() const
 
 void NodeView::resizeEvent(QResizeEvent * event)
 {
-    KisNodeViewColorScheme scm;
-    header()->setStretchLastSection(false);
-
-    int otherColumnsWidth = scm.visibilityColumnWidth();
-
-    // if layer box is enabled subtract its width from the "Default col".
-    if (KisConfig(false).useLayerSelectionCheckbox()) {
-        otherColumnsWidth += scm.selectedButtonColumnWidth();
-    }
-    header()->resizeSection(DEFAULT_COL, event->size().width() - otherColumnsWidth);
-    header()->resizeSection(SELECTED_COL, scm.selectedButtonColumnWidth());
-    header()->resizeSection(VISIBILITY_COL, scm.visibilityColumnWidth());
-
-    setIndentation(scm.indentation());
+    setIndentation(KisNodeViewColorScheme::instance()->indentation());
     QTreeView::resizeEvent(event);
+    syncColumns();
 }
 
 void NodeView::paintEvent(QPaintEvent *event)
@@ -472,6 +546,11 @@ void NodeView::drawBranches(QPainter *painter, const QRect &rect,
 
 void NodeView::dropEvent(QDropEvent *ev)
 {
+    // ImageStudio: inside the panel, Alt-drag copies the layers and a plain
+    // drag (Ctrl included) moves them, as in the classic editor
+    if (ev->source() == this) {
+        ev->setDropAction((QApplication::keyboardModifiers() & Qt::AltModifier) ? Qt::CopyAction : Qt::MoveAction);
+    }
     QTreeView::dropEvent(ev);
     DRAG_WHILE_DRAG_WORKAROUND_STOP();
 }
@@ -513,6 +592,10 @@ void NodeView::dragMoveEvent(QDragMoveEvent *ev)
 {
     DRAG_WHILE_DRAG_WORKAROUND_START();
     QTreeView::dragMoveEvent(ev);
+    if (ev->source() == this && ev->isAccepted()) {
+        ev->setDropAction((QApplication::keyboardModifiers() & Qt::AltModifier) ? Qt::CopyAction : Qt::MoveAction);
+        ev->accept();
+    }
 }
 
 void NodeView::dragLeaveEvent(QDragLeaveEvent *e)
@@ -522,6 +605,27 @@ void NodeView::dragLeaveEvent(QDragLeaveEvent *e)
 }
 
 void NodeView::mousePressEvent(QMouseEvent *e) {
+    // ImageStudio: Alt-click on the line between two layers clips the upper
+    // one to the one below it (or releases it), as in the classic editor
+    if (e->button() == Qt::LeftButton && e->modifiers() == Qt::AltModifier) {
+        const QModelIndex at = QTreeView::indexAt(e->pos());
+        if (at.isValid() && at.column() != VISIBILITY_COL) {
+            const QRect r = visualRect(at);
+            const int edge = 3;
+            QModelIndex upper;
+            if (e->pos().y() <= r.top() + edge) {
+                upper = indexAbove(at);
+            } else if (e->pos().y() >= r.bottom() - edge && indexBelow(at).isValid()) {
+                upper = at;
+            }
+            if (upper.isValid()) {
+                setCurrentIndex(upper.siblingAtColumn(0));
+                Q_EMIT sigToggleClipping();
+                e->accept();
+                return;
+            }
+        }
+    }
     if (!(e->modifiers() & Qt::ControlModifier)) {
         QTreeView::mousePressEvent(e);
         return;
@@ -563,16 +667,7 @@ void NodeView::slotConfigurationChanged()
 
 void NodeView::updateSelectedCheckboxColumn()
 {
-    KisConfig cfg(false);
-    if (cfg.useLayerSelectionCheckbox() == !header()->isSectionHidden(SELECTED_COL)) {
-        return;
-    }
-    header()->setSectionHidden(SELECTED_COL, !cfg.useLayerSelectionCheckbox());
-    // add/subtract width based on SELECTED_COL section's visibility
-    header()->resizeSection(DEFAULT_COL,
-                            size().width()
-                                + (cfg.useLayerSelectionCheckbox() ? header()->sectionSize(SELECTED_COL)
-                                                                   : -header()->sectionSize(SELECTED_COL)));
+    syncColumns();
 }
 
 std::optional<QModelIndex> NodeView::getActiveItem()

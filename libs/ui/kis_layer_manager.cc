@@ -7,6 +7,10 @@
 
 #include "kis_layer_manager.h"
 
+#include <QDockWidget>
+#include <KisGlobalResourcesInterface.h>
+#include "KisImageStudioAdjustments.h"
+
 #include <QRect>
 #include <QApplication>
 #include <QCursor>
@@ -37,8 +41,11 @@
 
 #include <filter/kis_filter_configuration.h>
 #include <filter/kis_filter.h>
+#include <filter/kis_filter_registry.h>
 #include <kis_filter_strategy.h>
 #include <generator/kis_generator_layer.h>
+#include <generator/kis_generator_registry.h>
+#include <generator/kis_generator.h>
 #include <kis_file_layer.h>
 #include <kis_adjustment_layer.h>
 #include <kis_mask.h>
@@ -180,6 +187,12 @@ void KisLayerManager::setup(KisActionManager* actionManager)
 
     m_pasteLayerStyle = actionManager->createAction("paste_layer_style");
     connect(m_pasteLayerStyle, SIGNAL(triggered()), this, SLOT(pasteLayerStyle()));
+
+    action = actionManager->createAction("is_merge_visible");
+    connect(action, SIGNAL(triggered()), this, SLOT(mergeVisible()));
+
+    action = actionManager->createAction("is_new_layer");
+    connect(action, SIGNAL(triggered()), this, SLOT(newLayerWithDialog()));
 }
 
 void KisLayerManager::updateGUI()
@@ -259,6 +272,16 @@ void KisLayerManager::layerProperties()
     KisAdjustmentLayerSP adjustmentLayer = KisAdjustmentLayerSP(dynamic_cast<KisAdjustmentLayer*>(layer.data()));
     KisGeneratorLayerSP generatorLayer = KisGeneratorLayerSP(dynamic_cast<KisGeneratorLayer*>(layer.data()));
     KisFileLayerSP fileLayer = KisFileLayerSP(dynamic_cast<KisFileLayer*>(layer.data()));
+
+    if (adjustmentLayer && !multipleLayersSelected && m_view->mainWindow()) {
+        // ImageStudio: an adjustment is edited in the Properties panel, as in
+        // Photoshop, not in Krita's filter dialog
+        if (QDockWidget *dock = m_view->mainWindow()->findChild<QDockWidget *>(QStringLiteral("ImageStudioPropertiesDocker"))) {
+            if (!dock->isVisible()) dock->show();
+            dock->raise();
+            return;
+        }
+    }
 
     if (adjustmentLayer && !multipleLayersSelected) {
         KisPaintDeviceSP dev = adjustmentLayer->projection();
@@ -732,11 +755,38 @@ KisNodeSP KisLayerManager::addShapeLayer(KisNodeSP activeNode)
     return layer;
 }
 
-KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode)
+KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode, const QString &filterId)
 {
     KisImageWSP image = m_view->image();
 
     KisSelectionSP selection = m_view->selection();
+
+    // ImageStudio: like Photoshop, a named adjustment is added at once, with
+    // default settings, named "Curves 1" and so on. An active selection
+    // becomes its mask (painting on the layer paints the mask), and the
+    // Properties panel opens on it. Krita's filter dialog is only used when
+    // no adjustment was named.
+    if (!filterId.isEmpty()) {
+        KisFilterSP filter = KisFilterRegistry::instance()->value(filterId);
+        if (!filter) return KisNodeSP();
+        KisFilterConfigurationSP config = filter->defaultConfiguration(KisGlobalResourcesInterface::instance());
+        const QString title = KisImageStudioAdjustments::title(filterId);
+        const QString name = KisImageStudioAdjustments::nextLayerName(image.toStrongRef(), title);
+
+        KisProcessingApplicator applicator(image, 0, KisProcessingApplicator::NONE,
+                                           KisImageSignalVector(),
+                                           kundo2_i18n("%1 Layer", title));
+        KisAdjustmentLayerSP adjl = addAdjustmentLayer(activeNode, name, config, selection, &applicator);
+        applicator.end();
+
+        if (m_view->mainWindow()) {
+            if (QDockWidget *dock = m_view->mainWindow()->findChild<QDockWidget *>(QStringLiteral("ImageStudioPropertiesDocker"))) {
+                if (!dock->isVisible()) dock->show();
+                dock->raise();
+            }
+        }
+        return adjl;
+    }
 
     KisProcessingApplicator applicator(image, 0, KisProcessingApplicator::NONE,
                                        KisImageSignalVector(),
@@ -750,6 +800,13 @@ KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode)
     KisPaintDeviceSP previewDevice = new KisPaintDevice(*adjl->original());
 
     KisDlgAdjustmentLayer dlg(adjl, adjl.data(), previewDevice, image->nextLayerName(i18n("Filter Layer")), i18n("New Filter Layer"), m_view, qApp->activeWindow());
+    if (!filterId.isEmpty()) {
+        // ImageStudio: the Layers panel's adjustment menu opens the dialog
+        // on one adjustment
+        if (KisFilterSP filter = KisFilterRegistry::instance()->value(filterId)) {
+            dlg.selectFilter(filter);
+        }
+    }
     dlg.resize(dlg.minimumSizeHint());
 
     // ensure that the device may be free'd by the dialog
@@ -787,7 +844,7 @@ KisGeneratorLayerSP KisLayerManager::addGeneratorLayer(KisNodeSP activeNode, con
     return layer;
 }
 
-KisNodeSP KisLayerManager::addGeneratorLayer(KisNodeSP activeNode)
+KisNodeSP KisLayerManager::addGeneratorLayer(KisNodeSP activeNode, const QString &generatorId)
 {
     KisImageWSP image = m_view->image();
     KisSelectionSP selection = m_view->selection();
@@ -799,6 +856,12 @@ KisNodeSP KisLayerManager::addGeneratorLayer(KisNodeSP activeNode)
 
     KisDlgGeneratorLayer dlg(image->nextLayerName(i18n("Fill Layer")), m_view, m_view->mainWindow(), node, nullptr, applicator.getStroke());
     KisFilterConfigurationSP defaultConfig = dlg.configuration();
+    if (!generatorId.isEmpty()) {
+        // ImageStudio: Solid Color, Gradient and Pattern from the Layers panel
+        if (KisGeneratorSP generator = KisGeneratorRegistry::instance()->value(generatorId)) {
+            defaultConfig = generator->defaultConfiguration(KisGlobalResourcesInterface::instance());
+        }
+    }
     defaultConfig->setProperty("color", currentForeground);
     dlg.setConfiguration(defaultConfig);
 
@@ -877,6 +940,45 @@ bool tryFlattenGroupLayer(KisNodeSP currentNode, KisImageSP image)
     }
 
     return result;
+}
+
+void KisLayerManager::mergeVisible()
+{
+    KisImageSP image = m_view->image();
+    if (!image) return;
+    if (!m_view->blockUntilOperationsFinished(image)) return;
+
+    // the visible layers of the document; hidden ones are kept, as in Photoshop
+    KisNodeList visible;
+    for (KisNodeSP child = image->root()->firstChild(); child; child = child->nextSibling()) {
+        if (child->inherits("KisLayer") && child->visible()) {
+            visible << child;
+        }
+    }
+    if (visible.size() < 2) {
+        if (visible.size() == 1 && visible.first()->inherits("KisGroupLayer")) {
+            image->flattenLayer(qobject_cast<KisLayer *>(visible.first().data()));
+        }
+        return;
+    }
+
+    // the result takes the place (and name) of the target layer
+    KisNodeSP target = m_view->activeNode();
+    while (target && target->parent() != image->root()) target = target->parent();
+    if (!target || !visible.contains(target)) target = visible.last();
+
+    image->mergeMultipleLayers(visible, target);
+}
+
+void KisLayerManager::newLayerWithDialog()
+{
+    if (!m_view || !m_view->image()) return;
+    // the same new layer as the Layers panel's New Layer button, then its
+    // properties so it can be named
+    KisAction *add = m_view->actionManager()->actionByName("add_new_paint_layer");
+    if (!add) return;
+    add->trigger();
+    layerProperties();
 }
 
 void KisLayerManager::mergeLayer()
@@ -1056,8 +1158,9 @@ KisNodeSP KisLayerManager::addFileLayer(KisNodeSP activeNode)
 
 void updateLayerStyles(KisLayerSP layer, KisDlgLayerStyle *dlg, KoCanvasResourcesInterfaceSP canvasResourcesInterface)
 {
+    // ImageStudio: with Preview unticked the canvas shows the old style
     KisSetLayerStyleCommand::updateLayerStyle(layer,
-                                              dlg->style()->cloneWithResourcesSnapshot(
+                                              dlg->previewStyle()->cloneWithResourcesSnapshot(
                                                   KisGlobalResourcesInterface::instance(),
                                                   canvasResourcesInterface));
 }
@@ -1090,10 +1193,18 @@ void KisLayerManager::layerStyle()
     newStyle->setUuid(QUuid::createUuid());
 
     KisDlgLayerStyle dlg(newStyle, m_view->canvasResourceProvider());
+    dlg.setLayerName(layer->name());
 
     std::function<void ()> updateCall(std::bind(updateLayerStyles, layer, &dlg, canvasResourcesInterface));
     SignalToFunctionProxy proxy(updateCall);
     connect(&dlg, SIGNAL(configChanged()), &proxy, SLOT(start()));
+
+    // ImageStudio: an effect picked in the Layers panel's fx menu is on as
+    // the dialog opens. Show it on the canvas now; the dialog's own change
+    // signal for it was sent before this connection existed.
+    if (dlg.changedOnOpen()) {
+        updateCall();
+    }
 
     if (dlg.exec() == QDialog::Accepted) {
         KisPSDLayerStyleSP newStyle =
@@ -1104,6 +1215,12 @@ void KisLayerManager::layerStyle()
                     new KisSetLayerStyleCommand(layer, oldStyle, newStyle));
 
         image->postExecutionUndoAdapter()->addCommand(command);
+
+        // ImageStudio: the Name field renames the layer
+        const QString newName = dlg.layerName().trimmed();
+        if (!newName.isEmpty() && newName != layer->name()) {
+            m_view->nodeManager()->setNodeName(layer, newName);
+        }
     }
 }
 

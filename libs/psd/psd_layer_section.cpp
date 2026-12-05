@@ -571,6 +571,20 @@ QDomDocument fetchLayerStyleXmlData(KisNodeSP node)
     return serializer.formPsdXmlDocument();
 }
 
+// ImageStudio: the 'lmfx' block, written only when an effect has several copies
+QDomDocument fetchLayerStyleMultiXmlData(KisNodeSP node)
+{
+    const KisLayer *layer = qobject_cast<KisLayer *>(node.data());
+    KisPSDLayerStyleSP layerStyle = layer ? layer->layerStyle() : KisPSDLayerStyleSP();
+
+    if (!layerStyle || !layerStyle->hasMultipleInstances())
+        return QDomDocument();
+
+    KisAslLayerStyleSerializer serializer;
+    serializer.setStyles(QVector<KisPSDLayerStyleSP>() << layerStyle);
+    return serializer.formPsdXmlDocument(true);
+}
+
 inline QDomNode findNodeByKey(const QString &key, QDomNode parent)
 {
     return KisDomUtils::findElementByAttribute(parent, "node", "key", key);
@@ -844,6 +858,7 @@ void PSDLayerMaskSection::writePsdImpl(QIODevice &io, KisNodeSP rootLayer, psd_c
                 }
 
                 QDomDocument stylesXmlDoc = fetchLayerStyleXmlData(node);
+                layerRecord->stylesMultiXmlDoc = fetchLayerStyleMultiXmlData(node);
 
                 if (mergedPatternsXmlDoc.isNull() && !stylesXmlDoc.isNull()) {
                     mergedPatternsXmlDoc = stylesXmlDoc;
@@ -1068,6 +1083,7 @@ void PSDLayerMaskSection::writeTiffImpl(QIODevice &io, KisNodeSP rootLayer, psd_
                 const bool nodeIsPassThrough = groupLayer && groupLayer->passThroughMode();
 
                 QDomDocument stylesXmlDoc = fetchLayerStyleXmlData(node);
+                layerRecord->stylesMultiXmlDoc = fetchLayerStyleMultiXmlData(node);
 
                 if (mergedPatternsXmlDoc.isNull() && !stylesXmlDoc.isNull()) {
                     mergedPatternsXmlDoc = stylesXmlDoc;

@@ -60,6 +60,7 @@
 #include "KisPart.h"
 #include <kis_icon.h>
 #include "kis_splash_screen.h"
+#include "KisStartupTimer.h"
 #include "kis_config.h"
 #include "kis_config_notifier.h"
 #include "flake/kis_shape_selection.h"
@@ -568,11 +569,12 @@ bool KisApplication::start(const KisApplicationArguments &args)
         processEvents();
     }
 #endif
+    KisStartupTimer::mark("Splash screen shown");
 
     KConfigGroup group(KSharedConfig::openConfig(), "theme");
 #ifndef Q_OS_HAIKU
     Digikam::ThemeManager themeManager;
-    themeManager.setCurrentTheme(group.readEntry("Theme", "Krita dark"));
+    themeManager.setCurrentTheme(group.readEntry("Theme", "Dark"));
 #endif
 
     ResetStarting resetStarting(d->splashScreen, args.filenames().count()); // remove the splash when done
@@ -582,11 +584,13 @@ bool KisApplication::start(const KisApplicationArguments &args)
     setSplashScreenLoadingText(i18n("Adding resource types..."));
     processEvents();
     addResourceTypes();
+    KisStartupTimer::mark("Resource types added");
 
     setSplashScreenLoadingText(i18n("Loading plugins..."));
     processEvents();
     // Load the plugins
     loadPlugins();
+    KisStartupTimer::mark("Plugins loaded");
 
     // Load all resources
     setSplashScreenLoadingText(i18n("Loading resources..."));
@@ -594,6 +598,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
     if (!registerResources()) {
         return false;
     }
+    KisStartupTimer::mark("Resources loaded");
 
     KisPart *kisPart = KisPart::instance();
     if (needsMainWindow) {
@@ -630,6 +635,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
             }
         }
 
+        KisStartupTimer::mark("Main window created");
         setSplashScreenLoadingText(i18n("Launching..."));
 
         if (showmainWindow) {
@@ -661,6 +667,8 @@ bool KisApplication::start(const KisApplicationArguments &args)
     }
 
     setSplashScreenLoadingText(QString()); // done loading, so clear out label
+    KisStartupTimer::mark("Startup finished");
+    KisStartupTimer::flushToLog();
 #ifdef Q_OS_ANDROID
     KisAndroidDonations::setLoaded(true);
 #endif
@@ -1197,13 +1205,15 @@ void KisApplication::checkAutosaveFiles()
     // we want to offer a restore for every one. Including a nice thumbnail!
 
     // Hidden autosave files
-    QStringList filters = QStringList() << QString(".krita-*-*-autosave.kra");
+    // ImageStudio: our untitled autosaves are named imagestudio-*; krita-*
+    // files in the same folder belong to an installed copy of Krita.
+    QStringList filters = QStringList() << QString(".imagestudio-*-*-autosave.kra");
 
     // all autosave files for our application
     QStringList autosaveFiles = dir.entryList(filters, QDir::Files | QDir::Hidden);
 
     // Visible autosave files
-    filters = QStringList() << QString("krita-*-*-autosave.kra");
+    filters = QStringList() << QString("imagestudio-*-*-autosave.kra");
     autosaveFiles += dir.entryList(filters, QDir::Files);
 
     // Allow the user to make their selection

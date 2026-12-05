@@ -110,6 +110,51 @@ public:
         // shows that mask's properties dialog.
         LayerColorOverlayPropertiesRole,
 
+        // ImageStudio: whether the item is a group (shown with a folder icon)
+        IsGroupRole,
+
+        // ImageStudio: whether the item is a layer whose layer mask is shown
+        // on the layer's own row (see inlineMaskOf()); the mask has no row
+        InlineMaskRole,
+
+        // ImageStudio: true when the layer's inline mask is the active node.
+        // Setting it to true activates the mask, false activates the layer.
+        InlineMaskActiveRole,
+
+        // ImageStudio: the thumbnail (QImage) of the layer's inline mask
+        InlineMaskThumbnailRole,
+
+        // ImageStudio: the layer style's effects for the stack under the
+        // layer's row, a QVariantList of QVariantMap {key, name, enabled}
+        // (see KisLayerEffectsList). Empty when the layer has no effects.
+        LayerEffectsRole,
+
+        // ImageStudio: whether the layer style as a whole is on (the eye of
+        // the "Effects" row). Settable.
+        LayerEffectsEnabledRole,
+
+        // ImageStudio: set with QVariantMap {key, enabled} to switch one
+        // effect on or off (the eye of an effect row)
+        LayerEffectEnabledRole,
+
+        // ImageStudio: whether the effects stack under the layer is open
+        // (the fx chevron). Open by default. Settable.
+        LayerEffectsExpandedRole,
+
+        // ImageStudio: for an adjustment layer, its Photoshop-style filter id
+        // (QString, e.g. "perchannel"); the row draws the adjustment's icon
+        // in place of a thumbnail. Empty for other layers.
+        AdjustmentFilterIdRole,
+
+        // ImageStudio: true for a type layer (a vector layer holding one
+        // text); the row draws a "T" in place of a thumbnail
+        TypeLayerRole,
+
+        // ImageStudio: for a shape layer (vector layer of filled / stroked
+        // paths) its fill colour (QColor, invalid for no fill); not set for
+        // other layers. The row draws the colour with a shape badge.
+        ShapeLayerFillRole,
+
         /// This is to ensure that we can extend the data role in the future, since it's not possible to add a role after BeginThumbnailRole (due to "Hack")
         ReservedRole = Qt::UserRole + 99,
 
@@ -138,6 +183,15 @@ public: // from QAbstractItemModel
 
     bool showGlobalSelection() const;
     void setPreferredThumnalSize(int preferredSize) const;
+
+    /**
+     * ImageStudio: the layer mask shown on a layer's own row, as in the
+     * classic editor: the layer's first transparency mask. Returns null for
+     * nodes that are not layers or have no such mask.
+     */
+    static KisNodeSP inlineMaskOf(KisNodeSP node);
+    /// Whether \p node is the inline mask of its parent layer (it has no row)
+    static bool isInlineMask(KisNodeSP node);
 
 public Q_SLOTS:
     void setShowGlobalSelection(bool value);

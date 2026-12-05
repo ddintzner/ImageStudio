@@ -21,6 +21,7 @@
 #include "kis_pixel_selection.h"
 #include "kis_fill_painter.h"
 #include "kis_iterator_ng.h"
+#include "kis_sequential_iterator.h"
 #include "kis_random_accessor_ng.h"
 
 #include "kis_psd_layer_style.h"
@@ -32,15 +33,17 @@
 
 
 
-KisLsDropShadowFilter::KisLsDropShadowFilter(Mode mode)
+KisLsDropShadowFilter::KisLsDropShadowFilter(Mode mode, int instance)
     : KisLayerStyleFilter(KoID("lsdropshadow", i18n("Drop Shadow (style)")))
     , m_mode(mode)
+    , m_instance(instance)
 {
 }
 
 KisLsDropShadowFilter::KisLsDropShadowFilter(const KisLsDropShadowFilter &rhs)
     : KisLayerStyleFilter(rhs),
-      m_mode(rhs.m_mode)
+      m_mode(rhs.m_mode),
+      m_instance(rhs.m_instance)
 {
 }
 
@@ -74,11 +77,13 @@ struct ShadowRectsData
         noiseNeedRect = shadow->noise() > 0 ?
             kisGrowRect(srcRect, KisLsUtils::noiseNeedBorder) : srcRect;
 
+        // ImageStudio: classic-editor blur width (see psBlurRadius)
         blurNeedRect = blur_size ?
-            KisLsUtils::growRectFromRadius(noiseNeedRect, blur_size) : noiseNeedRect;
+            KisLsUtils::growRectFromRadius(noiseNeedRect, KisLsUtils::psBlurRadius(blur_size)) : noiseNeedRect;
 
+        // Spread/Choke grows the shape by exactly spread_size pixels
         spreadNeedRect = spread_size ?
-            KisLsUtils::growRectFromRadius(blurNeedRect, spread_size) : blurNeedRect;
+            kisGrowRect(blurNeedRect, spread_size + 2) : blurNeedRect;
 
         // dbgKrita << ppVar(dstRect);
         // dbgKrita << ppVar(srcRect);
@@ -149,17 +154,26 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
      * Spread and blur the selection
      */
     if (d.spread_size) {
-        KisLsUtils::applyGaussianWithTransaction(selection, d.blurNeedRect, d.spread_size);
-
-        // TODO: find out why in libpsd we pass false here. If we do so,
-        //       the result is fully black, which is not expected
-        KisLsUtils::findEdge(selection, d.blurNeedRect, true /*shadow->edgeHidden()*/);
+        // ImageStudio: the classic editor grows the shape by Spread% of Size
+        // (a hard dilation) and blurs only the rest. Krita blurred by the
+        // spread and then thresholded at about 9% alpha, which grew the
+        // shape by well under half the requested distance. Soft edges count
+        // as solid from about 6% alpha, as in the classic editor's renders.
+        {
+            KisSequentialIterator it(selection, d.spreadNeedRect);
+            while (it.nextPixel()) {
+                quint8 *p = it.rawData();
+                *p = quint8(qMin(255, int(*p) * 16));
+            }
+        }
+        // the dilate kernel is fully on up to radius - 1
+        KisGaussianKernel::applyDilate(selection, d.blurNeedRect, d.spread_size + 1, QBitArray(), 0, true);
     }
 
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("1_selection_spread.png");
 
     if (d.blur_size) {
-        KisLsUtils::applyGaussianWithTransaction(selection, d.noiseNeedRect, d.blur_size);
+        KisLsUtils::applyGaussianWithTransaction(selection, d.noiseNeedRect, KisLsUtils::psBlurRadius(d.blur_size));
     }
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("2_selection_blur.png");
 
@@ -182,7 +196,12 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
                                        d.noiseNeedRect,
                                        shadow->contourLookupTable(),
                                        shadow->antiAliased(),
-                                       shadow->edgeHidden());
+                                       // ImageStudio: libpsd's extra edge
+                                       // curve faded the outer 9% of every
+                                       // shadow and glow to nothing; the
+                                       // classic editor applies the contour
+                                       // alone (Linear = unchanged)
+                                       false);
 
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("3_selection_contour.png");
 
@@ -237,9 +256,9 @@ KisLsDropShadowFilter::getShadowStruct(KisPSDLayerStyleSP style) const
     const psd_layer_effects_shadow_base *config = 0;
 
     if (m_mode == DropShadow) {
-        config = style->dropShadow();
+        config = style->dropShadow(m_instance);
     } else if (m_mode == InnerShadow) {
-        config = style->innerShadow();
+        config = style->innerShadow(m_instance);
     } else if (m_mode == OuterGlow) {
         config = style->outerGlow();
     } else if (m_mode == InnerGlow) {

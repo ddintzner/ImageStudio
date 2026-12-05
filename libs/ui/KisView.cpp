@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: LGPL-2.0-or-later
  */
 
+#include "canvas/KisPaintSymmetryDecoration.h"
 #include "KisView.h"
 
 #include "KisView_p.h"
@@ -240,6 +241,9 @@ KisView::KisView(KisDocument *document, KisViewManager *viewManager, QWidget *pa
     d->canvas.addDecoration(d->paintingAssistantsDecoration);
     d->paintingAssistantsDecoration->setVisible(true);
 
+    // Photoshop-style paint symmetry guide and Transform Symmetry box
+    d->canvas.addDecoration(new KisPaintSymmetryDecoration(this));
+
     d->showFloatingMessage = cfg.showCanvasMessages();
     slotScreenOrResolutionChanged();
 
@@ -464,6 +468,21 @@ void KisView::dragEnterEvent(QDragEnterEvent *event)
 
 void KisView::dropEvent(QDropEvent *event)
 {
+    // ImageStudio: brush files dropped on the canvas load their brushes
+    if (event->mimeData()->hasUrls() && mainWindow()) {
+        bool allBrushes = !event->mimeData()->urls().isEmpty();
+        Q_FOREACH (const QUrl &url, event->mimeData()->urls()) {
+            allBrushes &= url.isLocalFile() && url.toLocalFile().endsWith(QLatin1String(".abr"), Qt::CaseInsensitive);
+        }
+        if (allBrushes) {
+            Q_FOREACH (const QUrl &url, event->mimeData()->urls()) {
+                mainWindow()->openDocument(url.toLocalFile(), KisMainWindow::None);
+            }
+            event->accept();
+            return;
+        }
+    }
+
     dbgUI << Q_FUNC_INFO;
     dbgUI << "\t Formats: " << event->mimeData()->formats();
     dbgUI << "\t Urls: " << event->mimeData()->urls();

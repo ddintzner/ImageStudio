@@ -2190,6 +2190,27 @@ bool KisResourceCacheDb::synchronizeStorage(KisResourceStorageSP storage)
     }
 
     QSqlDatabase::database().commit();
+
+    // ImageStudio: a tag file that a newer build put into an existing storage
+    // (such as the default brush groups) is registered here with its default
+    // resources. Tags the database already knows are left alone, so a group
+    // the user deleted stays deleted.
+    Q_FOREACH(const QString &resourceType, KisResourceLoaderRegistry::instance()->resourceTypes()) {
+        QSharedPointer<KisResourceStorage::TagIterator> tagIter = storage->tags(resourceType);
+        while (tagIter && tagIter->hasNext()) {
+            tagIter->next();
+            KisTagSP tag = tagIter->tag();
+            if (!tag || !tag->valid() || hasTag(tag->url(), resourceType)) continue;
+            if (!addTag(resourceType, storage->location(), tag)) {
+                qWarning() << "Could not add new tag" << tag->url() << "to the database";
+                continue;
+            }
+            Q_FOREACH(const QString &resourceFileName, tag->defaultResources()) {
+                tagResource(resourceFileName, tag, resourceType);
+            }
+        }
+    }
+
     debugResource << "Synchronizing the storages took" << t.elapsed() << "milliseconds for" << storage->location();
 
     return success;

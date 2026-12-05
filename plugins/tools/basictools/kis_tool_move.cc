@@ -15,6 +15,8 @@
 
 #include "kis_cursor.h"
 #include "kis_selection.h"
+#include <KoToolManager.h>
+#include <QPen>
 #include "kis_canvas2.h"
 #include "kis_image.h"
 
@@ -37,6 +39,38 @@
 #include <boost/operators.hpp>
 #include "KisMoveBoundsCalculationJob.h"
 #include <KisOptimizedBrushOutline.h>
+#include "kis_group_layer.h"
+#include "kis_layer.h"
+#include "kis_paint_device.h"
+#include <KoColor.h>
+#include <QMenu>
+
+namespace {
+/// visible layers (not groups or adjustment layers) with a pixel at
+/// @p point, top of the stack first
+void collectLayersAt(KisNodeSP parent, const QPoint &point, KisNodeList &found)
+{
+    for (KisNodeSP node = parent->lastChild(); node; node = node->prevSibling()) {
+        KisLayer *layer = qobject_cast<KisLayer*>(node.data());
+        if (!layer || !layer->visible()) continue;
+
+        if (qobject_cast<KisGroupLayer*>(layer)) {
+            collectLayersAt(node, point, found);
+            continue;
+        }
+        // adjustment and fill layers have no pixels of their own to pick
+        if (layer->inherits("KisAdjustmentLayer") || layer->inherits("KisGeneratorLayer")) continue;
+
+        KisPaintDeviceSP device = layer->projection();
+        if (!device) continue;
+        KoColor color(device->colorSpace());
+        device->pixel(point.x(), point.y(), &color);
+        if (color.opacityU8() != OPACITY_TRANSPARENT_U8) {
+            found << node;
+        }
+    }
+}
+}
 
 
 struct KisToolMoveState : KisToolChangesTrackerData, boost::equality_comparable<KisToolMoveState>
@@ -55,12 +89,17 @@ struct KisToolMoveState : KisToolChangesTrackerData, boost::equality_comparable<
 KisToolMove::KisToolMove(KoCanvasBase *canvas)
     : KisTool(canvas, KisCursor::moveCursor())
     , m_updateCursorCompressor(100, KisSignalCompressor::FIRST_ACTIVE)
+    , m_handlesRectUpdateCompressor(250, KisSignalCompressor::POSTPONE)
 {
     setObjectName("tool_move");
 
     m_showCoordinatesAction = action("movetool-show-coordinates");
     m_showCoordinatesAction = action("movetool-show-coordinates");
     connect(&m_updateCursorCompressor, SIGNAL(timeout()), this, SLOT(resetCursorStyle()));
+    connect(&m_handlesRectUpdateCompressor, &KisSignalCompressor::timeout, this, [this]() {
+        if (!isActive() || m_strokeId) return;
+        requestHandlesRectUpdate();
+    });
 
     m_optionsWidget = new MoveToolOptionsWidget(nullptr, currentImage()->xRes(), toolId());
 
@@ -81,6 +120,7 @@ KisToolMove::KisToolMove(KoCanvasBase *canvas)
 
 KisToolMove::~KisToolMove()
 {
+    m_layerPickMenu.reset();
     endStroke();
     delete m_optionsWidget;
 }
@@ -88,6 +128,8 @@ KisToolMove::~KisToolMove()
 void KisToolMove::resetCursorStyle()
 {
     if (!isActive()) return;
+    // over a transform handle the resize cursor stays (see mouseMoveEvent)
+    if (m_hoverHandle >= 0 && mode() == KisTool::HOVER_MODE) return;
 
     bool canMove = true;
 
@@ -209,6 +251,11 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
         connect(moveStrategy,
                 SIGNAL(sigStrokeStartedEmpty()),
                 SLOT(slotStrokeStartedEmpty()));
+        connect(moveStrategy,
+                SIGNAL(sigFoundPixelsOutline(QPainterPath)),
+                SLOT(slotFoundPixelsOutline(QPainterPath)));
+
+        moveStrategy->setKeepOriginal(m_copyOnStart);
 
         strategy = moveStrategy;
         isMoveSelection = true;
@@ -249,6 +296,7 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
     // disable outline feedback until the stroke calculates
     // correct bounding rect
     m_handlesRect = QRect();
+    m_foundPixelsOutline = QPainterPath();
     m_strokeId = image->startStroke(strategy);
     m_currentlyProcessingNodes = nodes;
     m_currentlyUsingSelection = isMoveSelection;
@@ -325,6 +373,18 @@ void KisToolMove::slotHandlesRectCalculated(const QRect &handlesRect)
 {
     m_handlesRect = handlesRect;
     notifyGuiAfterMove(false);
+    // the transform controls box moved or changed size
+    if (KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas())) {
+        kisCanvas->updateCanvas();
+    }
+}
+
+void KisToolMove::slotFoundPixelsOutline(const QPainterPath &outline)
+{
+    m_foundPixelsOutline = outline;
+    if (KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas())) {
+        kisCanvas->updateCanvas();
+    }
 }
 
 void KisToolMove::slotStrokeStartedEmpty()
@@ -370,8 +430,8 @@ void KisToolMove::moveDiscrete(MoveDirection direction, bool big)
     }
 
     // Larger movement if "shift" key is pressed.
-    qreal scale = big ? m_optionsWidget->moveScale() : 1.0;
-    qreal moveStep = m_optionsWidget->moveStep() * scale;
+    qreal scale = big ? (m_optionsWidget ? m_optionsWidget->moveScale() : 10.0) : 1.0;
+    qreal moveStep = (m_optionsWidget ? m_optionsWidget->moveStep() : 1.0) * scale;
 
     const QPoint offset =
         direction == Up   ? QPoint( 0, -moveStep) :
@@ -411,6 +471,12 @@ void KisToolMove::activate(const QSet<KoShape*> &shapes)
 
     m_canvasConnections.addUniqueConnection(qobject_cast<KisCanvas2*>(canvas())->viewManager()->nodeManager(), SIGNAL(sigUiNeedChangeSelectedNodes(KisNodeList)), this, SLOT(slotNodeChanged(KisNodeList)));
     m_canvasConnections.addUniqueConnection(qobject_cast<KisCanvas2*>(canvas())->viewManager()->selectionManager(), SIGNAL(currentSelectionChanged()), this, SLOT(slotSelectionChanged()));
+    // ImageStudio: the transform controls follow the layer's content as it
+    // is painted on, filtered, undone...
+    if (KisImageSP image = this->image()) {
+        m_canvasConnections.addUniqueConnection(image.data(), SIGNAL(sigImageUpdated(QRect)), this, SLOT(slotImageUpdated()));
+    }
+    connect(m_optionsWidget, SIGNAL(showTransformControlsChanged(bool)), this, SLOT(slotShowTransformControlsChanged()), Qt::UniqueConnection);
 
     connect(m_showCoordinatesAction, SIGNAL(triggered(bool)), m_optionsWidget, SLOT(setShowCoordinates(bool)), Qt::UniqueConnection);
     connect(m_optionsWidget, SIGNAL(showCoordinatesChanged(bool)), m_showCoordinatesAction, SLOT(setChecked(bool)), Qt::UniqueConnection);
@@ -432,17 +498,170 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
 {
     Q_UNUSED(converter);
 
-    if (m_strokeId && !m_handlesRect.isEmpty() && !m_currentlyUsingSelection) {
-        QPainterPath handles;
-        handles.addRect(m_handlesRect.translated(currentOffset()));
+    // Marching ants follow the moved pixels, as in the classic editor. The
+    // real selection stays hidden until the move is committed, so the ants
+    // are drawn here, offset by the drag.
+    if (m_strokeId && m_currentlyUsingSelection && !m_foundPixelsOutline.isEmpty()) {
+        paintSelectionAnts(&gc, pixelToView(m_foundPixelsOutline.translated(currentOffset())));
+    }
 
-        QPainterPath path = pixelToView(handles);
-        paintToolOutline(&gc, path);
+    // The layer under the right-click menu's highlighted item
+    if (!m_layerPickHoverRect.isEmpty()) {
+        gc.save();
+        gc.setRenderHint(QPainter::Antialiasing, false);
+        QPen pen(QColor(85, 142, 240));
+        pen.setCosmetic(true);
+        pen.setWidthF(decorationThickness());
+        gc.setPen(pen);
+        gc.setBrush(Qt::NoBrush);
+        gc.drawRect(pixelToView(QRectF(m_layerPickHoverRect)));
+        gc.restore();
+    }
+
+    // Transform controls: a box around the content with eight handles.
+    const QRectF box = showTransformControls() ? currentHandlesRect() : QRectF();
+    if (!box.isEmpty()) {
+        const QRectF viewBox = pixelToView(box);
+        const qreal t = decorationThickness();
+        const qreal hs = 4.0 * t; // 8 px handles, same as the transform box
+
+        gc.save();
+        gc.setRenderHint(QPainter::Antialiasing, false);
+        QPen pen(QColor(85, 142, 240));
+        pen.setCosmetic(true);
+        pen.setWidthF(t);
+        gc.setPen(pen);
+        gc.setBrush(Qt::NoBrush);
+        gc.drawRect(viewBox);
+        gc.setBrush(Qt::white);
+        const qreal xs[] = {viewBox.left(), viewBox.center().x(), viewBox.right()};
+        const qreal ys[] = {viewBox.top(), viewBox.center().y(), viewBox.bottom()};
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                if (i == 1 && j == 1) continue;
+                gc.drawRect(QRectF(xs[i] - hs, ys[j] - hs, 2 * hs, 2 * hs));
+            }
+        }
+        gc.restore();
+    }
+}
+
+QMenu *KisToolMove::popupActionsMenu()
+{
+    KisImageSP image = this->image();
+    KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas());
+    if (!image || !kisCanvas || mode() == KisTool::PAINT_MODE) return nullptr;
+
+    if (!m_layerPickMenu) {
+        m_layerPickMenu.reset(new QMenu());
+        QMenu *menu = m_layerPickMenu.data();
+        connect(menu, &QMenu::triggered, this, [this](QAction *action) {
+            const int index = action->data().toInt();
+            if (index < 0 || index >= m_layerPickNodes.size()) return;
+            KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas());
+            if (!kisCanvas) return;
+            // selecting the layer refits the transform controls to it
+            kisCanvas->viewManager()->nodeManager()->slotNonUiActivatedNode(m_layerPickNodes[index]);
+        });
+        // the highlighted item's layer gets a thin outline on the canvas
+        connect(menu, &QMenu::hovered, this, [this](QAction *action) {
+            const int index = action->data().toInt();
+            m_layerPickHoverRect = (index >= 0 && index < m_layerPickNodes.size())
+                ? m_layerPickNodes[index]->exactBounds() : QRect();
+            if (KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas())) kisCanvas->updateCanvas();
+        });
+        connect(menu, &QMenu::aboutToHide, this, [this]() {
+            m_layerPickHoverRect = QRect();
+            if (KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas())) kisCanvas->updateCanvas();
+        });
+    }
+
+    m_layerPickNodes.clear();
+    if (image->bounds().contains(m_lastCursorPos)) {
+        collectLayersAt(image->root(), m_lastCursorPos, m_layerPickNodes);
+    }
+
+    // the menu is cleared after each use, so it is filled every time
+    QMenu *menu = m_layerPickMenu.data();
+    menu->clear();
+    for (int i = 0; i < m_layerPickNodes.size(); ++i) {
+        QAction *a = menu->addAction(m_layerPickNodes[i]->name());
+        a->setData(i);
+    }
+    if (m_layerPickNodes.isEmpty()) {
+        QAction *none = menu->addAction(i18nc("move tool right-click menu", "No layers under the pointer"));
+        none->setEnabled(false);
+        none->setData(-1);
+    }
+    menu->addSeparator();
+    // filtering the Layers panel to the selected layers is not built yet
+    QAction *isolate = menu->addAction(i18nc("move tool right-click menu", "Isolate Layers"));
+    isolate->setData(-1);
+    isolate->setEnabled(false);
+
+    return menu;
+}
+
+QRectF KisToolMove::currentHandlesRect() const
+{
+    if (m_handlesRect.isEmpty()) return QRectF();
+    return QRectF(m_handlesRect.translated(currentOffset()));
+}
+
+bool KisToolMove::hitsTransformHandle(const QPointF &viewPoint) const
+{
+    return transformHandleAt(viewPoint) >= 0;
+}
+
+int KisToolMove::transformHandleAt(const QPointF &viewPoint) const
+{
+    if (!showTransformControls()) return -1;
+    const QRectF box = currentHandlesRect();
+    if (box.isEmpty()) return -1;
+
+    const QRectF viewBox = pixelToView(box);
+    const qreal grab = 6.0 * decorationThickness();
+    // clockwise from the top-left corner
+    const QPointF handles[8] = {
+        viewBox.topLeft(), QPointF(viewBox.center().x(), viewBox.top()),
+        viewBox.topRight(), QPointF(viewBox.right(), viewBox.center().y()),
+        viewBox.bottomRight(), QPointF(viewBox.center().x(), viewBox.bottom()),
+        viewBox.bottomLeft(), QPointF(viewBox.left(), viewBox.center().y())};
+    for (int i = 0; i < 8; ++i) {
+        if (qAbs(viewPoint.x() - handles[i].x()) <= grab &&
+            qAbs(viewPoint.y() - handles[i].y()) <= grab) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool KisToolMove::showTransformControls() const
+{
+    return !m_optionsWidget || m_optionsWidget->showTransformControls();
+}
+
+void KisToolMove::slotImageUpdated()
+{
+    // our own move stroke reports its box itself
+    if (m_strokeId || !showTransformControls()) return;
+    m_handlesRectUpdateCompressor.start();
+}
+
+void KisToolMove::slotShowTransformControlsChanged()
+{
+    if (showTransformControls() && !m_strokeId) {
+        requestHandlesRectUpdate();
+    }
+    if (KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas())) {
+        kisCanvas->updateCanvas();
     }
 }
 
 void KisToolMove::deactivate()
 {
+    m_hoverHandle = -1;
+    m_handlesRectUpdateCompressor.stop();
     m_actionConnections.clear();
     m_canvasConnections.clear();
 
@@ -485,6 +704,16 @@ void KisToolMove::requestRedoDuringStroke()
 
 void KisToolMove::beginPrimaryAction(KoPointerEvent *event)
 {
+    // A handle of the box enters Free Transform on what is being moved,
+    // as in the classic editor. The toolbox keeps Move highlighted, and
+    // Enter or Esc comes back here.
+    if (hitsTransformHandle(canvas()->viewConverter()->documentToView(event->point))) {
+        endStroke();
+        event->ignore();
+        KoToolManager::instance()->switchToolRequested("KisToolTransform");
+        return;
+    }
+
     startAction(event, moveToolMode());
 }
 
@@ -533,6 +762,23 @@ void KisToolMove::mouseMoveEvent(KoPointerEvent *event)
     m_lastCursorPos = convertToPixelCoord(event).toPoint();
     KisTool::mouseMoveEvent(event);
 
+    // Resize cursors over the box handles, as in the classic editor
+    if (mode() == KisTool::HOVER_MODE) {
+        const int handle = transformHandleAt(canvas()->viewConverter()->documentToView(event->point));
+        if (handle != m_hoverHandle) {
+            m_hoverHandle = handle;
+            if (handle >= 0) {
+                static const Qt::CursorShape shapes[8] = {
+                    Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor,
+                    Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor};
+                useCursor(QCursor(shapes[handle]));
+            } else {
+                resetCursorStyle();
+            }
+        }
+        if (handle >= 0) return;
+    }
+
     if (moveToolMode() != MoveSelectedLayer ||
             (m_strokeId && m_currentMode != MoveSelectedLayer)) {
 
@@ -540,8 +786,33 @@ void KisToolMove::mouseMoveEvent(KoPointerEvent *event)
     }
 }
 
+void KisToolMove::keyPressEvent(QKeyEvent *event)
+{
+    // ImageStudio: Ctrl+arrow nudges like an arrow (Ctrl+Shift+arrow: 10 px),
+    // so the keys work while Ctrl holds the Move tool from another tool.
+    const int key = event->key();
+    if (event->modifiers().testFlag(Qt::ControlModifier) &&
+        (key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up || key == Qt::Key_Down)) {
+        const bool big = event->modifiers().testFlag(Qt::ShiftModifier);
+        moveDiscrete(key == Qt::Key_Left ? MoveDirection::Left :
+                     key == Qt::Key_Right ? MoveDirection::Right :
+                     key == Qt::Key_Up ? MoveDirection::Up : MoveDirection::Down, big);
+        event->accept();
+        return;
+    }
+    KisTool::keyPressEvent(event);
+}
+
 void KisToolMove::startAction(KoPointerEvent *event, MoveToolMode mode)
 {
+    // ImageStudio: Alt-drag on a selection moves a copy of its pixels, as in
+    // the classic editor (also Ctrl+Alt-drag from a selection tool). A copy
+    // needs a fresh stroke.
+    m_copyOnStart = event->modifiers().testFlag(Qt::AltModifier);
+    if (m_copyOnStart && m_strokeId && m_currentlyUsingSelection) {
+        endStroke();
+    }
+
     QPoint pos = convertToPixelCoordAndSnap(event).toPoint();
     m_dragStart = pos;
     m_dragPos = pos;
@@ -594,11 +865,8 @@ void KisToolMove::endAction(KoPointerEvent *event)
     m_dragPos = QPoint();
     commitChanges();
 
-    if (m_currentlyUsingSelection) {
-        KisImageSP image = currentImage();
-        image->addJob(m_strokeId,
-                      new MoveSelectionStrokeStrategy::ShowSelectionData(true));
-    }
+    // The selection itself stays hidden until the move is committed; until
+    // then paint() draws its ants at the moved position.
 
     notifyGuiAfterMove();
 
@@ -626,11 +894,17 @@ void KisToolMove::endStroke()
     KisImageSP image = currentImage();
     image->endStroke(m_strokeId);
     m_strokeId.clear();
+    // the box stays where the content went until it is measured again
+    if (!m_handlesRect.isEmpty()) {
+        m_handlesRect.translate(m_accumulatedOffset);
+    }
+    m_handlesRectUpdateCompressor.start();
     m_changesTracker.reset();
     m_currentlyProcessingNodes.clear();
     m_currentlyUsingSelection = false;
     m_currentMode = MoveSelectedLayer;
     m_accumulatedOffset = QPoint();
+    m_foundPixelsOutline = QPainterPath();
     qobject_cast<KisCanvas2*>(canvas())->updateCanvas();
 }
 
@@ -703,6 +977,7 @@ void KisToolMove::cancelStroke()
     m_currentlyUsingSelection = false;
     m_currentMode = MoveSelectedLayer;
     m_accumulatedOffset = QPoint();
+    m_foundPixelsOutline = QPainterPath();
     notifyGuiAfterMove();
     qobject_cast<KisCanvas2*>(canvas())->updateCanvas();
 }
@@ -729,7 +1004,8 @@ QPoint KisToolMove::applyModifiers(Qt::KeyboardModifiers modifiers, QPoint pos)
     }
 
     // "Precision mode" - scale down movement by 1/5
-    if (modifiers & Qt::AltModifier) {
+    // (ImageStudio: not for selections, where Alt moves a copy)
+    if ((modifiers & Qt::AltModifier) && !m_currentlyUsingSelection) {
         const qreal SCALE_FACTOR = .2;
         move = SCALE_FACTOR * move;
     }

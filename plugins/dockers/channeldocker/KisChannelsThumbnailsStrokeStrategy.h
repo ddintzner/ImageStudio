@@ -22,6 +22,9 @@ protected:
 Q_SIGNALS:
     //Emitted when thumbnail is updated and overviewImage is fully generated.
     void thumbnailsUpdated(const QVector<QImage> &channels, const KoColorSpace *cs);
+    // ImageStudio: the composite row's thumbnail, made on the worker thread
+    // from the already-scaled device so the GUI thread never scans the image
+    void compositeUpdated(const QImage &composite);
 
 };
 

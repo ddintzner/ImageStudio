@@ -10,9 +10,24 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include "KisTypeLayerUtils.h"
 #include "LayerBox.h"
 
+#include <KisImageStudioAdjustments.h>
+#include <QFrame>
+#include <QDockWidget>
+#include <QMainWindow>
+#include "LayerPanelOptionsDialog.h"
+#include "kis_node_view_color_scheme.h"
+#include <generator/kis_generator_registry.h>
+#include <filter/kis_filter_registry.h>
+
 #include <QApplication>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QStylePainter>
+#include <QStyleOptionToolButton>
 #include <QToolButton>
 #include <QLayout>
 #include <QMouseEvent>
@@ -32,6 +47,10 @@
 #include <QWidgetAction>
 #include <QProxyStyle>
 #include <QStyleFactory>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <tuple>
 
 #include <kis_debug.h>
 #include <klocalizedstring.h>
@@ -86,11 +105,79 @@
 #include "KisIdleTasksManager.h"
 
 #include "kis_layer_utils.h"
+#include "KisLayerEffectsList.h"
+#include "kis_psd_layer_style.h"
+#include "commands_new/kis_set_layer_style_command.h"
+#include <QTimer>
+#include <QActionGroup>
+#include <functional>
+#include "kis_layer_properties_icons.h"
+#include <KisMainWindow.h>
+#include "KisDeleteGroupQuestion.h"
+#include <kis_coordinates_converter.h>
+#include <KoCanvasController.h>
+#include <kconfiggroup.h>
+#include <ksharedconfig.h>
+#include <QMessageBox>
+#include <QColorDialog>
+#include <KisShapeLayerUtils.h>
+#include "kis_selection_manager.h"
+#include <KisSelectionTags.h>
+#include "kis_paint_layer.h"
 
 #include "ui_WdgLayerBox.h"
 #include "NodeView.h"
 #include "SyncButtonAndAction.h"
+#include "widgets/KisPopupSliderField.h"
 #include "KisMenuStyleDontCloseOnAlt.h"
+
+// ImageStudio panel metrics. The bottom bar matches the Channels panel's
+// (20px icons on 32x30 buttons, margins 6/5/8/5). The header rows use the
+// same 20px icons on narrower 26px buttons so the Kind row still fits the
+// panel's default width.
+static constexpr int BAR_ICON = 20;
+static constexpr int BAR_BUTTON_W = 26;
+static constexpr int BAR_BUTTON_H = 26;
+static constexpr int FIELD_HEIGHT = 22;
+static constexpr int LOCK_ICON = 20;
+static constexpr int LOCK_BUTTON = 26;
+static constexpr int LOCK_STEP = 26;
+static constexpr int BOTTOM_ICON = 20;
+static constexpr int BOTTOM_BUTTON_W = 32;
+static constexpr int BOTTOM_BUTTON_H = 30;
+
+namespace {
+/**
+ * A Lock row toggle. When on it sits in the same flat dark box as the
+ * toolbox's active tool (#383838 on the default dark theme).
+ */
+class LockToggleButton : public QToolButton
+{
+public:
+    using QToolButton::QToolButton;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QStylePainter sp(this);
+        QStyleOptionToolButton opt;
+        initStyleOption(&opt);
+        if (isChecked()) {
+            const QColor window = qApp->palette().color(QPalette::Window);
+            const QColor active = window.lightness() < 128 ? window.darker(127) : window.darker(125);
+            sp.setRenderHint(QPainter::Antialiasing, true);
+            sp.setPen(Qt::NoPen);
+            sp.setBrush(active);
+            sp.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 3, 3);
+            opt.state &= ~(QStyle::State_On | QStyle::State_Sunken | QStyle::State_Raised);
+        }
+        sp.drawComplexControl(QStyle::CC_ToolButton, opt);
+    }
+};
+
+const char NODE_MIME[] = "application/x-krita-node-internal-pointer";
+} // namespace
+static constexpr int PANEL_FONT_PX = 10;
 
 class LayerBoxStyle : public QProxyStyle
 {
@@ -181,6 +268,81 @@ LayerBox::LayerBox()
     proxyStyle->setParent(m_wdgLayerBox->listLayers);
     m_wdgLayerBox->listLayers->setStyle(proxyStyle);
 
+    // ImageStudio: double-click on a layer's fx badge or effects stack
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigOpenLayerStyle, this, [this]() {
+        if (KisAction *style = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName("layer_style") : nullptr) {
+            style->trigger();
+        }
+    });
+    // ImageStudio: double-click on a thumbnail or a layer mask
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigThumbnailDoubleClicked, this, [this]() {
+        KisNodeSP node = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+        if (KisTypeLayerUtils::isTypeLayer(node) && m_canvas) {
+            // ImageStudio: double-clicking a type layer's "T" edits its text
+            // with all of it highlighted, as in the classic editor
+            KisTypeLayerUtils::editAllText(m_canvas->viewManager(), node);
+            return;
+        }
+        if (KisShapeLayerUtils::isShapeLayer(node) && m_canvas) {
+            // ImageStudio: double-clicking a shape layer's thumbnail picks
+            // its fill colour, as in the classic editor
+            KisShapeLayerUtils::Style style = KisShapeLayerUtils::styleOf(node);
+            const QColor c = QColorDialog::getColor(style.fillNone ? QColor(Qt::black) : style.fill, this,
+                                                    i18n("Color Picker (Solid Color)"));
+            if (c.isValid()) {
+                style.fillNone = false;
+                style.fill = c;
+                KisShapeLayerUtils::applyToSelection(m_canvas->viewManager(), style, KisShapeLayerUtils::FieldFill);
+            }
+            return;
+        }
+        const bool adjustment = node && (node->inherits("KisAdjustmentLayer") || node->inherits("KisGeneratorLayer"));
+        if (KisAction *a = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName(adjustment ? "layer_properties" : "layer_style") : nullptr) {
+            a->trigger();
+        }
+    });
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigMaskClicked, this, [this](int modifiers) {
+        const Qt::KeyboardModifiers mods(modifiers);
+        KisNodeSP layer = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+        while (layer && !layer->inherits("KisLayer")) layer = layer->parent();
+        KisNodeSP mask = KisNodeModel::inlineMaskOf(layer);
+        if (!mask || !m_canvas || !m_image) return;
+        if (mods & Qt::ControlModifier) {
+            const bool shift = mods & Qt::ShiftModifier;
+            const bool alt = mods & Qt::AltModifier;
+            m_canvas->viewManager()->selectionManager()->selectOpaqueOnNode(mask,
+                shift && alt ? SELECTION_INTERSECT : alt ? SELECTION_SUBTRACT : shift ? SELECTION_ADD : SELECTION_REPLACE);
+        } else if (mods == Qt::ShiftModifier) {
+            KisLayerPropertiesIcons::setNodePropertyAutoUndo(mask, KisLayerPropertiesIcons::visible, !mask->visible(), m_image);
+        } else if (mods == Qt::AltModifier) {
+            // view the mask on its own (Alt-click again to go back)
+            m_nodeManager->slotNonUiActivatedNode(mask);
+            if (KisAction *isolate = m_canvas->viewManager()->actionManager()->actionByName("isolate_active_layer")) {
+                isolate->toggle();
+            }
+        }
+    });
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigFitLayerToScreen, this, [this]() {
+        KisNodeSP node = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+        if (!node || !m_canvas || !m_canvas->canvasController()) return;
+        QRect bounds = node->exactBounds();
+        if (bounds.isEmpty() && m_image) bounds = m_image->bounds();
+        if (bounds.isEmpty()) return;
+        const QRectF widgetRect = m_canvas->coordinatesConverter()->imageToWidget(QRectF(bounds));
+        m_canvas->canvasController()->zoomTo(widgetRect.toAlignedRect());
+    });
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigToggleClipping, this, [this]() {
+        if (KisAction *clip = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName("toggle_layer_inherit_alpha") : nullptr) {
+            clip->trigger();
+        }
+    });
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigOpenProperties, this, [this]() {
+        if (!m_canvas || !m_canvas->viewManager()->mainWindow()) return;
+        if (QDockWidget *dock = m_canvas->viewManager()->mainWindow()->findChild<QDockWidget *>(QStringLiteral("ImageStudioPropertiesDocker"))) {
+            if (!dock->isVisible()) dock->show();
+            dock->raise();
+        }
+    });
     connect(m_wdgLayerBox->listLayers,
             SIGNAL(contextMenuRequested(QPoint,QModelIndex)),
             this, SLOT(slotContextMenuRequested(QPoint,QModelIndex)));
@@ -191,10 +353,11 @@ LayerBox::LayerBox()
     connect(m_wdgLayerBox->listLayers,
             SIGNAL(selectionChanged(QModelIndexList)), SLOT(selectionChanged(QModelIndexList)));
 
+    setupPhotoshopLayout();
     slotUpdateIcons();
 
-    m_wdgLayerBox->bnAdd->setIconSize(QSize(22, 22));
-    m_wdgLayerBox->bnDelete->setIconSize(QSize(22, 22));
+    m_wdgLayerBox->bnAdd->setIconSize(QSize(BAR_ICON, BAR_ICON));
+    m_wdgLayerBox->bnDelete->setIconSize(QSize(BAR_ICON, BAR_ICON));
     m_wdgLayerBox->bnRaise->setIconSize(QSize(22, 22));
     m_wdgLayerBox->bnLower->setIconSize(QSize(22, 22));
     m_wdgLayerBox->bnProperties->setIconSize(QSize(22, 22));
@@ -203,24 +366,23 @@ LayerBox::LayerBox()
     m_wdgLayerBox->bnLower->setEnabled(false);
     m_wdgLayerBox->bnRaise->setEnabled(false);
 
+    // ImageStudio: "Opacity:" is a label outside the value box, as in the
+    // classic editor; the box's arrow opens a slider and dragging the label
+    // changes the value
     m_wdgLayerBox->doubleOpacity->setRange(0, 100, 0);
-    if (cfg.sliderLabels()) {
-        m_wdgLayerBox->opacityLabel->hide();
-        KisSpinBoxI18nHelper::setText(m_wdgLayerBox->doubleOpacity,
-                                      i18nc("{n} is the number value, % is the percent sign", "Opacity: {n}%"));
-    } else {
-        KisSpinBoxI18nHelper::setText(m_wdgLayerBox->doubleOpacity,
-                                      i18nc("{n} is the number value, % is the percent sign", "{n}%"));
-    }
+    m_wdgLayerBox->doubleOpacity->setSuffix(i18nc("percent sign after a number", "%"));
+    m_wdgLayerBox->doubleOpacity->setScrubLabel(m_wdgLayerBox->opacityLabel);
 
     connect(m_wdgLayerBox->doubleOpacity, SIGNAL(valueChanged(qreal)), SLOT(slotOpacitySliderMoved(qreal)));
     connect(&m_nodeOpacityCompressor, SIGNAL(timeout()), SLOT(slotOpacityChanged()));
 
     connect(m_wdgLayerBox->cmbComposite, SIGNAL(activated(int)), SLOT(slotCompositeOpChanged(int)));
 
+    // ImageStudio: like the classic editor, the New Layer button only makes
+    // a new layer (Alt-click also opens its properties). Other layer types
+    // are in the Layer menu. The menu is still filled for the docker's
+    // own layer-type list but is not attached to the button.
     m_newLayerMenu = new QMenu(this);
-    m_wdgLayerBox->bnAdd->setMenu(m_newLayerMenu);
-    m_wdgLayerBox->bnAdd->setPopupMode(QToolButton::MenuButtonPopup);
 
     m_opLayerMenu = new QMenu(this);
     m_wdgLayerBox->bnProperties->setMenu(m_opLayerMenu);
@@ -324,7 +486,18 @@ LayerBox::LayerBox()
     configureMenu->setContentsMargins(6, 6, 6, 6);
     configureMenu->addSection(i18n("Thumbnail Size"));
 
-    m_wdgLayerBox->configureLayerDockerToolbar->setMenu(configureMenu);
+    // ImageStudio: the ≡ button opens the classic panel menu; Krita's own
+    // panel settings live in its "More Panel Options" submenu.
+    configureMenu->setTitle(i18n("More Panel Options"));
+    m_morePanelOptions = configureMenu;
+    m_panelMenu = new QMenu(this);
+    connect(m_panelMenu, &QMenu::aboutToShow, this, [this]() {
+        m_panelMenu->clear();
+        fillPhotoshopLayerMenu(m_panelMenu, true, m_wdgLayerBox->listLayers->currentIndex());
+    });
+    m_wdgLayerBox->configureLayerDockerToolbar->setMenu(m_panelMenu);
+    // the dock's tab strip can show this menu at its right end
+    setProperty("imagestudioPanelMenu", QVariant::fromValue<QObject *>(m_panelMenu));
     m_wdgLayerBox->configureLayerDockerToolbar->setIconSize(QSize(16, 16));
     m_wdgLayerBox->configureLayerDockerToolbar->setPopupMode(QToolButton::InstantPopup);
     m_wdgLayerBox->configureLayerDockerToolbar->setAutoRaise(true);
@@ -333,14 +506,14 @@ LayerBox::LayerBox()
     // add horizontal slider
     thumbnailSizeSlider = new QSlider(this);
     thumbnailSizeSlider->setOrientation(Qt::Horizontal);
-    thumbnailSizeSlider->setRange(20, 80);
+    thumbnailSizeSlider->setRange(16, 48);
 
     thumbnailSizeSlider->setValue(cfg.layerThumbnailSize(false)); // grab this from the kritarc
 
     thumbnailSizeSlider->setMinimumHeight(20);
     thumbnailSizeSlider->setMinimumWidth(40);
     thumbnailSizeSlider->setTickInterval(5);
-    m_nodeModel->setPreferredThumnalSize(cfg.layerThumbnailSize() * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_nodeModel->setPreferredThumnalSize(KisNodeViewColorScheme::instance()->thumbnailWidth() * m_wdgLayerBox->listLayers->devicePixelRatioF());
 
     QWidgetAction *sliderAction= new QWidgetAction(this);
     sliderAction->setDefaultWidget(thumbnailSizeSlider);
@@ -473,14 +646,29 @@ void expandNodesRecursively(KisNodeSP root, QPointer<KisNodeFilterProxyModel> fi
 void LayerBox::slotAddLayerBnClicked()
 {
     if (m_canvas) {
-        KisNodeList nodes = m_nodeManager->selectedNodes();
+        // ImageStudio: always a new pixel layer above the active one, even
+        // with several layers selected (Krita grouped them instead)
+        KisActionManager *actions = m_canvas->viewManager()->actionManager();
+        const Qt::KeyboardModifiers mods = QApplication::keyboardModifiers();
+        if (KisAction *action = actions->actionByName("add_new_paint_layer")) {
+            action->trigger();
+        }
+        afterNewLayerButton(mods);
+    }
+}
 
-        if (nodes.size() == 1) {
-            KisAction *action = m_canvas->viewManager()->actionManager()->actionByName("add_new_paint_layer");
-            action->trigger();
-        } else {
-            KisAction *action = m_canvas->viewManager()->actionManager()->actionByName("create_quick_group");
-            action->trigger();
+void LayerBox::afterNewLayerButton(Qt::KeyboardModifiers mods)
+{
+    if (!m_canvas || !m_nodeManager) return;
+    // Ctrl-click: the new layer goes below the active one
+    if (mods & Qt::ControlModifier) {
+        m_nodeManager->lowerNode();
+    }
+    // Alt-click: name and set up the new layer straight away, as the
+    // classic editor's New Layer dialog does
+    if (mods & Qt::AltModifier) {
+        if (KisAction *props = m_canvas->viewManager()->actionManager()->actionByName("layer_properties")) {
+            props->trigger();
         }
     }
 }
@@ -488,6 +676,18 @@ void LayerBox::slotAddLayerBnClicked()
 void LayerBox::setViewManager(KisViewManager* kisview)
 {
     m_nodeManager = kisview->nodeManager();
+
+    // ImageStudio: F7 shows or hides the Layers panel, as in the classic editor
+    if (KisAction *toggle = kisview->actionManager()->createAction("is_toggle_layers_panel")) {
+        connect(toggle, &QAction::triggered, this, [this]() {
+            if (isVisible() && !visibleRegion().isEmpty()) {
+                hide();
+            } else {
+                show();
+                raise();
+            }
+        });
+    }
 
     if (m_nodeManager) {
         connect(m_nodeManager, SIGNAL(sigNodeActivated(KisNodeSP)), SLOT(slotForgetAboutSavedNodeBeforeEditSelectionMode()));
@@ -540,6 +740,97 @@ void LayerBox::setViewManager(KisViewManager* kisview)
 
     m_layerToggleSolo = actionManager->createAction("toggle_layer_soloing");
     connect(m_layerToggleSolo, SIGNAL(triggered(bool)), this, SLOT(toggleActiveLayerSolo()));
+
+    // ImageStudio bottom bar
+    connectActionToButton(kisview, m_bnMask, "add_new_transparency_mask");
+    if (KisAction *group = actionManager->actionByName("add_new_group_layer")) {
+        // ImageStudio: Ctrl-click adds the group below the active layer,
+        // Alt-click names it straight away, as in the classic editor
+        connect(m_bnGroup, &QAbstractButton::clicked, this, [this, group]() {
+            const Qt::KeyboardModifiers mods = QApplication::keyboardModifiers();
+            group->trigger();
+            afterNewLayerButton(mods);
+        });
+        connect(group, SIGNAL(sigEnableSlaves(bool)), m_bnGroup, SLOT(setEnabled(bool)));
+    }
+
+    // fx: each entry opens Layer Style on that effect and switches it on.
+    // The numbers are the rows of the Layer Style dialog's effect list.
+    m_styleMenu->clear();
+    KisAction *styleAction = actionManager->actionByName("layer_style");
+    if (styleAction) {
+        connect(styleAction, SIGNAL(sigEnableSlaves(bool)), m_bnStyle, SLOT(setEnabled(bool)));
+    }
+    const QList<QPair<QString, int>> effects = {
+        {i18n("Blending Options..."), 0},
+        {QString(), -1},
+        {i18n("Bevel && Emboss..."), 6},
+        {i18n("Stroke..."), 13},
+        {i18n("Inner Shadow..."), 3},
+        {i18n("Inner Glow..."), 5},
+        {i18n("Satin..."), 9},
+        {i18n("Color Overlay..."), 10},
+        {i18n("Gradient Overlay..."), 11},
+        {i18n("Pattern Overlay..."), 12},
+        {i18n("Outer Glow..."), 4},
+        {i18n("Drop Shadow..."), 2},
+    };
+    for (const auto &e : effects) {
+        if (e.second < 0) {
+            m_styleMenu->addSeparator();
+            continue;
+        }
+        const int row = e.second;
+        QAction *a = m_styleMenu->addAction(e.first);
+        connect(a, &QAction::triggered, this, [styleAction, row]() {
+            if (!styleAction) return;
+            KisConfig cfg(false);
+            cfg.writeEntry("KisDlgLayerStyle::current", row);
+            cfg.writeEntry("KisDlgLayerStyle::enableOnOpen", row > 0);
+            styleAction->trigger();
+        });
+    }
+
+    // fill and adjustment layers, grouped like the classic desktop editor.
+    // Entries Krita has no engine for yet stay greyed out.
+    m_adjustmentMenu->clear();
+    struct Entry { QString text; QString id; bool fill; };
+    QList<QList<Entry>> groups = {
+        {{i18n("Solid Color..."), "color", true},
+         {i18n("Gradient..."), "gradient", true},
+         {i18n("Pattern..."), "pattern", true}},
+    };
+    // Photoshop's adjustments, in its order (shared with Layer > New
+    // Adjustment Layer and the Adjustments panel)
+    Q_FOREACH (const KisImageStudioAdjustments::Entry &a, KisImageStudioAdjustments::entries()) {
+        while (groups.size() <= a.group + 1) groups.append(QList<Entry>());
+        groups[a.group + 1].append({a.filterId == QLatin1String("invert") ? a.title : a.title + QStringLiteral("..."), a.filterId, false});
+    }
+    QPointer<KisNodeManager> nodeManager = m_nodeManager;
+    for (int g = 0; g < groups.size(); ++g) {
+        if (g > 0) m_adjustmentMenu->addSeparator();
+        for (const Entry &e : groups[g]) {
+            QAction *a = m_adjustmentMenu->addAction(e.text);
+            const bool available = !e.id.isEmpty()
+                && (e.fill ? bool(KisGeneratorRegistry::instance()->value(e.id))
+                           : bool(KisFilterRegistry::instance()->value(e.id)));
+            if (!available) {
+                a->setEnabled(false);
+                a->setToolTip(i18n("Not available yet"));
+                continue;
+            }
+            const QString id = e.id;
+            const bool fill = e.fill;
+            connect(a, &QAction::triggered, this, [nodeManager, id, fill]() {
+                if (!nodeManager) return;
+                if (fill) nodeManager->createFillLayer(id);
+                else nodeManager->createAdjustmentLayer(id);
+            });
+        }
+    }
+    if (KisAction *a = actionManager->actionByName("add_new_adjustment_layer")) {
+        connect(a, SIGNAL(sigEnableSlaves(bool)), m_bnAdjustment, SLOT(setEnabled(bool)));
+    }
 }
 
 void LayerBox::setCanvas(KoCanvasBase *canvas)
@@ -591,6 +882,9 @@ void LayerBox::setCanvas(KoCanvasBase *canvas)
         }
 
         connect(m_image, SIGNAL(sigAboutToBeDeleted()), SLOT(notifyImageDeleted()));
+        // ImageStudio: thumbnails take the document's shape
+        connect(m_image, SIGNAL(sigSizeChanged(QPointF,QPointF)), SLOT(slotUpdateThumbnailAspectRatio()));
+        slotUpdateThumbnailAspectRatio();
         connect(m_image, SIGNAL(sigNodeCollapsedChanged()), SLOT(slotNodeCollapsedChanged()));
 
         // cold start
@@ -679,6 +973,11 @@ void LayerBox::updateUI()
     if (!m_nodeManager) return;
 
     KisNodeSP activeNode = m_nodeManager->activeNode();
+    // ImageStudio: while a layer's mask is being edited, the blending mode
+    // and Opacity still show and change the layer, as in the classic editor
+    if (KisNodeModel::isInlineMask(activeNode)) {
+        activeNode = activeNode->parent();
+    }
 
     if (activeNode != m_activeNode) {
         m_activeNodeConnections.clear();
@@ -736,6 +1035,8 @@ void LayerBox::updateUI()
             m_wdgLayerBox->doubleOpacity->setEnabled(false);
         }
     }
+
+    updateLockRow();
 }
 
 
@@ -818,15 +1119,553 @@ void LayerBox::slotContextMenuRequested(const QPoint &pos, const QModelIndex &in
 
     if (m_canvas) {
         QMenu menu;
-        updateLayerOpMenu(index, menu);
+        if (m_wdgLayerBox->listLayers->isThumbnailAt(pos, index)) {
+            fillThumbnailMenu(&menu);
+        } else {
+            fillPhotoshopLayerMenu(&menu, false, index);
+        }
         menu.exec(pos);
+    }
+}
+
+QAction *LayerBox::addProxyAction(QMenu *menu, const QString &text, const QString &actionId)
+{
+    KisAction *source = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName(actionId) : nullptr;
+    QAction *a = menu->addAction(text);
+    if (!source) {
+        a->setEnabled(false);
+        return a;
+    }
+    a->setEnabled(source->isEnabled());
+    // show the command's shortcut without making the menu entry own it
+    a->setShortcut(source->shortcut());
+    a->setShortcutContext(Qt::WidgetShortcut);
+    connect(a, &QAction::triggered, source, &QAction::trigger);
+    return a;
+}
+
+QAction *LayerBox::addPlannedAction(QMenu *menu, const QString &text)
+{
+    QAction *a = menu->addAction(text);
+    a->setEnabled(false);
+    a->setToolTip(i18n("Not available yet"));
+    return a;
+}
+
+QAction *LayerBox::addBlendingOptionsAction(QMenu *menu)
+{
+    KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    KisLayerSP layer = dynamic_cast<KisLayer*>(activeNode.data());
+    KisAction *style = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName("layer_style") : nullptr;
+    QAction *a = menu->addAction(i18n("Blending Options..."));
+    a->setEnabled(style && style->isEnabled() && layer);
+    connect(a, &QAction::triggered, this, [style]() {
+        if (!style) return;
+        KisConfig cfg(false);
+        cfg.writeEntry("KisDlgLayerStyle::current", 0);
+        cfg.writeEntry("KisDlgLayerStyle::enableOnOpen", false);
+        style->trigger();
+    });
+    return a;
+}
+
+void LayerBox::addColorLabelActions(QMenu *menu)
+{
+    KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    // Color labels in the classic order; the numbers are Krita's label slots
+    const QVector<QColor> labelColors = KisNodeViewColorScheme::instance()->allColorLabels();
+    const QList<QPair<QString, int>> colors = {
+        {i18n("No Color"), 0}, {i18n("Red"), 6}, {i18n("Orange"), 4}, {i18n("Yellow"), 3},
+        {i18n("Green"), 2}, {i18n("Blue"), 1}, {i18n("Violet"), 7}, {i18n("Gray"), 8},
+    };
+    const int current = activeNode ? activeNode->colorLabelIndex() : -1;
+    for (const auto &c : colors) {
+        QAction *a = menu->addAction(c.first);
+        a->setCheckable(true);
+        a->setChecked(c.second == current);
+        if (c.second > 0 && c.second < labelColors.size()) {
+            QPixmap swatch(12, 12);
+            swatch.fill(labelColors[c.second]);
+            a->setIcon(QIcon(swatch));
+            a->setIconVisibleInMenu(true);
+        }
+        const int label = c.second;
+        connect(a, &QAction::triggered, this, [this, label]() { slotColorLabelChanged(label); });
+    }
+}
+
+bool LayerBox::isBackgroundLayer(KisNodeSP node) const
+{
+    // the bottom layer of the document named "Background", shown in italic
+    return node && m_image && node->parent() == m_image->root() &&
+        !node->prevSibling() && node->inherits("KisPaintLayer") &&
+        node->name() == i18n("Background");
+}
+
+void LayerBox::layerFromBackground()
+{
+    KisNodeSP node = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    if (!isBackgroundLayer(node) || !m_image) return;
+    // like the classic editor: it becomes "Layer 0", unlocked, and its
+    // properties open so it can be named
+    if (node->userLocked()) {
+        KisLayerPropertiesIcons::setNodePropertyAutoUndo(node, KisLayerPropertiesIcons::locked, false, m_image);
+    }
+    m_nodeManager->setNodeName(node, i18n("Layer 0"));
+    if (KisAction *props = m_canvas->viewManager()->actionManager()->actionByName("layer_properties")) {
+        props->trigger();
+    }
+    updateLockRow();
+}
+
+void LayerBox::mergeVisible()
+{
+    if (!m_image) return;
+    KisNodeList visible;
+    for (KisNodeSP child = m_image->root()->firstChild(); child; child = child->nextSibling()) {
+        if (child->inherits("KisLayer") && child->visible() && !child->isFakeNode()) {
+            visible << child;
+        }
+    }
+    if (visible.size() < 2) return;
+    KisLayerUtils::mergeMultipleLayers(m_image, visible, visible.last());
+}
+
+void LayerBox::clearLayerStyle()
+{
+    KisNodeSP node = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    KisLayerSP layer = dynamic_cast<KisLayer*>(node.data());
+    if (!layer || !layer->layerStyle() || !m_image) return;
+    KisPSDLayerStyleSP empty(new KisPSDLayerStyle());
+    KisProcessingApplicator::runSingleCommandStroke(m_image,
+        new KisSetLayerStyleCommand(layer, layer->layerStyle(), empty));
+}
+
+void LayerBox::collapseAllGroups()
+{
+    NodeView *view = m_wdgLayerBox->listLayers;
+    std::function<void (const QModelIndex &)> collapse = [&](const QModelIndex &parent) {
+        const int rows = m_filteringModel->rowCount(parent);
+        for (int r = 0; r < rows; ++r) {
+            const QModelIndex child = m_filteringModel->index(r, 0, parent);
+            if (m_filteringModel->hasChildren(child)) {
+                collapse(child);
+                view->setExpanded(child, false); // collapsed() stores it on the group
+            }
+        }
+    };
+    collapse(QModelIndex());
+}
+
+void LayerBox::setThumbnailChoice(int size, bool hidden)
+{
+    KisConfig cfg(false);
+    cfg.writeEntry("ImageStudioLayerThumbnailsHidden", hidden);
+    if (!hidden) {
+        thumbnailSizeSlider->setValue(size);
+    }
+    slotUpdateThumbnailIconSize();
+}
+
+void LayerBox::setThumbnailClipToDocument(bool document)
+{
+    KisConfig cfg(false);
+    cfg.writeEntry("ImageStudioLayerThumbnailClipToDocument", document);
+    // the thumbnail cache sees the change and remakes every thumbnail
+    slotUpdateThumbnailIconSize();
+}
+
+void LayerBox::fillThumbnailMenu(QMenu *menu)
+{
+    KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+
+    addBlendingOptionsAction(menu);
+    {
+        QAction *a = addProxyAction(menu, i18n("Edit Adjustment..."), "layer_properties");
+        a->setEnabled(a->isEnabled() && activeNode &&
+                      (activeNode->inherits("KisAdjustmentLayer") || activeNode->inherits("KisGeneratorLayer")));
+    }
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Select Pixels"), "selectopaque");
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Add Transparency Mask"), "selectopaque_add");
+    addProxyAction(menu, i18n("Subtract Transparency Mask"), "selectopaque_subtract");
+    addProxyAction(menu, i18n("Intersect Transparency Mask"), "selectopaque_intersect");
+    menu->addSeparator();
+
+    KisConfig cfg(true);
+    const bool hidden = cfg.readEntry("ImageStudioLayerThumbnailsHidden", false);
+    const int size = KisNodeViewColorScheme::instance()->thumbnailSize();
+    QActionGroup *sizes = new QActionGroup(menu);
+    auto sizeAction = [&](const QString &text, int px, bool none) {
+        QAction *a = menu->addAction(text);
+        a->setCheckable(true);
+        a->setActionGroup(sizes);
+        const bool small = size <= (LayerPanelOptionsDialog::SmallThumbnail + LayerPanelOptionsDialog::MediumThumbnail) / 2;
+        const bool large = size > (LayerPanelOptionsDialog::MediumThumbnail + LayerPanelOptionsDialog::LargeThumbnail) / 2;
+        const int current = small ? LayerPanelOptionsDialog::SmallThumbnail
+                          : large ? LayerPanelOptionsDialog::LargeThumbnail
+                                  : LayerPanelOptionsDialog::MediumThumbnail;
+        a->setChecked(none ? hidden : (!hidden && px == current));
+        connect(a, &QAction::triggered, this, [this, px, none]() { setThumbnailChoice(px, none); });
+    };
+    sizeAction(i18n("No Thumbnails"), 0, true);
+    sizeAction(i18n("Small Thumbnails"), LayerPanelOptionsDialog::SmallThumbnail, false);
+    sizeAction(i18n("Medium Thumbnails"), LayerPanelOptionsDialog::MediumThumbnail, false);
+    sizeAction(i18n("Large Thumbnails"), LayerPanelOptionsDialog::LargeThumbnail, false);
+    menu->addSeparator();
+
+    const bool toDocument = cfg.readEntry("ImageStudioLayerThumbnailClipToDocument", true);
+    QActionGroup *clip = new QActionGroup(menu);
+    QAction *layerBounds = menu->addAction(i18n("Clip Thumbnails to Layer Bounds"));
+    QAction *documentBounds = menu->addAction(i18n("Clip Thumbnails to Document Bounds"));
+    Q_FOREACH (QAction *a, QList<QAction *>({layerBounds, documentBounds})) {
+        a->setCheckable(true);
+        a->setActionGroup(clip);
+    }
+    layerBounds->setChecked(!toDocument);
+    documentBounds->setChecked(toDocument);
+    connect(layerBounds, &QAction::triggered, this, [this]() { setThumbnailClipToDocument(false); });
+    connect(documentBounds, &QAction::triggered, this, [this]() { setThumbnailClipToDocument(true); });
+    menu->addSeparator();
+
+    addColorLabelActions(menu->addMenu(i18n("Color")));
+}
+
+void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
+{
+    KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    KisLayerSP layer = dynamic_cast<KisLayer*>(activeNode.data());
+
+    auto addCommand = [this, menu](const QString &text, std::function<void ()> f, bool enabled = true) {
+        QAction *a = menu->addAction(text);
+        a->setEnabled(enabled);
+        connect(a, &QAction::triggered, this, f);
+        return a;
+    };
+    auto mergeVisibleAction = [&]() {
+        QAction *a = addCommand(i18n("Merge Visible"), [this]() { mergeVisible(); }, bool(m_image));
+        a->setShortcut(QKeySequence(Qt::SHIFT | Qt::CTRL | Qt::Key_E));
+        a->setShortcutContext(Qt::WidgetShortcut);
+    };
+
+    if (isBackgroundLayer(activeNode)) {
+        // the classic editor's short menu for the Background layer
+        addCommand(i18n("Layer from Background..."), [this]() { layerFromBackground(); });
+        menu->addSeparator();
+        addProxyAction(menu, i18n("New Layer..."), "add_new_paint_layer");
+        addProxyAction(menu, i18n("New Group..."), "add_new_group_layer");
+        addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
+        addCommand(i18n("Delete Layer"), [this]() { slotRmClicked(); });
+        menu->addSeparator();
+        addPlannedAction(menu, i18n("Quick Export as PNG"));
+        addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
+        menu->addSeparator();
+        addCommand(i18n("Collapse All Groups"), [this]() { collapseAllGroups(); });
+        menu->addSeparator();
+        addPlannedAction(menu, i18n("New Artboard..."));
+        addPlannedAction(menu, i18n("Artboard from Layers..."));
+        menu->addSeparator();
+        mergeVisibleAction();
+        addProxyAction(menu, i18n("Flatten Image"), "flatten_image");
+        menu->addSeparator();
+        addPlannedAction(menu, i18n("Convert to Embedded Object"));
+        addPlannedAction(menu, i18n("Mask All Objects"));
+        return;
+    }
+
+    addBlendingOptionsAction(menu);
+    {
+        QAction *a = addProxyAction(menu, i18n("Edit Adjustment..."), "layer_properties");
+        a->setEnabled(a->isEnabled() && activeNode &&
+                      (activeNode->inherits("KisAdjustmentLayer") || activeNode->inherits("KisGeneratorLayer")));
+    }
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Copy CSS"));
+    addPlannedAction(menu, i18n("Copy SVG"));
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
+    addCommand(i18n("Delete Layer"), [this]() { slotRmClicked(); }, bool(activeNode));
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Quick Export as PNG"));
+    addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Artboard from Layers..."));
+    addPlannedAction(menu, i18n("Frame from Layers..."));
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Convert to Embedded Object"));
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Rasterize Layer"), "convert_to_paint_layer")
+        ->setEnabled(layer && !activeNode->inherits("KisPaintLayer") && !activeNode->inherits("KisGroupLayer"));
+    addPlannedAction(menu, i18n("Rasterize Layer Style"));
+    menu->addSeparator();
+    {
+        // the layer's mask, switched off and on like the classic editor
+        KisNodeSP mask = KisNodeModel::inlineMaskOf(activeNode);
+        const bool maskOn = mask && mask->visible();
+        QAction *a = addCommand(maskOn || !mask ? i18n("Disable Layer Mask") : i18n("Enable Layer Mask"),
+                                [this, mask]() {
+            if (mask && m_image) {
+                KisLayerPropertiesIcons::setNodePropertyAutoUndo(mask, KisLayerPropertiesIcons::visible, !mask->visible(), m_image);
+            }
+        }, bool(mask));
+        Q_UNUSED(a);
+    }
+    addPlannedAction(menu, i18n("Enable Vector Mask"));
+    // Krita's "inherit alpha" clips a layer to the one below it
+    addProxyAction(menu, i18n("Create Clipping Mask"), "toggle_layer_inherit_alpha");
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Link Layers"));
+    addPlannedAction(menu, i18n("Select Linked Layers"));
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Copy Layer Style"), "copy_layer_style");
+    {
+        QAction *a = addProxyAction(menu, i18n("Paste Layer Style"), "paste_layer_style");
+        a->setEnabled(a->isEnabled() && KisClipboard::instance()->hasLayerStyles());
+    }
+    addCommand(i18n("Clear Layer Style"), [this]() { clearLayerStyle(); },
+               layer && layer->layerStyle() && !KisLayerEffectsList::entries(layer->layerStyle()).isEmpty());
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Merge Down"), "merge_layer");
+    mergeVisibleAction();
+    addProxyAction(menu, i18n("Flatten Image"), "flatten_image");
+    menu->addSeparator();
+    addColorLabelActions(menu);
+
+    // everything else Krita offers on a layer stays one level down
+    menu->addSeparator();
+    QMenu *more = menu->addMenu(i18n("More"));
+    updateLayerOpMenu(index, *more);
+}
+
+bool LayerBox::eventFilter(QObject *watched, QEvent *event)
+{
+    // ImageStudio: layers dropped on the bottom bar's New Layer, Delete and
+    // Group buttons (the dragged layers are the selected ones)
+    QToolButton *button = qobject_cast<QToolButton *>(watched);
+    const bool target = button && (button == m_bnGroup || button == m_wdgLayerBox->bnAdd ||
+                                   button == m_wdgLayerBox->bnDelete);
+    if (target && (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove)) {
+        QDropEvent *e = static_cast<QDropEvent *>(event);
+        if (e->mimeData() && e->mimeData()->hasFormat(QLatin1String(NODE_MIME)) && button->isEnabled()) {
+            // a copy, so the layers panel does not also move the layers
+            e->setDropAction(Qt::CopyAction);
+            e->accept();
+            button->setDown(true);
+            return true;
+        }
+    } else if (target && event->type() == QEvent::DragLeave) {
+        button->setDown(false);
+        return true;
+    } else if (target && event->type() == QEvent::Drop) {
+        QDropEvent *e = static_cast<QDropEvent *>(event);
+        button->setDown(false);
+        if (!e->mimeData() || !e->mimeData()->hasFormat(QLatin1String(NODE_MIME)) || !m_canvas) return false;
+        e->setDropAction(Qt::CopyAction);
+        e->accept();
+        KisActionManager *actions = m_canvas->viewManager()->actionManager();
+        // run after the drag has finished
+        QTimer::singleShot(0, this, [this, button, actions]() {
+            if (button == m_wdgLayerBox->bnDelete) {
+                // dragging to the trash never asks
+                if (m_canvas) m_nodeManager->removeNode();
+            } else if (KisAction *a = actions->actionByName(button == m_bnGroup ? "create_quick_group" : "duplicatelayer")) {
+                a->trigger();
+            }
+        });
+        return true;
+    }
+    return QDockWidget::eventFilter(watched, event);
+}
+
+void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelIndex &index)
+{
+    if (!panelMenu) {
+        fillLayerRowMenu(menu, index);
+        return;
+    }
+
+    KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    KisLayerSP layer = dynamic_cast<KisLayer*>(activeNode.data());
+
+    addProxyAction(menu, i18n("New Layer..."), "add_new_paint_layer");
+    addProxyAction(menu, i18n("New Group..."), "add_new_group_layer");
+    addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
+    {
+        QAction *a = menu->addAction(i18n("Delete Layer"));
+        a->setEnabled(bool(activeNode));
+        connect(a, &QAction::triggered, this, &LayerBox::slotRmClicked);
+    }
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Quick Export as PNG"));
+    addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Merge Down"), "merge_layer");
+    addPlannedAction(menu, i18n("Merge Visible"));
+    addProxyAction(menu, i18n("Flatten Image"), "flatten_image");
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Lock Layers..."), "toggle_layer_lock");
+    addProxyAction(menu, i18n("Rename Layer..."), "RenameCurrentLayer");
+    addProxyAction(menu, activeNode && !activeNode->visible() ? i18n("Show Layers") : i18n("Hide Layers"),
+                   "toggle_layer_visibility");
+    menu->addSeparator();
+    addBlendingOptionsAction(menu);
+    if (panelMenu) {
+        addPlannedAction(menu, i18n("Harmonize"));
+    }
+    menu->addSeparator();
+    addProxyAction(menu, i18n("New Group from Layers..."), "create_quick_group");
+    addPlannedAction(menu, i18n("Frame from Layers..."));
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("New Artboard..."));
+    addPlannedAction(menu, i18n("Artboard from Layers..."));
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Convert to Embedded Object"));
+    addPlannedAction(menu, i18n("Mask All Objects"));
+    menu->addSeparator();
+    // Krita's "inherit alpha" clips a layer to the one below it
+    addProxyAction(menu, i18n("Create Clipping Mask"), "toggle_layer_inherit_alpha");
+    menu->addSeparator();
+
+    if (panelMenu) {
+        addPlannedAction(menu, i18n("Copy CSS"));
+        addPlannedAction(menu, i18n("Copy SVG"));
+        menu->addSeparator();
+        QMenu *filterOptions = menu->addMenu(i18n("Filter Options"));
+        addPlannedAction(filterOptions, i18n("Not available yet"));
+        QMenu *animation = menu->addMenu(i18n("Animation Options"));
+        for (const QString &t : {i18n("Automatic"), i18n("Always Show"), i18n("Never Show")}) {
+            addPlannedAction(animation, t);
+        }
+        QAction *options = menu->addAction(i18n("Panel Options..."));
+        connect(options, &QAction::triggered, this, &LayerBox::showPanelOptions);
+        if (m_morePanelOptions) {
+            menu->addMenu(m_morePanelOptions);
+        }
+        menu->addSeparator();
+        QDockWidget *dock = nullptr;
+        for (QWidget *w = parentWidget(); w && !dock; w = w->parentWidget()) {
+            dock = qobject_cast<QDockWidget *>(w);
+        }
+        QAction *close = menu->addAction(i18n("Close"));
+        QAction *closeGroup = menu->addAction(i18n("Close Tab Group"));
+        close->setEnabled(dock);
+        closeGroup->setEnabled(dock);
+        connect(close, &QAction::triggered, this, [dock]() { if (dock) dock->close(); });
+        connect(closeGroup, &QAction::triggered, this, [dock]() {
+            if (!dock) return;
+            if (QMainWindow *mw = qobject_cast<QMainWindow *>(dock->parentWidget())) {
+                Q_FOREACH (QDockWidget *other, mw->tabifiedDockWidgets(dock)) {
+                    other->close();
+                }
+            }
+            dock->close();
+        });
+    } else {
+        addProxyAction(menu, i18n("Copy Layer Style"), "copy_layer_style");
+        if (KisClipboard::instance()->hasLayerStyles()) {
+            addProxyAction(menu, i18n("Paste Layer Style"), "paste_layer_style");
+        }
+        addPlannedAction(menu, i18n("Clear Layer Style"));
+        menu->addSeparator();
+
+        // Color labels in the classic order; the numbers are Krita's label slots
+        QMenu *colorMenu = menu->addMenu(i18n("Color"));
+        const QVector<QColor> labelColors = KisNodeViewColorScheme::instance()->allColorLabels();
+        const QList<QPair<QString, int>> colors = {
+            {i18n("No Color"), 0}, {i18n("Red"), 6}, {i18n("Orange"), 4}, {i18n("Yellow"), 3},
+            {i18n("Green"), 2}, {i18n("Blue"), 1}, {i18n("Violet"), 7}, {i18n("Gray"), 8},
+        };
+        const int current = activeNode ? activeNode->colorLabelIndex() : -1;
+        for (const auto &c : colors) {
+            QAction *a = colorMenu->addAction(c.first);
+            a->setCheckable(true);
+            a->setChecked(c.second == current);
+            if (c.second > 0 && c.second < labelColors.size()) {
+                QPixmap swatch(12, 12);
+                swatch.fill(labelColors[c.second]);
+                a->setIcon(QIcon(swatch));
+                a->setIconVisibleInMenu(true);
+            }
+            const int label = c.second;
+            connect(a, &QAction::triggered, this, [this, label]() { slotColorLabelChanged(label); });
+        }
+
+        // everything else Krita offers on a layer stays one level down
+        menu->addSeparator();
+        QMenu *more = menu->addMenu(i18n("More"));
+        updateLayerOpMenu(index, *more);
+    }
+}
+
+void LayerBox::showPanelOptions()
+{
+    LayerPanelOptionsDialog dlg(this);
+    dlg.setThumbnailSize(KisConfig(true).layerThumbnailSize(false));
+    if (dlg.exec() == QDialog::Accepted) {
+        // the thumbnail slider in "More Panel Options" applies and stores it
+        thumbnailSizeSlider->setValue(dlg.thumbnailSize());
+        slotUpdateThumbnailIconSize();
     }
 }
 
 void LayerBox::slotRmClicked()
 {
     if (!m_canvas) return;
+    const bool alt = QApplication::keyboardModifiers() & Qt::AltModifier;
+    // ImageStudio: a group with layers in it asks whether its layers go too
+    // (Group Only keeps them, moved up out of the group)
+    const KisNodeList selected = m_nodeManager->selectedNodes();
+    if (!alt && selected.size() == 1 && selected.first()->inherits("KisGroupLayer")) {
+        KisNodeSP group = selected.first();
+        bool hasLayers = false;
+        for (KisNodeSP child = group->firstChild(); child && !hasLayers; child = child->nextSibling()) {
+            hasLayers = child->inherits("KisLayer");
+        }
+        if (hasLayers) {
+            switch (KisDeleteGroupQuestion::ask(this, group->name())) {
+            case KisDeleteGroupQuestion::GroupAndContents:
+                m_nodeManager->removeNode();
+                break;
+            case KisDeleteGroupQuestion::GroupOnly:
+                if (m_nodeManager->activeNode() != group) m_nodeManager->slotNonUiActivatedNode(group);
+                m_nodeManager->quickUngroup();
+                break;
+            case KisDeleteGroupQuestion::Cancel:
+                break;
+            }
+            return;
+        }
+    }
+    // ImageStudio: the trash button and Delete Layer ask first, as in the
+    // classic editor; Alt-click deletes straight away
+    if (!alt && !confirmDeleteLayers()) {
+        return;
+    }
     m_nodeManager->removeNode();
+}
+
+bool LayerBox::confirmDeleteLayers()
+{
+    KConfigGroup cfg = KSharedConfig::openConfig()->group("ImageStudio");
+    if (cfg.readEntry("DontAskDeleteLayer", false)) return true;
+    const KisNodeList nodes = m_nodeManager->selectedNodes();
+    if (nodes.isEmpty()) return true;
+    const QString text = nodes.size() == 1
+        ? (nodes.first()->inherits("KisGroupLayer")
+           ? i18n("Delete the group \"%1\"?", nodes.first()->name())
+           : i18n("Delete the layer \"%1\"?", nodes.first()->name()))
+        : i18n("Delete the selected layers?");
+    QMessageBox box(QMessageBox::NoIcon, i18nc("@title:window", "ImageStudio"), text,
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.setDefaultButton(QMessageBox::Yes);
+    QCheckBox *dontAsk = new QCheckBox(i18n("Don't show again"), &box);
+    box.setCheckBox(dontAsk);
+    const bool yes = box.exec() == QMessageBox::Yes;
+    if (yes && dontAsk->isChecked()) {
+        cfg.writeEntry("DontAskDeleteLayer", true);
+    }
+    return yes;
 }
 
 void LayerBox::slotRaiseClicked()
@@ -1170,8 +2009,284 @@ void LayerBox::updateAvailableLabels()
 
 void LayerBox::updateLayerFiltering()
 {
-    m_filteringModel->setAcceptedLabels(layerFilterWidget->getActiveColors());
-    m_filteringModel->setTextFilter(layerFilterWidget->getTextFilter());
+    if (!layerFilterWidget || !m_filteringModel) return;
+    const bool filtering = !m_filterSwitch || m_filterSwitch->isChecked();
+    m_filteringModel->setAcceptedLabels(filtering ? layerFilterWidget->getActiveColors() : QSet<int>());
+
+    QString text = layerFilterWidget->getTextFilter();
+    int kinds = 0;
+    if (filtering && m_filterTypeCombo) {
+        if (m_filterTypeCombo->currentIndex() == 1 && m_nameFilterEdit && !m_nameFilterEdit->text().isEmpty()) {
+            text = m_nameFilterEdit->text();
+        } else if (m_filterTypeCombo->currentIndex() == 0) {
+            for (int i = 0; i < m_kindButtons.size(); ++i) {
+                if (m_kindButtons[i]->isChecked()) {
+                    kinds |= m_kindButtons[i]->property("nodeKind").toInt();
+                }
+            }
+        }
+    }
+    m_filteringModel->setTextFilter(filtering ? text : QString());
+    m_filteringModel->setAcceptedKinds(kinds);
+}
+
+void LayerBox::slotKindFilterChanged()
+{
+    const bool byName = m_filterTypeCombo->currentIndex() == 1;
+    m_kindButtonsBox->setVisible(!byName);
+    m_nameFilterEdit->setVisible(byName);
+    // picking a kind turns filtering on, as in the classic editor
+    if (sender() != m_filterSwitch && sender() != m_filterTypeCombo) {
+        m_filterSwitch->setChecked(true);
+    }
+    updateLayerFiltering();
+}
+
+QToolButton *LayerBox::makeBarButton(const QString &icon, const QString &toolTip)
+{
+    QToolButton *b = new QToolButton(this);
+    b->setAutoRaise(true);
+    b->setIconSize(QSize(BAR_ICON, BAR_ICON));
+    b->setFixedSize(BAR_BUTTON_W, BAR_BUTTON_H);
+    b->setToolTip(toolTip);
+    b->setProperty("imagestudioIcon", icon);
+    b->setIcon(KisIconUtils::loadIcon(icon));
+    return b;
+}
+
+void LayerBox::setupPhotoshopLayout()
+{
+    Ui_WdgLayerBox *ui = m_wdgLayerBox;
+    QWidget *main = ui->listLayers->parentWidget();
+    // drop the designer layout first; its widgets are placed again below
+    delete main->layout();
+
+    // ---- Kind filter row -------------------------------------------------
+    m_filterTypeCombo = new QComboBox(this);
+    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Kind"));
+    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Name"));
+    m_filterTypeCombo->setToolTip(i18n("Filter layers by kind or by name"));
+    m_filterTypeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+
+    m_kindButtonsBox = new QWidget(this);
+    QHBoxLayout *kindLayout = new QHBoxLayout(m_kindButtonsBox);
+    kindLayout->setContentsMargins(0, 0, 0, 0);
+    kindLayout->setSpacing(0);
+    const QList<std::tuple<QString, QString, int>> kinds = {
+        {"layer_filter_pixel", i18n("Filter for pixel layers"), KisNodeFilterProxyModel::PixelKind},
+        {"layer_filter_adjustment", i18n("Filter for adjustment and fill layers"), KisNodeFilterProxyModel::AdjustmentKind},
+        {"layer_filter_type", i18n("Filter for type layers"), KisNodeFilterProxyModel::TypeKind},
+        {"layer_filter_shape", i18n("Filter for shape layers"), KisNodeFilterProxyModel::ShapeKind},
+        {"layer_filter_embedded", i18n("Filter for embedded objects"), KisNodeFilterProxyModel::EmbeddedKind},
+    };
+    for (const auto &k : kinds) {
+        QToolButton *b = makeBarButton(std::get<0>(k), std::get<1>(k));
+        b->setCheckable(true);
+        b->setProperty("nodeKind", std::get<2>(k));
+        connect(b, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
+        kindLayout->addWidget(b);
+        m_kindButtons << b;
+    }
+
+    m_nameFilterEdit = new QLineEdit(this);
+    m_nameFilterEdit->setPlaceholderText(i18n("Layer name"));
+    m_nameFilterEdit->setClearButtonEnabled(true);
+    m_nameFilterEdit->hide();
+    connect(m_nameFilterEdit, SIGNAL(textChanged(QString)), SLOT(slotKindFilterChanged()));
+
+    m_filterSwitch = makeBarButton("layer_filter_switch", i18n("Turn layer filtering on or off"));
+    m_filterSwitch->setCheckable(true);
+    m_filterSwitch->setChecked(true);
+    connect(m_filterSwitch, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
+    connect(m_filterTypeCombo, SIGNAL(currentIndexChanged(int)), SLOT(slotKindFilterChanged()));
+
+    QHBoxLayout *filterRow = new QHBoxLayout();
+    filterRow->setContentsMargins(6, 4, 6, 4);
+    filterRow->setSpacing(0);
+    filterRow->addWidget(m_filterTypeCombo);
+    filterRow->addWidget(m_kindButtonsBox);
+    filterRow->addWidget(m_nameFilterEdit, 4);
+    filterRow->addStretch(1);
+    // Krita's color label filter and the panel options stay at the end
+    ui->bnLayerFilters->setFixedSize(BAR_BUTTON_W, BAR_BUTTON_H);
+    ui->bnLayerFilters->setAutoRaise(true);
+    ui->bnLayerFilters->setIconSize(QSize(BAR_ICON, BAR_ICON));
+    ui->bnLayerFilters->setToolTip(i18n("Filter by color label"));
+    filterRow->addWidget(ui->bnLayerFilters);
+    filterRow->addWidget(m_filterSwitch);
+    ui->configureLayerDockerToolbar->setFixedSize(BAR_BUTTON_W, BAR_BUTTON_H);
+    ui->configureLayerDockerToolbar->setAutoRaise(true);
+    ui->configureLayerDockerToolbar->setIconSize(QSize(BAR_ICON, BAR_ICON));
+    ui->configureLayerDockerToolbar->setToolTip(i18n("Layers panel options"));
+    filterRow->addWidget(ui->configureLayerDockerToolbar);
+
+    // ---- blending mode and Opacity ---------------------------------------
+    QHBoxLayout *blendRow = new QHBoxLayout();
+    blendRow->setContentsMargins(6, 4, 6, 4);
+    blendRow->setSpacing(4);
+    // compact fields like the classic editor; they don't grow with the panel
+    ui->cmbComposite->setMaximumWidth(130);
+    blendRow->addWidget(ui->cmbComposite, 3);
+    ui->opacityLabel->setText(i18n("Opacity:"));
+    blendRow->addWidget(ui->opacityLabel);
+    blendRow->addWidget(ui->doubleOpacity);
+    blendRow->addStretch(1);
+
+    // ---- Lock row and Fill -------------------------------------------------
+    QHBoxLayout *lockRow = new QHBoxLayout();
+    lockRow->setContentsMargins(6, 4, 6, 4);
+    lockRow->setSpacing(0);
+    lockRow->addWidget(new QLabel(i18n("Lock:"), this));
+    lockRow->addSpacing(4);
+    auto makeLockButton = [this](const QString &icon, const QString &toolTip) {
+        QToolButton *b = new LockToggleButton(this);
+        b->setAutoRaise(true);
+        b->setIconSize(QSize(LOCK_ICON, LOCK_ICON));
+        b->setFixedSize(LOCK_BUTTON, LOCK_BUTTON);
+        b->setToolTip(toolTip);
+        b->setProperty("imagestudioIcon", icon);
+        b->setIcon(KisIconUtils::loadIcon(icon));
+        return b;
+    };
+    m_lockTransparent = makeLockButton("layer_lock_transparent", i18n("Lock transparent pixels"));
+    m_lockPixels = makeLockButton("layer_lock_pixels", i18n("Lock image pixels (not available yet)"));
+    m_lockPosition = makeLockButton("layer_lock_position", i18n("Lock position (not available yet)"));
+    m_lockAll = makeLockButton("layer_lock_all", i18n("Lock all"));
+    lockRow->setSpacing(LOCK_STEP - LOCK_BUTTON);
+    Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_lockTransparent, m_lockPixels, m_lockPosition, m_lockAll})) {
+        b->setCheckable(true);
+        connect(b, SIGNAL(clicked()), SLOT(slotLockButtonClicked()));
+        lockRow->addWidget(b);
+    }
+    // image pixel and position locks need engine support; they stay greyed
+    // out until it is built (see updateLockRow)
+    lockRow->addSpacing(12);
+    QLabel *fillLabel = new QLabel(i18n("Fill:"), this);
+    lockRow->addWidget(fillLabel);
+    lockRow->addSpacing(4);
+    m_fillOpacity = new KisPopupSliderField(this);
+    m_fillOpacity->setRange(0, 100, 0);
+    m_fillOpacity->setSuffix(i18nc("percent sign after a number", "%"));
+    m_fillOpacity->setValue(100);
+    m_fillOpacity->setScrubLabel(fillLabel);
+    m_fillOpacity->setToolTip(i18n("Fill opacity (not available yet)"));
+    m_fillOpacity->setEnabled(false);
+    fillLabel->setEnabled(false);
+    lockRow->addWidget(m_fillOpacity);
+    lockRow->addStretch(1);
+
+    // ---- bottom bar ------------------------------------------------------
+    m_bnLink = makeBarButton("layer_link", i18n("Link layers (not available yet)"));
+    m_bnLink->setEnabled(false);
+    m_bnStyle = makeBarButton("layer_fx", i18n("Add a layer style"));
+    m_styleMenu = new QMenu(this);
+    m_bnStyle->setMenu(m_styleMenu);
+    m_bnStyle->setPopupMode(QToolButton::InstantPopup);
+    m_bnMask = makeBarButton("layer_mask", i18n("Add a mask"));
+    m_bnAdjustment = makeBarButton("layer_adjustment", i18n("Create new fill or adjustment layer"));
+    m_adjustmentMenu = new QMenu(this);
+    m_bnAdjustment->setMenu(m_adjustmentMenu);
+    m_bnAdjustment->setPopupMode(QToolButton::InstantPopup);
+    m_bnGroup = makeBarButton("layer_group", i18n("Create a new group"));
+    ui->bnAdd->setToolTip(i18n("Create a new layer (Alt-click to set its name and options)"));
+    ui->bnDelete->setToolTip(i18n("Delete layer"));
+
+    QHBoxLayout *bottomBar = new QHBoxLayout();
+    bottomBar->setContentsMargins(6, 5, 8, 5);
+    bottomBar->setSpacing(0);
+    bottomBar->addStretch(1);
+    // ImageStudio: 20px icons on 32x30 buttons, the same as the Channels
+    // panel; fx and the adjustment button carry a small dropdown mark in
+    // their icons
+    Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_bnLink, m_bnStyle, m_bnMask, m_bnAdjustment, m_bnGroup,
+                                                    ui->bnAdd, ui->bnDelete})) {
+        b->setMinimumSize(BOTTOM_BUTTON_W, BOTTOM_BUTTON_H);
+        b->setMaximumSize(BOTTOM_BUTTON_W, BOTTOM_BUTTON_H);
+        b->setIconSize(QSize(BOTTOM_ICON, BOTTOM_ICON));
+        b->setAutoRaise(true);
+        b->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0px; }"));
+        bottomBar->addWidget(b);
+    }
+    // dragging layers onto New Layer duplicates them, onto the trash deletes
+    // them and onto the folder groups them, as in the classic editor
+    Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_bnGroup, ui->bnAdd, ui->bnDelete})) {
+        b->setAcceptDrops(true);
+        b->installEventFilter(this);
+    }
+    // Krita's duplicate, raise, lower and properties buttons are not part of
+    // this layout; their commands stay in the menus, the right-click menu
+    // and on their shortcuts (Ctrl+J, Ctrl+[ and Ctrl+], double-click).
+    Q_FOREACH (QToolButton *b, QList<QToolButton *>({ui->bnDuplicate, ui->bnRaise, ui->bnLower, ui->bnProperties})) {
+        b->hide();
+    }
+
+    // ---- assemble ----------------------------------------------------------
+    // taller fields, like the classic editor's header rows
+    Q_FOREACH (QWidget *w, QList<QWidget *>({m_filterTypeCombo, ui->cmbComposite})) {
+        w->setMinimumHeight(FIELD_HEIGHT);
+        w->setMaximumHeight(FIELD_HEIGHT);
+    }
+    ui->doubleOpacity->setFieldHeight(FIELD_HEIGHT);
+    m_fillOpacity->setFieldHeight(FIELD_HEIGHT);
+    {
+        QFont f = main->font();
+        f.setPixelSize(PANEL_FONT_PX);
+        main->setFont(f);
+    }
+    QVBoxLayout *v = new QVBoxLayout(main);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(0);
+    // thin dark rules between the header rows and above the bottom bar,
+    // like the classic desktop editor
+    auto rule = [this]() {
+        QFrame *f = new QFrame(this);
+        f->setFixedHeight(1);
+        f->setAutoFillBackground(true);
+        QPalette pal = f->palette();
+        pal.setColor(QPalette::Window, palette().color(QPalette::Window).darker(135));
+        f->setPalette(pal);
+        return f;
+    };
+    v->addLayout(filterRow);
+    v->addWidget(rule());
+    v->addLayout(blendRow);
+    v->addWidget(rule());
+    v->addLayout(lockRow);
+    v->addWidget(rule());
+    v->addWidget(ui->listLayers, 1);
+    v->addWidget(rule());
+    v->addLayout(bottomBar);
+}
+
+void LayerBox::updateLockRow()
+{
+    if (!m_lockAll) return;
+    KisNodeSP node = m_activeNode;
+    const bool isPaintLayer = node && node->inherits("KisPaintLayer");
+    const bool locked = node && node->userLocked();
+    const bool alphaLocked = isPaintLayer && KisLayerPropertiesIcons::nodeProperty(node, KisLayerPropertiesIcons::alphaLocked, false).toBool();
+
+    KisSignalsBlocker b(m_lockTransparent, m_lockAll);
+    m_lockTransparent->setEnabled(isPaintLayer && !locked);
+    m_lockTransparent->setChecked(alphaLocked || locked);
+    m_lockAll->setEnabled(bool(node));
+    m_lockAll->setChecked(locked);
+    m_lockPixels->setEnabled(false);
+    m_lockPosition->setEnabled(false);
+}
+
+void LayerBox::slotLockButtonClicked()
+{
+    QToolButton *b = qobject_cast<QToolButton *>(sender());
+    KisNodeSP node = m_activeNode;
+    if (!b || !node || !m_image) return;
+
+    if (b == m_lockAll) {
+        KisLayerPropertiesIcons::setNodePropertyAutoUndo(node, KisLayerPropertiesIcons::locked, b->isChecked(), m_image);
+    } else if (b == m_lockTransparent && node->inherits("KisPaintLayer")) {
+        KisLayerPropertiesIcons::setNodePropertyAutoUndo(node, KisLayerPropertiesIcons::alphaLocked, b->isChecked(), m_image);
+    }
+    updateLockRow();
 }
 
 void LayerBox::slotImageTimeChanged(int time)
@@ -1302,13 +2417,25 @@ void LayerBox::slotForgetAboutSavedNodeBeforeEditSelectionMode()
 }
 
 void LayerBox::slotUpdateIcons() {
-    m_wdgLayerBox->bnAdd->setIcon(KisIconUtils::loadIcon("addlayer"));
+    m_wdgLayerBox->bnAdd->setIcon(KisIconUtils::loadIcon("layer_new"));
     m_wdgLayerBox->bnRaise->setIcon(KisIconUtils::loadIcon("arrowup"));
-    m_wdgLayerBox->bnDelete->setIcon(KisIconUtils::loadIcon("deletelayer"));
+    m_wdgLayerBox->bnDelete->setIcon(KisIconUtils::loadIcon("layer_delete"));
     m_wdgLayerBox->bnLower->setIcon(KisIconUtils::loadIcon("arrowdown"));
     m_wdgLayerBox->bnProperties->setIcon(KisIconUtils::loadIcon("properties"));
     m_wdgLayerBox->bnDuplicate->setIcon(KisIconUtils::loadIcon("duplicatelayer"));
     m_wdgLayerBox->configureLayerDockerToolbar->setIcon(KisIconUtils::loadIcon("view-choose"));
+    // ImageStudio rows: icons follow the theme too
+    Q_FOREACH (QToolButton *b, findChildren<QToolButton *>()) {
+        const QString icon = b->property("imagestudioIcon").toString();
+        if (!icon.isEmpty()) {
+            b->setIcon(KisIconUtils::loadIcon(icon));
+        }
+    }
+    if (m_filterTypeCombo) {
+        for (int i = 0; i < m_filterTypeCombo->count(); ++i) {
+            m_filterTypeCombo->setItemIcon(i, KisIconUtils::loadIcon("layer_filter_search"));
+        }
+    }
 
     // call child function about needing to update icons
     m_wdgLayerBox->listLayers->slotUpdateIcons();
@@ -1332,16 +2459,32 @@ void LayerBox::toggleActiveLayerSolo() {
 
 void LayerBox::slotUpdateThumbnailIconSize()
 {
-    KisConfig cfg(false);
-    cfg.setLayerThumbnailSize(thumbnailSizeSlider->value());
+    {
+        KisConfig cfg(false);
+        cfg.setLayerThumbnailSize(thumbnailSizeSlider->value());
+    }
+    KisNodeViewColorScheme::reloadThumbnailSettings();
 
-    m_nodeModel->setPreferredThumnalSize(thumbnailSizeSlider->value() * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_nodeModel->setPreferredThumnalSize(KisNodeViewColorScheme::instance()->thumbnailWidth() * m_wdgLayerBox->listLayers->devicePixelRatioF());
     m_wdgLayerBox->listLayers->slotConfigurationChanged();
+}
+
+void LayerBox::slotUpdateThumbnailAspectRatio()
+{
+    if (!m_image || m_image->height() <= 0) return;
+
+    const qreal aspectRatio = qreal(m_image->width()) / m_image->height();
+    if (qFuzzyCompare(aspectRatio, KisNodeViewColorScheme::thumbnailAspectRatio())) return;
+
+    KisNodeViewColorScheme::setThumbnailAspectRatio(aspectRatio);
+    m_nodeModel->setPreferredThumnalSize(KisNodeViewColorScheme::instance()->thumbnailWidth() * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_wdgLayerBox->listLayers->slotConfigurationChanged();
+    m_wdgLayerBox->listLayers->viewport()->update();
 }
 
 void LayerBox::slotSyncThumbnailIconSize()
 {
-    m_nodeModel->setPreferredThumnalSize(thumbnailSizeSlider->value() * m_wdgLayerBox->listLayers->devicePixelRatioF());
+    m_nodeModel->setPreferredThumnalSize(KisNodeViewColorScheme::instance()->thumbnailWidth() * m_wdgLayerBox->listLayers->devicePixelRatioF());
 }
 
 void LayerBox::slotUpdateTreeIndentation()
@@ -1408,3 +2551,4 @@ void LayerBox::slotUpdateUseLayerSelectionCheckbox()
 }
 
 #include "moc_LayerBox.cpp"
+

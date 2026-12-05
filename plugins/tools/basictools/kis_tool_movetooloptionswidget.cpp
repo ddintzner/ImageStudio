@@ -16,6 +16,7 @@ MoveToolOptionsWidget::MoveToolOptionsWidget(QWidget *parent, int resolution, QS
   , m_showCoordinates(false)
 {
     setupUi(this);
+    setObjectName(QStringLiteral("ImageStudioMoveToolOptions"));
     m_configGroup = KSharedConfig::openConfig()->group(toolId);
 
 
@@ -47,6 +48,12 @@ MoveToolOptionsWidget::MoveToolOptionsWidget(QWidget *parent, int resolution, QS
     connect(chkShowCoordinates, SIGNAL(toggled(bool)), SIGNAL(showCoordinatesChanged(bool)));
 
     chkShowCoordinates->setChecked(m_showCoordinates);
+
+    // ImageStudio: the box with eight handles around the active layer's
+    // pixels (or the moved selection). On by default here; the classic
+    // editor ships it off, but this is how most people work with it.
+    m_showTransformControls = m_configGroup.readEntry("moveToolShowTransformControls", true);
+    chkShowTransformControls->setChecked(m_showTransformControls);
 
     translateXBox->setSuffix(i18n(" px"));
     translateYBox->setSuffix(i18n(" px"));
@@ -103,26 +110,58 @@ void MoveToolOptionsWidget::on_cmbUnit_currentIndexChanged(int newUnit)
 
 void MoveToolOptionsWidget::on_radioSelectedLayer_toggled(bool checked)
 {
-    Q_UNUSED(checked);
+    if (!checked) return;   // the radio being switched off
     setMoveToolMode(KisToolMove::MoveSelectedLayer);
 }
 
 void MoveToolOptionsWidget::on_radioFirstLayer_toggled(bool checked)
 {
-    Q_UNUSED(checked);
+    if (!checked) return;   // the radio being switched off
     setMoveToolMode(KisToolMove::MoveFirstLayer);
 }
 
 void MoveToolOptionsWidget::on_radioGroup_toggled(bool checked)
 {
-    Q_UNUSED(checked);
+    if (!checked) return;   // the radio being switched off
     setMoveToolMode(KisToolMove::MoveGroup);
 }
 
 void MoveToolOptionsWidget::setMoveToolMode(KisToolMove::MoveToolMode newMode)
 {
+    if (m_moveToolMode == newMode) return;
     m_moveToolMode = newMode;
     m_configGroup.writeEntry("moveToolMode", static_cast<int>(newMode));
+    Q_EMIT moveModeChanged(int(newMode));
+}
+
+void MoveToolOptionsWidget::setMoveMode(int mode)
+{
+    // the radio buttons' toggled handlers store the mode and notify
+    if (mode == KisToolMove::MoveFirstLayer) {
+        radioFirstLayer->setChecked(true);
+    } else if (mode == KisToolMove::MoveGroup) {
+        radioGroup->setChecked(true);
+    } else {
+        radioSelectedLayer->setChecked(true);
+    }
+}
+
+void MoveToolOptionsWidget::on_chkShowTransformControls_toggled(bool checked)
+{
+    if (m_showTransformControls == checked) return;
+    m_showTransformControls = checked;
+    m_configGroup.writeEntry("moveToolShowTransformControls", checked);
+    Q_EMIT showTransformControlsChanged(checked);
+}
+
+bool MoveToolOptionsWidget::showTransformControls() const
+{
+    return m_showTransformControls;
+}
+
+void MoveToolOptionsWidget::setShowTransformControls(bool value)
+{
+    chkShowTransformControls->setChecked(value);
 }
 
 void MoveToolOptionsWidget::on_chkShowCoordinates_toggled(bool checked)

@@ -19,6 +19,14 @@
 #include "kis_tool_proxy.h"
 #include "kis_popup_palette.h"
 #include "kis_input_manager.h"
+#include <QTimer>
+#include <KoToolManager.h>
+#include <KoPointerEvent.h>
+#include "KisViewManager.h"
+#include "kis_paintop_box.h"
+#include "tool/kis_tool.h"
+#include "kis_coordinates_converter.h"
+#include "kis_canvas2.h"
 
 struct SinglePressEventEater : public QObject
 {
@@ -49,9 +57,47 @@ KisPopupWidgetAction::~KisPopupWidgetAction()
 {
 }
 
+bool KisPopupWidgetAction::showBrushPickerInstead(QEvent *event)
+{
+    KisCanvas2 *canvas = inputManager()->canvas();
+    if (!canvas || !canvas->viewManager() || !canvas->viewManager()->paintOpBox()) return false;
+
+    KisTool *tool = dynamic_cast<KisTool *>(KoToolManager::instance()->toolById(canvas, KoToolManager::instance()->activeToolId()));
+    if (!tool || !(tool->flags() & KisTool::FLAG_USES_CUSTOM_PRESET)) return false;
+
+    std::optional<QPointF> globalPos = KoPointerEvent::fetchGlobalPositionFromPointerEvent(event);
+    const QPoint pos = globalPos ? globalPos->toPoint() : QCursor::pos();
+    KisPaintopBox *box = canvas->viewManager()->paintOpBox();
+    // as with the popup menus: open it after the input filtering is done
+    QTimer::singleShot(0, box, [box, pos]() { box->showPresetPickerAt(pos); });
+    return true;
+}
+
+QMenu *KisPopupWidgetAction::ctrlPickerMenu(QEvent *event)
+{
+    // ImageStudio: Ctrl turns a selection tool into the Move tool, as in the
+    // classic editor, so Ctrl+right-click opens the Move tool's list of the
+    // layers under the pointer
+    QInputEvent *input = dynamic_cast<QInputEvent *>(event);
+    if (!input || !(input->modifiers() & Qt::ControlModifier)) return nullptr;
+    KisCanvas2 *canvas = inputManager()->canvas();
+    if (!canvas) return nullptr;
+    KoToolManager *manager = KoToolManager::instance();
+    if (!manager->activeToolId().startsWith(QLatin1String("KisToolSelect"))) return nullptr;
+    KisTool *move = dynamic_cast<KisTool *>(manager->toolById(canvas, QStringLiteral("KritaTransform/KisToolMove")));
+    if (!move) return nullptr;
+    QPointF widgetPos = eventPosF(event);
+    if (widgetPos.isNull()) widgetPos = canvas->canvasWidget()->mapFromGlobal(QCursor::pos());
+    const QPointF imagePos = canvas->coordinatesConverter()->widgetToImage(widgetPos);
+    QMetaObject::invokeMethod(move, "setLayerPickPosition", Q_ARG(QPointF, imagePos));
+    return move->popupActionsMenu();
+}
+
 void KisPopupWidgetAction::end(QEvent *event)
 {
-    if (QMenu *popupMenu = inputManager()->toolProxy()->popupActionsMenu()) { // Handle popup menus...
+    QMenu *popupMenu = ctrlPickerMenu(event);
+    if (!popupMenu) popupMenu = inputManager()->toolProxy()->popupActionsMenu();
+    if (popupMenu) { // Handle popup menus...
         QEvent::Type requestingEventType = event ? event->type() : QEvent::None;
         std::optional<QPointF> basePopupPos = KoPointerEvent::fetchGlobalPositionFromPointerEvent(event);
 
@@ -78,6 +124,8 @@ void KisPopupWidgetAction::end(QEvent *event)
                 popupMenu->clear();
             }
         });
+    } else if (showBrushPickerInstead(event)) {
+        // ImageStudio: with a painting tool, right-click opens the brush picker
     } else if (KisPopupWidgetInterface *popupWidget = inputManager()->toolProxy()->popupWidget()) { // Handle other popup widgets...
         if (!popupWidget->onScreen()) {
             QPoint pos = eventPos(event);

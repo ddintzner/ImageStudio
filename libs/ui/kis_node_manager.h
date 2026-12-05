@@ -186,6 +186,10 @@ public Q_SLOTS:
 
     void moveNodeAt(KisNodeSP node, KisNodeSP parent, int index);
     KisNodeSP createNode(const QString& nodeType, bool quiet = false, KisPaintDeviceSP copyFrom = 0);
+    /// ImageStudio: a new adjustment layer that opens on one filter
+    KisNodeSP createAdjustmentLayer(const QString &filterId);
+    /// ImageStudio: a new fill layer that opens on one generator
+    KisNodeSP createFillLayer(const QString &generatorId);
     void convertNode(const QString &nodeType);
     void createReferenceImage(bool fromLayer);
     void createReferenceImageFromLayer();
@@ -260,6 +264,16 @@ public Q_SLOTS:
     void selectInvisibleNodes();
     void selectUnlockedNodes();
 
+    /// ImageStudio: Photoshop's layer selection keys (Alt+. / Alt+, and
+    /// Shift+Alt+] / Shift+Alt+[)
+    void selectTopLayer();
+    void selectBottomLayer();
+    void addLayerAboveToSelection();
+    void addLayerBelowToSelection();
+    /// ImageStudio: Layer > Arrange > Bring to Front / Send to Back
+    void bringToFront();
+    void sendToBack();
+
 private Q_SLOTS:
 
     friend class KisNodeActivationActionCreatorVisitor;
@@ -270,6 +284,9 @@ private Q_SLOTS:
 
 
 public:
+    /// ImageStudio: the layers in the order the Layers panel shows them,
+    /// top to bottom (groups before their contents, masks left out)
+    KisNodeList layersInPanelOrder() const;
     void removeSingleNode(KisNodeSP node);
     KisLayerSP createPaintLayer();
 

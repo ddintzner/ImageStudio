@@ -15,15 +15,24 @@
 class MoveToolOptionsWidget : public QWidget, public Ui::WdgMoveTool
 {
     Q_OBJECT
+    // ImageStudio: the options bar (libs/ui, which cannot link this plugin)
+    // reads and sets these by name: the move mode (Auto-Select) and
+    // whether the transform controls box is drawn
+    Q_PROPERTY(int moveMode READ moveMode WRITE setMoveMode NOTIFY moveModeChanged)
+    Q_PROPERTY(bool showTransformControls READ showTransformControls WRITE setShowTransformControls NOTIFY showTransformControlsChanged)
 public:
     MoveToolOptionsWidget(QWidget *parent, int resolution, QString toolId);
     int moveStep();
     double moveScale();
     KisToolMove::MoveToolMode mode();
     bool showCoordinates() const;
+    bool showTransformControls() const;
+    int moveMode() const { return int(m_moveToolMode); }
 
 public Q_SLOTS:
     void setShowCoordinates(bool value);
+    void setShowTransformControls(bool value);
+    void setMoveMode(int mode);
 
     void slotSetTranslate(QPoint newPos);
 
@@ -42,12 +51,16 @@ private Q_SLOTS:
 
     void on_chkShowCoordinates_toggled(bool checked);
 
+    void on_chkShowTransformControls_toggled(bool checked);
+
     void on_translateXBox_valueChanged(int arg1);
 
     void on_translateYBox_valueChanged(int arg1);
 
 Q_SIGNALS:
     void showCoordinatesChanged(bool value);
+    void showTransformControlsChanged(bool value);
+    void moveModeChanged(int mode);
 
     void sigSetTranslateX(int value);
     void sigSetTranslateY(int value);
@@ -63,6 +76,7 @@ private:
     qreal m_moveScale;
     KisToolMove::MoveToolMode m_moveToolMode;
     bool m_showCoordinates;
+    bool m_showTransformControls {true};
 
     int m_TranslateX;
     int m_TranslateY;

@@ -7,6 +7,7 @@
 #ifndef __MOVE_SELECTION_STROKE_STRATEGY_H
 #define __MOVE_SELECTION_STROKE_STRATEGY_H
 
+#include <QPainterPath>
 #include "kis_stroke_strategy_undo_command_based.h"
 #include "kis_types.h"
 #include "kis_selection.h"
@@ -42,6 +43,10 @@ public:
                                 KisUpdatesFacade *updatesFacade,
                                 KisStrokeUndoFacade *undoFacade);
 
+    /// ImageStudio: leave the original pixels in place and move a copy
+    /// (Alt-drag with the Move tool). Call before the stroke starts.
+    void setKeepOriginal(bool value) { m_keepOriginal = value; }
+
     void initStrokeCallback() override;
     void finishStrokeCallback() override;
     void cancelStrokeCallback() override;
@@ -50,6 +55,8 @@ public:
 Q_SIGNALS:
     void sigHandlesRectCalculated(const QRect &handlesRect);
     void sigStrokeStartedEmpty();
+    /// outline of the pixels the selection picked up, in image pixels
+    void sigFoundPixelsOutline(const QPainterPath &outline);
 
 private:
     MoveSelectionStrokeStrategy(const MoveSelectionStrokeStrategy &rhs);
@@ -63,6 +70,7 @@ private:
     QPoint m_finalOffset;
     QPoint m_initialDeviceOffset;
     QPoint m_initialSelectionOffset;
+    bool m_keepOriginal {false};
 };
 
 #endif /* __MOVE_SELECTION_STROKE_STRATEGY_H */
