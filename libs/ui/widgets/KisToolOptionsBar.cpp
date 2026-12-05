@@ -39,7 +39,7 @@ QStringList KisToolOptionsBar::barIds()
             QStringLiteral("ruler"), QStringLiteral("gradient"), QStringLiteral("fill"),
             QStringLiteral("fillextra"), QStringLiteral("pen"), QStringLiteral("freeformpen"),
             QStringLiteral("anchor"), QStringLiteral("pathselect"), QStringLiteral("rectangle"),
-            QStringLiteral("ellipse"), QStringLiteral("polygon"), QStringLiteral("line"),
+            QStringLiteral("ellipse"), QStringLiteral("polygon"), QStringLiteral("line"), QStringLiteral("custom"),
             QStringLiteral("hand"), QStringLiteral("zoom"), QStringLiteral("rotateview"),
             QStringLiteral("magnetic"), QStringLiteral("extra")};
 }
@@ -79,7 +79,7 @@ KisToolOptionsBar::KisToolOptionsBar(const QString &barId, QWidget *parent)
         buildPen(id == "freeformpen");
     } else if (id == "pathselect") {
         buildPathSelect();
-    } else if (id == "rectangle" || id == "ellipse" || id == "polygon" || id == "line") {
+    } else if (id == "rectangle" || id == "ellipse" || id == "polygon" || id == "line" || id == "custom") {
         buildShape();
     } else if (id == "hand") {
         buildHand();
@@ -321,6 +321,45 @@ void KisToolOptionsBar::addModeSlot()
     m_layout->addWidget(m_modeSlot);
 }
 
+void KisToolOptionsBar::beginGroup(const QString &key)
+{
+    m_group = new QWidget(this);
+    QHBoxLayout *l = new QHBoxLayout(m_group);
+    l->setContentsMargins(0, 0, 0, 0);
+    l->setSpacing(m_layout->spacing());
+    m_outerLayout = m_layout;
+    m_layout = l;
+    m_groupKey = key;
+}
+
+void KisToolOptionsBar::endGroup()
+{
+    if (!m_group) return;
+    m_layout = m_outerLayout;
+    m_outerLayout = nullptr;
+    m_layout->addWidget(m_group);
+    m_controls.insert(m_groupKey, m_group);
+    m_group = nullptr;
+}
+
+void KisToolOptionsBar::shapeStyleControls()
+{
+    beginGroup("shapeGroup");
+    label(i18n("Fill:"));
+    swatch("fill", i18n("Set shape fill type"), 46);
+    label(i18n("Stroke:"));
+    swatch("stroke", i18n("Set shape stroke type"), 46);
+    field("strokeWidth", QString(), i18n(" px"), 0, 288, 1, true, 48);
+    if (QWidget *w = m_controls.value("strokeWidth")) w->setToolTip(i18n("Set shape stroke width"));
+    swatch("strokeType", i18n("Set shape stroke type"), 64);
+    separator();
+    field("shapeW", i18n("W:"), i18n(" px"), 0, 300000, 0, false, 60);
+    toggle("linkWH", "optionsbar_link", i18n("Link shape width and height"));
+    field("shapeH", i18n("H:"), i18n(" px"), 0, 300000, 0, false, 60);
+    separator();
+    endGroup();
+}
+
 void KisToolOptionsBar::commitCancel()
 {
     iconPush(QStringLiteral("cancel"), QStringLiteral("dialog-cancel"), i18n("Cancel current operation (Esc)"));
@@ -519,10 +558,10 @@ void KisToolOptionsBar::pathButtons(bool shapeMenus)
 {
     {
         QMenu *menu = menuButton("pathOperations", "optionsbar_path_operations", i18n("Path operations"));
-        menuItem(menu, "newLayer", i18n("New Layer"), false, false, !shapeMenus);
-        menu->addSeparator();
-        menuChoice(menu, "pathOperation", {i18n("Combine Shapes"), i18n("Subtract Front Shape"),
+        // index = KisShapeLayerUtils::PathOperation + 1
+        menuChoice(menu, "pathOperation", {i18n("New Layer"), i18n("Combine Shapes"), i18n("Subtract Front Shape"),
                                            i18n("Intersect Shape Areas"), i18n("Exclude Overlapping Shapes")}, 0);
+        if (shapeMenus) setItemEnabled("pathOperation", 0, false);
         menu->addSeparator();
         menuItem(menu, "mergeComponents", i18n("Merge Shape Components"));
     }
@@ -551,14 +590,16 @@ void KisToolOptionsBar::pathButtons(bool shapeMenus)
 
 void KisToolOptionsBar::buildPen(bool freeform)
 {
-    combo("toolMode", QString(), {i18n("Shape"), i18n("Path")}, 1, 80, {0});
+    combo("toolMode", QString(), {i18n("Shape"), i18n("Path")}, 1, 80);
     separator();
+    beginGroup("pathGroup");
     label(i18n("Make:"));
     push("makeSelection", i18n("Selection..."), i18n("Make a selection from the path"));
     push("makeMask", i18n("Mask"), i18n("Make a vector mask from the path"));
     push("makeShape", i18n("Shape"), i18n("Make a shape layer from the path"));
-    setOptionEnabled("makeShape", false);
     separator();
+    endGroup();
+    shapeStyleControls();
     pathButtons(false);
     {
         QMenu *menu = menuButton("pathSettings", "optionsbar_settings", i18n("Set additional path and shape options"));
@@ -595,12 +636,21 @@ void KisToolOptionsBar::buildPathSelect()
 
 void KisToolOptionsBar::buildShape()
 {
-    // shape layers do not exist yet: the shape tools draw a path or pixels
-    combo("toolMode", QString(), {i18n("Shape"), i18n("Path"), i18n("Pixels")}, 2, 80, {0});
+    combo("toolMode", QString(), {i18n("Shape"), i18n("Path"), i18n("Pixels")}, 0, 80);
     separator();
+    shapeStyleControls();
+    beginGroup("pathGroup");
+    label(i18n("Make:"));
+    push("makeSelection", i18n("Selection..."), i18n("Make a selection from the path"));
+    push("makeMask", i18n("Mask"), i18n("Make a vector mask from the path"));
+    push("makeShape", i18n("Shape"), i18n("Make a shape layer from the path"));
+    separator();
+    endGroup();
+    beginGroup("pixelsGroup");
     addModeSlot();
     check("antiAlias", i18n("Anti-alias"), true);
     separator();
+    endGroup();
     pathButtons(false);
     {
         QMenu *menu = menuButton("geometry", "optionsbar_settings", i18n("Set additional shape and path options"));
@@ -612,7 +662,9 @@ void KisToolOptionsBar::buildShape()
             menuItem(menu, "starShape", i18n("Star"), true, false);
         } else {
             const bool rect = m_barId == "rectangle";
-            menuChoice(menu, "constraint", {i18n("Unconstrained"), rect ? i18n("Square") : i18n("Circle"),
+            const bool custom = m_barId == "custom";
+            menuChoice(menu, "constraint", {i18n("Unconstrained"),
+                                            custom ? i18n("Defined Proportions") : rect ? i18n("Square") : i18n("Circle"),
                                             i18n("Fixed Size"), i18n("Proportional")}, 0);
             menu->addSeparator();
             menuItem(menu, "fromCenter", i18n("From Center"), true, false);
@@ -627,6 +679,10 @@ void KisToolOptionsBar::buildShape()
     } else if (m_barId == "line") {
         separator();
         field("weight", i18n("Weight:"), i18n(" px"), 1, 1000, 1, false, 44);
+    } else if (m_barId == "custom") {
+        separator();
+        label(i18n("Shape:"));
+        swatch("customShape", i18n("Click to open the Custom Shape picker"), 52);
     }
     separator();
     check("alignEdges", i18n("Align Edges"), true, i18n("Snap shape edges to the pixel grid"));

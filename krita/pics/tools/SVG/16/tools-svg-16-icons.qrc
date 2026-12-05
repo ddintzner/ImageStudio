@@ -214,6 +214,11 @@
         <file>dark_optionsbar_sel_subtract.svg</file>
         <file>dark_optionsbar_sel_intersect.svg</file>
         <file>dark_optionsbar_swap.svg</file>
+        <file>dark_optionsbar_link.svg</file>
+        <file>dark_shape_path_op_combine.svg</file>
+        <file>dark_shape_path_op_subtract.svg</file>
+        <file>dark_shape_path_op_intersect.svg</file>
+        <file>dark_shape_path_op_exclude.svg</file>
         <file>dark_tool_refine_edge_brush.svg</file>
         <file>light_tool_refine_edge_brush.svg</file>
         <file>dark_tool_object_selection.svg</file>
@@ -293,6 +298,11 @@
         <file>light_optionsbar_sel_subtract.svg</file>
         <file>light_optionsbar_sel_intersect.svg</file>
         <file>light_optionsbar_swap.svg</file>
+        <file>light_optionsbar_link.svg</file>
+        <file>light_shape_path_op_combine.svg</file>
+        <file>light_shape_path_op_subtract.svg</file>
+        <file>light_shape_path_op_intersect.svg</file>
+        <file>light_shape_path_op_exclude.svg</file>
         <file>light_optionsbar_brush_settings.svg</file>
         <file>light_optionsbar_pressure_opacity.svg</file>
         <file>light_optionsbar_pressure_size.svg</file>

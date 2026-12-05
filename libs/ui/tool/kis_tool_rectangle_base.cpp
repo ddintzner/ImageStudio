@@ -112,7 +112,7 @@ QList<QPair<QString, QString>> KisToolRectangleBase::measureTagRows()
 
 void KisToolRectangleBase::updateMeasureTag()
 {
-    if (m_type != SELECT || !canvas()) return;
+    if ((m_type != SELECT && !usesDrawModes()) || !canvas()) return;
     const QRectF oldRect = m_measureTagViewRect;
     m_measureTagViewRect = m_hasPointerPos
         ? measureTagRect(pixelToView(m_lastPointerPos), measureTagRows())
@@ -130,7 +130,7 @@ void KisToolRectangleBase::paint(QPainter& gc, const KoViewConverter &converter)
 {
     if(mode() == KisTool::PAINT_MODE) {
         paintRectangle(gc, createRect(m_dragStart, m_dragEnd));
-        if (m_type == SELECT && m_hasPointerPos) {
+        if ((m_type == SELECT || usesDrawModes()) && m_hasPointerPos) {
             // ImageStudio: W/H readout beside the pointer, as in the classic editor
             m_measureTagViewRect = paintMeasureTag(&gc, pixelToView(m_lastPointerPos), measureTagRows());
         }
@@ -161,7 +161,7 @@ void KisToolRectangleBase::keyPressEvent(QKeyEvent *event) {
         m_currentModifiers |= Qt::ShiftModifier;
     } else if (key == Qt::Key_Alt) {
         m_currentModifiers |= Qt::AltModifier;
-    } else if (key == Qt::Key_Space && m_type == SELECT && mode() == KisTool::PAINT_MODE) {
+    } else if (key == Qt::Key_Space && (m_type == SELECT || usesDrawModes()) && mode() == KisTool::PAINT_MODE) {
         m_spaceHeld = true;
         event->accept();
         return;
@@ -193,7 +193,10 @@ void KisToolRectangleBase::keyReleaseEvent(QKeyEvent *event) {
 void KisToolRectangleBase::beginPrimaryAction(KoPointerEvent *event)
 {
     NodePaintAbility paintability = nodePaintAbility();
-    if ((m_type == PAINT && (!nodeEditable() || paintability == UNPAINTABLE || paintability  == KisToolPaint::CLONE || paintability == KisToolPaint::MYPAINTBRUSH_UNPAINTABLE)) || (m_type == SELECT && !selectionEditable())) {
+    // ImageStudio: Shape and Path mode make a new layer or a path, so they
+    // don't need a paintable layer
+    const bool needsNode = m_type == SELECT || needsPaintableNode();
+    if (needsNode && (m_type == PAINT && (!nodeEditable() || paintability == UNPAINTABLE || paintability  == KisToolPaint::CLONE || paintability == KisToolPaint::MYPAINTBRUSH_UNPAINTABLE)) || (m_type == SELECT && !selectionEditable())) {
 
         if (paintability == KisToolPaint::CLONE){
             KisCanvas2 * kiscanvas = static_cast<KisCanvas2*>(canvas());
@@ -215,6 +218,14 @@ void KisToolRectangleBase::beginPrimaryAction(KoPointerEvent *event)
 
     m_currentModifiers = Qt::NoModifier;
     m_spaceHeld = false;
+
+    if (m_type == PAINT && usesDrawModes()) {
+        // ImageStudio: with a shape layer selected Shift / Alt at the press
+        // pick the path operation; otherwise they constrain / draw from the
+        // center right away, like the marquee
+        const Qt::KeyboardModifiers used = decidePathOperation(event->modifiers());
+        m_currentModifiers = event->modifiers() & (Qt::ShiftModifier | Qt::AltModifier) & ~used;
+    }
 
     if (m_type == SELECT) {
         // ImageStudio: with no selection yet, Shift or Alt held at the press
@@ -243,7 +254,7 @@ void KisToolRectangleBase::beginPrimaryAction(KoPointerEvent *event)
 
     m_dragCenter = QPointF((m_dragStart.x() + m_dragEnd.x()) / 2,
                            (m_dragStart.y() + m_dragEnd.y()) / 2);
-    if (m_type == SELECT) {
+    if (m_type == SELECT || usesDrawModes()) {
         updateMeasureTag();
     } else {
         showSize();
@@ -289,7 +300,7 @@ void KisToolRectangleBase::continuePrimaryAction(KoPointerEvent *event)
 
     bool rotateMode = expandFromCenter && translateMode;
 
-    if (m_type == SELECT) {
+    if (m_type == SELECT || usesDrawModes()) {
         // ImageStudio: marquee keys as in the classic editor. Shift: square
         // or circle, Alt: from the center, Space: slide the marquee. No
         // rotation.
@@ -355,7 +366,8 @@ void KisToolRectangleBase::continuePrimaryAction(KoPointerEvent *event)
       m_dragEnd = m_dragStart + diag;
     }
 
-    if (m_type == SELECT) {
+    if (m_type == SELECT || usesDrawModes()) {
+        // ImageStudio: the W/H readout beside the pointer, for shapes too
         m_lastPointerPos = pos;
         m_hasPointerPos = true;
     } else if(!translateMode) {
@@ -480,6 +492,11 @@ void KisToolRectangleBase::paintRectangle(QPainter &gc, const QRectF &imageRect)
         // ImageStudio: selection marquees draw as marching ants while dragging,
         // without the start/center markers
         paintSelectionAnts(&gc, path);
+        return;
+    }
+    if (usesDrawModes()) {
+        // ImageStudio: just the shape's outline, like the classic editor
+        paintToolOutline(&gc, path);
         return;
     }
 

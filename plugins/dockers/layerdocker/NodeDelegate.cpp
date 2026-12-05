@@ -6,6 +6,7 @@
   SPDX-License-Identifier: LGPL-2.0-or-later
 */
 #include "KisTypeLayerUtils.h"
+#include "KisShapeLayerUtils.h"
 #include "kis_config.h"
 #include "NodeDelegate.h"
 
@@ -580,6 +581,32 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
         p->setOpacity(oldOpacity);
         if (isActiveRow && !maskIsActive) {
             KritaUtils::renderExactRect(p, kisGrowRect(iconRect, 2), QColor(Qt::white));
+        }
+    } else if (index.data(KisNodeModel::ShapeLayerFillRole).isValid()) {
+        // ImageStudio: a shape layer shows its fill colour with a small
+        // shape badge in the corner, as in the classic editor
+        const QRect box = kisGrowRect(thumbRect, -(scm.thumbnailMargin() + scm.border()));
+        const QColor fill = index.data(KisNodeModel::ShapeLayerFillRole).value<QColor>();
+        const qreal oldOpacity = p->opacity();
+        if (!enabled) p->setOpacity(0.35);
+        if (fill.isValid() && fill.alpha() > 0) {
+            p->fillRect(box, fill);
+        } else {
+            // no fill: white with a red slash, like the No Color swatch
+            p->fillRect(box, Qt::white);
+            p->save();
+            p->setRenderHint(QPainter::Antialiasing);
+            p->setPen(QPen(QColor(0xe0, 0x30, 0x30), 1.5));
+            p->drawLine(box.bottomLeft(), box.topRight());
+            p->restore();
+        }
+        const int badgeSize = qBound(9, box.height() / 2, 13);
+        const QPixmap badge = KisShapeLayerUtils::badge(badgeSize, p->device() ? p->device()->devicePixelRatioF() : 1.0);
+        p->drawPixmap(QPoint(box.right() + 1 - badgeSize + 1, box.bottom() + 1 - badgeSize + 1), badge);
+        p->setOpacity(oldOpacity);
+        KritaUtils::renderExactRect(p, box, scm.gridColor(option, d->view));
+        if (isActiveRow && !maskIsActive) {
+            KritaUtils::renderExactRect(p, kisGrowRect(box, 1), QColor(Qt::white));
         }
     } else if (index.data(KisNodeModel::TypeLayerRole).toBool()) {
         // ImageStudio: a type layer shows a "T" in a framed box, as in the

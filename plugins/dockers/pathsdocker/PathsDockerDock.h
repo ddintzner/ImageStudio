@@ -58,6 +58,9 @@ private:
     void renamePath(int row);
     void fillPanelMenu();
     QToolButton *makeBarButton(const QString &icon, const QString &toolTip);
+    /// The active layer when it is a shape layer (its outline is listed as a row)
+    KisNodeSP shapePathNode() const;
+    QString shapePathName() const;
 
     QPointer<KisCanvas2> m_canvas;
     PathRowsView *m_view {nullptr};
@@ -72,6 +75,7 @@ private:
     QToolButton *m_bnDelete {nullptr};
     int m_selectedRow {-1};
     bool m_actionsCreated {false};
+    QList<QMetaObject::Connection> m_canvasConnections;
 };
 
 #endif

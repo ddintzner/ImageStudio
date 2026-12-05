@@ -30,6 +30,7 @@ class QToolButton;
 class QVBoxLayout;
 class KisConfigWidget;
 class IsTypeProperties;
+class IsShapeProperties;
 
 class IsPropertiesDock : public QDockWidget, public KisMainwindowObserver
 {
@@ -102,6 +103,8 @@ private:
     // Type layer (ImageStudio)
     IsTypeProperties *m_type = nullptr;
     bool m_typeLayer = false;
+    IsShapeProperties *m_shape = nullptr;
+    bool m_shapeLayer = false;
     QRect m_bounds;
 
     // Document

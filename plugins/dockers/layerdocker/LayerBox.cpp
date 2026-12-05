@@ -119,6 +119,8 @@
 #include <kconfiggroup.h>
 #include <ksharedconfig.h>
 #include <QMessageBox>
+#include <QColorDialog>
+#include <KisShapeLayerUtils.h>
 #include "kis_selection_manager.h"
 #include <KisSelectionTags.h>
 #include "kis_paint_layer.h"
@@ -279,6 +281,19 @@ LayerBox::LayerBox()
             // ImageStudio: double-clicking a type layer's "T" edits its text
             // with all of it highlighted, as in the classic editor
             KisTypeLayerUtils::editAllText(m_canvas->viewManager(), node);
+            return;
+        }
+        if (KisShapeLayerUtils::isShapeLayer(node) && m_canvas) {
+            // ImageStudio: double-clicking a shape layer's thumbnail picks
+            // its fill colour, as in the classic editor
+            KisShapeLayerUtils::Style style = KisShapeLayerUtils::styleOf(node);
+            const QColor c = QColorDialog::getColor(style.fillNone ? QColor(Qt::black) : style.fill, this,
+                                                    i18n("Color Picker (Solid Color)"));
+            if (c.isValid()) {
+                style.fillNone = false;
+                style.fill = c;
+                KisShapeLayerUtils::applyToSelection(m_canvas->viewManager(), style, KisShapeLayerUtils::FieldFill);
+            }
             return;
         }
         const bool adjustment = node && (node->inherits("KisAdjustmentLayer") || node->inherits("KisGeneratorLayer"));

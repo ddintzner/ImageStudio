@@ -36,6 +36,7 @@ class KisToolLine : public KisToolShape
     Q_OBJECT
 
 public:
+    bool usesDrawModes() const override { return true; }
     KisToolLine(KoCanvasBase * canvas);
     ~KisToolLine() override;
 
