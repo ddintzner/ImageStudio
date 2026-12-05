@@ -442,6 +442,7 @@ set(kritaui_LIB_SRCS
     processing/KisEncloseAndFillProcessingVisitor.cpp
     canvas/kis_mirror_axis.cpp
     canvas/KisPaintSymmetryDecoration.cpp
+    canvas/KisLayerMaskOverlayDecoration.cpp
 
     imagesize/imagesize.cc
     imagesize/dlg_canvassize.cc

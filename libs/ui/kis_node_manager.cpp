@@ -7,6 +7,7 @@
 #include "kis_node_manager.h"
 
 #include "KisLayerMaskActions.h"
+#include "canvas/KisLayerMaskOverlayDecoration.h"
 #include <KisLayerMaskLink.h>
 
 #include <QMenu>
@@ -386,6 +387,16 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
         KisLayerMaskActions::toggleLinked(m_d->view, KisLayerMaskActions::targetLayer(m_d->view));
     });
 
+    // ImageStudio: \ shows the layer mask over the image
+    action = actionManager->createAction("is_toggle_mask_overlay");
+    connect(action, &QAction::triggered, this, [this]() {
+        if (!m_d->imageView || !m_d->imageView->canvasBase()) return;
+        KisCanvasDecorationSP deco = m_d->imageView->canvasBase()->decoration(KisLayerMaskOverlayDecoration::Id);
+        if (KisLayerMaskOverlayDecoration *overlay = dynamic_cast<KisLayerMaskOverlayDecoration *>(deco.data())) {
+            overlay->toggle();
+        }
+    });
+
     action = actionManager->createAction("select_visible_layers");
     connect(action, SIGNAL(triggered()), this, SLOT(selectVisibleNodes()));
 
@@ -510,6 +521,14 @@ void KisNodeManager::updateGUI()
     // enable/disable all relevant actions
     m_d->layerManager.updateGUI();
     m_d->maskManager.updateGUI();
+
+    // ImageStudio: the \ mask overlay belongs to the layer it was shown for
+    if (m_d->imageView && m_d->imageView->canvasBase()) {
+        KisCanvasDecorationSP deco = m_d->imageView->canvasBase()->decoration(KisLayerMaskOverlayDecoration::Id);
+        if (KisLayerMaskOverlayDecoration *overlay = dynamic_cast<KisLayerMaskOverlayDecoration *>(deco.data())) {
+            overlay->activeNodeChanged();
+        }
+    }
 
     // ImageStudio: Disable/Enable and Unlink/Link follow the layer's mask
     KisNodeSP layer = KisLayerMaskActions::targetLayer(m_d->view);

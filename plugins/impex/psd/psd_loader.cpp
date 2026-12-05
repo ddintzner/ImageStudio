@@ -5,6 +5,8 @@
  */
 #include "psd_loader.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QApplication>
 
 #include <QStack>
@@ -687,6 +689,14 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
                             mask->selection()->updateProjection();
                         }
                         m_image->addNode(mask, newLayer);
+                        // ImageStudio: a disabled mask stays off, and an
+                        // unlinked one (mask flag bit 0) stays unlinked
+                        if (layerRecord->layerMask.disabled) {
+                            mask->setVisible(false);
+                        }
+                        if (layerRecord->layerMask.positionedRelativeToLayer) {
+                            newLayer->setNodeProperty(QString::fromLatin1(KisLayerMaskLink::propertyName), true);
+                        }
                     }
                 }
             }

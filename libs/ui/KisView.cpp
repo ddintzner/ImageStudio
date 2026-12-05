@@ -6,6 +6,7 @@
  */
 
 #include "canvas/KisPaintSymmetryDecoration.h"
+#include "canvas/KisLayerMaskOverlayDecoration.h"
 #include "KisView.h"
 
 #include "KisView_p.h"
@@ -243,6 +244,9 @@ KisView::KisView(KisDocument *document, KisViewManager *viewManager, QWidget *pa
 
     // Photoshop-style paint symmetry guide and Transform Symmetry box
     d->canvas.addDecoration(new KisPaintSymmetryDecoration(this));
+
+    // the layer mask overlay of the \ key
+    d->canvas.addDecoration(new KisLayerMaskOverlayDecoration(this));
 
     d->showFloatingMessage = cfg.showCanvasMessages();
     slotScreenOrResolutionChanged();

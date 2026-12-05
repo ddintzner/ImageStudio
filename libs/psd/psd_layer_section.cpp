@@ -549,12 +549,22 @@ KisNodeSP findOnlyTransparencyMask(KisNodeSP node, FlattenedNode::Type type)
     }
 
     KisLayer *layer = qobject_cast<KisLayer *>(node.data());
-    QList<KisEffectMaskSP> masks = layer->effectMasks();
+    if (!layer) return 0;
+
+    // ImageStudio: a disabled (hidden) layer mask is still saved, with its
+    // disabled flag, as in the classic editor; other hidden masks are skipped
+    QList<KisNodeSP> masks;
+    for (KisNodeSP child = layer->firstChild(); child; child = child->nextSibling()) {
+        if (dynamic_cast<KisEffectMask *>(child.data()) &&
+            (child->visible() || child->inherits("KisTransparencyMask"))) {
+            masks << child;
+        }
+    }
 
     if (masks.size() != 1)
         return 0;
 
-    KisEffectMaskSP onlyMask = masks.first();
+    KisNodeSP onlyMask = masks.first();
     return onlyMask->inherits("KisTransparencyMask") ? onlyMask : 0;
 }
 
