@@ -119,15 +119,56 @@ KisPaintSymmetry KisPaintSymmetry::preset(Kind kind, const QSizeF &canvas, int s
     return s;
 }
 
-KisPaintSymmetry KisPaintSymmetry::fromPath(const QPainterPath &path, const QSizeF &canvas)
+namespace {
+
+/// The path's components (subpaths, split at each move), in drawing order
+QVector<QPainterPath> subpaths(const QPainterPath &path)
+{
+    QVector<QPainterPath> out;
+    for (int i = 0; i < path.elementCount(); ++i) {
+        const QPainterPath::Element e = path.elementAt(i);
+        if (e.type == QPainterPath::MoveToElement || out.isEmpty()) {
+            out << QPainterPath();
+            out.last().moveTo(e.x, e.y);
+            if (e.type == QPainterPath::MoveToElement) continue;
+        }
+        if (e.type == QPainterPath::LineToElement) {
+            out.last().lineTo(e.x, e.y);
+        } else if (e.type == QPainterPath::CurveToElement && i + 2 < path.elementCount()) {
+            const QPainterPath::Element c2 = path.elementAt(i + 1);
+            const QPainterPath::Element end = path.elementAt(i + 2);
+            out.last().cubicTo(e.x, e.y, c2.x, c2.y, end.x, end.y);
+            i += 2;
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+KisPaintSymmetry KisPaintSymmetry::fromPath(const QPainterPath &path, const QSizeF &canvas,
+                                            const QVector<int> &components)
 {
     KisPaintSymmetry s;
     s.m_kind = CustomPath;
     s.m_canvas = canvas;
     s.m_customPath = path;
-    s.m_center = path.boundingRect().center();
+    const int count = subpaths(path).size();
+    for (int c : components) {
+        if (c >= 0 && c < count && !s.m_components.contains(c)) s.m_components << c;
+    }
+    s.m_center = s.guide().boundingRect().center();
     s.rebuildCurve();
     return s;
+}
+
+void KisPaintSymmetry::lockToComponentNear(const QPointF &strokeStart)
+{
+    m_lockedComponent = -1;
+    if (m_kind != CustomPath || m_curve.size() < 2) return;
+    QPointF q, t;
+    int which = -1;
+    if (nearestOnCurve(strokeStart, &q, &t, &which)) m_lockedComponent = which;
 }
 
 qreal KisPaintSymmetry::baseRadius() const
@@ -178,7 +219,7 @@ QPointF KisPaintSymmetry::pivot() const
 QPolygonF KisPaintSymmetry::frame() const
 {
     if (m_kind == CustomPath) {
-        return QPolygonF(m_customPath.boundingRect());
+        return QPolygonF(guide().boundingRect());
     }
     const qreal r = (m_kind == Circle) ? CircleRadius : 1.0;
     return placement().map(QPolygonF(QRectF(-r, -r, 2 * r, 2 * r)));
@@ -187,9 +228,16 @@ QPolygonF KisPaintSymmetry::frame() const
 void KisPaintSymmetry::rebuildCurve()
 {
     m_curve.clear();
+    m_lockedComponent = -1;
     if (m_kind == CustomPath) {
-        const QList<QPolygonF> polys = m_customPath.toSubpathPolygons();
-        for (const QPolygonF &p : polys) m_curve << p;
+        // one polygon per component, so a component maps to one entry
+        const QVector<QPainterPath> parts = subpaths(m_customPath);
+        for (int i = 0; i < parts.size(); ++i) {
+            if (!m_components.isEmpty() && !m_components.contains(i)) continue;
+            QPolygonF poly;
+            for (const QPolygonF &p : parts[i].toSubpathPolygons()) poly += p;
+            if (poly.size() >= 2) m_curve << poly;
+        }
     }
 }
 
@@ -203,8 +251,15 @@ QPainterPath KisPaintSymmetry::guide() const
     switch (m_kind) {
     case Off:
         return g;
-    case CustomPath:
-        return m_customPath;
+    case CustomPath: {
+        if (m_components.isEmpty()) return m_customPath;
+        const QVector<QPainterPath> parts = subpaths(m_customPath);
+        QPainterPath used;
+        for (int c : m_components) {
+            if (c >= 0 && c < parts.size()) used.addPath(parts[c]);
+        }
+        return used;
+    }
     case Vertical:
         line(0, -L, 0, L);
         break;
@@ -361,11 +416,13 @@ QVector<QTransform> KisPaintSymmetry::transforms() const
     return result;
 }
 
-bool KisPaintSymmetry::nearestOnCurve(const QPointF &p, QPointF *q, QPointF *tangent) const
+bool KisPaintSymmetry::nearestOnCurve(const QPointF &p, QPointF *q, QPointF *tangent, int *component) const
 {
     qreal best = std::numeric_limits<qreal>::max();
     bool found = false;
-    for (const QPolygonF &poly : m_curve) {
+    for (int ci = 0; ci < m_curve.size(); ++ci) {
+        if (m_lockedComponent >= 0 && ci != m_lockedComponent) continue;
+        const QPolygonF &poly = m_curve[ci];
         const int n = poly.size();
         const bool closed = n > 2 && poly.first() == poly.last();
         for (int i = 0; i + 1 < n; ++i) {
@@ -386,6 +443,7 @@ bool KisPaintSymmetry::nearestOnCurve(const QPointF &p, QPointF *q, QPointF *tan
                 best = dist;
                 *q = c;
                 *tangent = d / std::sqrt(len2);
+                if (component) *component = ci;
                 found = true;
             }
         }
@@ -523,7 +581,12 @@ QString KisPaintSymmetry::toString() const
       << QStringLiteral("cy=") + QString::number(m_center.y(), 'g', 17)
       << QStringLiteral("angle=") + QString::number(m_angle, 'g', 17)
       << QStringLiteral("scale=") + QString::number(m_scale, 'g', 17);
-    if (m_kind == CustomPath) s << QStringLiteral("path=") + pathToString(m_customPath);
+    if (m_kind == CustomPath) {
+        QStringList comps;
+        for (int c : m_components) comps << QString::number(c);
+        if (!comps.isEmpty()) s << QStringLiteral("comps=") + comps.join(QLatin1Char(','));
+        s << QStringLiteral("path=") + pathToString(m_customPath);
+    }
     return s.join(QLatin1Char(';'));
 }
 
@@ -548,6 +611,9 @@ KisPaintSymmetry KisPaintSymmetry::fromString(const QString &text)
         else if (key == QLatin1String("angle")) s.m_angle = value.toDouble();
         else if (key == QLatin1String("scale")) s.m_scale = value.toDouble();
         else if (key == QLatin1String("path")) s.m_customPath = pathFromString(value);
+        else if (key == QLatin1String("comps")) {
+            for (const QString &c : value.split(QLatin1Char(','), Qt::SkipEmptyParts)) s.m_components << c.toInt();
+        }
     }
     s.m_segments = qBound(2, s.m_segments, 12);
     if (s.m_scale <= 0) s.m_scale = 1.0;
@@ -559,5 +625,6 @@ bool KisPaintSymmetry::operator==(const KisPaintSymmetry &rhs) const
 {
     return m_kind == rhs.m_kind && m_segments == rhs.m_segments && m_canvas == rhs.m_canvas
         && m_center == rhs.m_center && qFuzzyCompare(1 + m_angle, 1 + rhs.m_angle)
-        && qFuzzyCompare(m_scale, rhs.m_scale) && m_customPath == rhs.m_customPath;
+        && qFuzzyCompare(m_scale, rhs.m_scale) && m_customPath == rhs.m_customPath
+        && m_components == rhs.m_components;
 }

@@ -55,8 +55,23 @@ public:
     /// (2-12) and Mandala (2-10).
     static KisPaintSymmetry preset(Kind kind, const QSizeF &canvas, int segments = 5);
 
-    /// "Selected Path": mirror across @p path (image pixels)
-    static KisPaintSymmetry fromPath(const QPainterPath &path, const QSizeF &canvas);
+    /// "Selected Path": mirror across @p path (image pixels). With several
+    /// components (separate lines drawn into one path), @p components picks
+    /// the ones that mirror (indices in drawing order); empty takes them all.
+    static KisPaintSymmetry fromPath(const QPainterPath &path, const QSizeF &canvas,
+                                     const QVector<int> &components = {});
+
+    /// The whole stored path of a path symmetry, all components (image pixels)
+    QPainterPath customPath() const { return m_customPath; }
+    QVector<int> components() const { return m_components; }
+
+    /**
+     * A path symmetry with several components mirrors one stroke across one
+     * component only: the one nearest the point where the stroke starts.
+     * Otherwise a stroke that wanders closer to another line would flip to
+     * that line halfway and its copy would land somewhere else.
+     */
+    void lockToComponentNear(const QPointF &strokeStart);
 
     Kind kind() const { return m_kind; }
     bool isOn() const { return m_kind != Off; }
@@ -122,7 +137,7 @@ public:
 private:
     qreal baseRadius() const;
     void rebuildCurve();
-    bool nearestOnCurve(const QPointF &p, QPointF *q, QPointF *tangent) const;
+    bool nearestOnCurve(const QPointF &p, QPointF *q, QPointF *tangent, int *component = nullptr) const;
 
     Kind m_kind {Off};
     QSizeF m_canvas;
@@ -131,6 +146,8 @@ private:
     qreal m_angle {0.0};
     qreal m_scale {1.0};
     QPainterPath m_customPath;       ///< CustomPath only, image pixels
+    QVector<int> m_components;       ///< CustomPath: components that mirror (empty: all)
+    int m_lockedComponent {-1};      ///< index into m_curve for this stroke, -1 for any
 
     QVector<QPolygonF> m_curve;      ///< flattened mirror curve(s), image pixels (cache)
 };

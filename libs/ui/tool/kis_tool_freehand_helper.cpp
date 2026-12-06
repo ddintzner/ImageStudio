@@ -342,6 +342,8 @@ void KisToolFreehandHelper::initPaintImpl(qreal startAngle,
     {
         KisImageSP strongImage = image.toStrongRef();
         m_d->symmetry = strongImage ? KisPaintSymmetryDocument::active(strongImage) : KisPaintSymmetry();
+        // a path drawn as several lines: the whole stroke mirrors across the line nearest its start
+        m_d->symmetry.lockToComponentNear(pi.pos());
         m_d->symmetryLast.fill(QPointF(), m_d->symmetry.copyCount());
         m_d->symmetryHasLast.fill(false, m_d->symmetry.copyCount());
     }
