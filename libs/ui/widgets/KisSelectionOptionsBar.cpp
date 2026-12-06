@@ -89,6 +89,7 @@ KisSelectionOptionsBar::KisSelectionOptionsBar(QWidget *parent)
     m_wandSampleGroup->hide();
 
     m_feather = new KisOptionsBarField(i18n("Feather:"), i18n(" px"), this);
+    m_feather->setToolTip(i18n("Softens edges of the selection"));
     m_feather->setRange(0, 250);
     m_feather->setChevronVisible(false);
     m_feather->onValueChanged = [this](qreal v) { Q_EMIT featherChanged(qRound(v)); };
