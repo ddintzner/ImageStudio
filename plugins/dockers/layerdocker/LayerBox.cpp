@@ -2065,7 +2065,7 @@ void LayerBox::setupPhotoshopLayout()
     m_filterTypeCombo = new QComboBox(this);
     m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Kind"));
     m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Name"));
-    m_filterTypeCombo->setToolTip(i18n("Pick a filter type"));
+    m_filterTypeCombo->setToolTip(i18n("Filter layers by type"));
     m_filterTypeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
     m_kindButtonsBox = new QWidget(this);
@@ -2091,10 +2091,11 @@ void LayerBox::setupPhotoshopLayout()
     m_nameFilterEdit = new QLineEdit(this);
     m_nameFilterEdit->setPlaceholderText(i18n("Layer name"));
     m_nameFilterEdit->setClearButtonEnabled(true);
+    m_nameFilterEdit->setToolTip(i18n("Filter by layer name"));
     m_nameFilterEdit->hide();
     connect(m_nameFilterEdit, SIGNAL(textChanged(QString)), SLOT(slotKindFilterChanged()));
 
-    m_filterSwitch = makeBarButton("layer_filter_switch", i18n("Turn layer filtering on/off"));
+    m_filterSwitch = makeBarButton("layer_filter_switch", i18n("Turn layer filtering on or off"));
     m_filterSwitch->setCheckable(true);
     m_filterSwitch->setChecked(true);
     connect(m_filterSwitch, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
@@ -2128,7 +2129,7 @@ void LayerBox::setupPhotoshopLayout()
     ui->cmbComposite->setMaximumWidth(130);
     blendRow->addWidget(ui->cmbComposite, 3);
     ui->opacityLabel->setText(i18n("Opacity:"));
-    ui->cmbComposite->setToolTip(i18n("Set the blending mode for the layer"));
+    ui->cmbComposite->setToolTip(i18n("Set blending mode for selected layer"));
     ui->doubleOpacity->setToolTip(i18n("Set the master opacity for the layer"));
     blendRow->addWidget(ui->opacityLabel);
     blendRow->addWidget(ui->doubleOpacity);
@@ -2153,7 +2154,7 @@ void LayerBox::setupPhotoshopLayout()
     m_lockTransparent = makeLockButton("layer_lock_transparent", i18n("Lock transparent pixels"));
     m_lockPixels = makeLockButton("layer_lock_pixels", i18n("Lock image pixels"));
     m_lockPosition = makeLockButton("layer_lock_position", i18n("Lock position"));
-    m_lockAll = makeLockButton("layer_lock_all", i18n("Lock all"));
+    m_lockAll = makeLockButton("layer_lock_all", i18n("Lock all attributes"));
     lockRow->setSpacing(LOCK_STEP - LOCK_BUTTON);
     Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_lockTransparent, m_lockPixels, m_lockPosition, m_lockAll})) {
         b->setCheckable(true);
@@ -2171,7 +2172,7 @@ void LayerBox::setupPhotoshopLayout()
     m_fillOpacity->setSuffix(i18nc("percent sign after a number", "%"));
     m_fillOpacity->setValue(100);
     m_fillOpacity->setScrubLabel(fillLabel);
-    m_fillOpacity->setToolTip(i18n("Set the fill opacity for the layer"));
+    m_fillOpacity->setToolTip(i18n("Set the interior opacity for the layer"));
     m_fillOpacity->setEnabled(false);
     fillLabel->setEnabled(false);
     lockRow->addWidget(m_fillOpacity);

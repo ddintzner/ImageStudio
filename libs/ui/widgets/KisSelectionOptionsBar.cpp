@@ -97,6 +97,7 @@ KisSelectionOptionsBar::KisSelectionOptionsBar(QWidget *parent)
     layout->addSpacing(6);
 
     m_antiAlias = new QCheckBox(i18n("Anti-alias"), this);
+    m_antiAlias->setToolTip(i18n("Smoothes edge transition"));
     m_antiAlias->setChecked(true);
     connect(m_antiAlias, &QCheckBox::toggled, this, &KisSelectionOptionsBar::antiAliasChanged);
     layout->addWidget(m_antiAlias);
@@ -288,6 +289,7 @@ KisSelectionOptionsBar::KisSelectionOptionsBar(QWidget *parent)
         l->addSpacing(6);
 
         m_width = new KisOptionsBarField(i18n("Width:"), QString(), m_styleGroup);
+        m_width->setToolTip(i18n("Set the selection width"));
         m_width->setChevronVisible(false);
         m_width->setFieldWidth(52);
         m_width->onValueChanged = [this](qreal v) {
@@ -307,6 +309,7 @@ KisSelectionOptionsBar::KisSelectionOptionsBar(QWidget *parent)
         l->addWidget(m_swap);
 
         m_height = new KisOptionsBarField(i18n("Height:"), QString(), m_styleGroup);
+        m_height->setToolTip(i18n("Set the selection height"));
         m_height->setChevronVisible(false);
         m_height->setFieldWidth(52);
         m_height->onValueChanged = [this](qreal v) {
@@ -319,6 +322,7 @@ KisSelectionOptionsBar::KisSelectionOptionsBar(QWidget *parent)
     separator();
 
     m_selectAndMask = new QPushButton(i18n("Select and Mask..."), this);
+    m_selectAndMask->setToolTip(i18n("Create or refine a selection"));
     m_selectAndMask->setFixedHeight(KisOptionsBar::ControlHeight);
     connect(m_selectAndMask, &QPushButton::clicked, this, &KisSelectionOptionsBar::selectAndMaskRequested);
     layout->addWidget(m_selectAndMask);

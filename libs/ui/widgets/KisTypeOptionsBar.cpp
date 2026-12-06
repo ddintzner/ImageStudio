@@ -82,7 +82,7 @@ KisTypeOptionsBar::KisTypeOptionsBar(QWidget *parent)
     m_family->setToolTip(i18n("Set the font family"));
     layout->addWidget(m_family);
     m_style = combo(120, false);
-    m_style->setToolTip(i18n("Set the font style"));
+    m_style->setToolTip(i18n("Set font style"));
     layout->addWidget(m_style);
     separator();
 
@@ -95,9 +95,9 @@ KisTypeOptionsBar::KisTypeOptionsBar(QWidget *parent)
     layout->addWidget(m_size);
     separator();
 
-    layout->addWidget(iconLabel(this, "aa", i18n("Set the anti-aliasing method")));
+    layout->addWidget(iconLabel(this, "aa", i18n("Set anti-aliasing method")));
     m_antiAlias = combo(84, false);
-    m_antiAlias->setToolTip(i18n("Set the anti-aliasing method"));
+    m_antiAlias->setToolTip(i18n("Set anti-aliasing method"));
     m_antiAlias->addItems({i18n("None"), i18n("Sharp"), i18n("Crisp"), i18n("Strong"), i18n("Smooth")});
     layout->addWidget(m_antiAlias);
     separator();

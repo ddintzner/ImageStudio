@@ -128,7 +128,7 @@ void KisToolOptionsBar::angleField(const QString &key)
 {
     QLabel *angleIcon = new QLabel(this);
     angleIcon->setPixmap(icon("optionsbar_angle").pixmap(KisOptionsBar::IconSize, KisOptionsBar::IconSize));
-    angleIcon->setToolTip(i18n("Set the angle of the brush"));
+    angleIcon->setToolTip(i18n("Set the brush angle"));
     m_layout->addWidget(angleIcon);
     KisOptionsBarField *f = new KisOptionsBarField(QString(), QStringLiteral("°"), this);
     f->setRange(-180, 180);
@@ -354,8 +354,10 @@ void KisToolOptionsBar::shapeStyleControls()
     swatch("strokeType", i18n("Set shape stroke type"), 64);
     separator();
     field("shapeW", i18n("W:"), i18n(" px"), 0, 300000, 0, false, 60);
+    if (QWidget *w = m_controls.value("shapeW")) w->setToolTip(i18n("Set shape width"));
     toggle("linkWH", "optionsbar_link", i18n("Link shape width and height"));
     field("shapeH", i18n("H:"), i18n(" px"), 0, 300000, 0, false, 60);
+    if (QWidget *w = m_controls.value("shapeH")) w->setToolTip(i18n("Set shape height"));
     separator();
     endGroup();
 }
@@ -395,6 +397,7 @@ void KisToolOptionsBar::buildRetouch()
         combo("mode", i18n("Mode:"), {i18n("Desaturate"), i18n("Saturate")}, 0, 96);
         separator();
         field("flow", i18n("Flow:"), QStringLiteral("%"), 1, 100, 50);
+        if (QWidget *w = m_controls.value("flow")) w->setToolTip(i18n("Set the rate of saturation change"));
         toggle("airbrush", "optionsbar_airbrush", i18n("Enable airbrush-style build-up effects"));
         separator();
         angleField();
@@ -422,7 +425,7 @@ void KisToolOptionsBar::buildRetouch()
         }
     }
     separator();
-    toggle("pressureSize", "optionsbar_pressure_size", i18n("Always use Pressure for Size. When off, Brush Preset controls pressure."));
+    toggle("pressureSize", "optionsbar_pressure_size", i18n("Always use Pressure for Size. When off, Brush Preset controls pressure"));
 }
 
 void KisToolOptionsBar::buildSpotHealing()
@@ -438,7 +441,7 @@ void KisToolOptionsBar::buildSpotHealing()
     separator();
     angleField();
     separator();
-    toggle("pressureSize", "optionsbar_pressure_size", i18n("Always use Pressure for Size. When off, Brush Preset controls pressure."));
+    toggle("pressureSize", "optionsbar_pressure_size", i18n("Always use Pressure for Size. When off, Brush Preset controls pressure"));
 }
 
 void KisToolOptionsBar::buildCrop()
@@ -538,15 +541,17 @@ void KisToolOptionsBar::buildGradient()
 void KisToolOptionsBar::buildFill()
 {
     combo("source", QString(), {i18n("Foreground"), i18n("Pattern")}, 0, 100);
+    if (QWidget *w = m_controls.value("source")) w->setToolTip(i18n("Set source for fill area"));
     swatch("pattern", i18n("Pattern picker"), 52);
     setOptionEnabled("pattern", false);
     separator();
     addModeSlot();
     separator();
     field("tolerance", i18n("Tolerance:"), QString(), 0, 255, 32, false, 36);
+    if (QWidget *w = m_controls.value("tolerance")) w->setToolTip(i18n("Range of colors to fill"));
     check("antiAlias", i18n("Anti-alias"), true);
-    check("contiguous", i18n("Contiguous"), true);
-    check("allLayers", i18n("All Layers"), false, i18n("Fill based on the merged color of all visible layers"));
+    check("contiguous", i18n("Contiguous"), true, i18n("Fill only contiguous pixels"));
+    check("allLayers", i18n("All Layers"), false, i18n("Fill composite image"));
 }
 
 void KisToolOptionsBar::buildFillExtra()
@@ -591,6 +596,7 @@ void KisToolOptionsBar::pathButtons(bool shapeMenus)
 void KisToolOptionsBar::buildPen(bool freeform)
 {
     combo("toolMode", QString(), {i18n("Shape"), i18n("Path")}, 1, 80);
+    if (QWidget *w = m_controls.value("toolMode")) w->setToolTip(i18n("Pick tool mode"));
     separator();
     beginGroup("pathGroup");
     label(i18n("Make:"));
@@ -637,6 +643,7 @@ void KisToolOptionsBar::buildPathSelect()
 void KisToolOptionsBar::buildShape()
 {
     combo("toolMode", QString(), {i18n("Shape"), i18n("Path"), i18n("Pixels")}, 0, 80);
+    if (QWidget *w = m_controls.value("toolMode")) w->setToolTip(i18n("Pick tool mode"));
     separator();
     shapeStyleControls();
     beginGroup("pathGroup");
