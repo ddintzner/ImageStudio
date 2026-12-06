@@ -973,7 +973,7 @@ void InplaceTransformStrokeStrategy::reapplyTransform(ToolTransformArgs args,
         undoTransformCommands(levelOfDetail);
 
         if (useHoldUI) {
-            executeAndAddCommand(new KisHoldUIUpdatesCommand(m_d->updatesFacade, KisCommandUtils::FlipFlopCommand::INITIALIZING), commandGroup, KisStrokeJobData::BARRIER);
+            executeAndAddCommand(new KisHoldUIUpdatesCommand(m_d->updatesFacade, KisCommandUtils::FlipFlopCommand::INITIALIZING, levelOfDetail), commandGroup, KisStrokeJobData::BARRIER);
         }
 
         executeAndAddCommand(new KisDisableDirtyRequestsCommand(m_d->updatesFacade, KisUpdateCommandEx::INITIALIZING), commandGroup, KisStrokeJobData::BARRIER);
@@ -1019,8 +1019,8 @@ void InplaceTransformStrokeStrategy::reapplyTransform(ToolTransformArgs args,
         // runs only once the update queue is empty, so the refreshes above
         // have all finished and the canvas gets the new frame in one go.
         KritaUtils::addJobBarrier(mutatedJobs, levelOfDetail,
-                                  [this, commandGroup]() {
-            executeAndAddCommand(new KisHoldUIUpdatesCommand(m_d->updatesFacade, KisCommandUtils::FlipFlopCommand::FINALIZING), commandGroup, KisStrokeJobData::BARRIER);
+                                  [this, levelOfDetail, commandGroup]() {
+            executeAndAddCommand(new KisHoldUIUpdatesCommand(m_d->updatesFacade, KisCommandUtils::FlipFlopCommand::FINALIZING, levelOfDetail), commandGroup, KisStrokeJobData::BARRIER);
         });
     }
 }
