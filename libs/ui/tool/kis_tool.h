@@ -301,13 +301,13 @@ protected:
                           const QList<QPair<QString, QString>> &rows) const;
 
     /// Checks checks if the current node is editable
-    bool nodeEditable();
+    bool nodeEditable(bool checkVisibility = true);
 
     /// Checks checks if the selection is editable, only applies to local selection as global selection is always editable
     bool selectionEditable();
 
     /// Override the cursor appropriately if current node is not editable
-    bool overrideCursorIfNotEditable();
+    bool overrideCursorIfNotEditable(bool checkVisibility = true);
 
     bool blockUntilOperationsFinished();
     void blockUntilOperationsFinishedForced();

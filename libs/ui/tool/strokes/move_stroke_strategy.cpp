@@ -270,7 +270,7 @@ void MoveStrokeStrategy::initStrokeCallback()
 
             return !isEmptyFilterMask &&
                 !KisLayerUtils::checkIsCloneOf(node, m_nodes) &&
-                node->isEditable(true);
+                node->isEditable(false); // ImageStudio: hidden layers move too
         });
         Q_FOREACH(KisNodeSP subtree, m_nodes) {
             KisLayerUtils::recursiveApplyNodes(

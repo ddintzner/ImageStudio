@@ -162,7 +162,7 @@ void KisToolMove::resetCursorStyle()
                 !selection->selectedExactRect().isEmpty();
 
         if (canUseSelectionMode) {
-            canMove = (m_currentMode == MoveSelectedLayer ? paintLayer->isEditable() : true);
+            canMove = (m_currentMode == MoveSelectedLayer ? paintLayer->isEditable(false) : true);
         } else {
             KisNodeSelectionRecipe nodeSelection =
                     KisNodeSelectionRecipe(
@@ -225,7 +225,7 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
     if (m_strokeId) return true;
 
 
-    if (canUseSelectionMode && !nodeEditable()) {
+    if (canUseSelectionMode && !nodeEditable(false)) {
         // if there is a selection, it would only use the current layer anyway
         // if the current layer is not editable, don't continue
         return false;
@@ -423,7 +423,7 @@ void KisToolMove::moveDiscrete(MoveDirection direction, bool big)
     if (mode() == KisTool::PAINT_MODE) return;  // Don't interact with dragging
     if (!currentNode()) return;
     if (!image()) return;
-    if (!currentNode()->isEditable()) return; // Don't move invisible nodes
+    if (!currentNode()->isEditable(false)) return; // ImageStudio: hidden layers move too, locked ones do not
 
     if (startStrokeImpl(MoveSelectedLayer, nullptr)) {
         setMode(KisTool::PAINT_MODE);
@@ -1016,7 +1016,7 @@ QPoint KisToolMove::applyModifiers(Qt::KeyboardModifiers modifiers, QPoint pos)
 void KisToolMove::moveBySpinX(int newX)
 {
     if (mode() == KisTool::PAINT_MODE ||    // Don't interact with dragging
-            !currentNode()->isEditable() || // Don't move invisible nodes
+            !currentNode()->isEditable(false) || // hidden layers move too, locked ones do not
             m_handlesRect.isEmpty()) {
         return;
     }
@@ -1040,7 +1040,7 @@ void KisToolMove::moveBySpinX(int newX)
 void KisToolMove::moveBySpinY(int newY)
 {
     if (mode() == KisTool::PAINT_MODE ||    // Don't interact with dragging
-            !currentNode()->isEditable() || // Don't move invisible nodes
+            !currentNode()->isEditable(false) || // hidden layers move too, locked ones do not
             m_handlesRect.isEmpty()) {
         return;
     }

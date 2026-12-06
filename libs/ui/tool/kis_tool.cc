@@ -752,13 +752,13 @@ void KisTool::resetCursorStyle()
     useCursor(d->cursor);
 }
 
-bool KisTool::overrideCursorIfNotEditable()
+bool KisTool::overrideCursorIfNotEditable(bool checkVisibility)
 {
     // override cursor for canvas iff this tool is active
     // and we can't paint on the active layer
     if (isActive()) {
         KisNodeSP node = currentNode();
-        if (node && !node->isEditable()) {
+        if (node && !node->isEditable(checkVisibility)) {
             canvas()->setCursor(Qt::ForbiddenCursor);
             return true;
         }
@@ -785,7 +785,7 @@ bool KisTool::isActive() const
     return d->m_isActive;
 }
 
-bool KisTool::nodeEditable()
+bool KisTool::nodeEditable(bool checkVisibility)
 {
     KisNodeSP node = currentNode();
     if (!node) {
@@ -809,7 +809,8 @@ bool KisTool::nodeEditable()
         }
     }
 
-    bool nodeEditable = node->isEditable() && !blockedNoIndirectPainting;
+    // ImageStudio: Move and Free Transform pass false, so they work on hidden layers
+    bool nodeEditable = node->isEditable(checkVisibility) && !blockedNoIndirectPainting;
 
     if (!nodeEditable) {
         KisCanvas2 * kiscanvas = static_cast<KisCanvas2*>(canvas());

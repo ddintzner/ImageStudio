@@ -314,7 +314,7 @@ void KisToolTransform::paint(QPainter& gc, const KoViewConverter &converter)
 
 void KisToolTransform::setFunctionalCursor()
 {
-    if (overrideCursorIfNotEditable()) {
+    if (overrideCursorIfNotEditable(false)) { // ImageStudio: hidden layers transform too
         return;
     }
 
@@ -355,7 +355,7 @@ void KisToolTransform::cursorOutlineUpdateRequested(const QPointF &imagePos)
 
 void KisToolTransform::beginActionImpl(KoPointerEvent *event, bool usePrimaryAction, KisTool::AlternateAction action)
 {
-    if (!nodeEditable()) {
+    if (!nodeEditable(false)) {
         event->ignore();
         return;
     }
@@ -1068,7 +1068,7 @@ void KisToolTransform::startStroke(ToolTransformArgs::TransformMode mode, bool f
         KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
         KIS_ASSERT(kisCanvas);
 
-        if (!currentNode || !currentNode->isEditable()) {
+        if (!currentNode || !currentNode->isEditable(false)) {
             if (currentNode && currentNode->userLocked()) {
                 kisCanvas->viewManager()->
                     showFloatingMessage(

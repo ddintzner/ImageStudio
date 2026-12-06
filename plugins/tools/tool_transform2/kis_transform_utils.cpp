@@ -733,7 +733,7 @@ QList<KisNodeSP> KisTransformUtils::fetchNodesList(ToolTransformArgs::TransformM
 
         auto fetchFunc =
             [&result, mode, root, selectionNode] (KisNodeSP node) {
-            if (node->isEditable(node == root) &&
+            if (node->isEditable(false) &&
                     (!node->inherits("KisShapeLayer") || mode == ToolTransformArgs::FREE_TRANSFORM) &&
                     !node->inherits("KisFileLayer") &&
                     !node->inherits("KisColorizeMask") &&
