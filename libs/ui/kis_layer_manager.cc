@@ -721,6 +721,8 @@ KisNodeSP KisLayerManager::addGroupLayer(KisNodeSP activeNode)
 {
     KisImageWSP image = m_view->image();
     KisGroupLayerSP group = new KisGroupLayer(image.data(), image->nextLayerName( i18nc("A group of layers", "Group") ), OPACITY_OPAQUE_U8);
+    // ImageStudio: new groups start on Pass Through, as in the classic editor
+    group->setPassThroughMode(true);
     addLayerCommon(activeNode, group, false, 0);
     return group;
 }

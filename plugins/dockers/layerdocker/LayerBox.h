@@ -110,6 +110,10 @@ private Q_SLOTS:
     void slotChangeCloneSourceClicked();
 
     void slotCompositeOpChanged(int index);
+    // ImageStudio: live blending mode preview while the list is open
+    void slotBlendPopupShown();
+    void slotBlendPopupHidden();
+    void slotBlendPreview(const KoID &op);
     void slotOpacityChanged();
     void slotOpacitySliderMoved(qreal opacity);
 
@@ -225,6 +229,13 @@ private:
     QCheckBox *layerSelectionCheckBox {nullptr};
 
     KisNodeSP m_activeNode;
+    // ImageStudio: hover preview of the blending mode list
+    KisNodeSP m_blendPreviewNode;
+    QString m_blendPreviewOrigOp;
+    bool m_blendPreviewOrigPassThrough {false};
+    bool m_blendPreviewChanged {false};
+    void restoreBlendPreview();
+    void applyBlendMode(KisNodeSP node, const QString &opId, bool undoable);
     KisNodeWSP m_savedNodeBeforeEditSelectionMode;
     KisSignalAutoConnectionsStore m_activeNodeConnections;
     QScopedPointer<KisScreenMigrationTracker> m_screenMigrationTracker;

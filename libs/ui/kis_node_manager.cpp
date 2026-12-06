@@ -1719,6 +1719,8 @@ bool KisNodeManager::createQuickGroupImpl(KisNodeJugglerCompressed *juggler,
     KisImageSP image = m_d->view->image();
     QString groupName = !overrideGroupName.isEmpty() ? overrideGroupName : image->nextLayerName(i18nc("A group of layers", "Group"));
     KisGroupLayerSP group = new KisGroupLayer(image.data(), groupName, OPACITY_OPAQUE_U8);
+    // ImageStudio: new groups start on Pass Through, as in the classic editor
+    group->setPassThroughMode(true);
 
     KisNodeList nodes1;
     nodes1 << group;
