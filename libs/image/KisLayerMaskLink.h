@@ -43,6 +43,13 @@ KRITAIMAGE_EXPORT KUndo2Command *createSetLinkedCommand(KisNodeSP layer, bool li
 KRITAIMAGE_EXPORT void setLinked(KisImageSP image, KisNodeSP layer, bool linked);
 
 /**
+ * The nodes a Move or Transform targets: the selected layers, where the
+ * active node is a layer mask its layer is replaced by that mask (the mask
+ * has no row of its own, so it is never among the selected layers)
+ */
+KRITAIMAGE_EXPORT KisNodeList resolveTargets(const KisNodeList &selected, KisNodeSP active);
+
+/**
  * The nodes a move or transform should start from: a linked mask is
  * replaced by its layer, so that both move (duplicates are dropped)
  */

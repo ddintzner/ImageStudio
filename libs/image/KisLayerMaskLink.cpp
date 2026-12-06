@@ -82,6 +82,24 @@ void setLinked(KisImageSP image, KisNodeSP layer, bool linked)
     KisProcessingApplicator::runSingleCommandStroke(image, createSetLinkedCommand(layer, linked));
 }
 
+KisNodeList resolveTargets(const KisNodeList &selected, KisNodeSP active)
+{
+    if (!isLayerMask(active)) return selected;
+
+    KisNodeList result;
+    bool found = false;
+    Q_FOREACH (KisNodeSP node, selected) {
+        if (node == active->parent() || node == active) {
+            if (!found) result << active;
+            found = true;
+        } else {
+            result << node;
+        }
+    }
+    if (!found) result.prepend(active);
+    return result;
+}
+
 KisNodeList mapRootsForTransform(const KisNodeList &roots)
 {
     KisNodeList result;

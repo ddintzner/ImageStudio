@@ -10,6 +10,8 @@
 
 #include "kis_tool_move.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QPoint>
 
 
@@ -175,7 +177,7 @@ void KisToolMove::resetCursorStyle()
         } else {
             KisNodeSelectionRecipe nodeSelection =
                     KisNodeSelectionRecipe(
-                        this->selectedNodes(),
+                        moveTargets(),
                         (KisNodeSelectionRecipe::SelectionMode)moveToolMode(),
                         m_lastCursorPos);
 
@@ -274,10 +276,10 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
         KisNodeSelectionRecipe nodeSelection =
             pos ?
                 KisNodeSelectionRecipe(
-                        this->selectedNodes(),
+                        moveTargets(),
                         (KisNodeSelectionRecipe::SelectionMode)mode,
                         *pos) :
-                KisNodeSelectionRecipe(this->selectedNodes());
+                KisNodeSelectionRecipe(moveTargets());
 
 
         MoveStrokeStrategy *moveStrategy =
@@ -502,7 +504,7 @@ void KisToolMove::activate(const QSet<KoShape*> &shapes)
             SLOT(slotTrackerChangedConfig(KisToolChangesTrackerDataSP)));
 
 
-    slotNodeChanged(this->selectedNodes());
+    slotNodeChanged(moveTargets());
 }
 
 
@@ -1105,7 +1107,7 @@ void KisToolMove::requestHandlesRectUpdate()
         new KisResourcesSnapshot(image(), currentNode(), canvas()->resourceManager());
     KisSelectionSP selection = resources->activeSelection();
 
-    KisMoveBoundsCalculationJob *job = new KisMoveBoundsCalculationJob(this->selectedNodes(),
+    KisMoveBoundsCalculationJob *job = new KisMoveBoundsCalculationJob(moveTargets(),
                                                                        selection, this);
     connect(job,
             SIGNAL(sigCalculationFinished(const QRect&)),
@@ -1148,4 +1150,11 @@ QList<QAction *> KisToolMoveFactory::createActionsImpl()
 
     return actions;
 
+}
+
+KisNodeList KisToolMove::moveTargets() const
+{
+    // ImageStudio: a targeted layer mask moves on its own when unlinked
+    // from its layer (MoveStrokeStrategy moves a linked one with its layer)
+    return KisLayerMaskLink::resolveTargets(this->selectedNodes(), currentNode());
 }

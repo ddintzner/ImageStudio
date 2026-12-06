@@ -150,6 +150,8 @@ private:
     int transformHandleAt(const QPointF &viewPoint) const;
     /// the Show Transform Controls option (options bar / Tool Options)
     bool showTransformControls() const;
+    /// the selected layers, with a targeted layer mask in place of its layer
+    KisNodeList moveTargets() const;
 
 
 private Q_SLOTS:
