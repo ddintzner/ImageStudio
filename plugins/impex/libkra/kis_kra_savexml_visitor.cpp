@@ -11,6 +11,7 @@
 #include <QColor>
 #include <KisLayerMaskLink.h>
 #include "kis_kra_tags.h"
+#include <KoColorSpaceConstants.h>
 #include "kis_kra_utils.h"
 #include "kis_layer_properties_icons.h"
 
@@ -316,6 +317,10 @@ void KisSaveXmlVisitor::loadLayerAttributes(const QDomElement &el, KisLayer *lay
         layer->setOpacity(el.attribute(OPACITY).toInt());
     }
 
+    if (el.hasAttribute(FILL_OPACITY)) {
+        layer->setFillOpacity(quint8(qBound(0, el.attribute(FILL_OPACITY).toInt(), 255)));
+    }
+
     if (el.hasAttribute(COMPOSITE_OP)) {
         layer->setCompositeOpId(el.attribute(COMPOSITE_OP));
     }
@@ -386,6 +391,9 @@ void KisSaveXmlVisitor::saveLayer(QDomElement & el, const QString & layerType, c
     el.setAttribute(CHANNEL_FLAGS, flagsToString(layer->channelFlags()));
     el.setAttribute(NAME, layer->name());
     el.setAttribute(OPACITY, layer->opacity());
+    if (layer->fillOpacity() != OPACITY_OPAQUE_U8) {
+        el.setAttribute(FILL_OPACITY, layer->fillOpacity());
+    }
     el.setAttribute(COMPOSITE_OP, layer->compositeOp()->id());
     el.setAttribute(VISIBLE, layer->visible());
     el.setAttribute(LOCKED, layer->userLocked());

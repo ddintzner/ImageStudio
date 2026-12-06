@@ -25,12 +25,20 @@ public:
 
     void updateIcons();
 
+    /// ImageStudio: a hidden title bar takes no room. QDockWidget keeps
+    /// the title bar's size hint even while it is hidden, which left an
+    /// empty band under the tabs of tabbed panels.
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
 public Q_SLOTS:
     void setLocked(bool locked);
 
 protected:
     void paintEvent(QPaintEvent* event) override; ///< reimplemented from QWidget
     void resizeEvent(QResizeEvent* event) override; ///< reimplemented from QWidget
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 private:
     Q_PRIVATE_SLOT(d, void toggleFloating())
     Q_PRIVATE_SLOT(d, void topLevelChanged(bool topLevel))

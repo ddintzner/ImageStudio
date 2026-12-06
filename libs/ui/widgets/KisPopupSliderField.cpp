@@ -12,12 +12,14 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QScreen>
 #include <QSlider>
 #include <QStyle>
+#include <QStyleOptionComboBox>
 #include <QToolButton>
 #include <QtMath>
 
@@ -31,7 +33,7 @@ constexpr int POPUP_HEIGHT = 24;
 constexpr int POPUP_MARGIN_X = 8;
 constexpr int ARROW_WIDTH = 16;
 constexpr int ARROW_ICON = 12;
-constexpr int EDIT_WIDTH = 40;
+constexpr int EDIT_WIDTH = 44;
 constexpr int GAP = 1;
 // the popup starts this far left of the value box
 constexpr int POPUP_OFFSET_X = 6;
@@ -125,8 +127,18 @@ KisPopupSliderField::KisPopupSliderField(QWidget *parent)
     m_arrow->setIconSize(QSize(ARROW_ICON, ARROW_ICON));
     m_arrow->installEventFilter(this);
 
+    // ImageStudio: the value and its chevron are one box with a divider,
+    // as in the classic editor; this widget paints the box (paintEvent)
+    // and the parts inside it are flat
+    m_edit->setFrame(false);
+    // a little room before the value, as in the classic editor
+    if (QLineEdit *line = m_edit->findChild<QLineEdit *>()) {
+        line->setTextMargins(4, 0, 0, 0);
+    }
+    m_arrow->setAutoRaise(true);
+
     QHBoxLayout *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(1, 1, 1, 1);
     layout->setSpacing(GAP);
     layout->addWidget(m_edit);
     layout->addWidget(m_arrow);
@@ -207,8 +219,9 @@ void KisPopupSliderField::setScrubLabel(QLabel *label)
 
 void KisPopupSliderField::setFieldHeight(int height)
 {
-    m_edit->setFixedHeight(height);
-    m_arrow->setFixedHeight(height);
+    // the box's one-pixel border is outside the value and the chevron
+    m_edit->setFixedHeight(qMax(1, height - 2));
+    m_arrow->setFixedHeight(qMax(1, height - 2));
 }
 
 void KisPopupSliderField::setFieldWidth(int width)
@@ -403,6 +416,57 @@ bool KisPopupSliderField::eventFilter(QObject *watched, QEvent *event)
     return QWidget::eventFilter(watched, event);
 }
 
+QColor KisPopupSliderField::fieldFillColor(const QPalette &palette)
+{
+    // classic editor: about 83% of the panel's brightness
+    return palette.color(QPalette::Window).darker(125);
+}
+
+void KisPopupSliderField::paintFieldFrame(QPainter *painter, const QRect &rect, const QPalette &palette, int dividerX)
+{
+    const QColor window = palette.color(QPalette::Window);
+    const QColor light = window.lighter(123);
+    const QColor dark = window.lighter(113);
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, false);
+    painter->fillRect(rect, fieldFillColor(palette));
+    // cosmetic pens: one device pixel at any display scale
+    const QRect r = rect.adjusted(0, 0, -1, -1);
+    painter->setPen(QPen(light, 0));
+    painter->drawLine(r.topLeft(), r.topRight());
+    painter->drawLine(r.topLeft(), r.bottomLeft());
+    painter->setPen(QPen(dark, 0));
+    painter->drawLine(r.bottomLeft(), r.bottomRight());
+    painter->drawLine(r.topRight(), r.bottomRight());
+    if (dividerX >= 0) {
+        painter->setPen(QPen(light, 0));
+        painter->drawLine(QPoint(dividerX, r.top() + 1), QPoint(dividerX, r.bottom() - 1));
+    }
+    painter->restore();
+}
+
+void KisPopupSliderField::paintChevron(QPainter *painter, const QPoint &center, const QColor &color)
+{
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setPen(QPen(color, 1.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter->setBrush(Qt::NoBrush);
+    const QPointF c(center.x() + 0.5, center.y() + 0.5);
+    const QPointF pts[3] = {c + QPointF(-3, -1.5), c + QPointF(0, 1.5), c + QPointF(3, -1.5)};
+    painter->drawPolyline(pts, 3);
+    painter->restore();
+}
+
+void KisPopupSliderField::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    const QRect box = m_edit->geometry().united(m_arrow->isVisible() ? m_arrow->geometry() : m_edit->geometry())
+                          .adjusted(-1, -1, 1, 1);
+    const int divider = m_arrow->isVisible() ? m_arrow->geometry().left() - 1 : -1;
+    paintFieldFrame(&p, box, palette(), divider);
+}
+
 void KisPopupSliderField::changeEvent(QEvent *event)
 {
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
@@ -439,5 +503,56 @@ void KisPopupSliderField::syncSlider()
 
 void KisPopupSliderField::updateIcons()
 {
+    {
+        QPalette pal = m_edit->palette();
+        const QColor fill = fieldFillColor(palette());
+        pal.setColor(QPalette::Base, fill);
+        pal.setColor(QPalette::Button, fill);
+        m_edit->setPalette(pal);
+        m_arrow->setPalette(pal);
+    }
     m_arrow->setIcon(KisIconUtils::loadIcon("field_slider_popup"));
+}
+
+
+// ---------------------------------------------------------------------------
+
+KisPanelComboStyle::KisPanelComboStyle(QObject *parent)
+    : QProxyStyle()
+{
+    setParent(parent);
+}
+
+void KisPanelComboStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex *option,
+                                            QPainter *painter, const QWidget *widget) const
+{
+    const QStyleOptionComboBox *combo = qstyleoption_cast<const QStyleOptionComboBox *>(option);
+    if (control != CC_ComboBox || !combo || combo->editable) {
+        QProxyStyle::drawComplexControl(control, option, painter, widget);
+        return;
+    }
+    KisPopupSliderField::paintFieldFrame(painter, combo->rect, combo->palette);
+    const QRect arrow = subControlRect(CC_ComboBox, combo, SC_ComboBoxArrow, widget);
+    const bool enabled = combo->state & State_Enabled;
+    const QColor chevron = combo->palette.color(enabled ? QPalette::Active : QPalette::Disabled, QPalette::ButtonText);
+    KisPopupSliderField::paintChevron(painter, arrow.center(), chevron);
+}
+
+QRect KisPanelComboStyle::subControlRect(ComplexControl control, const QStyleOptionComplex *option,
+                                         SubControl subControl, const QWidget *widget) const
+{
+    if (control == CC_ComboBox) {
+        const QRect r = option->rect;
+        const int arrowWidth = 16;
+        if (subControl == SC_ComboBoxArrow) {
+            return QRect(r.right() - arrowWidth + 1, r.top(), arrowWidth, r.height());
+        }
+        if (subControl == SC_ComboBoxEditField) {
+            return QRect(r.left() + 6, r.top() + 1, r.width() - arrowWidth - 7, r.height() - 2);
+        }
+        if (subControl == SC_ComboBoxFrame) {
+            return r;
+        }
+    }
+    return QProxyStyle::subControlRect(control, option, subControl, widget);
 }

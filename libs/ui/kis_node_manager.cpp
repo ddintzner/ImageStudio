@@ -1085,6 +1085,14 @@ void KisNodeManager::setNodeOpacity(KisNodeSP node, qint32 opacity)
     m_d->commandsAdapter.setOpacity(node, opacity);
 }
 
+void KisNodeManager::setNodeFillOpacity(KisNodeSP node, qint32 fillOpacity)
+{
+    if (!node) return;
+    if (node->fillOpacity() == fillOpacity) return;
+
+    m_d->commandsAdapter.setFillOpacity(node, fillOpacity);
+}
+
 void KisNodeManager::setNodeCompositeOp(KisNodeSP node,
                                         const KoCompositeOp* compositeOp)
 {

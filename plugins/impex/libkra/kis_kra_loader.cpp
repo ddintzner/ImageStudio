@@ -1003,6 +1003,9 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
     node->setVisible(visible, true);
     node->setUserLocked(locked);
     node->setCollapsed(collapsed);
+    if (element.hasAttribute(FILL_OPACITY)) {
+        node->setFillOpacity(quint8(qBound(0, element.attribute(FILL_OPACITY).toInt(), 255)));
+    }
     node->setColorLabelIndex(colorLabelIndex);
     // ImageStudio: a layer whose mask was unlinked from it
     if (element.attribute(QString::fromLatin1(KisLayerMaskLink::propertyName), "0") == "1") {

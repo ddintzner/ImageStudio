@@ -400,6 +400,7 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
                 }
 
                 groupLayer->setCompositeOpId(compositeOp);
+                groupLayer->setFillOpacity(layerRecord->fillOpacity);
 
                 newLayer = groupLayer;
             } else {
@@ -635,6 +636,7 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
             layer->setCompositeOpId(psd_blendmode_to_composite_op(layerRecord->blendModeKey));
 
             layer->setColorLabelIndex(layerRecord->labelColor);
+            layer->setFillOpacity(layerRecord->fillOpacity);
 
             const QDomDocument &styleXml = layerRecord->infoBlocks.layerStyleXml;
 

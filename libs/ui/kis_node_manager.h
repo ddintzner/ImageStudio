@@ -90,6 +90,8 @@ public:
      * Sets opacity for the node in a universal way (masks/layers)
      */
     void setNodeOpacity(KisNodeSP node, qint32 opacity);
+    /// ImageStudio: Fill (interior) opacity, 0-255
+    void setNodeFillOpacity(KisNodeSP node, qint32 fillOpacity);
 
     /**
      * Sets compositeOp for the node in a universal way (masks/layers)

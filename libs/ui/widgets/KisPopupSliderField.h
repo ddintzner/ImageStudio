@@ -7,6 +7,7 @@
 #define KIS_POPUP_SLIDER_FIELD_H
 
 #include <QPointer>
+#include <QProxyStyle>
 #include <QWidget>
 
 #include "kritaui_export.h"
@@ -70,6 +71,17 @@ public:
     /// the popup frame, for previews and tests
     QWidget *popup() const;
 
+    /**
+     * ImageStudio: the look every value field and dropdown in the panels
+     * shares, as in the classic editor: a fill darker than the panel and a
+     * thin border lighter than it (lighter on the top and left edges).
+     * A divider is drawn at \p dividerX when it is 0 or more.
+     */
+    static QColor fieldFillColor(const QPalette &palette);
+    static void paintFieldFrame(QPainter *painter, const QRect &rect, const QPalette &palette, int dividerX = -1);
+    /// the small open chevron drawn on dropdowns
+    static void paintChevron(QPainter *painter, const QPoint &center, const QColor &color);
+
 public Q_SLOTS:
     void setValue(qreal value);
     void showPopup();
@@ -82,6 +94,7 @@ Q_SIGNALS:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
 
 private Q_SLOTS:
     void slotEditValueChanged(double value);
@@ -108,6 +121,24 @@ private:
     int m_pressX {0};
 
     qreal m_valueAtOpen {0.0};
+};
+
+/**
+ * ImageStudio: a proxy style for a non-editable QComboBox that draws it as
+ * a panel field (KisPopupSliderField::paintFieldFrame) with a small
+ * chevron, the way the classic editor draws its Layers panel dropdowns.
+ * Install with combo->setStyle(new KisPanelComboStyle(combo)); the combo
+ * keeps its own list and item delegate.
+ */
+class KRITAUI_EXPORT KisPanelComboStyle : public QProxyStyle
+{
+public:
+    explicit KisPanelComboStyle(QObject *parent);
+
+    void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option,
+                            QPainter *painter, const QWidget *widget = nullptr) const override;
+    QRect subControlRect(ComplexControl control, const QStyleOptionComplex *option,
+                         SubControl subControl, const QWidget *widget = nullptr) const override;
 };
 
 #endif // KIS_POPUP_SLIDER_FIELD_H

@@ -7,6 +7,8 @@
 */
 
 #include "KoDockWidgetTitleBar.h"
+
+#include <QLayout>
 #include "KoDockWidgetTitleBar_p.h"
 #include "KoDockWidgetTitleBarButton.h"
 
@@ -120,6 +122,37 @@ void KoDockWidgetTitleBar::paintEvent(QPaintEvent*)
     titleOpt.closable = hasFeature(q, QDockWidget::DockWidgetClosable);
     titleOpt.floatable = hasFeature(q, QDockWidget::DockWidgetFloatable);
     p.drawControl(QStyle::CE_DockWidgetTitle, titleOpt);
+}
+
+QSize KoDockWidgetTitleBar::sizeHint() const
+{
+    return isHidden() ? QSize(0, 0) : QWidget::sizeHint();
+}
+
+QSize KoDockWidgetTitleBar::minimumSizeHint() const
+{
+    return isHidden() ? QSize(0, 0) : QWidget::minimumSizeHint();
+}
+
+static void relayoutDock(QWidget *titleBar)
+{
+    QWidget *dock = titleBar->parentWidget();
+    if (dock && dock->layout()) {
+        dock->layout()->invalidate();
+        dock->updateGeometry();
+    }
+}
+
+void KoDockWidgetTitleBar::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    relayoutDock(this);
+}
+
+void KoDockWidgetTitleBar::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    relayoutDock(this);
 }
 
 void KoDockWidgetTitleBar::resizeEvent(QResizeEvent*)
