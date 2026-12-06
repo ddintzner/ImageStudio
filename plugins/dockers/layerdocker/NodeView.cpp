@@ -32,6 +32,7 @@
 #include <QPersistentModelIndex>
 #include <QApplication>
 #include <QPainter>
+#include <QMimeData>
 #include <QScrollBar>
 #include <QScroller>
 
@@ -461,10 +462,143 @@ QStyleOptionViewItem NodeView::optionForIndex(const QModelIndex &index) const
     return option;
 }
 
+namespace {
+
+// ImageStudio: the system closed-hand ("grabbing") cursor, the same art the
+// Hand tool and panning use (Qt::ClosedHandCursor). On Windows that cursor is
+// a picture in the platform plugin's resources; pick the size Windows itself
+// would use for this screen. Returns a null pixmap where there is none.
+QPixmap systemClosedHandPixmap(qreal dpr, QPoint *hotSpot)
+{
+    struct Entry { int size; int hx; int hy; };
+    static const Entry entries[] = { {32, 10, 12}, {48, 15, 16}, {64, 20, 24} };
+
+    const int wanted = qRound(32 * dpr);
+    const Entry *best = &entries[0];
+    for (const Entry &e : entries) {
+        if (qAbs(e.size - wanted) < qAbs(best->size - wanted)) best = &e;
+    }
+
+    QPixmap pm(QString(":/qt-project.org/windows/cursors/images/closedhandcursor_%1.png").arg(best->size));
+    if (pm.isNull()) {
+        return pm;
+    }
+    // shown at the size Windows uses for cursors on this screen
+    const qreal pmDpr = qreal(best->size) / 32.0;
+    pm.setDevicePixelRatio(pmDpr);
+    *hotSpot = QPointF(best->hx / pmDpr, best->hy / pmDpr).toPoint();
+    return pm;
+}
+
+} // namespace
+
 void NodeView::startDrag(Qt::DropActions supportedActions)
 {
     DRAG_WHILE_DRAG_WORKAROUND_START();
-    QTreeView::startDrag(supportedActions);
+
+    // ImageStudio: same steps as QAbstractItemView::startDrag(), plus the
+    // system closed-hand cursor for the whole drag (reordering rows, dropping
+    // on the panel buttons or on a canvas), as in the classic editor.
+    QModelIndexList indexes;
+    Q_FOREACH (const QModelIndex &index, selectedIndexes()) {
+        if (model()->flags(index) & Qt::ItemIsDragEnabled) {
+            indexes << index;
+        }
+    }
+    if (indexes.isEmpty()) {
+        return;
+    }
+
+    QMimeData *data = model()->mimeData(indexes);
+    if (!data) {
+        return;
+    }
+
+    // a picture of the dragged rows, like the stock view makes
+    QRect bounds;
+    QList<QRect> rowRects;
+    Q_FOREACH (const QModelIndex &index, indexes) {
+        const QRect r = visualRect(index).intersected(viewport()->rect());
+        if (r.isEmpty()) continue;
+        rowRects << r;
+        bounds |= r;
+    }
+
+    QDrag *drag = new QDrag(this);
+    drag->setMimeData(data);
+
+    const qreal dpr = viewport()->devicePixelRatioF();
+    QPoint handHotSpot;
+    const QPixmap hand = systemClosedHandPixmap(dpr, &handHotSpot);
+
+    // The drag cursor's corner always sits on the mouse point, which would put
+    // the hand off to the lower right. So the hand goes into the drag picture,
+    // centred on the mouse point like a normal cursor, and the drag cursors
+    // themselves are left empty.
+    const QPoint mouse = d->lastPos;
+    QRect canvas = bounds;
+    QRect handRect;
+    if (!hand.isNull()) {
+        handRect = QRect(mouse - handHotSpot, (QSizeF(hand.size()) / hand.devicePixelRatio()).toSize());
+        canvas |= handRect;
+    }
+
+    if (!canvas.isEmpty()) {
+        QPixmap picture(canvas.size() * dpr);
+        picture.setDevicePixelRatio(dpr);
+        picture.fill(Qt::transparent);
+        {
+            QPainter p(&picture);
+            p.setOpacity(0.75);
+            Q_FOREACH (const QRect &r, rowRects) {
+                p.drawPixmap(r.topLeft() - canvas.topLeft(), viewport()->grab(r));
+            }
+            if (!hand.isNull()) {
+                p.setOpacity(1.0);
+                p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+                p.drawPixmap(QRectF(handRect.translated(-canvas.topLeft())), hand, QRectF(hand.rect()));
+            }
+        }
+        drag->setPixmap(picture);
+        drag->setHotSpot(mouse - canvas.topLeft());
+    }
+
+    if (!hand.isNull()) {
+        QPixmap none(1, 1);
+        none.fill(Qt::transparent);
+        drag->setDragCursor(none, Qt::MoveAction);
+        drag->setDragCursor(none, Qt::LinkAction);
+        drag->setDragCursor(none, Qt::IgnoreAction);
+
+        // Alt-drag copies: a small plus beside the hand
+        const int unit = qRound(dpr * 9);
+        QPixmap plus(qRound(dpr * 19), qRound(dpr * 19));
+        plus.fill(Qt::transparent);
+        {
+            QPainter p(&plus);
+            const QRect box(plus.width() - unit - 1, plus.height() - unit - 1, unit, unit);
+            p.fillRect(box, Qt::white);
+            p.setPen(QPen(Qt::black, qMax(1, qRound(dpr))));
+            p.drawRect(box);
+            const int c = qMax(1, qRound(dpr * 1.5));
+            const QPoint mid = box.center();
+            p.fillRect(QRect(mid.x() - c / 2, box.top() + 2 * c, c, box.height() - 4 * c + 1), Qt::black);
+            p.fillRect(QRect(box.left() + 2 * c, mid.y() - c / 2, box.width() - 4 * c + 1, c), Qt::black);
+        }
+        drag->setDragCursor(plus, Qt::CopyAction);
+    }
+
+    Qt::DropAction defaultAction = Qt::IgnoreAction;
+    if (defaultDropAction() != Qt::IgnoreAction && (supportedActions & defaultDropAction())) {
+        defaultAction = defaultDropAction();
+    } else if ((supportedActions & Qt::CopyAction) && dragDropMode() != QAbstractItemView::InternalMove) {
+        defaultAction = Qt::CopyAction;
+    }
+
+    // KisNodeModel moves the layers itself in dropMimeData(), so unlike the
+    // stock view nothing is removed here after a MoveAction
+    drag->exec(supportedActions, defaultAction);
+    setState(NoState);
 }
 
 QPixmap NodeView::createDragPixmap() const
