@@ -78,6 +78,11 @@
 #include "kis_shape_controller.h"
 #include "kis_signal_compressor.h"
 #include "kis_zoom_manager.h"
+#include <QTimer>
+#include <KoColorModelStandardIds.h>
+#include <KoColorSpaceRegistry.h>
+#include <KoColorProfile.h>
+#include <KoColorSpace.h>
 #include "krita_utils.h"
 #include "processing/fill_processing_visitor.h"
 #include "widgets/kis_canvas_drop.h"
@@ -137,6 +142,7 @@ public:
     QPointer<KisFloatingMessage> savedFloatingMessage;
     KisSignalCompressor floatingMessageCompressor;
     QMdiSubWindow *subWindow {nullptr};
+    QTimer *titleUpdateTimer {nullptr}; // compresses document tab title updates
 
     bool softProofing {false};
     bool gamutCheck {false};
@@ -254,9 +260,13 @@ KisView::KisView(KisDocument *document, KisViewManager *viewManager, QWidget *pa
     connect(document, SIGNAL(sigReadWriteChanged(bool)), this, SLOT(slotUpdateDocumentTitle()));
     connect(document, SIGNAL(sigRecoveredChanged(bool)), this, SLOT(slotUpdateDocumentTitle()));
     connect(document, SIGNAL(sigPathChanged(QString)), this, SLOT(slotUpdateDocumentTitle()));
-    connect(KisMemoryStatisticsServer::instance(),
-            SIGNAL(sigUpdateMemoryStatistics()),
-            SLOT(slotUpdateDocumentTitle()));
+    // the tab shows zoom, active layer, color mode and profile (PS), not the memory size
+    connect(document, SIGNAL(sigColorProfileUntaggedChanged(bool)), this, SLOT(slotUpdateDocumentTitle()));
+    if (document->image()) {
+        connect(document->image(), SIGNAL(sigNodeChanged(KisNodeSP)), this, SLOT(slotUpdateDocumentTitleCompressed()));
+        connect(document->image(), SIGNAL(sigColorSpaceChanged(const KoColorSpace*)), this, SLOT(slotImageColorProfileChanged()));
+        connect(document->image(), SIGNAL(sigProfileChanged(const KoColorProfile*)), this, SLOT(slotImageColorProfileChanged()));
+    }
     connect(document, SIGNAL(modified(bool)), this, SLOT(setWindowModified(bool)));
     slotUpdateDocumentTitle();
     setWindowModified(document->isModified());
@@ -1260,23 +1270,115 @@ void KisView::slotThemeChanged(QPalette pal)
     }
 }
 
+namespace {
+
+// Photoshop's tab zoom: one decimal, with ".0" dropped (33.3%, 25%, 100%)
+QString imageStudioTabZoom(qreal zoom)
+{
+    const qreal percent = qRound(zoom * 1000.0) / 10.0;
+    QString text = QString::number(percent, 'f', 1);
+    if (text.endsWith(QLatin1String(".0"))) {
+        text.chop(2);
+    }
+    return text;
+}
+
+QString imageStudioTabColorMode(const KoColorSpace *cs)
+{
+    const QString model = cs->colorModelId().id();
+    if (model == RGBAColorModelID.id()) return QStringLiteral("RGB");
+    if (model == CMYKAColorModelID.id()) return QStringLiteral("CMYK");
+    if (model == GrayAColorModelID.id() || model == GrayColorModelID.id()) return i18nc("color mode in the document tab", "Gray");
+    if (model == LABAColorModelID.id()) return QStringLiteral("Lab");
+    if (model == XYZAColorModelID.id()) return QStringLiteral("XYZ");
+    if (model == YCbCrAColorModelID.id()) return QStringLiteral("YCbCr");
+    return cs->colorModelId().name();
+}
+
+QString imageStudioTabDepth(const KoColorSpace *cs)
+{
+    const QString depth = cs->colorDepthId().id();
+    if (depth == Integer8BitsColorDepthID.id()) return QStringLiteral("8");
+    if (depth == Integer16BitsColorDepthID.id()) return QStringLiteral("16");
+    if (depth == Float16BitsColorDepthID.id()) return QStringLiteral("16f");
+    if (depth == Float32BitsColorDepthID.id()) return QStringLiteral("32");
+    if (depth == Float64BitsColorDepthID.id()) return QStringLiteral("64");
+    return cs->colorDepthId().name();
+}
+
+// "*" after the depth = the profile differs from the working space for
+// that color model. Any sRGB-family profile counts as the RGB working space.
+bool imageStudioProfileDiffersFromWorkingSpace(const KoColorSpace *cs)
+{
+    const KoColorProfile *profile = cs->profile();
+    if (!profile) return false;
+    const QString name = profile->name();
+    if (cs->colorModelId() == RGBAColorModelID
+        && name.contains(QLatin1String("srgb"), Qt::CaseInsensitive)) {
+        return false;
+    }
+    const QString working = KoColorSpaceRegistry::instance()->defaultProfileForColorSpace(cs->id());
+    if (working.isEmpty()) return false;
+    const KoColorProfile *workingProfile = KoColorSpaceRegistry::instance()->profileByName(working);
+    return name != working && (!workingProfile || workingProfile->name() != name);
+}
+
+} // namespace
+
 QString KisView::getTitle() {
 
-    QString title = d->document->caption();
+    // Photoshop's document tab text:
+    //   "file.jpg @ 33.3% (Layer 0 copy, RGB/8#)"
+    // The unsaved-changes "*" is added by the tab from windowModified.
+    KisDocument *doc = d->document;
+    QString name = QFileInfo(doc->path()).fileName();
+    if (name.isEmpty()) {
+        name = doc->documentInfo()->aboutInfo("title");
+    }
+    if (name.isEmpty() || name == i18n("Unnamed")) {
+        name = i18n("Untitled-1");
+    }
 
-    if (!d->document->isReadWrite()) {
+    QString title = name;
+
+    title += QStringLiteral(" @ ") + imageStudioTabZoom(d->viewConverter.zoom()) + QStringLiteral("%");
+
+    KisImageSP image = doc->image();
+    if (image) {
+        const KoColorSpace *cs = image->colorSpace();
+        QString mode = imageStudioTabColorMode(cs);
+
+        QString layerName;
+        KisNodeSP node = d->currentNode;
+        if (node && node->inherits("KisMask")) {
+            // a selected mask reads like PS: "(Layer 0, Layer Mask/8)"
+            if (node->parent() && node->parent()->parent()) {
+                layerName = node->parent()->name();
+            }
+            mode = i18nc("document tab, a layer mask is selected", "Layer Mask");
+        } else if (node && node->parent()) {
+            layerName = node->name();
+        }
+
+        QString marks;
+        if (doc->isColorProfileUntagged()) {
+            marks = QStringLiteral("#");
+        } else if (imageStudioProfileDiffersFromWorkingSpace(cs)) {
+            marks = QStringLiteral("*");
+        }
+
+        const QString modeText = mode + QLatin1Char('/') + imageStudioTabDepth(cs) + marks;
+        title += QStringLiteral(" (")
+                + (layerName.isEmpty() ? modeText : layerName + QStringLiteral(", ") + modeText)
+                + QStringLiteral(")");
+    }
+
+    if (!doc->isReadWrite()) {
         title += " " + i18n("Write Protected");
     }
 
-    if (d->document->isRecovered()) {
+    if (doc->isRecovered()) {
         title += " " + i18n("Recovered");
-    }
-
-    // show the file size for the document
-    KisMemoryStatisticsServer::Statistics fileSizeStats = KisMemoryStatisticsServer::instance()->fetchMemoryStatistics(d->document->image());
-
-    if (fileSizeStats.imageSize) {
-        title += QString(" (").append( KFormat().formatByteSize(qreal(fileSizeStats.imageSize))).append( ") ");
     }
 
     return title;
@@ -1284,11 +1386,23 @@ QString KisView::getTitle() {
 
 void KisView::slotUpdateDocumentTitle()
 {
-    QString title = getTitle();
+    // " [*]" turns into " *" while the document has unsaved changes
+    const QString title = getTitle() + QStringLiteral(" [*]");
+    if (title != windowTitle()) {
+        this->setWindowTitle(title);
+    }
+}
 
-    title += "[*]";
-
-    this->setWindowTitle(title);
+void KisView::slotUpdateDocumentTitleCompressed()
+{
+    // zoom, layer switches and renames can come in bursts; update once
+    if (!d->titleUpdateTimer) {
+        d->titleUpdateTimer = new QTimer(this);
+        d->titleUpdateTimer->setSingleShot(true);
+        d->titleUpdateTimer->setInterval(30);
+        connect(d->titleUpdateTimer, SIGNAL(timeout()), this, SLOT(slotUpdateDocumentTitle()));
+    }
+    d->titleUpdateTimer->start();
 }
 
 void KisView::syncLastActiveNodeToDocument()
@@ -1335,6 +1449,14 @@ void KisView::setCurrentNode(KisNodeSP node)
     d->canvas.slotTrySwitchShapeManager();
 
     syncLastActiveNodeToDocument();
+    slotUpdateDocumentTitleCompressed();
+}
+
+void KisView::slotImageColorProfileChanged()
+{
+    // Assign Profile / Convert to Profile / Mode changes tag the document
+    d->document->setColorProfileUntagged(false);
+    slotUpdateDocumentTitleCompressed();
 }
 
 KisNodeSP KisView::currentNode() const

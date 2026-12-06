@@ -227,6 +227,8 @@ public Q_SLOTS:
     void slotThemeChanged(QPalette pal);
 
     void slotUpdateDocumentTitle();
+    void slotUpdateDocumentTitleCompressed();
+    void slotImageColorProfileChanged();
 
 private Q_SLOTS:
     void slotContinueAddNode(KisNodeSP newActiveNode, KisNodeAdditionFlags flags);

@@ -422,6 +422,14 @@ public:
     void setRecovered(bool value);
     bool isRecovered() const;
 
+    /**
+     * ImageStudio: true when the file was opened without an embedded color
+     * profile (an "untagged" file). The document tab shows it with "#" after
+     * the bit depth, like Photoshop. Assigning or converting a profile clears it.
+     */
+    void setColorProfileUntagged(bool value);
+    bool isColorProfileUntagged() const;
+
     void updateEditingTime(bool forceStoreElapsed);
 
     /**
@@ -478,6 +486,7 @@ Q_SIGNALS:
 
     void sigReadWriteChanged(bool value);
     void sigRecoveredChanged(bool value);
+    void sigColorProfileUntaggedChanged(bool value);
     void sigPathChanged(const QString &path);
 
     void sigLoadingFinished();
