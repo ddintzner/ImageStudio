@@ -4,6 +4,10 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "KisSelectAndMask.h"
+#include <QVariant>
+#include <kis_mask.h>
+#include <kis_transaction.h>
+#include <kis_command_utils.h>
 
 #include <QApplication>
 #include <QFileInfo>
@@ -181,14 +185,23 @@ namespace KisSelectAndMask {
 
 void run(KisViewManager *view)
 {
+    run(view, KisNodeSP());
+}
+
+void run(KisViewManager *view, KisNodeSP fromMask)
+{
     if (!view || !view->image() || !view->canvasBase()) return;
     KisImageSP image = view->image();
-    KisLayerSP layer = view->activeLayer();
+    KisMask *sourceMask = dynamic_cast<KisMask *>(fromMask.data());
+    KisLayerSP layer = sourceMask ? KisLayerSP(qobject_cast<KisLayer *>(fromMask->parent().data()))
+                                  : view->activeLayer();
     if (!layer) return;
     if (!view->blockUntilOperationsFinished(image)) return;
 
     const QRect bounds = image->bounds();
+    // the canvas selection, or the mask the command was started from
     KisSelectionSP selection = view->selection();
+    KisSelectionSP startSelection = sourceMask ? sourceMask->selection() : selection;
 
     // full-size sources, made on first use
     QImage layerPixels, allPixels;
@@ -202,7 +215,7 @@ void run(KisViewManager *view)
     };
     QImage fullMask;
     auto startMask = [&]() -> const QImage & {
-        if (fullMask.isNull()) fullMask = readMask(selection, bounds);
+        if (fullMask.isNull()) fullMask = readMask(startSelection, bounds);
         return fullMask;
     };
 
@@ -212,7 +225,12 @@ void run(KisViewManager *view)
     source.guide = [&](int maxDim, bool all) { return scaledToFit(fullGuide(all), maxDim).convertToFormat(QImage::Format_RGB32); };
     source.mask = [&](int maxDim) { return scaledToFit(startMask(), maxDim).convertToFormat(QImage::Format_Grayscale8); };
 
-    KisSelectAndMaskDialog dialog(source, loadSettings(), view->mainWindowAsQWidget());
+    Settings startSettings = loadSettings();
+    if (sourceMask) {
+        // started from a layer mask: the result goes back into it
+        startSettings.output = KisSelectAndMaskDialog::OutLayerMask;
+    }
+    KisSelectAndMaskDialog dialog(source, startSettings, view->mainWindowAsQWidget());
     const bool accepted = dialog.exec() == QDialog::Accepted;
     const Settings s = dialog.settings();
     saveSettings(s);
@@ -241,6 +259,24 @@ void run(KisViewManager *view)
         break;
     }
     case KisSelectAndMaskDialog::OutLayerMask: {
+        if (sourceMask && sourceMask->selection()) {
+            // back into the mask it started from
+            KisPixelSelectionSP dst = sourceMask->selection()->pixelSelection();
+            KisNodeSP maskNode = fromMask;
+            KisProcessingApplicator ap(image, nullptr, KisProcessingApplicator::NONE, KisImageSignalVector(), undoName);
+            ap.applyCommand(new KisCommandUtils::LambdaCommand([dst, ps, bounds, maskNode]() mutable {
+                                KisTransaction t(dst);
+                                dst->clear();
+                                KisPainter::copyAreaOptimized(bounds.topLeft(), KisPaintDeviceSP(ps.data()),
+                                                              KisPaintDeviceSP(dst.data()), bounds);
+                                dst->invalidateOutlineCache();
+                                maskNode->setDirty();
+                                return t.endAndTake();
+                            }),
+                            KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
+            ap.end();
+            break;
+        }
         KisTransparencyMaskSP tm = new KisTransparencyMask(image, i18n("Layer Mask"));
         tm->initSelection(KisPaintDeviceSP(ps.data()), layer);
         KisProcessingApplicator ap(image, nullptr, KisProcessingApplicator::NONE, KisImageSignalVector(), undoName);

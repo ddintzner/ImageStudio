@@ -6,6 +6,8 @@
 
 #include "kis_kra_loader.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QApplication>
 #include <QStringList>
 
@@ -1002,6 +1004,18 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
     node->setUserLocked(locked);
     node->setCollapsed(collapsed);
     node->setColorLabelIndex(colorLabelIndex);
+    // ImageStudio: a layer whose mask was unlinked from it
+    if (element.attribute(QString::fromLatin1(KisLayerMaskLink::propertyName), "0") == "1") {
+        node->setNodeProperty(QString::fromLatin1(KisLayerMaskLink::propertyName), true);
+    }
+    if (element.hasAttribute(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty))) {
+        node->setNodeProperty(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty),
+                              QColor(element.attribute(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty))));
+    }
+    if (element.hasAttribute(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty))) {
+        node->setNodeProperty(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty),
+                              element.attribute(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty)).toInt());
+    }
     node->setX(x);
     node->setY(y);
     node->setName(name);

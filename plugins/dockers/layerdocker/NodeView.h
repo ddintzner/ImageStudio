@@ -53,6 +53,7 @@ Q_SIGNALS:
 public:
     /// ImageStudio: true if \p globalPos is on the layer thumbnail of \p index's row
     bool isThumbnailAt(const QPoint &globalPos, const QModelIndex &index) const;
+    bool isMaskThumbnailAt(const QPoint &globalPos, const QModelIndex &index) const;
 
     enum ColumnIndex {
         DEFAULT_COL = 0,

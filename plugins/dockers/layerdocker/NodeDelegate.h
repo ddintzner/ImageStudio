@@ -47,6 +47,8 @@ public:
 public:
     /// ImageStudio: true if \p pos is on the layer thumbnail of \p index's row
     bool isThumbnailAt(const QStyleOptionViewItem &option, const QModelIndex &index, const QPoint &pos) const;
+    /// ImageStudio: whether \p pos is on the layer mask thumbnail of the row
+    bool isMaskThumbnailAt(const QStyleOptionViewItem &option, const QModelIndex &index, const QPoint &pos) const;
 
 Q_SIGNALS:
     void resetVisibilityStasis();
@@ -80,6 +82,8 @@ private:
     QRect thumbnailClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;
     /// ImageStudio: the layer mask's thumbnail on its layer's row, or an invalid rect
     QRect maskThumbnailClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;
+    /// ImageStudio: the chain between the layer and mask thumbnails
+    QRect maskLinkClickRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;
     /// ImageStudio: everything before the layer name (arrow, thumbnail or folder, mask)
     QRect leadingRect(const QStyleOptionViewItem &option, const QModelIndex &index) const;
 

@@ -6,6 +6,8 @@
  */
 #include "psd_layer_record.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QtEndian>
 
 #include <KoColor.h>
@@ -641,6 +643,15 @@ void PSDLayerRecord::writeImpl(QIODevice &io,
 
                 {
                     quint8 maskFlags = 0; // nothing serious
+                    // ImageStudio: bit 0 = the mask is unlinked from the
+                    // layer (moves on its own), bit 1 = the mask is disabled
+                    if (m_onlyTransparencyMask->parent() &&
+                        !KisLayerMaskLink::isLinked(m_onlyTransparencyMask->parent())) {
+                        maskFlags |= 1;
+                    }
+                    if (!m_onlyTransparencyMask->visible()) {
+                        maskFlags |= 2;
+                    }
                     if (!vectorMask.path.subPaths.isEmpty()) {
                         maskFlags |= 8; // bit 3 = indicates that the user mask actually came from rendering other data
                     }

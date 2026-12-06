@@ -86,6 +86,7 @@ set(kritaui_LIB_SRCS
     dialogs/KisDlgCreateNewDocument.cpp
     dialogs/KisDlgLoadSaveSelection.cpp
     dialogs/KisDlgFill.cpp
+    KisLayerMaskActions.cpp
     selectandmask/KisSelectAndMask.cpp
     selectandmask/KisSelectAndMaskDialog.cpp
     selectandmask/KisSelectAndMaskRefiner.cpp
@@ -441,6 +442,7 @@ set(kritaui_LIB_SRCS
     processing/KisEncloseAndFillProcessingVisitor.cpp
     canvas/kis_mirror_axis.cpp
     canvas/KisPaintSymmetryDecoration.cpp
+    canvas/KisLayerMaskOverlayDecoration.cpp
 
     imagesize/imagesize.cc
     imagesize/dlg_canvassize.cc

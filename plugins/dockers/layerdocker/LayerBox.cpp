@@ -13,6 +13,8 @@
 #include "KisTypeLayerUtils.h"
 #include "LayerBox.h"
 
+#include <KisLayerMaskActions.h>
+
 #include <KisImageStudioAdjustments.h>
 #include <QFrame>
 #include <QDockWidget>
@@ -1135,13 +1137,49 @@ void LayerBox::slotContextMenuRequested(const QPoint &pos, const QModelIndex &in
 
     if (m_canvas) {
         QMenu menu;
-        if (m_wdgLayerBox->listLayers->isThumbnailAt(pos, index)) {
+        if (m_wdgLayerBox->listLayers->isMaskThumbnailAt(pos, index) &&
+            index.data(KisNodeModel::InlineMaskLinkedRole).isValid()) {
+            fillMaskMenu(&menu);
+        } else if (m_wdgLayerBox->listLayers->isThumbnailAt(pos, index)) {
             fillThumbnailMenu(&menu);
         } else {
             fillPhotoshopLayerMenu(&menu, false, index);
         }
         menu.exec(pos);
     }
+}
+
+void LayerBox::fillMaskMenu(QMenu *menu)
+{
+    // ImageStudio: the layer mask's right-click menu, as in the classic editor
+    KisViewManager *view = m_canvas ? m_canvas->viewManager() : nullptr;
+    KisNodeSP layer = KisLayerMaskActions::targetLayer(view);
+    if (!view || !KisLayerMaskActions::maskOf(layer)) return;
+
+    auto add = [this, menu](const QString &text, std::function<void ()> f, bool enabled = true) {
+        QAction *a = menu->addAction(text);
+        a->setEnabled(enabled);
+        connect(a, &QAction::triggered, this, f);
+        return a;
+    };
+
+    add(KisLayerMaskActions::isEnabled(layer) ? i18n("Disable Layer Mask") : i18n("Enable Layer Mask"),
+        [view, layer]() { KisLayerMaskActions::toggleEnabled(view, layer); });
+    menu->addSeparator();
+    add(i18n("Delete Layer Mask"), [view, layer]() { KisLayerMaskActions::deleteMask(view, layer); });
+    add(i18n("Apply Layer Mask"), [view, layer]() { KisLayerMaskActions::applyMask(view, layer); },
+        KisLayerMaskActions::canApply(layer));
+    menu->addSeparator();
+    add(i18n("Add Mask To Selection"),
+        [view, layer]() { KisLayerMaskActions::maskToSelection(view, layer, SELECTION_ADD); });
+    add(i18n("Subtract Mask From Selection"),
+        [view, layer]() { KisLayerMaskActions::maskToSelection(view, layer, SELECTION_SUBTRACT); });
+    add(i18n("Intersect Mask With Selection"),
+        [view, layer]() { KisLayerMaskActions::maskToSelection(view, layer, SELECTION_INTERSECT); });
+    menu->addSeparator();
+    add(i18n("Select and Mask..."), [view, layer]() { KisLayerMaskActions::selectAndMask(view, layer); });
+    menu->addSeparator();
+    add(i18n("Mask Options..."), [view, layer]() { KisLayerMaskActions::maskOptions(view, layer); });
 }
 
 QAction *LayerBox::addProxyAction(QMenu *menu, const QString &text, const QString &actionId)

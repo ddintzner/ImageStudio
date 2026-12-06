@@ -681,5 +681,65 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_mask_delete">
+      <icon/>
+      <text>D&amp;elete</text>
+      <whatsThis/>
+      <toolTip>Delete the layer mask</toolTip>
+      <iconText>Delete Layer Mask</iconText>
+      <activationFlags>8</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_mask_apply">
+      <icon/>
+      <text>&amp;Apply</text>
+      <whatsThis/>
+      <toolTip>Apply the layer mask to the layer's pixels and remove it</toolTip>
+      <iconText>Apply Layer Mask</iconText>
+      <activationFlags>8</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_mask_disable">
+      <icon/>
+      <text>Disa&amp;ble</text>
+      <whatsThis/>
+      <toolTip>Turn the layer mask off or on</toolTip>
+      <iconText>Disable Layer Mask</iconText>
+      <activationFlags>8</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_mask_unlink">
+      <icon/>
+      <text>&amp;Unlink</text>
+      <whatsThis/>
+      <toolTip>Unlink or link the layer and its mask, so they move separately or together</toolTip>
+      <iconText>Unlink Layer Mask</iconText>
+      <activationFlags>8</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_toggle_mask_overlay">
+      <icon/>
+      <text>Show Layer Mask Overlay</text>
+      <whatsThis/>
+      <toolTip>Show or hide the layer mask as a colored overlay on the image</toolTip>
+      <iconText>Mask Overlay</iconText>
+      <activationFlags>8</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>\</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
   </Actions>
 </ActionCollection>
