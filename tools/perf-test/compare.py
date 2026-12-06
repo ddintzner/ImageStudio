@@ -13,7 +13,12 @@
 #   * a step got slower than its baseline by more than both
 #     limits.slower_ratio and limits.slower_min_ms.
 #
+# Photoshop's times for the same steps (photoshop/speed-test.jsx, saved as
+# photoshop/photoshop-targets.json) are shown next to ours as targets. They
+# don't fail the build: they come from another machine.
+#
 # Usage: compare.py results.json [--baselines baselines.json]
+#                    [--photoshop photoshop-targets.json]
 #                    [--summary report.md] [--new-baselines out.json]
 
 import argparse
@@ -84,7 +89,8 @@ def judge(results, baselines):
     return problems, rows, limits
 
 
-def markdown(results, problems, rows, limits):
+def markdown(results, problems, rows, limits, photoshop=None):
+    ps_steps = (photoshop or {}).get("steps", {})
     out = ["## Speed test", ""]
     if results:
         doc = results.get("document", {})
@@ -98,15 +104,26 @@ def markdown(results, problems, rows, limits):
         out.append("- " + p)
     if problems:
         out.append("")
-    out.append("| Step | Median ms | Baseline ms | Worst UI freeze ms | Worst blocking wait ms | Verdict |")
-    out.append("|---|---:|---:|---:|---:|---|")
+    out.append("| Step | Median ms | Baseline ms | Photoshop ms | vs Photoshop | Worst UI freeze ms | Worst blocking wait ms | Verdict |")
+    out.append("|---|---:|---:|---:|---:|---:|---:|---|")
 
     def fmt(v):
         return "" if v is None else "%d" % v
     for r in rows:
-        out.append("| %s | %s | %s | %s | %s | %s |" % (r["step"], fmt(r["median"]), fmt(r["baseline"]),
-                                                     fmt(r["freeze"]), fmt(r["wait"]), r["verdict"]))
+        ps = ps_steps.get(r["step"], {}).get("median_ms")
+        ratio = ""
+        if ps is not None and r["median"] is not None:
+            ratio = "%.1fx" % (r["median"] / max(ps, 1))
+        out.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            r["step"], fmt(r["median"]), fmt(r["baseline"]), fmt(ps), ratio,
+            fmt(r["freeze"]), fmt(r["wait"]), r["verdict"]))
     out.append("")
+    if photoshop:
+        out.append("Photoshop times: %s on %s (%s); timed until Photoshop finished redrawing. "
+                   "They are targets only: a different machine." % (
+                       photoshop.get("app", "?"), photoshop.get("machine", photoshop.get("os", "?")),
+                       photoshop.get("started", "?")))
+        out.append("")
     out.append("Limits: blocking wait %(blocking_wait_ms)d ms, UI freeze %(freeze_ms)d ms, "
                "slower than baseline by x%(slower_ratio)g and %(slower_min_ms)d ms." % limits)
     return "\n".join(out) + "\n"
@@ -124,6 +141,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("results")
     ap.add_argument("--baselines", default=os.path.join(HERE, "baselines.json"))
+    ap.add_argument("--photoshop", default=os.path.join(HERE, "photoshop", "photoshop-targets.json"))
     ap.add_argument("--summary")
     ap.add_argument("--new-baselines")
     args = ap.parse_args()
@@ -131,7 +149,7 @@ def main():
     results = load(args.results)
     baselines = load(args.baselines, {})
     problems, rows, limits = judge(results, baselines)
-    report = markdown(results, problems, rows, limits)
+    report = markdown(results, problems, rows, limits, load(args.photoshop))
     print(report)
     if args.summary:
         with open(args.summary, "a", encoding="utf-8") as f:

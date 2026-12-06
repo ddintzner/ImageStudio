@@ -121,14 +121,25 @@ def _gradient(w, h):
     return QByteArray(bytes(row) * h)
 
 
-def _paint_shapes(node, rnd, count, max_w, max_h):
+class Lcg:
+    """Tiny random generator that photoshop/speed-test.jsx repeats exactly,
+    so both apps get the same shapes in the same places."""
+    def __init__(self, seed):
+        self.state = seed
+
+    def randint(self, lo, hi):
+        self.state = (self.state * 1103515245 + 12345) % 2147483648
+        return lo + self.state % (hi - lo + 1)
+
+
+def _paint_shapes(node, rnd, noise, count, max_w, max_h):
     for _ in range(count):
         w = rnd.randint(max_w // 3, max_w)
         h = rnd.randint(max_h // 3, max_h)
         x = rnd.randint(0, max(0, WIDTH - w))
         y = rnd.randint(0, max(0, HEIGHT - h))
         rgb = (rnd.randint(0, 255), rnd.randint(0, 255), rnd.randint(0, 255))
-        node.setPixelData(_noise_block(w, h, rgb, rnd), x, y, w, h)
+        node.setPixelData(_noise_block(w, h, rgb, noise), x, y, w, h)
 
 
 def build(path, log):
@@ -136,7 +147,8 @@ def build(path, log):
 
     Returns a description of the layer stack for the results file."""
     app = Krita.instance()
-    rnd = random.Random(1234)
+    rnd = Lcg(1234)
+    noise = random.Random(99)
     doc = app.createDocument(WIDTH, HEIGHT, "speed-test", "RGBA", "U8", "", 300.0)
     root = doc.rootNode()
     layers = []
@@ -168,7 +180,7 @@ def build(path, log):
             node.setPixelData(_gradient(WIDTH, HEIGHT), 0, 0, WIDTH, HEIGHT)
             node.setOpacity(128)
         else:
-            _paint_shapes(node, rnd, 3, 1600, 900)
+            _paint_shapes(node, rnd, noise, 3, 1600, 900)
         if name in styles:
             if not node.setLayerStyleFromAsl(style_xml(name, styles[name])):
                 raise RuntimeError("could not set the layer style of " + name)
@@ -182,7 +194,7 @@ def build(path, log):
         node = doc.createNode(name, "paintLayer")
         group.addChildNode(node, inner_above)
         inner_above = node
-        _paint_shapes(node, rnd, 2, 1400, 800)
+        _paint_shapes(node, rnd, noise, 2, 1400, 800)
         layers.append((name, "paint", "in group"))
     if not group.setLayerStyleFromAsl(style_xml("Group 1", [drop_shadow(15, 25)])):
         raise RuntimeError("could not set the layer style of the group")

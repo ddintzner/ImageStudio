@@ -347,19 +347,25 @@ class PerfTest:
         self.measure("edit_layer_style", edit_effects, harness_waits=True)
 
         # --- filters on a big layer
-        def run_filter(filter_id, layer):
+        # same settings as the Photoshop script (photoshop/speed-test.jsx)
+        def run_filter(filter_id, layer, settings):
             def do(i):
                 f = self.app.filter(filter_id)
                 if f is None:
                     raise Abort("filter %s is missing" % filter_id)
+                cfg = f.configuration()
+                for key, value in settings.items():
+                    cfg.setProperty(key, value)
+                f.setConfiguration(cfg)
                 node = self.nodes[layer]
                 if not f.startFilter(node, 0, 0, testdoc.WIDTH, testdoc.HEIGHT):
                     raise Abort("filter %s did not start" % filter_id)
             return do
-        for filter_id, step in (("gaussian blur", "filter_gaussian_blur"),
-                                ("unsharp", "filter_unsharp_mask"),
-                                ("hsvadjustment", "filter_hue_saturation")):
-            self.measure(step, run_filter(filter_id, "Layer 7"), undo=undo, repeat=3,
+        for filter_id, step, settings in (
+                ("gaussian blur", "filter_gaussian_blur", {"horizRadius": 5, "vertRadius": 5}),
+                ("unsharp", "filter_unsharp_mask", {"halfSize": 2, "amount": 0.5, "threshold": 0}),
+                ("hsvadjustment", "filter_hue_saturation", {"h": 0, "s": 20, "v": 0})):
+            self.measure(step, run_filter(filter_id, "Layer 7", settings), undo=undo, repeat=3,
                          prepare=lambda: self.activate("Layer 7"))
 
         # --- Move tool: nudge a layer with effects (Shift+arrow)
