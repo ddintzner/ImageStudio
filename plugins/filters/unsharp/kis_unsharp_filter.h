@@ -33,6 +33,8 @@ public:
     QRect changedRect(const QRect & rect, const KisFilterConfigurationSP _config, int lod) const override;
     QRect neededRect(const QRect & rect, const KisFilterConfigurationSP _config, int lod) const override;
 
+    bool supportsLevelOfDetail(const KisFilterConfigurationSP config, int lod) const override;
+
 private:
     void processLightnessOnly(KisPaintDeviceSP device,
                               const QRect &rect,

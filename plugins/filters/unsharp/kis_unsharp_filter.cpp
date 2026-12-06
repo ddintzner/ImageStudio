@@ -195,6 +195,19 @@ void KisUnsharpFilter::processLightnessOnly(KisPaintDeviceSP device,
     }
 }
 
+bool KisUnsharpFilter::supportsLevelOfDetail(const KisFilterConfigurationSP config, int lod) const
+{
+    /**
+     * ImageStudio: allow the fast low-resolution preview when the radius
+     * still covers at least two pixels at that resolution. The artifacts
+     * mentioned in the constructor only show up for tiny radii.
+     */
+    if (!config) return false;
+    QVariant value;
+    const qreal halfSize = config->getProperty("halfSize", value) ? value.toDouble() : 1.0;
+    return KisLodTransformScalar(lod).scale(halfSize) >= 2.0;
+}
+
 QRect KisUnsharpFilter::neededRect(const QRect & rect, const KisFilterConfigurationSP config, int lod) const
 {
     KisLodTransformScalar t(lod);

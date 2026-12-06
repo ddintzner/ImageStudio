@@ -32,6 +32,8 @@ KisGradientMapFilter::KisGradientMapFilter()
     : KisFilter(id(), FiltersCategoryMapId, i18n("&Gradient Map..."))
 {
     setSupportsPainting(true);
+    // ImageStudio: per-pixel filter, safe for the fast low-res preview
+    setSupportsLevelOfDetail(true);
 }
 
 class BlendColorModePolicy
