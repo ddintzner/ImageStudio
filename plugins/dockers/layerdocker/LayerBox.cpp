@@ -68,6 +68,8 @@
 #include <kis_paint_device.h>
 #include <kis_layer.h>
 #include <kis_group_layer.h>
+#include <commands/kis_node_property_list_command.h>
+#include <kis_layer_properties_icons.h>
 #include <kis_mask.h>
 #include <kis_node.h>
 #include <kis_base_node.h>
@@ -377,6 +379,9 @@ LayerBox::LayerBox()
     connect(&m_nodeOpacityCompressor, SIGNAL(timeout()), SLOT(slotOpacityChanged()));
 
     connect(m_wdgLayerBox->cmbComposite, SIGNAL(activated(int)), SLOT(slotCompositeOpChanged(int)));
+    connect(m_wdgLayerBox->cmbComposite, SIGNAL(sigPopupShown()), SLOT(slotBlendPopupShown()));
+    connect(m_wdgLayerBox->cmbComposite, SIGNAL(sigPopupHidden()), SLOT(slotBlendPopupHidden()));
+    connect(m_wdgLayerBox->cmbComposite, SIGNAL(sigPreviewCompositeOp(KoID)), SLOT(slotBlendPreview(KoID)));
 
     // ImageStudio: like the classic editor, the New Layer button only makes
     // a new layer (Alt-click also opens its properties). Other layer types
@@ -1016,20 +1021,31 @@ void LayerBox::updateUI()
                 slotSetOpacity(activeNode->opacity() * 100.0 / 255);
             }
 
+            const KisGroupLayer *group = qobject_cast<const KisGroupLayer*>(activeNode.data());
             const KoCompositeOp* compositeOp = activeNode->compositeOp();
-            if (compositeOp) {
+            // ImageStudio: while the list is open the layer shows the mode
+            // under the pointer; don't move the list's current row to it
+            if (m_blendPreviewNode) {
+                // nothing
+            } else if (compositeOp) {
                 /// the composite op works in the color space of the parent layer,
                 /// not the active one.
-                m_wdgLayerBox->cmbComposite->validate(compositeOp->colorSpace());
-                slotSetCompositeOp(compositeOp);
+                KisCompositeOpComboBox *cmb = m_wdgLayerBox->cmbComposite;
+                cmb->setPassThroughShown(group != nullptr);
+                cmb->validate(compositeOp->colorSpace());
+                if (group && group->passThroughMode()) {
+                    // groups: Pass Through is the first entry of the list,
+                    // as in the classic editor
+                    cmb->blockSignals(true);
+                    cmb->selectCompositeOp(KoID(COMPOSITE_PASS_THROUGH, i18n("Pass Through")));
+                    cmb->blockSignals(false);
+                } else {
+                    slotSetCompositeOp(compositeOp);
+                }
+                cmb->setEnabled(activeNode->isEditable(false));
             } else {
                 m_wdgLayerBox->cmbComposite->setEnabled(false);
             }
-
-            const KisGroupLayer *group = qobject_cast<const KisGroupLayer*>(activeNode.data());
-            bool compositeSelectionActive = !(group && group->passThroughMode());
-
-            m_wdgLayerBox->cmbComposite->setEnabled(compositeSelectionActive);
         } else if (activeNode->inherits("KisMask")) {
             m_wdgLayerBox->cmbComposite->setEnabled(false);
             m_wdgLayerBox->doubleOpacity->setEnabled(false);
@@ -1711,8 +1727,92 @@ void LayerBox::slotCompositeOpChanged(int index)
     Q_UNUSED(index);
     if (!m_canvas) return;
 
-    QString compositeOp = m_wdgLayerBox->cmbComposite->selectedCompositeOp().id();
-    m_nodeManager->nodeCompositeOpChanged(m_nodeManager->activeColorSpace()->compositeOp(compositeOp));
+    // read the pick first: putting the previewed mode back refreshes the list
+    const QString compositeOp = m_wdgLayerBox->cmbComposite->selectedCompositeOp().id();
+    restoreBlendPreview();
+
+    applyBlendMode(m_nodeManager->activeNode(), compositeOp, true);
+}
+
+void LayerBox::applyBlendMode(KisNodeSP node, const QString &opId, bool undoable)
+{
+    if (!node) return;
+    KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+
+    if (!undoable) {
+        // the hover preview: change the layer directly, no undo step
+        if (opId == COMPOSITE_PASS_THROUGH) {
+            if (group) group->setPassThroughMode(true);
+        } else {
+            if (group) group->setPassThroughMode(false);
+            node->setCompositeOpId(opId);
+        }
+        node->setDirty();
+        return;
+    }
+
+    const bool isPassThrough = group && group->passThroughMode();
+    if (opId == COMPOSITE_PASS_THROUGH || isPassThrough) {
+        if (!group) return;
+        const bool wantPassThrough = opId == COMPOSITE_PASS_THROUGH;
+        if (wantPassThrough != isPassThrough) {
+            KisBaseNode::PropertyList props = node->sectionModelProperties();
+            KisLayerPropertiesIcons::setNodeProperty(&props, KisLayerPropertiesIcons::passThrough, wantPassThrough);
+            KisNodePropertyListCommand::setNodePropertiesAutoUndo(node, m_image, props);
+        }
+        if (wantPassThrough) return;
+    }
+
+    const KoColorSpace *cs = node->compositeOp() ? node->compositeOp()->colorSpace()
+                                                 : m_nodeManager->activeColorSpace();
+    const KoCompositeOp *op = cs ? cs->compositeOp(opId) : nullptr;
+    if (op) {
+        m_nodeManager->setNodeCompositeOp(node, op);
+    }
+}
+
+void LayerBox::slotBlendPopupShown()
+{
+    restoreBlendPreview();
+    KisNodeSP node = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    if (!node || !node->inherits("KisLayer") || !node->isEditable(false)) return;
+
+    m_blendPreviewNode = node;
+    m_blendPreviewOrigOp = node->compositeOpId();
+    KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+    m_blendPreviewOrigPassThrough = group && group->passThroughMode();
+    m_blendPreviewChanged = false;
+}
+
+void LayerBox::slotBlendPopupHidden()
+{
+    // a click on a mode emits activated() right after the list closes;
+    // that path puts the original back itself before applying the pick.
+    // Anything else (Esc, clicking away) just puts the original back.
+    QTimer::singleShot(0, this, [this]() { restoreBlendPreview(); });
+}
+
+void LayerBox::slotBlendPreview(const KoID &op)
+{
+    if (!m_blendPreviewNode) return;
+    applyBlendMode(m_blendPreviewNode, op.id(), false);
+    m_blendPreviewChanged = true;
+}
+
+void LayerBox::restoreBlendPreview()
+{
+    if (!m_blendPreviewNode) return;
+    KisNodeSP node = m_blendPreviewNode;
+    m_blendPreviewNode = nullptr;
+
+    if (m_blendPreviewChanged) {
+        KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+        if (group) group->setPassThroughMode(m_blendPreviewOrigPassThrough);
+        node->setCompositeOpId(m_blendPreviewOrigOp);
+        node->setDirty();
+    }
+    m_blendPreviewChanged = false;
+    updateUI();
 }
 
 void LayerBox::slotOpacityChanged()

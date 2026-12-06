@@ -45,7 +45,7 @@
       <number>0</number>
      </property>
      <item>
-      <widget class="KisCompositeOpComboBox" name="cmbComposite">
+      <widget class="KisLayerCompositeOpComboBox" name="cmbComposite">
        <property name="sizePolicy">
         <sizepolicy hsizetype="MinimumExpanding" vsizetype="Minimum">
          <horstretch>0</horstretch>
@@ -361,7 +361,7 @@
    <header>widgets/KisPopupSliderField.h</header>
   </customwidget>
   <customwidget>
-   <class>KisCompositeOpComboBox</class>
+   <class>KisLayerCompositeOpComboBox</class>
    <extends>QComboBox</extends>
    <header>widgets/kis_cmb_composite.h</header>
   </customwidget>

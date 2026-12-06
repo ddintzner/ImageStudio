@@ -55,9 +55,25 @@ public:
      */
     enum PhotoshopPaintingModesTag { PhotoshopPaintingModes };
     explicit KisCompositeOpComboBox(PhotoshopPaintingModesTag, QWidget* parent = 0);
+
+    /**
+     * ImageStudio: the Layers panel / Layer Style mode list, as in the
+     * classic editor: its 27 layer modes in its order with separators.
+     * With @p moreModes the engine's extra modes are offered in a grouped
+     * "More Modes" flyout at the end.
+     */
+    enum PhotoshopLayerModesTag { PhotoshopLayerModes };
+    KisCompositeOpComboBox(PhotoshopLayerModesTag, bool moreModes, QWidget* parent = 0);
     ~KisCompositeOpComboBox() override;
 
+    void showPopup() override;
     void hidePopup() override;
+
+    /// ImageStudio: show "Pass Through" at the top (for groups). Its id is
+    /// COMPOSITE_PASS_THROUGH; the caller maps it to the group property.
+    void setPassThroughShown(bool shown);
+
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
     void validate(const KoColorSpace *cs);
     void selectCompositeOp(const KoID &op);
@@ -80,6 +96,13 @@ public:
 
     void wheelEvent(QWheelEvent *e) override;
     void keyPressEvent(QKeyEvent *e) override;
+
+Q_SIGNALS:
+    /// ImageStudio: the list opened / closed (hover preview bracket)
+    void sigPopupShown();
+    void sigPopupHidden();
+    /// ImageStudio: the pointer or keyboard is on @p op in the open list
+    void sigPreviewCompositeOp(const KoID &op);
 
 private Q_SLOTS:
     void slotCategoryToggled(const QModelIndex& index, bool toggled);
@@ -121,6 +144,9 @@ private:
     bool entryAtRow(int row, KoID *op) const;
     int rowOf(const KoID &op);
     void buildPhotoshopModes();
+    void showMoreModesMenu();
+    int moreModesRow() const;
+    void slotHighlighted(int row);
 
 private:
     KisSortedCompositeOpListModel *m_model;
@@ -129,6 +155,24 @@ private:
     std::function<bool(const KoID &)> m_actionHandler;
     std::function<bool()> m_actionRedirect;
     class QStandardItemModel *m_psModel {nullptr};
+    bool m_psPainting {false};
+    bool m_moreModes {false};
+    bool m_passThroughShown {false};
+    class QMenu *m_moreMenu {nullptr};
+    class QTimer *m_moreHoverTimer {nullptr};
+    const KoColorSpace *m_validatedSpace {nullptr};
+};
+
+/**
+ * ImageStudio: the Layers panel's mode list. Only the classic editor's
+ * modes by default; the "More Modes" flyout with the engine's extra modes
+ * appears when the ShowExtraBlendModes setting ([ImageStudio] group) is on.
+ */
+class KRITAUI_EXPORT KisLayerCompositeOpComboBox: public KisCompositeOpComboBox
+{
+public:
+    KisLayerCompositeOpComboBox(QWidget* parent = 0);
+    static bool showExtraBlendModes();
 };
 
 class KRITAUI_EXPORT KisLayerStyleCompositeOpComboBox: public KisCompositeOpComboBox
