@@ -191,9 +191,9 @@ ChannelDockerWidget::ChannelDockerWidget(QWidget *parent, const char *name)
                 this, SLOT(slotScrollerStateChanged(QScroller::State)));
     }
 
-    m_bnLoad = makeBarButton("channel_load_selection", i18n("Load channel as selection (or Ctrl+click a channel)"));
+    m_bnLoad = makeBarButton("channel_load_selection", i18n("Load channel as selection"));
     m_bnSave = makeBarButton("layer_mask", i18n("Save selection as channel"));
-    m_bnNew = makeBarButton("layer_new", i18n("Create new channel (not available yet)"));
+    m_bnNew = makeBarButton("layer_new", i18n("Create new channel"));
     m_bnNew->setEnabled(false);
     m_bnDelete = makeBarButton("layer_delete", i18n("Delete current channel"));
     connect(m_bnLoad, &QToolButton::clicked, this, [this]() { loadAsSelection(m_selectedRow >= 0 ? m_selectedRow : 0); });

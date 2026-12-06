@@ -2055,7 +2055,7 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     layout->addWidget(m_obHome);
     separator();
 
-    m_obToolPreset = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("krita_tool_freehand"), i18n("Tool preset picker"));
+    m_obToolPreset = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("krita_tool_freehand"), i18n("Click to open the Tool Preset picker"));
     m_obToolPreset->setFixedWidth(KisOptionsBar::ControlHeight + 20);
     m_obToolPreset->setPopupMode(QToolButton::InstantPopup);
     {
@@ -2092,13 +2092,13 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
 
     m_presetSelectorPopupButton->setFixedSize(KisOptionsBar::BrushTipWidth, KisOptionsBar::BrushTipHeight);
     m_presetSelectorPopupButton->setOptionsBarBrushSize(m_resourceProvider->size());
-    m_presetSelectorPopupButton->setToolTip(i18n("Brush preset picker"));
+    m_presetSelectorPopupButton->setToolTip(i18n("Click to open the Brush Preset picker"));
     layout->addWidget(m_presetSelectorPopupButton);
 
     m_brushEditorPopupButton->setIcon(KisIconUtils::loadIcon("optionsbar_brush_settings"));
     m_brushEditorPopupButton->setIconSize(QSize(KisOptionsBar::IconSize, KisOptionsBar::IconSize));
     m_brushEditorPopupButton->setFixedSize(KisOptionsBar::ControlHeight + 6, KisOptionsBar::ControlHeight + 6);
-    m_brushEditorPopupButton->setToolTip(i18n("Brush Settings"));
+    m_brushEditorPopupButton->setToolTip(i18n("Toggle the Brush Settings panel"));
     layout->addWidget(m_brushEditorPopupButton);
     separator();
 
@@ -2136,7 +2136,7 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     m_obOpacity->onValueChanged = [this](qreal v) { m_resourceProvider->setOpacity(v / 100.0); };
     layout->addWidget(m_obOpacity);
     m_obPressureOpacity = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_pressure_opacity"),
-                                                    i18n("Always use pressure for opacity"), true);
+                                                    i18n("Always use Pressure for Opacity. When off, Brush Preset controls pressure."), true);
     connect(m_obPressureOpacity, &QToolButton::toggled, this, [this](bool on) { setPresetOption(PressureOpacityKey, on); });
     layout->addWidget(m_obPressureOpacity);
     separator();
@@ -2312,7 +2312,7 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
         m_obEraserGroup->hide();
     }
     {
-        QToolButton *gear = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_settings"), i18n("Set more options for painting"));
+        QToolButton *gear = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_settings"), i18n("Set additional smoothing options"));
         gear->setPopupMode(QToolButton::InstantPopup);
         QMenu *menu = new QMenu(gear);
         connect(menu, &QMenu::aboutToShow, this, [this, menu]() {
@@ -2367,12 +2367,12 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     separator();
 
     m_obPressureSize = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_pressure_size"),
-                                                 i18n("Always use pressure for size"), true);
+                                                 i18n("Always use Pressure for Size. When off, Brush Preset controls pressure."), true);
     connect(m_obPressureSize, &QToolButton::toggled, this, [this](bool on) { setPresetOption(PressureSizeKey, on); });
     layout->addWidget(m_obPressureSize);
     m_obBrushOnly << separator();
 
-    m_obSymmetry = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_symmetry"), i18n("Set paint symmetry options"));
+    m_obSymmetry = KisOptionsBar::makeButton(this, KisIconUtils::loadIcon("optionsbar_symmetry"), i18n("Set painting symmetry options"));
     m_obSymmetry->setPopupMode(QToolButton::InstantPopup);
     {
         // Photoshop's butterfly menu: every symmetry is a path in the document

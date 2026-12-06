@@ -422,7 +422,7 @@ void KisToolOptionsBar::buildRetouch()
         }
     }
     separator();
-    toggle("pressureSize", "optionsbar_pressure_size", i18n("Always use pressure for size"));
+    toggle("pressureSize", "optionsbar_pressure_size", i18n("Always use Pressure for Size. When off, Brush Preset controls pressure."));
 }
 
 void KisToolOptionsBar::buildSpotHealing()
@@ -438,7 +438,7 @@ void KisToolOptionsBar::buildSpotHealing()
     separator();
     angleField();
     separator();
-    toggle("pressureSize", "optionsbar_pressure_size", i18n("Always use pressure for size"));
+    toggle("pressureSize", "optionsbar_pressure_size", i18n("Always use Pressure for Size. When off, Brush Preset controls pressure."));
 }
 
 void KisToolOptionsBar::buildCrop()

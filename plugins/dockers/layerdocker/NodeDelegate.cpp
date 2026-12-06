@@ -1577,17 +1577,21 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
         }
     }
     else if (event->type() == QEvent::ToolTip) {
-        if (!KisConfig(true).hidePopups()) {
-            QHelpEvent *helpEvent = static_cast<QHelpEvent*>(event);
-
-            auto hoveredProperty = d->propForMousePos(index, helpEvent->pos(), option);
-            if (hoveredProperty &&
-                    (hoveredProperty->id == KisLayerPropertiesIcons::layerError.id() ||
-                     hoveredProperty->id == KisLayerPropertiesIcons::layerColorSpaceMismatch.id())) {
-                QToolTip::showText(helpEvent->globalPos(), hoveredProperty->state.toString(), d->view);
-            } else {
-                d->tip.showTip(helpEvent->pos(), option, index);
-            }
+        // ImageStudio: plain labels like the classic editor; the eye column
+        // names itself, the rest of the row shows no tooltip (Krita's large
+        // layer preview popup is not used)
+        QHelpEvent *helpEvent = static_cast<QHelpEvent*>(event);
+        if (index.column() == NodeView::VISIBILITY_COL) {
+            QToolTip::showText(helpEvent->globalPos(), i18n("Indicates layer visibility"), d->view);
+            return true;
+        }
+        auto hoveredProperty = d->propForMousePos(index, helpEvent->pos(), option);
+        if (hoveredProperty &&
+                (hoveredProperty->id == KisLayerPropertiesIcons::layerError.id() ||
+                 hoveredProperty->id == KisLayerPropertiesIcons::layerColorSpaceMismatch.id())) {
+            QToolTip::showText(helpEvent->globalPos(), hoveredProperty->state.toString(), d->view);
+        } else {
+            QToolTip::hideText();
         }
         return true;
     }
