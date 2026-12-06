@@ -276,9 +276,10 @@ void KisLayerManager::layerProperties()
     if (adjustmentLayer && !multipleLayersSelected && m_view->mainWindow()) {
         // ImageStudio: an adjustment is edited in the Properties panel, as in
         // Photoshop, not in Krita's filter dialog
-        if (QDockWidget *dock = m_view->mainWindow()->findChild<QDockWidget *>(QStringLiteral("ImageStudioPropertiesDocker"))) {
-            if (!dock->isVisible()) dock->show();
-            dock->raise();
+        if (m_view->mainWindow()->findChild<QDockWidget *>(QStringLiteral("ImageStudioPropertiesDocker"))) {
+            // Edit Adjustment: Properties shows the settings, not the mask
+            adjustmentLayer->setProperty("imagestudioShowSettings", true);
+            KisImageStudioAdjustments::showPanel(m_view->mainWindow(), QStringLiteral("ImageStudioPropertiesDocker"));
             return;
         }
     }
