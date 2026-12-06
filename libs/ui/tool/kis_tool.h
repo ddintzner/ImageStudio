@@ -296,18 +296,24 @@ protected:
     QRectF paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
                            const QList<QPair<QString, QString>> &rows);
 
+    /// Start a measure-tag label with one of these to get a drawn glyph in
+    /// front of it: horizontal distance (bar + left arrow) and vertical
+    /// distance (down arrow onto a bar), as on the classic Move readout.
+    static QString measureTagGlyphDX();
+    static QString measureTagGlyphDY();
+
     /// The rect paintMeasureTag() would cover, for canvas updates
     QRectF measureTagRect(const QPointF &viewAnchor,
                           const QList<QPair<QString, QString>> &rows) const;
 
     /// Checks checks if the current node is editable
-    bool nodeEditable();
+    bool nodeEditable(bool checkVisibility = true);
 
     /// Checks checks if the selection is editable, only applies to local selection as global selection is always editable
     bool selectionEditable();
 
     /// Override the cursor appropriately if current node is not editable
-    bool overrideCursorIfNotEditable();
+    bool overrideCursorIfNotEditable(bool checkVisibility = true);
 
     bool blockUntilOperationsFinished();
     void blockUntilOperationsFinishedForced();

@@ -162,7 +162,7 @@ void KisToolMove::resetCursorStyle()
                 !selection->selectedExactRect().isEmpty();
 
         if (canUseSelectionMode) {
-            canMove = (m_currentMode == MoveSelectedLayer ? paintLayer->isEditable() : true);
+            canMove = (m_currentMode == MoveSelectedLayer ? paintLayer->isEditable(false) : true);
         } else {
             KisNodeSelectionRecipe nodeSelection =
                     KisNodeSelectionRecipe(
@@ -225,7 +225,7 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
     if (m_strokeId) return true;
 
 
-    if (canUseSelectionMode && !nodeEditable()) {
+    if (canUseSelectionMode && !nodeEditable(false)) {
         // if there is a selection, it would only use the current layer anyway
         // if the current layer is not editable, don't continue
         return false;
@@ -423,7 +423,7 @@ void KisToolMove::moveDiscrete(MoveDirection direction, bool big)
     if (mode() == KisTool::PAINT_MODE) return;  // Don't interact with dragging
     if (!currentNode()) return;
     if (!image()) return;
-    if (!currentNode()->isEditable()) return; // Don't move invisible nodes
+    if (!currentNode()->isEditable(false)) return; // ImageStudio: hidden layers move too, locked ones do not
 
     if (startStrokeImpl(MoveSelectedLayer, nullptr)) {
         setMode(KisTool::PAINT_MODE);
@@ -503,6 +503,17 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
     // are drawn here, offset by the drag.
     if (m_strokeId && m_currentlyUsingSelection && !m_foundPixelsOutline.isEmpty()) {
         paintSelectionAnts(&gc, pixelToView(m_foundPixelsOutline.translated(currentOffset())));
+    }
+
+    // ImageStudio: X/Y readout next to the pointer while dragging, like the
+    // classic editor's Move tool ("|<- : 411 px" / "down : 102 px"). The
+    // values are this drag's offset from where the button went down.
+    if (m_strokeId && mode() == KisTool::PAINT_MODE) {
+        const QPoint d = m_dragPos - m_dragStart;
+        QList<QPair<QString, QString>> rows;
+        rows << qMakePair(measureTagGlyphDX() + QStringLiteral(":"), QString("%1 px").arg(d.x()));
+        rows << qMakePair(measureTagGlyphDY() + QStringLiteral(":"), QString("%1 px").arg(d.y()));
+        paintMeasureTag(&gc, m_dragViewPos, rows);
     }
 
     // The layer under the right-click menu's highlighted item
@@ -816,6 +827,7 @@ void KisToolMove::startAction(KoPointerEvent *event, MoveToolMode mode)
     QPoint pos = convertToPixelCoordAndSnap(event).toPoint();
     m_dragStart = pos;
     m_dragPos = pos;
+    m_dragViewPos = pixelToView(convertToPixelCoord(event));
 
     if (startStrokeImpl(mode, &pos)) {
         setMode(KisTool::PAINT_MODE);
@@ -843,6 +855,7 @@ void KisToolMove::continueAction(KoPointerEvent *event)
     QPoint pos = convertToPixelCoordAndSnap(event).toPoint();
     pos = applyModifiers(event->modifiers(), pos);
     m_dragPos = pos;
+    m_dragViewPos = pixelToView(convertToPixelCoord(event));
 
     drag(pos);
     notifyGuiAfterMove();
@@ -1016,7 +1029,7 @@ QPoint KisToolMove::applyModifiers(Qt::KeyboardModifiers modifiers, QPoint pos)
 void KisToolMove::moveBySpinX(int newX)
 {
     if (mode() == KisTool::PAINT_MODE ||    // Don't interact with dragging
-            !currentNode()->isEditable() || // Don't move invisible nodes
+            !currentNode()->isEditable(false) || // hidden layers move too, locked ones do not
             m_handlesRect.isEmpty()) {
         return;
     }
@@ -1040,7 +1053,7 @@ void KisToolMove::moveBySpinX(int newX)
 void KisToolMove::moveBySpinY(int newY)
 {
     if (mode() == KisTool::PAINT_MODE ||    // Don't interact with dragging
-            !currentNode()->isEditable() || // Don't move invisible nodes
+            !currentNode()->isEditable(false) || // hidden layers move too, locked ones do not
             m_handlesRect.isEmpty()) {
         return;
     }
