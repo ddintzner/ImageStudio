@@ -296,6 +296,12 @@ protected:
     QRectF paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
                            const QList<QPair<QString, QString>> &rows);
 
+    /// Start a measure-tag label with one of these to get a drawn glyph in
+    /// front of it: horizontal distance (bar + left arrow) and vertical
+    /// distance (down arrow onto a bar), as on the classic Move readout.
+    static QString measureTagGlyphDX();
+    static QString measureTagGlyphDY();
+
     /// The rect paintMeasureTag() would cover, for canvas updates
     QRectF measureTagRect(const QPointF &viewAnchor,
                           const QList<QPair<QString, QString>> &rows) const;

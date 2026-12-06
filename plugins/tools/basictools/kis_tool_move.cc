@@ -505,6 +505,17 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
         paintSelectionAnts(&gc, pixelToView(m_foundPixelsOutline.translated(currentOffset())));
     }
 
+    // ImageStudio: X/Y readout next to the pointer while dragging, like the
+    // classic editor's Move tool ("|<- : 411 px" / "down : 102 px"). The
+    // values are this drag's offset from where the button went down.
+    if (m_strokeId && mode() == KisTool::PAINT_MODE) {
+        const QPoint d = m_dragPos - m_dragStart;
+        QList<QPair<QString, QString>> rows;
+        rows << qMakePair(measureTagGlyphDX() + QStringLiteral(" :"), QString("%1 px").arg(d.x()));
+        rows << qMakePair(measureTagGlyphDY() + QStringLiteral(" :"), QString("%1 px").arg(d.y()));
+        paintMeasureTag(&gc, m_dragViewPos, rows);
+    }
+
     // The layer under the right-click menu's highlighted item
     if (!m_layerPickHoverRect.isEmpty()) {
         gc.save();
@@ -816,6 +827,7 @@ void KisToolMove::startAction(KoPointerEvent *event, MoveToolMode mode)
     QPoint pos = convertToPixelCoordAndSnap(event).toPoint();
     m_dragStart = pos;
     m_dragPos = pos;
+    m_dragViewPos = pixelToView(convertToPixelCoord(event));
 
     if (startStrokeImpl(mode, &pos)) {
         setMode(KisTool::PAINT_MODE);
@@ -843,6 +855,7 @@ void KisToolMove::continueAction(KoPointerEvent *event)
     QPoint pos = convertToPixelCoordAndSnap(event).toPoint();
     pos = applyModifiers(event->modifiers(), pos);
     m_dragPos = pos;
+    m_dragViewPos = pixelToView(convertToPixelCoord(event));
 
     drag(pos);
     notifyGuiAfterMove();

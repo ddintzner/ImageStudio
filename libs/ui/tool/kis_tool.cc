@@ -627,6 +627,66 @@ QFont measureTagFont()
     font.setPixelSize(11);
     return font;
 }
+
+// ImageStudio: labels that start with one of these tokens get a small drawn
+// glyph instead of text (fonts on Windows don't all carry the arrow glyphs):
+// "|<-" for horizontal distance, a down arrow onto a bar for vertical distance.
+const qreal measureGlyphSize = 9.0;
+
+int measureGlyphKind(const QString &label)
+{
+    if (label.startsWith(QChar(0xE001))) return 1;
+    if (label.startsWith(QChar(0xE002))) return 2;
+    return 0;
+}
+
+QString measureLabelText(const QString &label)
+{
+    return measureGlyphKind(label) ? label.mid(1) : label;
+}
+
+qreal measureLabelWidth(const QFontMetricsF &fm, const QString &label)
+{
+    const qreal glyph = measureGlyphKind(label) ? measureGlyphSize + 2.0 : 0.0;
+    return glyph + fm.horizontalAdvance(measureLabelText(label));
+}
+
+void paintMeasureGlyph(QPainter *painter, int kind, const QRectF &cell)
+{
+    const qreal s = measureGlyphSize;
+    const QPointF o(qRound(cell.left()) + 0.5, qRound(cell.center().y() - s / 2.0) + 0.5);
+    painter->save();
+    QPen pen(painter->pen().color(), 1.0);
+    pen.setCapStyle(Qt::FlatCap);
+    painter->setPen(pen);
+    painter->setRenderHint(QPainter::Antialiasing, false);
+    if (kind == 1) {
+        // bar on the left, arrow pointing to it
+        painter->drawLine(o + QPointF(0, 1), o + QPointF(0, s - 1));
+        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(s - 1, s / 2));
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(5, s / 2 - 3));
+        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(5, s / 2 + 3));
+    } else if (kind == 2) {
+        // arrow pointing down onto a bar
+        painter->drawLine(o + QPointF(s / 2, 0), o + QPointF(s / 2, s - 3));
+        painter->drawLine(o + QPointF(1, s - 1), o + QPointF(s - 1, s - 1));
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->drawLine(o + QPointF(s / 2, s - 3), o + QPointF(s / 2 - 3, s - 6));
+        painter->drawLine(o + QPointF(s / 2, s - 3), o + QPointF(s / 2 + 3, s - 6));
+    }
+    painter->restore();
+}
+}
+
+QString KisTool::measureTagGlyphDX()
+{
+    return QString(QChar(0xE001));
+}
+
+QString KisTool::measureTagGlyphDY()
+{
+    return QString(QChar(0xE002));
 }
 
 QRectF KisTool::measureTagRect(const QPointF &viewAnchor,
@@ -636,7 +696,7 @@ QRectF KisTool::measureTagRect(const QPointF &viewAnchor,
     qreal labelWidth = 0;
     qreal valueWidth = 0;
     for (const auto &row : rows) {
-        labelWidth = qMax(labelWidth, fm.horizontalAdvance(row.first));
+        labelWidth = qMax(labelWidth, measureLabelWidth(fm, row.first));
         valueWidth = qMax(valueWidth, fm.horizontalAdvance(row.second));
     }
     const qreal padX = 7.0;
@@ -670,8 +730,10 @@ QRectF KisTool::paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
     const QFont font = measureTagFont();
     const QFontMetricsF fm(font);
     qreal labelWidth = 0;
+    bool hasGlyphs = false;
     for (const auto &row : rows) {
-        labelWidth = qMax(labelWidth, fm.horizontalAdvance(row.first));
+        labelWidth = qMax(labelWidth, measureLabelWidth(fm, row.first));
+        hasGlyphs |= measureGlyphKind(row.first) != 0;
     }
 
     painter->save();
@@ -685,7 +747,14 @@ QRectF KisTool::paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
     qreal y = rect.top() + 4.0;
     for (const auto &row : rows) {
         const QRectF labelRect(rect.left() + 7.0, y, labelWidth, fm.height());
-        painter->drawText(labelRect, Qt::AlignRight | Qt::AlignVCenter, row.first);
+        const int glyph = measureGlyphKind(row.first);
+        if (glyph) {
+            paintMeasureGlyph(painter, glyph, labelRect);
+            const QRectF textRect = labelRect.adjusted(measureGlyphSize + 2.0, 0, 0, 0);
+            painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, measureLabelText(row.first));
+        } else {
+            painter->drawText(labelRect, (hasGlyphs ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, row.first);
+        }
         const QRectF valueRect(labelRect.right() + 4.0, y,
                                rect.right() - 7.0 - labelRect.right() - 4.0, fm.height());
         painter->drawText(valueRect, Qt::AlignLeft | Qt::AlignVCenter, row.second);

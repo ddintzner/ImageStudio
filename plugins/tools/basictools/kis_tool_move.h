@@ -188,6 +188,8 @@ private:
     QAction *m_showCoordinatesAction {0};
 
     QPoint m_dragPos;
+    /// ImageStudio: pointer in view coordinates while dragging, for the X/Y readout
+    QPointF m_dragViewPos;
     QRect m_handlesRect;
     /// outline of the pixels a selection move picked up (image pixels)
     QPainterPath m_foundPixelsOutline;
