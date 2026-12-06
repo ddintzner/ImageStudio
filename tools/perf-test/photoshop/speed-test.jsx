@@ -247,11 +247,14 @@ function findLayer(container, name) {
 }
 
 // --- timing ---------------------------------------------------------------------
+// The "wait for redrawComplete" event added a flat ~2 s to every step in the
+// first run (even a plain visibility toggle), so it can't time anything.
+// app.refresh() redraws synchronously; its own cost is measured by the
+// "noop" step and subtracted from every step.
 function waitForRedraw() {
-    var d = new ActionDescriptor();
-    d.putEnumerated(sTID("state"), sTID("state"), sTID("redrawComplete"));
-    executeAction(sTID("wait"), d, DialogModes.NO);
+    app.refresh();
 }
+var OVERHEAD_MS = 0;
 
 function median(values) {
     var v = values.slice().sort(function (a, b) { return a - b; });
@@ -293,8 +296,10 @@ function measure(name, doStep, undoStep, repeat, prepare) {
         }
         var totals = [];
         for (var s = 0; s < step.samples.length; s++) totals.push(step.samples[s].total_ms);
-        step.median_ms = median(totals);
-        log("  median " + step.median_ms + " ms");
+        step.raw_median_ms = median(totals);
+        step.overhead_ms = OVERHEAD_MS;
+        step.median_ms = Math.max(0, step.raw_median_ms - OVERHEAD_MS);
+        log("  median " + step.median_ms + " ms (raw " + step.raw_median_ms + ", redraw overhead " + OVERHEAD_MS + ")");
     } catch (e) {
         step.error = String(e) + (e.line ? " (line " + e.line + ")" : "");
         log("  FAILED: " + step.error);
@@ -364,6 +369,11 @@ function run() {
         }, null, 2);
         if (!doc) throw new Error("the test document did not open");
 
+        // what a redraw costs when nothing changed: subtracted from every step
+        measure("noop_redraw", function () {}, null, 6);
+        OVERHEAD_MS = results.steps.noop_redraw.raw_median_ms || 0;
+        results.redraw_overhead_ms = OVERHEAD_MS;
+
         function activate(name) {
             return function () {
                 var l = findLayer(doc, name);
@@ -390,7 +400,7 @@ function run() {
         // same settings as the ImageStudio test
         measure("filter_gaussian_blur", function () { doc.activeLayer.applyGaussianBlur(5); },
                 historyBack, 3, activate("Layer 7"));
-        measure("filter_unsharp_mask", function () { doc.activeLayer.applyUnsharpMask(50, 2, 0); },
+        measure("filter_unsharp_mask", function () { doc.activeLayer.applyUnSharpMask(50, 2, 0); },
                 historyBack, 3, activate("Layer 7"));
         measure("filter_hue_saturation", function () { hueSaturation(20); },
                 historyBack, 3, activate("Layer 7"));
