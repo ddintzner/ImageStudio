@@ -31,6 +31,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPointer>
+#include <QMouseEvent>
 #include <KisSignalMapper.h>
 #include <QTabBar>
 #include <QChildEvent>
@@ -480,7 +481,17 @@ public:
     void sync()
     {
         if (!parentWidget()) return;
-        setGeometry(parentWidget()->rect());
+        QRect r = parentWidget()->rect();
+        if (m_mode == PanelBody) {
+            // A lone panel's tab draws its own outline; the body's sides
+            // start under it.
+            QDockWidget *dock = qobject_cast<QDockWidget *>(parentWidget());
+            KoDockWidgetTitleBar *title = dock ? qobject_cast<KoDockWidgetTitleBar *>(dock->titleBarWidget()) : nullptr;
+            if (title && title->isVisible() && title->replacementWidget()) {
+                r.setTop(title->geometry().bottom() + 1);
+            }
+        }
+        setGeometry(r);
         raise();
         update();
     }
@@ -518,6 +529,35 @@ protected:
 private:
     Mode m_mode;
     int m_topInset;
+};
+
+// The tab of a panel that stands alone in its group. Photoshop gives a
+// lone panel the same tab as a group of panels; Qt's dock area only makes
+// a tab bar for two or more, so this one sits in the panel's own title
+// bar. It is styled by DockTabBarStyler like the real ones. Clicks and
+// drags are left to the panel underneath, so it is dragged by its tab or
+// the strip above it, like any other group.
+class LoneTabBar : public QTabBar
+{
+public:
+    explicit LoneTabBar(QDockWidget *dock)
+        : QTabBar(dock->titleBarWidget())
+    {
+        setObjectName(QStringLiteral("imagestudioLoneTabBar"));
+        setFocusPolicy(Qt::NoFocus);
+        setAttribute(Qt::WA_StyledBackground, true);
+        addTab(dock->windowIcon(), dock->windowTitle());
+        setTabData(0, QVariant::fromValue(quintptr(dock)));
+        setFont(KisUiFont::dockFont());
+        connect(dock, &QDockWidget::windowTitleChanged, this, [this](const QString &title) { setTabText(0, title); });
+        connect(dock, &QDockWidget::windowIconChanged, this, [this](const QIcon &icon) { setTabIcon(0, icon); });
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *e) override { e->ignore(); }
+    void mouseMoveEvent(QMouseEvent *e) override { e->ignore(); }
+    void mouseReleaseEvent(QMouseEvent *e) override { e->ignore(); }
+    void mouseDoubleClickEvent(QMouseEvent *e) override { e->ignore(); }
 };
 
 // PanelOutline has no Q_OBJECT, so QObject::findChild can't look it up
@@ -581,20 +621,40 @@ private:
         QWidget *titleBar = dock ? dock->titleBarWidget() : nullptr;
         if (!titleBar) return;
         const bool tabbed = !dock->isFloating() && !m_window->tabifiedDockWidgets(dock).isEmpty();
+        // A docked panel on its own gets a tab of its own, like Photoshop.
+        KoDockWidgetTitleBar *koTitle = qobject_cast<KoDockWidgetTitleBar *>(titleBar);
+        const bool lone = koTitle && !tabbed && !dock->isFloating();
+        if (koTitle) {
+            QTabBar *loneTab = titleBar->findChild<QTabBar *>(QStringLiteral("imagestudioLoneTabBar"), Qt::FindDirectChildrenOnly);
+            if (lone && !loneTab) {
+                loneTab = new LoneTabBar(dock);
+                style(loneTab);
+                koTitle->setReplacementWidget(loneTab);
+            } else {
+                koTitle->setReplacementWidget(lone ? loneTab : nullptr);
+            }
+        }
         bool want = false;
-        if (!tabbed) {
+        if (lone) {
+            want = true;
+        } else if (!tabbed) {
             want = titleBar->inherits("KisUtilityTitleBar") || dock->isFloating()
                 || KisConfig(true).showDockerTitleBars();
         }
         if (titleBar->isHidden() == want) {
             titleBar->setVisible(want);
         }
+        if (PanelOutline *outline = findPanelOutline(dock)) {
+            outline->sync();
+        }
     }
 
     void placeMenuButton(QTabBar *bar)
     {
-        for (int i = 0; i < bar->count(); ++i) {
-            syncTitleBar(dockForTab(bar, i));
+        if (bar->objectName() != QLatin1String("imagestudioLoneTabBar")) {
+            for (int i = 0; i < bar->count(); ++i) {
+                syncTitleBar(dockForTab(bar, i));
+            }
         }
         QToolButton *button = menuButton(bar);
         if (!button) return;
@@ -807,6 +867,14 @@ protected:
                 if (!findPanelOutline(dock)) {
                     new PanelOutline(dock, PanelOutline::PanelBody);
                     dock->installEventFilter(this);
+                    // Docking, undocking and tabbing change whether a panel
+                    // stands alone; recheck once the dock layout settles.
+                    QPointer<QDockWidget> guard(dock);
+                    auto resync = [this, guard]() {
+                        QTimer::singleShot(0, this, [this, guard]() { if (guard) syncTitleBar(guard); });
+                    };
+                    QObject::connect(dock, &QDockWidget::topLevelChanged, this, resync);
+                    QObject::connect(dock, &QDockWidget::dockLocationChanged, this, resync);
                 }
             }
         } else if (watched == m_window && event->type() == QEvent::Close) {
