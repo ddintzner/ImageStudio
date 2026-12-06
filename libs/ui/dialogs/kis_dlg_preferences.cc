@@ -8,6 +8,7 @@
  */
 
 #include "kis_dlg_preferences.h"
+#include <KisPerfRecorder.h>
 
 #include <config-hdr.h>
 #include <opengl/kis_opengl.h>
@@ -1918,6 +1919,7 @@ void PerformanceTab::load(bool requestDefault)
         KisConfig cfg2(true);
         chkOpenGLFramerateLogging->setChecked(cfg2.enableOpenGLFramerateLogging(requestDefault));
         chkBrushSpeedLogging->setChecked(cfg2.enableBrushSpeedLogging(requestDefault));
+        chkRecordPerformanceReport->setChecked(cfg2.recordPerformanceReport(requestDefault));
         chkDisableVectorOptimizations->setChecked(cfg2.disableVectorOptimizations(requestDefault));
 #ifdef Q_OS_WIN
         chkDisableAVXOptimizations->setChecked(cfg2.disableAVXOptimizations(requestDefault));
@@ -1984,6 +1986,9 @@ void PerformanceTab::save()
         KisConfig cfg2(true);
         cfg2.setEnableOpenGLFramerateLogging(chkOpenGLFramerateLogging->isChecked());
         cfg2.setEnableBrushSpeedLogging(chkBrushSpeedLogging->isChecked());
+        // ImageStudio: Performance Report, applies without a restart
+        cfg2.setRecordPerformanceReport(chkRecordPerformanceReport->isChecked());
+        KisPerfRecorder::setEnabled(chkRecordPerformanceReport->isChecked());
         cfg2.setDisableVectorOptimizations(chkDisableVectorOptimizations->isChecked());
 #ifdef Q_OS_WIN
         cfg2.setDisableAVXOptimizations(chkDisableAVXOptimizations->isChecked());

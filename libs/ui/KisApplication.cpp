@@ -6,6 +6,8 @@
  */
 
 #include "KisApplication.h"
+#include <KisPerfRecorder.h>
+#include "KisPerfUiMonitor.h"
 
 #include <stdlib.h>
 #ifdef Q_OS_WIN
@@ -519,6 +521,9 @@ bool KisApplication::start(const KisApplicationArguments &args)
 
     KisConfig cfg(false);
 
+    // ImageStudio: Preferences > Performance > Performance Report
+    KisPerfRecorder::setEnabled(cfg.recordPerformanceReport());
+
 #if defined(Q_OS_WIN)
 #ifdef ENV32BIT
 
@@ -953,6 +958,12 @@ bool KisApplication::notify(QObject *receiver, QEvent *event)
          */
         AppRecursionInfo &info = s_recursionInfo->localData();
 
+        // ImageStudio: performance report, finds UI freezes (GUI thread only)
+        KisPerfUiMonitor::EventToken perfToken;
+        if (KisPerfRecorder::isEnabled() && QThread::currentThread() == thread()) {
+            perfToken = KisPerfUiMonitor::begin(receiver, event);
+        }
+
         {
             // QApplication::notify() can throw, so use RAII for counters
             AppRecursionGuard guard(&info);
@@ -976,6 +987,8 @@ bool KisApplication::notify(QObject *receiver, QEvent *event)
             processPostponedSynchronizationEvents();
 
         }
+
+        KisPerfUiMonitor::end(perfToken);
 
         return result;
 

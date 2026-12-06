@@ -8,6 +8,8 @@
 */
 
 #include "KisMainWindow.h"
+#include <KisPerfRecorder.h>
+#include "KisPerfReport.h"
 #include "kis_action_registry.h"
 
 #include <KoConfig.h>
@@ -2269,6 +2271,12 @@ bool KisMainWindow::saveDocument(KisDocument *document, bool saveas, bool isExpo
 void KisMainWindow::undo()
 {
     if (activeView()) {
+        // ImageStudio: performance report
+        QScopedPointer<KisPerfRecorder::Scope> perfScope;
+        if (KisPerfRecorder::isEnabled()) {
+            perfScope.reset(new KisPerfRecorder::Scope(KisPerfRecorder::UndoRedo, QStringLiteral("undo"),
+                                                       activeView()->document()->undoStack()->undoText()));
+        }
         activeView()->document()->undoStack()->undo();
     }
 }
@@ -2276,6 +2284,12 @@ void KisMainWindow::undo()
 void KisMainWindow::redo()
 {
     if (activeView()) {
+        // ImageStudio: performance report
+        QScopedPointer<KisPerfRecorder::Scope> perfScope;
+        if (KisPerfRecorder::isEnabled()) {
+            perfScope.reset(new KisPerfRecorder::Scope(KisPerfRecorder::UndoRedo, QStringLiteral("redo"),
+                                                       activeView()->document()->undoStack()->redoText()));
+        }
         activeView()->document()->undoStack()->redo();
     }
 }
@@ -4059,6 +4073,8 @@ void KisMainWindow::createActions()
     connect(whatsNew, &QAction::triggered, this, [this]() { KisHelpDialogs::showWhatsNew(this); });
     KisAction *gpuCompatibility = actionManager->createAction("help_gpu_compatibility");
     connect(gpuCompatibility, &QAction::triggered, this, [this]() { KisHelpDialogs::showGpuCompatibility(this); });
+    KisAction *performanceReport = actionManager->createAction("help_save_performance_report");
+    connect(performanceReport, &QAction::triggered, this, [this]() { KisPerfReport::saveInteractive(this); });
     KActionMenu *aboutPlugins = new KActionMenu(i18nc("@action:inmenu Help menu", "About Plugins"), this);
     actionCollection()->addAction("help_about_plugins", aboutPlugins);
     connect(aboutPlugins->menu(), &QMenu::aboutToShow, this, [this, aboutPlugins]() {

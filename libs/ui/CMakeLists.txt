@@ -455,6 +455,8 @@ set(kritaui_LIB_SRCS
 
     KisPlatformPluginInterfaceFactory.cpp
     KisApplication.cpp
+    KisPerfUiMonitor.cpp
+    KisPerfReport.cpp
     KisAutoSaveRecoveryDialog.cpp
     KisDetailsPane.cpp
     KisDocument.cpp

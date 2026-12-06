@@ -10,6 +10,7 @@
 #include <QWindow>
 
 #include "opengl/kis_opengl_canvas2.h"
+#include <KisPerfRecorder.h>
 #include "opengl/KisOpenGLCanvasRenderer.h"
 #include "opengl/KisOpenGLSync.h"
 #include "opengl/kis_opengl_canvas_debugger.h"
@@ -238,6 +239,9 @@ void KisOpenGLCanvas2::paintGL()
 #endif
 
     const QRect updateRect = d->updateRect ? *d->updateRect : QRect();
+
+    // ImageStudio: performance report (one canvas repaint)
+    KisPerfRecorder::Scope perfScope(KisPerfRecorder::CanvasPaint, "opengl canvas");
 
     if (!OPENGL_SUCCESS) {
         KisConfig cfg(false);

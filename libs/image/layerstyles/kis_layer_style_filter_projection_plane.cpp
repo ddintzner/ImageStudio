@@ -6,6 +6,8 @@
 
 #include "kis_layer_style_filter_projection_plane.h"
 
+#include <KisPerfRecorder.h>
+#include <QScopedPointer>
 #include "filter/kis_filter.h"
 #include "filter/kis_filter_configuration.h"
 #include "filter/kis_filter_registry.h"
@@ -79,6 +81,14 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
     if (!m_d->sourceLayer || !m_d->filter) {
         warnKrita << "KisLayerStyleFilterProjectionPlane::recalculate(): [BUG] is not initialized";
         return QRect();
+    }
+
+    // ImageStudio: performance report (one layer style pass)
+    QScopedPointer<KisPerfRecorder::Scope> perfScope;
+    if (KisPerfRecorder::isEnabled()) {
+        perfScope.reset(new KisPerfRecorder::Scope(
+            KisPerfRecorder::LayerStyle, m_d->filter->id(),
+            QString("%1 %2x%3").arg(m_d->sourceLayer->name()).arg(rect.width()).arg(rect.height())));
     }
 
     m_d->projection.clear(rect);

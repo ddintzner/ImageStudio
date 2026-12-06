@@ -2590,6 +2590,16 @@ void KisConfig::setEnableBrushSpeedLogging(bool value) const
     m_cfg.writeEntry("enableBrushSpeedLogging", value);
 }
 
+bool KisConfig::recordPerformanceReport(bool defaultValue) const
+{
+    return (defaultValue ? false : m_cfg.readEntry("imagestudioRecordPerformanceReport", false));
+}
+
+void KisConfig::setRecordPerformanceReport(bool value) const
+{
+    m_cfg.writeEntry("imagestudioRecordPerformanceReport", value);
+}
+
 void KisConfig::setDisableVectorOptimizations(bool value)
 {
     // use the old key name for compatibility
