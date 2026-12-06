@@ -657,6 +657,13 @@ void LayerBox::slotAddLayerBnClicked()
         // with several layers selected (Krita grouped them instead)
         KisActionManager *actions = m_canvas->viewManager()->actionManager();
         const Qt::KeyboardModifiers mods = QApplication::keyboardModifiers();
+        // Alt-click opens the New Layer dialog, as in the classic editor
+        if ((mods & Qt::AltModifier) && !(mods & Qt::ControlModifier)) {
+            if (KisAction *dlg = actions->actionByName("is_new_layer")) {
+                dlg->trigger();
+                return;
+            }
+        }
         if (KisAction *action = actions->actionByName("add_new_paint_layer")) {
             action->trigger();
         }
@@ -1415,7 +1422,7 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
         // the classic editor's short menu for the Background layer
         addCommand(i18n("Layer from Background..."), [this]() { layerFromBackground(); });
         menu->addSeparator();
-        addProxyAction(menu, i18n("New Layer..."), "add_new_paint_layer");
+        addProxyAction(menu, i18n("New Layer..."), "is_new_layer");
         addProxyAction(menu, i18n("New Group..."), "add_new_group_layer");
         addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
         addCommand(i18n("Delete Layer"), [this]() { slotRmClicked(); });
@@ -1550,7 +1557,7 @@ void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelI
     KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
     KisLayerSP layer = dynamic_cast<KisLayer*>(activeNode.data());
 
-    addProxyAction(menu, i18n("New Layer..."), "add_new_paint_layer");
+    addProxyAction(menu, i18n("New Layer..."), "is_new_layer");
     addProxyAction(menu, i18n("New Group..."), "add_new_group_layer");
     addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
     {

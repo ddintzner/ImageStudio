@@ -31,6 +31,7 @@
 #include <kis_icon.h>
 #include <KisImportExportManager.h>
 #include <KisDocument.h>
+#include <KoColor.h>
 #include <KoColorSpace.h>
 #include <KoCompositeOpRegistry.h>
 #include <KoPointerEvent.h>
@@ -69,6 +70,7 @@
 #include "dialogs/kis_dlg_adj_layer_props.h"
 #include "dialogs/kis_dlg_adjustment_layer.h"
 #include "dialogs/kis_dlg_layer_properties.h"
+#include "dialogs/KisDlgNewLayer.h"
 #include "dialogs/kis_dlg_generator_layer.h"
 #include "dialogs/kis_dlg_file_layer.h"
 #include "dialogs/kis_dlg_layer_style.h"
@@ -979,12 +981,37 @@ void KisLayerManager::mergeVisible()
 void KisLayerManager::newLayerWithDialog()
 {
     if (!m_view || !m_view->image()) return;
-    // the same new layer as the Layers panel's New Layer button, then its
-    // properties so it can be named
-    KisAction *add = m_view->actionManager()->actionByName("add_new_paint_layer");
-    if (!add) return;
-    add->trigger();
-    layerProperties();
+    KisImageSP image = m_view->image();
+    if (!m_view->blockUntilOperationsFinished(image)) return;
+
+    KisNodeSP activeNode = m_view->activeNode();
+    if (!activeNode) activeNode = image->root();
+
+    // the classic editor's New Layer dialog: name, color, clipping, mode,
+    // opacity and the mode's neutral fill, all applied before the layer is
+    // added so it is one undo step. Cancel adds nothing.
+    const bool canClip = activeNode && activeNode != image->root() && activeNode->inherits("KisLayer");
+    KisDlgNewLayer dlg(image->nextLayerName(i18n("Layer")), canClip, m_view->mainWindow());
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    QString name = dlg.layerName().trimmed();
+    if (name.isEmpty()) name = image->nextLayerName(i18n("Layer"));
+
+    const quint8 opacity = quint8(qRound(qBound<qreal>(0, dlg.opacityPercent(), 100) * 255 / 100.0));
+    KisPaintLayerSP layer = new KisPaintLayer(image.data(), name, opacity, image->colorSpace());
+    KisConfig cfg(true);
+    layer->setPinnedToTimeline(cfg.autoPinLayersToTimeline());
+    layer->setCompositeOpId(dlg.compositeOpId());
+    layer->setColorLabelIndex(dlg.colorLabelIndex());
+    if (dlg.useAsClippingMask()) {
+        layer->disableAlphaChannel(true);
+    }
+    const bool fill = dlg.fillWithNeutralColor();
+    if (fill) {
+        layer->paintDevice()->fill(image->bounds(), KoColor(dlg.neutralColor(), image->colorSpace()));
+    }
+
+    addLayerCommon(activeNode, layer, fill, 0);
 }
 
 void KisLayerManager::mergeLayer()
