@@ -102,6 +102,7 @@
 #include "kis_layer_utils.h"
 #include "lazybrush/kis_colorize_mask.h"
 #include "kis_processing_applicator.h"
+#include "kis_simple_stroke_strategy.h"
 #include "kis_projection_leaf.h"
 #include "KisGlobalResourcesInterface.h"
 
@@ -1161,13 +1162,50 @@ KisNodeSP KisLayerManager::addFileLayer(KisNodeSP activeNode)
     return 0;
 }
 
+namespace {
+/**
+ * ImageStudio: a tiny non-undoable stroke that swaps a layer's style for
+ * the Layer Style dialog's live preview. The style used to be swapped on the
+ * GUI thread while worker threads could still be compositing that layer;
+ * queuing it as a stroke keeps it safe without making the GUI wait, so the
+ * dialog no longer has to wait for the image to go idle before it opens.
+ */
+struct LayerStylePreviewStroke : public KisSimpleStrokeStrategy
+{
+    LayerStylePreviewStroke(KisLayerSP layer, KisPSDLayerStyleSP style)
+        : KisSimpleStrokeStrategy(QLatin1String("ImageStudioLayerStylePreview")),
+          m_layer(layer),
+          m_style(style)
+    {
+        setClearsRedoOnStart(false);
+        enableJob(JOB_INIT, true);
+    }
+
+    void initStrokeCallback() override {
+        KisSetLayerStyleCommand::updateLayerStyle(m_layer, m_style);
+    }
+
+private:
+    KisLayerSP m_layer;
+    KisPSDLayerStyleSP m_style;
+};
+}
+
 void updateLayerStyles(KisLayerSP layer, KisDlgLayerStyle *dlg, KoCanvasResourcesInterfaceSP canvasResourcesInterface)
 {
     // ImageStudio: with Preview unticked the canvas shows the old style
-    KisSetLayerStyleCommand::updateLayerStyle(layer,
-                                              dlg->previewStyle()->cloneWithResourcesSnapshot(
-                                                  KisGlobalResourcesInterface::instance(),
-                                                  canvasResourcesInterface));
+    KisPSDLayerStyleSP style = dlg->previewStyle()->cloneWithResourcesSnapshot(
+                                   KisGlobalResourcesInterface::instance(),
+                                   canvasResourcesInterface);
+
+    KisImageSP image = layer->image().toStrongRef();
+    if (!image) {
+        KisSetLayerStyleCommand::updateLayerStyle(layer, style);
+        return;
+    }
+
+    KisStrokeId strokeId = image->startStroke(new LayerStylePreviewStroke(layer, style));
+    image->endStroke(strokeId);
 }
 
 void KisLayerManager::layerStyle()
@@ -1178,7 +1216,9 @@ void KisLayerManager::layerStyle()
     KisLayerSP layer = activeLayer();
     if (!layer) return;
 
-    if (!m_view->blockUntilOperationsFinished(image)) return;
+    // ImageStudio: no blockUntilOperationsFinished() here. The live preview
+    // and the final command both run as strokes, so the dialog can open
+    // while the image is still recompositing (PS never waits here).
     if (!m_view->nodeManager()->canModifyLayer(layer)) return;
 
     KoCanvasResourcesInterfaceSP canvasResourcesInterface = m_view->canvasBase()->resourceManager()->canvasResourcesInterface();

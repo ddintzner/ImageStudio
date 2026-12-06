@@ -58,6 +58,7 @@
 #include <kis_paint_device.h>
 #include <kis_selection.h>
 #include <kis_undo_adapter.h>
+#include <kis_post_execution_undo_adapter.h>
 #include <commands/kis_change_filter_command.h>
 #include <filter/kis_filter.h>
 #include <filter/kis_filter_configuration.h>
@@ -1051,10 +1052,14 @@ void IsPropertiesDock::slotCommitFilterChange()
     if (!cur || cur->toXML() == m_configAtEditStart->toXML()) return;
 
     KisViewManager *v = view();
-    if (!v || !v->undoAdapter()) return;
-    // already applied live, so the command is only recorded
-    KisChangeFilterCmd *cmd = new KisChangeFilterCmd(m_node, m_configAtEditStart->cloneWithResourcesSnapshot(), cur->cloneWithResourcesSnapshot());
-    v->undoAdapter()->addCommand(cmd);
+    KisImageSP image = v ? v->image().toStrongRef() : KisImageSP();
+    if (!image) return;
+    // already applied live, so the command is only recorded. The
+    // post-execution adapter skips the first redo and doesn't barrier-lock
+    // the image (the legacy adapter froze the GUI behind a busy dialog
+    // while the recomposite ran).
+    KUndo2CommandSP cmd(new KisChangeFilterCmd(m_node, m_configAtEditStart->cloneWithResourcesSnapshot(), cur->cloneWithResourcesSnapshot()));
+    image->postExecutionUndoAdapter()->addCommand(cmd);
     if (v->document()) v->document()->setModified(true);
     m_configAtEditStart = cur->cloneWithResourcesSnapshot();
 }

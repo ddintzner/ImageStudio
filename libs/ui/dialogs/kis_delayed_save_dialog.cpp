@@ -11,6 +11,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QtGlobal>
+#include <QWidget>
 
 #include "kis_debug.h"
 #include "kis_image.h"
@@ -105,6 +106,14 @@ void KisDelayedSaveDialog::blockIfImageIsBusy()
         }
 
         QThread::yieldCurrentThread();
+    }
+
+    // ImageStudio: centre the dialog on the main window (it used to land
+    // at the window's left edge, half over the toolbox)
+    if (QWidget *owner = parentWidget() ? parentWidget()->window() : nullptr) {
+        adjustSize();
+        const QRect ownerRect = owner->frameGeometry();
+        move(ownerRect.center() - QPoint(frameGeometry().width() / 2, frameGeometry().height() / 2));
     }
 
     m_d->updateTimer.start(200);

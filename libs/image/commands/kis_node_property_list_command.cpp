@@ -14,6 +14,7 @@
 #include "kis_undo_adapter.h"
 #include "kis_layer_properties_icons.h"
 #include "kis_command_ids.h"
+#include "kis_processing_applicator.h"
 
 #include <memory>
 
@@ -239,7 +240,16 @@ void KisNodePropertyListCommand::setNodePropertiesAutoUndo(KisNodeSP node, KisIm
     std::unique_ptr<KUndo2Command> cmd(new KisNodePropertyListCommand(node, proplist));
 
     if (undo) {
-        image->undoAdapter()->addCommand(cmd.release());
+        /**
+         * ImageStudio: run the change in a stroke instead of the legacy undo
+         * adapter. The legacy adapter barrier-locks the image on the GUI
+         * thread, so toggling a layer's eye while a heavy recomposite (layer
+         * styles, adjustment layers) was still running froze the app and
+         * popped "Waiting for image operation to complete". The stroke is
+         * queued and the GUI returns at once; undo goes through the
+         * post-execution adapter like every other stroke.
+         */
+        KisProcessingApplicator::runSingleCommandStroke(image, cmd.release());
     }
     else {
         /**
