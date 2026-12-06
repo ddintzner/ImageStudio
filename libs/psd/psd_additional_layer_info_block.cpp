@@ -180,6 +180,12 @@ void PsdAdditionalLayerInfoBlock::readImpl(QIODevice &io)
             quint32 id;
             psdread<byteOrder>(io, id);
             dbgFile << "\t" << "layer ID:" << id;
+        } else if (key == "iOpa") {
+            // ImageStudio: Fill (interior) opacity, one byte plus padding
+            quint8 fill = 255;
+            psdread<byteOrder>(io, fill);
+            fillOpacity = fill;
+            dbgFile << "\t" << "fill opacity:" << fill;
         } else if (key == "lfx2" || key == "lfxs") {
             // lfxs is a special variant of layer styles for group layers
             QDomDocument doc = KisAslReader::readLfx2PsdSection(io, byteOrder);
@@ -405,6 +411,27 @@ void PsdAdditionalLayerInfoBlock::writeLuniBlockExImpl(QIODevice &io, const QStr
     KisAslWriterUtils::writeFixedString<byteOrder>("luni", io);
     KisAslWriterUtils::OffsetStreamPusher<quint32, byteOrder> layerNameSizeTag(io, 2);
     KisAslWriterUtils::writeUnicodeString<byteOrder>(layerName, io);
+}
+
+void PsdAdditionalLayerInfoBlock::writeIOpaBlockEx(QIODevice &io, quint8 fillOpacity)
+{
+    switch (m_header.byteOrder) {
+    case psd_byte_order::psdLittleEndian:
+        writeIOpaBlockExImpl<psd_byte_order::psdLittleEndian>(io, fillOpacity);
+        break;
+    default:
+        writeIOpaBlockExImpl(io, fillOpacity);
+        break;
+    }
+}
+
+template<psd_byte_order byteOrder>
+void PsdAdditionalLayerInfoBlock::writeIOpaBlockExImpl(QIODevice &io, quint8 fillOpacity)
+{
+    KisAslWriterUtils::writeFixedString<byteOrder>("8BIM", io);
+    KisAslWriterUtils::writeFixedString<byteOrder>("iOpa", io);
+    KisAslWriterUtils::OffsetStreamPusher<quint32, byteOrder> fillSizeTag(io, 4);
+    SAFE_WRITE_EX(byteOrder, io, fillOpacity);
 }
 
 void PsdAdditionalLayerInfoBlock::writeLsctBlockEx(QIODevice &io, psd_section_type sectionType, bool isPassThrough, const QString &blendModeKey)

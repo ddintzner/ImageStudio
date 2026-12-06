@@ -1362,6 +1362,8 @@ public:
 
     void writeLuniBlockEx(QIODevice &io, const QString &layerName);
     void writeLsctBlockEx(QIODevice &io, psd_section_type sectionType, bool isPassThrough, const QString &blendModeKey);
+    /// ImageStudio: 'iOpa', the layer's Fill (interior) opacity
+    void writeIOpaBlockEx(QIODevice &io, quint8 fillOpacity);
     void writeLfx2BlockEx(QIODevice &io, const QDomDocument &stylesXmlDoc, bool useLfxsLayerStyleFormat);
     void writeLmfxBlockEx(QIODevice &io, const QDomDocument &stylesXmlDoc);
     void writePattBlockEx(QIODevice &io, const QDomDocument &patternsXmlDoc);
@@ -1381,6 +1383,7 @@ public:
     QStringList keys; // List of all the keys that we've seen
 
     QString unicodeLayerName;
+    quint8 fillOpacity {255}; // ImageStudio: 'iOpa'
     QDomDocument layerStyleXml;
     bool layerStyleXmlIsMulti {false}; // ImageStudio: read from 'lmfx'
 
@@ -1408,6 +1411,9 @@ private:
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writeLuniBlockExImpl(QIODevice &io, const QString &layerName);
+
+    template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
+    void writeIOpaBlockExImpl(QIODevice &io, quint8 fillOpacity);
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writeLsctBlockExImpl(QIODevice &io, psd_section_type sectionType, bool isPassThrough, const QString &blendModeKey);

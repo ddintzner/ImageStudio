@@ -30,6 +30,7 @@ struct Q_DECL_HIDDEN KisBaseNode::Private
     QUuid id;
     QMap<QString, KisKeyframeChannel*> keyframeChannels;
     KisAnimatedOpacityProperty opacityProperty;
+    quint8 fillOpacity {OPACITY_OPAQUE_U8};
 
     bool collapsed {false};
     bool supportsLodMoves {false};
@@ -49,6 +50,7 @@ struct Q_DECL_HIDDEN KisBaseNode::Private
         : compositeOp(rhs.compositeOp),
           id(QUuid::createUuid()),
           opacityProperty(new KisDefaultBounds(rhs.image), &properties, OPACITY_OPAQUE_U8),
+          fillOpacity(rhs.fillOpacity),
           collapsed(rhs.collapsed),
           supportsLodMoves(rhs.supportsLodMoves),
           animated(rhs.animated),
@@ -118,6 +120,19 @@ void KisBaseNode::setOpacity(quint8 val)
 {
     m_d->opacityProperty.set(val);
     baseNodeChangedCallback();
+}
+
+quint8 KisBaseNode::fillOpacity() const
+{
+    return m_d->fillOpacity;
+}
+
+void KisBaseNode::setFillOpacity(quint8 val)
+{
+    if (m_d->fillOpacity == val) return;
+    m_d->fillOpacity = val;
+    baseNodeChangedCallback();
+    Q_EMIT fillOpacityChanged(val);
 }
 
 quint8 KisBaseNode::percentOpacity() const

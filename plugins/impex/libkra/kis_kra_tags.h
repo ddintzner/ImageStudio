@@ -77,6 +77,8 @@ const QString MASKS = "masks";
 const QString MIME = "mime";
 const QString NAME = "name";
 const QString OPACITY = "opacity";
+// ImageStudio: Fill (interior) opacity, written only when not 255
+const QString FILL_OPACITY = "fillopacity";
 const QString COLLAPSED = "collapsed";
 const QString COLOR_LABEL = "colorlabel";
 const QString PAINT_LAYER = "paintlayer";

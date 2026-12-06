@@ -54,6 +54,7 @@ public:
     void moveNode(KisNodeSP node, KisNodeSP parent, quint32 indexaboveThis);
     void removeNode(KisNodeSP node);
     void setOpacity(KisNodeSP node, qint32 opacity);
+    void setFillOpacity(KisNodeSP node, qint32 fillOpacity);
     void setCompositeOp(KisNodeSP node, const KoCompositeOp* compositeOp);
     void setNodeName(KisNodeSP node, const QString &name);
 

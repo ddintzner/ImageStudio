@@ -106,6 +106,8 @@ NodeDelegate::~NodeDelegate()
 }
 
 // ImageStudio: effects stack metrics (logical px)
+// ImageStudio: the hidden-layer box in the eye column, in logical px
+static constexpr int HIDDEN_BOX = 12;
 static constexpr int FX_ROW_H = 18;     // one line of the stack
 static constexpr int FX_EYE = 14;       // eye of an effects line
 static constexpr int FX_INDENT = 18;    // effects are indented under "Effects"
@@ -1228,11 +1230,28 @@ void NodeDelegate::drawVisibilityIcon(QPainter *p, const QStyleOptionViewItem &o
     // if we are not showing the layer, make the icon slightly transparent like other inactive icons
     const qreal oldOpacity = p->opacity();
 
-    // ImageStudio: the hidden state is a faint dark box (layer_hidden),
-    // drawn as is
-
     QPixmap pixmapIcon(icon.pixmap(scm.visibilitySize(), QIcon::Active));
-    p->drawPixmap(fitRect.x(), fitRect.center().y() - scm.visibilitySize() / 2, pixmapIcon);
+    if (prop->state.toBool()) {
+        p->drawPixmap(fitRect.x(), fitRect.center().y() - scm.visibilitySize() / 2, pixmapIcon);
+    } else {
+        // ImageStudio: a hidden layer shows an empty, faintly embossed box
+        // about the eye's size, as in the classic editor (Dec 6 2026, Dk):
+        // darker on the top and left edges, lighter on the bottom and
+        // right, the row color inside. Translucent, so it works on the
+        // selected row too. Recorded in the UI spec, Layers section.
+        const int box = HIDDEN_BOX;
+        const QPoint c(fitRect.x() + scm.visibilitySize() / 2, fitRect.center().y());
+        const QRect r(c.x() - box / 2, c.y() - box / 2, box - 1, box - 1);
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing, false);
+        p->setPen(QPen(QColor(0, 0, 0, 30), 0));
+        p->drawLine(r.topLeft(), r.topRight());
+        p->drawLine(r.topLeft(), r.bottomLeft());
+        p->setPen(QPen(QColor(255, 255, 255, 44), 0));
+        p->drawLine(r.bottomLeft() + QPoint(1, 0), r.bottomRight());
+        p->drawLine(r.topRight() + QPoint(0, 1), r.bottomRight());
+        p->restore();
+    }
 
     if (prop->isInStasis) {
         QPainter::CompositionMode prevComposition = p->compositionMode();

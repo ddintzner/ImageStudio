@@ -981,6 +981,7 @@ void PSDLayerMaskSection::writePsdImpl(QIODevice &io, KisNodeSP rootLayer, psd_c
                 layerRecord->blendModeKey = composite_op_to_psd_blendmode(nodeCompositeOp);
                 layerRecord->isPassThrough = nodeIsPassThrough;
                 layerRecord->opacity = nodeOpacity;
+                layerRecord->fillOpacity = node->fillOpacity();
                 layerRecord->clipping = nodeClipping;
 
                 layerRecord->labelColor = nodeLabelColor;
@@ -1161,6 +1162,7 @@ void PSDLayerMaskSection::writeTiffImpl(QIODevice &io, KisNodeSP rootLayer, psd_
                 layerRecord->blendModeKey = composite_op_to_psd_blendmode(nodeCompositeOp);
                 layerRecord->isPassThrough = nodeIsPassThrough;
                 layerRecord->opacity = nodeOpacity;
+                layerRecord->fillOpacity = node->fillOpacity();
                 layerRecord->clipping = nodeClipping;
 
                 layerRecord->transparencyProtected = alphaLocked;

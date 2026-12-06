@@ -94,6 +94,7 @@ private Q_SLOTS:
     void slotSetCompositeOp(const KoCompositeOp* compositeOp);
     void slotSetOpacity(double opacity);
     void slotUpdateOpacitySlider(quint8 value);
+    void slotUpdateFillField(quint8 value);
     void updateUI();
     void setCurrentNode(KisNodeSP node);
     void slotModelReset();
@@ -116,6 +117,8 @@ private Q_SLOTS:
     void slotBlendPreview(const KoID &op);
     void slotOpacityChanged();
     void slotOpacitySliderMoved(qreal opacity);
+    void slotFillChanged();
+    void slotFillSliderMoved(qreal fill);
 
     void slotCollapsed(const QModelIndex &index);
     void slotExpanded(const QModelIndex &index);
@@ -193,6 +196,7 @@ private:
     /// layer list, and the bottom button bar.
     void setupPhotoshopLayout();
     void updateLockRow();
+    void updateFillField();
     QToolButton *makeBarButton(const QString &icon, const QString &toolTip);
 private:
 
@@ -220,6 +224,9 @@ private:
     KisSignalCompressor m_treeIndentationCompressor;
     KisSignalCompressor m_infoTextOpacityCompressor;
     KisSignalCompressor m_nodeOpacityCompressor;
+    KisSignalCompressor m_nodeFillCompressor;
+    qreal m_newFill {100.0};
+    KisNodeSP m_changedFillNode;
 
     KisLayerFilterWidget* layerFilterWidget {nullptr};
     QSlider *thumbnailSizeSlider;

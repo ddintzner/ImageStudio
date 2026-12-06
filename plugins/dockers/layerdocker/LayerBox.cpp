@@ -142,10 +142,19 @@
 static constexpr int BAR_ICON = 20;
 static constexpr int BAR_BUTTON_W = 26;
 static constexpr int BAR_BUTTON_H = 26;
-static constexpr int FIELD_HEIGHT = 22;
+// ImageStudio: header field height, and the classic editor's header row
+// spacing (Dec 6 2026, measured at Dk's 150% display, then given a little
+// more room at Dk's request): rows are 30px, fields sit 6px below a row's
+// top rule and 3px above the next; the Kind row starts 9px under the tabs.
+// Recorded in the UI spec, Layers section.
+static constexpr int FIELD_HEIGHT = 21;
+static constexpr int HEADER_ROW_TOP = 6;
+static constexpr int HEADER_ROW_BOTTOM = 3;
+static constexpr int FILTER_ROW_TOP = 9;
+static constexpr int HEADER_SIDE = 8;
 static constexpr int LOCK_ICON = 20;
 static constexpr int LOCK_BUTTON = 26;
-static constexpr int LOCK_STEP = 26;
+static constexpr int LOCK_STEP = 28;
 static constexpr int BOTTOM_ICON = 20;
 static constexpr int BOTTOM_BUTTON_W = 32;
 static constexpr int BOTTOM_BUTTON_H = 30;
@@ -257,6 +266,7 @@ LayerBox::LayerBox()
     , m_treeIndentationCompressor(100, KisSignalCompressor::FIRST_INACTIVE)
     , m_infoTextOpacityCompressor(100, KisSignalCompressor::FIRST_INACTIVE)
     , m_nodeOpacityCompressor(200, KisSignalCompressor::FIRST_INACTIVE)
+    , m_nodeFillCompressor(200, KisSignalCompressor::FIRST_INACTIVE)
 {
     KisConfig cfg(false);
 
@@ -1009,6 +1019,9 @@ void LayerBox::updateUI()
             m_activeNodeConnections.addConnection(
                     activeNode, SIGNAL(opacityChanged(quint8)),
                     this, SLOT(slotUpdateOpacitySlider(quint8)));
+            m_activeNodeConnections.addConnection(
+                    activeNode, SIGNAL(fillOpacityChanged(quint8)),
+                    this, SLOT(slotUpdateFillField(quint8)));
         }
     }
 
@@ -1062,6 +1075,7 @@ void LayerBox::updateUI()
     }
 
     updateLockRow();
+    updateFillField();
 }
 
 
@@ -1874,6 +1888,39 @@ void LayerBox::slotOpacityChanged()
     m_nodeManager->setNodeOpacity(m_changedOpacityNode, convertOpacityToInt(m_newOpacity));
 }
 
+void LayerBox::slotFillChanged()
+{
+    if (!m_canvas || !m_changedFillNode) return;
+    m_nodeManager->setNodeFillOpacity(m_changedFillNode, convertOpacityToInt(m_newFill));
+}
+
+void LayerBox::slotFillSliderMoved(qreal fill)
+{
+    m_newFill = fill;
+    m_changedFillNode = m_activeNode;
+    m_nodeFillCompressor.start();
+}
+
+void LayerBox::slotUpdateFillField(quint8 value)
+{
+    if (!m_fillOpacity || m_fillOpacity->isDragging()) return;
+    const QSignalBlocker blocker(m_fillOpacity);
+    m_fillOpacity->setValue(value * 100.0 / 255.0);
+}
+
+void LayerBox::updateFillField()
+{
+    if (!m_fillOpacity) return;
+    KisNodeSP node = m_activeNode;
+    // as in the classic editor: any layer (groups and adjustment, type and
+    // shape layers too), but not the Background and not when nothing is
+    // selected
+    const bool enabled = node && node->inherits("KisLayer") && !isBackgroundLayer(node)
+        && node->isEditable(false);
+    m_fillOpacity->setEnabled(enabled);
+    slotUpdateFillField(node && node->inherits("KisLayer") ? node->fillOpacity() : OPACITY_OPAQUE_U8);
+}
+
 void LayerBox::slotOpacitySliderMoved(qreal opacity)
 {
     m_newOpacity = opacity;
@@ -2237,6 +2284,8 @@ void LayerBox::setupPhotoshopLayout()
         b->setCheckable(true);
         b->setProperty("nodeKind", std::get<2>(k));
         connect(b, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
+        // no taller than the fields, so the row keeps the classic height
+        b->setFixedHeight(FIELD_HEIGHT);
         kindLayout->addWidget(b);
         m_kindButtons << b;
     }
@@ -2250,25 +2299,27 @@ void LayerBox::setupPhotoshopLayout()
 
     m_filterSwitch = makeBarButton("layer_filter_switch", i18n("Turn layer filtering on or off"));
     m_filterSwitch->setCheckable(true);
+    m_filterSwitch->setFixedHeight(FIELD_HEIGHT);
     m_filterSwitch->setChecked(true);
     connect(m_filterSwitch, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
     connect(m_filterTypeCombo, SIGNAL(currentIndexChanged(int)), SLOT(slotKindFilterChanged()));
 
     QHBoxLayout *filterRow = new QHBoxLayout();
-    filterRow->setContentsMargins(6, 4, 6, 4);
+    filterRow->setContentsMargins(HEADER_SIDE, FILTER_ROW_TOP, HEADER_SIDE, HEADER_ROW_BOTTOM);
     filterRow->setSpacing(0);
     filterRow->addWidget(m_filterTypeCombo);
+    filterRow->addSpacing(8);
     filterRow->addWidget(m_kindButtonsBox);
     filterRow->addWidget(m_nameFilterEdit, 4);
     filterRow->addStretch(1);
     // Krita's color label filter and the panel options stay at the end
-    ui->bnLayerFilters->setFixedSize(BAR_BUTTON_W, BAR_BUTTON_H);
+    ui->bnLayerFilters->setFixedSize(BAR_BUTTON_W, FIELD_HEIGHT);
     ui->bnLayerFilters->setAutoRaise(true);
     ui->bnLayerFilters->setIconSize(QSize(BAR_ICON, BAR_ICON));
     ui->bnLayerFilters->setToolTip(i18n("Filter by color label"));
     filterRow->addWidget(ui->bnLayerFilters);
     filterRow->addWidget(m_filterSwitch);
-    ui->configureLayerDockerToolbar->setFixedSize(BAR_BUTTON_W, BAR_BUTTON_H);
+    ui->configureLayerDockerToolbar->setFixedSize(BAR_BUTTON_W, FIELD_HEIGHT);
     ui->configureLayerDockerToolbar->setAutoRaise(true);
     ui->configureLayerDockerToolbar->setIconSize(QSize(BAR_ICON, BAR_ICON));
     ui->configureLayerDockerToolbar->setToolTip(i18n("Layers panel options"));
@@ -2276,29 +2327,31 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- blending mode and Opacity ---------------------------------------
     QHBoxLayout *blendRow = new QHBoxLayout();
-    blendRow->setContentsMargins(6, 4, 6, 4);
-    blendRow->setSpacing(4);
+    blendRow->setContentsMargins(HEADER_SIDE, HEADER_ROW_TOP, HEADER_SIDE, HEADER_ROW_BOTTOM);
+    blendRow->setSpacing(0);
     // compact fields like the classic editor; they don't grow with the panel
     ui->cmbComposite->setMaximumWidth(130);
     blendRow->addWidget(ui->cmbComposite, 3);
+    blendRow->addSpacing(10);
     ui->opacityLabel->setText(i18n("Opacity:"));
     ui->cmbComposite->setToolTip(i18n("Set blending mode for selected layer"));
     ui->doubleOpacity->setToolTip(i18n("Set the master opacity for the layer"));
     blendRow->addWidget(ui->opacityLabel);
+    blendRow->addSpacing(5);
     blendRow->addWidget(ui->doubleOpacity);
     blendRow->addStretch(1);
 
     // ---- Lock row and Fill -------------------------------------------------
     QHBoxLayout *lockRow = new QHBoxLayout();
-    lockRow->setContentsMargins(6, 4, 6, 4);
+    lockRow->setContentsMargins(HEADER_SIDE, HEADER_ROW_TOP, HEADER_SIDE, HEADER_ROW_BOTTOM);
     lockRow->setSpacing(0);
     lockRow->addWidget(new QLabel(i18n("Lock:"), this));
-    lockRow->addSpacing(4);
+    lockRow->addSpacing(6);
     auto makeLockButton = [this](const QString &icon, const QString &toolTip) {
         QToolButton *b = new LockToggleButton(this);
         b->setAutoRaise(true);
         b->setIconSize(QSize(LOCK_ICON, LOCK_ICON));
-        b->setFixedSize(LOCK_BUTTON, LOCK_BUTTON);
+        b->setFixedSize(LOCK_BUTTON, FIELD_HEIGHT);
         b->setToolTip(toolTip);
         b->setProperty("imagestudioIcon", icon);
         b->setIcon(KisIconUtils::loadIcon(icon));
@@ -2316,18 +2369,22 @@ void LayerBox::setupPhotoshopLayout()
     }
     // image pixel and position locks need engine support; they stay greyed
     // out until it is built (see updateLockRow)
-    lockRow->addSpacing(12);
+    lockRow->addSpacing(18);
     QLabel *fillLabel = new QLabel(i18n("Fill:"), this);
     lockRow->addWidget(fillLabel);
-    lockRow->addSpacing(4);
+    lockRow->addSpacing(3);
     m_fillOpacity = new KisPopupSliderField(this);
     m_fillOpacity->setRange(0, 100, 0);
     m_fillOpacity->setSuffix(i18nc("percent sign after a number", "%"));
     m_fillOpacity->setValue(100);
     m_fillOpacity->setScrubLabel(fillLabel);
     m_fillOpacity->setToolTip(i18n("Set the interior opacity for the layer"));
+    // Fill fades the layer's own pixels but not its layer effects; it is
+    // greyed out only on the Background and when no layer is selected
+    // (see updateFillField)
     m_fillOpacity->setEnabled(false);
-    fillLabel->setEnabled(false);
+    connect(m_fillOpacity, SIGNAL(valueChanged(qreal)), SLOT(slotFillSliderMoved(qreal)));
+    connect(&m_nodeFillCompressor, SIGNAL(timeout()), SLOT(slotFillChanged()));
     lockRow->addWidget(m_fillOpacity);
     lockRow->addStretch(1);
 
@@ -2378,9 +2435,11 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- assemble ----------------------------------------------------------
     // taller fields, like the classic editor's header rows
-    Q_FOREACH (QWidget *w, QList<QWidget *>({m_filterTypeCombo, ui->cmbComposite})) {
+    Q_FOREACH (QComboBox *w, QList<QComboBox *>({m_filterTypeCombo, ui->cmbComposite})) {
         w->setMinimumHeight(FIELD_HEIGHT);
         w->setMaximumHeight(FIELD_HEIGHT);
+        // the same dark fill, light border and chevron as Opacity and Fill
+        w->setStyle(new KisPanelComboStyle(w));
     }
     ui->doubleOpacity->setFieldHeight(FIELD_HEIGHT);
     m_fillOpacity->setFieldHeight(FIELD_HEIGHT);

@@ -513,6 +513,7 @@ bool PSDLayerRecord::readImpl(QIODevice &io)
         }
 
         labelColor = kritaColorLabelIndex(infoBlocks.labelColor);
+        fillOpacity = infoBlocks.fillOpacity;
     }
 
     return valid();
@@ -680,6 +681,11 @@ void PSDLayerRecord::writeImpl(QIODevice &io,
             additionalInfoBlock.writeLuniBlockEx(io, layerName);
 
             additionalInfoBlock.writeLclrBlockEx(io, psdLabelColor(labelColor));
+
+            // ImageStudio: Fill (interior) opacity
+            if (fillOpacity != 255) {
+                additionalInfoBlock.writeIOpaBlockEx(io, fillOpacity);
+            }
 
             // write 'lsct' data block
             if (sectionType != psd_other) {
