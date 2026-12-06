@@ -13,6 +13,8 @@
 #include <KoToolManager.h>
 #include "kis_tool_transform.h"
 
+#include <KisLayerMaskLink.h>
+
 
 #include <math.h>
 #include <limits>
@@ -1055,7 +1057,10 @@ void KisToolTransform::startStroke(ToolTransformArgs::TransformMode mode, bool f
 
     // set up and null checks before we do anything
     KisResourcesSnapshotSP resources =
-            new KisResourcesSnapshot(image(), currentNode(), this->canvas()->resourceManager(), 0, selectedNodes(), 0);
+            new KisResourcesSnapshot(image(), currentNode(), this->canvas()->resourceManager(), 0,
+                                     // ImageStudio: a targeted layer mask is transformed
+                                     // itself (with its layer while linked)
+                                     KisLayerMaskLink::resolveTargets(selectedNodes(), currentNode()), 0);
     KisNodeList rootNodes = resources->selectedNodes();
     //Filter out any nodes that might be children of other selected nodes so they aren't used twice
     KisLayerUtils::filterMergeableNodes(rootNodes, true);
