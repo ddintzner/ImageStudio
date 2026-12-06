@@ -1279,18 +1279,26 @@ void LayerBox::fillThumbnailMenu(QMenu *menu)
 {
     KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
 
+    const bool adjustment = activeNode && activeNode->inherits("KisAdjustmentLayer");
+
     addBlendingOptionsAction(menu);
     {
+        // opens Properties on the adjustment's settings (layerProperties)
         QAction *a = addProxyAction(menu, i18n("Edit Adjustment..."), "layer_properties");
         a->setEnabled(a->isEnabled() && activeNode &&
-                      (activeNode->inherits("KisAdjustmentLayer") || activeNode->inherits("KisGeneratorLayer")));
+                      (adjustment || activeNode->inherits("KisGeneratorLayer")));
     }
     menu->addSeparator();
-    addProxyAction(menu, i18n("Select Pixels"), "selectopaque");
+    // like PS: an adjustment covers the whole canvas, so Select Pixels on
+    // its icon selects all; its transparency has nothing to add or subtract
+    addProxyAction(menu, i18n("Select Pixels"), adjustment ? "select_all" : "selectopaque");
     menu->addSeparator();
-    addProxyAction(menu, i18n("Add Transparency Mask"), "selectopaque_add");
-    addProxyAction(menu, i18n("Subtract Transparency Mask"), "selectopaque_subtract");
-    addProxyAction(menu, i18n("Intersect Transparency Mask"), "selectopaque_intersect");
+    QAction *addT = addProxyAction(menu, i18n("Add Transparency Mask"), "selectopaque_add");
+    QAction *subT = addProxyAction(menu, i18n("Subtract Transparency Mask"), "selectopaque_subtract");
+    QAction *intT = addProxyAction(menu, i18n("Intersect Transparency Mask"), "selectopaque_intersect");
+    if (adjustment) {
+        Q_FOREACH (QAction *a, QList<QAction *>({addT, subT, intT})) a->setEnabled(false);
+    }
     menu->addSeparator();
 
     KisConfig cfg(true);

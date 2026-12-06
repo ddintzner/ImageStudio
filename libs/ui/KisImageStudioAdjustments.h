@@ -12,6 +12,8 @@
 #include <QIcon>
 #include <QColor>
 #include "kritaui_export.h"
+
+class QMainWindow;
 #include <kis_types.h>
 
 namespace KisImageStudioAdjustments {
@@ -41,6 +43,12 @@ KRITAUI_EXPORT QByteArray iconSvg(const QString &iconName);
 
 /// the adjustment's icon drawn in the given color, for a filter id
 KRITAUI_EXPORT QIcon icon(const QString &filterId, const QColor &fg, const QColor &bg);
+
+/// Opens a panel if it is closed and brings it to the front of its tab
+/// group, like Photoshop does with Properties when an adjustment is added.
+/// QDockWidget::raise() alone doesn't always switch tabs, so the tab is
+/// also selected directly, now and once more after pending events.
+KRITAUI_EXPORT void showPanel(QMainWindow *mainWindow, const QString &objectName);
 
 }
 

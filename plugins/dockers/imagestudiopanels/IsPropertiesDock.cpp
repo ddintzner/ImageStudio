@@ -145,12 +145,12 @@ IsPropertiesDock::IsPropertiesDock()
         "QToolButton:hover:!checked { border: 1px solid rgba(255,255,255,25); }");
     m_headerIcon = new QToolButton(m_header);
     m_headerIcon->setFixedSize(30, 30);
-    m_headerIcon->setIconSize(QSize(20, 20));
+    m_headerIcon->setIconSize(QSize(22, 22));
     m_headerIcon->setCheckable(true);
     m_headerIcon->setStyleSheet(headerButtonStyle);
     m_headerMask = new QToolButton(m_header);
     m_headerMask->setFixedSize(30, 30);
-    m_headerMask->setIconSize(QSize(20, 20));
+    m_headerMask->setIconSize(QSize(22, 22));
     m_headerMask->setCheckable(true);
     m_headerMask->setStyleSheet(headerButtonStyle);
     m_headerMask->setIcon(IsPanel::icon("mask", this));
@@ -304,8 +304,11 @@ void IsPropertiesDock::setAdjustmentHeader(const QString &icon, const QString &t
 
 bool IsPropertiesDock::adjustmentMaskActive() const
 {
+    // a new adjustment layer targets its mask in the Layers panel but, as
+    // in PS, Properties shows its settings until a thumbnail is clicked
     return m_node && dynamic_cast<const KisAdjustmentLayer *>(m_node.data()) &&
-        m_node->property("imagestudioMaskActive").toBool();
+        m_node->property("imagestudioMaskActive").toBool() &&
+        !m_node->property("imagestudioShowSettings").toBool();
 }
 
 void IsPropertiesDock::setAdjustmentMaskActive(bool on)
@@ -320,6 +323,7 @@ void IsPropertiesDock::setAdjustmentMaskActive(bool on)
         return;
     }
     slotCommitFilterChange();
+    m_node->setProperty("imagestudioShowSettings", false);
     // same flag the Layers panel sets when its mask thumbnail is clicked;
     // nodeChanged() repaints the row's frame. The event filter rebuilds.
     m_node->setProperty("imagestudioMaskActive", on);
@@ -333,7 +337,7 @@ bool IsPropertiesDock::eventFilter(QObject *watched, QEvent *event)
 {
     if (event->type() == QEvent::DynamicPropertyChange && m_node && watched == m_node.data()) {
         QDynamicPropertyChangeEvent *e = static_cast<QDynamicPropertyChangeEvent *>(event);
-        if (e->propertyName() == "imagestudioMaskActive") {
+        if (e->propertyName() == "imagestudioMaskActive" || e->propertyName() == "imagestudioShowSettings") {
             slotCommitFilterChange();
             QTimer::singleShot(0, this, [this]() { rebuild(); });
         }
@@ -371,6 +375,7 @@ void IsPropertiesDock::rebuild()
     else if (dynamic_cast<KisMask *>(m_node.data())) m_context = Mask;
     else m_context = Layer;
 
+    bool fillsHeight = false;
     QWidget *content = new QWidget();
     QVBoxLayout *v = new QVBoxLayout(content);
     v->setContentsMargins(0, 0, 0, 0);
@@ -416,7 +421,13 @@ void IsPropertiesDock::rebuild()
             setAdjustmentHeader(IsPanel::adjustmentIconName(id), IsPanel::adjustmentTitle(id), true);
             v->addWidget(buildMask(content, true));
         } else {
-            v->addWidget(buildAdjustment(content));
+            QWidget *adj = buildAdjustment(content);
+            // settings that grow with the panel (the Curves graph) take the
+            // whole height, so they fit the panel like PS instead of
+            // running past it into the scroll area
+            const bool fills = m_filterWidget && (m_filterWidget->sizePolicy().verticalPolicy() & QSizePolicy::ExpandFlag);
+            v->addWidget(adj, fills ? 1 : 0);
+            if (fills) fillsHeight = true;
         }
         break;
     case Mask:
@@ -424,7 +435,7 @@ void IsPropertiesDock::rebuild()
         v->addWidget(buildMask(content));
         break;
     }
-    v->addStretch(1);
+    if (!fillsHeight) v->addStretch(1);
 
     m_scroll->setWidget(content); // deletes the previous content
     m_content = content;
@@ -920,7 +931,9 @@ QWidget *IsPropertiesDock::buildAdjustment(QWidget *parent)
         KisPaintDeviceSP dev = m_node->original();
         if (!dev && m_node->parent()) dev = m_node->parent()->original();
         KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
-        if (!dev && image) dev = image->projection();
+        // a just-added adjustment layer has nothing in it yet, so the
+        // histogram and eyedroppers read the image instead
+        if (image && (!dev || dev->exactBounds().isEmpty())) dev = image->projection();
         if (dev) {
             m_filterWidget = filter->createConfigurationWidget(box, dev, dynamic_cast<KisMask *>(m_node.data()) != nullptr);
         }
@@ -930,7 +943,7 @@ QWidget *IsPropertiesDock::buildAdjustment(QWidget *parent)
             m_filterWidget->setConfiguration(config);
             m_filterWidget->blockSignals(false);
             connect(m_filterWidget, SIGNAL(sigConfigurationUpdated()), SLOT(slotFilterConfigChanged()));
-            v->addWidget(m_filterWidget);
+            v->addWidget(m_filterWidget, 1);
         }
         // no settings (Invert): like PS, the panel shows only the header
         m_configAtEditStart = config->cloneWithResourcesSnapshot();
