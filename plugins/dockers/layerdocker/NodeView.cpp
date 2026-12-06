@@ -32,7 +32,6 @@
 #include <QPersistentModelIndex>
 #include <QApplication>
 #include <QPainter>
-#include <QPainterPath>
 #include <QMimeData>
 #include <QScrollBar>
 #include <QScroller>
@@ -465,42 +464,29 @@ QStyleOptionViewItem NodeView::optionForIndex(const QModelIndex &index) const
 
 namespace {
 
-// ImageStudio: our own closed-hand ("grabbing") cursor art for layer drags.
-// The cursor's top-left corner sits on the mouse point during a drag, so the
-// fist is drawn close to that corner. With withPlus a small plus badge marks
-// an Alt-drag copy.
-QPixmap grabbingHandPixmap(qreal dpr, bool withPlus)
+// ImageStudio: the system closed-hand ("grabbing") cursor, the same art the
+// Hand tool and panning use (Qt::ClosedHandCursor). On Windows that cursor is
+// a picture in the platform plugin's resources; pick the size Windows itself
+// would use for this screen. Returns a null pixmap where there is none.
+QPixmap systemClosedHandPixmap(qreal dpr, QPoint *hotSpot)
 {
-    const int logical = 32;
-    QPixmap pm(qRound(logical * dpr), qRound(logical * dpr));
-    pm.setDevicePixelRatio(dpr);
-    pm.fill(Qt::transparent);
+    struct Entry { int size; int hx; int hy; };
+    static const Entry entries[] = { {32, 10, 12}, {48, 15, 16}, {64, 20, 24} };
 
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.translate(1.5, 1.5);
-
-    // a rounded palm, four folded fingers along the top, the thumb tucked
-    // across the left side; each part outlined so the knuckles read
-    const QPen outline(Qt::black, 1.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-    p.setPen(outline);
-    p.setBrush(Qt::white);
-    p.drawRoundedRect(QRectF(3.0, 6.0, 14.0, 12.5), 4.5, 4.5);
-    for (int i = 0; i < 4; ++i) {
-        p.drawRoundedRect(QRectF(3.5 + i * 3.4, 2.5, 3.4, 7.0), 1.7, 1.7);
+    const int wanted = qRound(32 * dpr);
+    const Entry *best = &entries[0];
+    for (const Entry &e : entries) {
+        if (qAbs(e.size - wanted) < qAbs(best->size - wanted)) best = &e;
     }
-    p.drawRoundedRect(QRectF(0.5, 8.5, 7.5, 4.0), 2.0, 2.0);
 
-    if (withPlus) {
-        const QRectF badge(13.0, 13.0, 9.0, 9.0);
-        p.setPen(QPen(Qt::white, 1.0));
-        p.setBrush(Qt::black);
-        p.drawRect(badge);
-        p.setPen(QPen(Qt::white, 1.4, Qt::SolidLine, Qt::FlatCap));
-        p.drawLine(QPointF(badge.center().x(), badge.top() + 2.0), QPointF(badge.center().x(), badge.bottom() - 2.0));
-        p.drawLine(QPointF(badge.left() + 2.0, badge.center().y()), QPointF(badge.right() - 2.0, badge.center().y()));
+    QPixmap pm(QString(":/qt-project.org/windows/cursors/images/closedhandcursor_%1.png").arg(best->size));
+    if (pm.isNull()) {
+        return pm;
     }
-    p.end();
+    // shown at the size Windows uses for cursors on this screen
+    const qreal pmDpr = qreal(best->size) / 32.0;
+    pm.setDevicePixelRatio(pmDpr);
+    *hotSpot = QPointF(best->hx / pmDpr, best->hy / pmDpr).toPoint();
     return pm;
 }
 
@@ -511,8 +497,8 @@ void NodeView::startDrag(Qt::DropActions supportedActions)
     DRAG_WHILE_DRAG_WORKAROUND_START();
 
     // ImageStudio: same steps as QAbstractItemView::startDrag(), plus the
-    // closed-hand cursor for the whole drag (reordering rows, dropping on the
-    // panel buttons or on a canvas), as in the classic editor.
+    // system closed-hand cursor for the whole drag (reordering rows, dropping
+    // on the panel buttons or on a canvas), as in the classic editor.
     QModelIndexList indexes;
     Q_FOREACH (const QModelIndex &index, selectedIndexes()) {
         if (model()->flags(index) & Qt::ItemIsDragEnabled) {
@@ -541,28 +527,66 @@ void NodeView::startDrag(Qt::DropActions supportedActions)
     QDrag *drag = new QDrag(this);
     drag->setMimeData(data);
 
-    if (!bounds.isEmpty()) {
-        const qreal dpr = viewport()->devicePixelRatioF();
-        QPixmap rows(bounds.size() * dpr);
-        rows.setDevicePixelRatio(dpr);
-        rows.fill(Qt::transparent);
-        {
-            QPainter p(&rows);
-            p.setOpacity(0.75);
-            Q_FOREACH (const QRect &r, rowRects) {
-                p.drawPixmap(r.topLeft() - bounds.topLeft(), viewport()->grab(r));
-            }
-        }
-        drag->setPixmap(rows);
-        const QPoint hotSpot = d->lastPos - bounds.topLeft();
-        drag->setHotSpot(QPoint(qBound(0, hotSpot.x(), bounds.width() - 1),
-                                qBound(0, hotSpot.y(), bounds.height() - 1)));
+    const qreal dpr = viewport()->devicePixelRatioF();
+    QPoint handHotSpot;
+    const QPixmap hand = systemClosedHandPixmap(dpr, &handHotSpot);
+
+    // The drag cursor's corner always sits on the mouse point, which would put
+    // the hand off to the lower right. So the hand goes into the drag picture,
+    // centred on the mouse point like a normal cursor, and the drag cursors
+    // themselves are left empty.
+    const QPoint mouse = d->lastPos;
+    QRect canvas = bounds;
+    QRect handRect;
+    if (!hand.isNull()) {
+        handRect = QRect(mouse - handHotSpot, (QSizeF(hand.size()) / hand.devicePixelRatio()).toSize());
+        canvas |= handRect;
     }
 
-    const qreal cursorDpr = devicePixelRatioF();
-    drag->setDragCursor(grabbingHandPixmap(cursorDpr, false), Qt::MoveAction);
-    drag->setDragCursor(grabbingHandPixmap(cursorDpr, true), Qt::CopyAction);
-    drag->setDragCursor(grabbingHandPixmap(cursorDpr, false), Qt::LinkAction);
+    if (!canvas.isEmpty()) {
+        QPixmap picture(canvas.size() * dpr);
+        picture.setDevicePixelRatio(dpr);
+        picture.fill(Qt::transparent);
+        {
+            QPainter p(&picture);
+            p.setOpacity(0.75);
+            Q_FOREACH (const QRect &r, rowRects) {
+                p.drawPixmap(r.topLeft() - canvas.topLeft(), viewport()->grab(r));
+            }
+            if (!hand.isNull()) {
+                p.setOpacity(1.0);
+                p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+                p.drawPixmap(QRectF(handRect.translated(-canvas.topLeft())), hand, QRectF(hand.rect()));
+            }
+        }
+        drag->setPixmap(picture);
+        drag->setHotSpot(mouse - canvas.topLeft());
+    }
+
+    if (!hand.isNull()) {
+        QPixmap none(1, 1);
+        none.fill(Qt::transparent);
+        drag->setDragCursor(none, Qt::MoveAction);
+        drag->setDragCursor(none, Qt::LinkAction);
+        drag->setDragCursor(none, Qt::IgnoreAction);
+
+        // Alt-drag copies: a small plus beside the hand
+        const int unit = qRound(dpr * 9);
+        QPixmap plus(qRound(dpr * 19), qRound(dpr * 19));
+        plus.fill(Qt::transparent);
+        {
+            QPainter p(&plus);
+            const QRect box(plus.width() - unit - 1, plus.height() - unit - 1, unit, unit);
+            p.fillRect(box, Qt::white);
+            p.setPen(QPen(Qt::black, qMax(1, qRound(dpr))));
+            p.drawRect(box);
+            const int c = qMax(1, qRound(dpr * 1.5));
+            const QPoint mid = box.center();
+            p.fillRect(QRect(mid.x() - c / 2, box.top() + 2 * c, c, box.height() - 4 * c + 1), Qt::black);
+            p.fillRect(QRect(box.left() + 2 * c, mid.y() - c / 2, box.width() - 4 * c + 1, c), Qt::black);
+        }
+        drag->setDragCursor(plus, Qt::CopyAction);
+    }
 
     Qt::DropAction defaultAction = Qt::IgnoreAction;
     if (defaultDropAction() != Qt::IgnoreAction && (supportedActions & defaultDropAction())) {
