@@ -341,6 +341,19 @@ void KisLayerThumbnailCache::slotFastUpdate()
     // "Clip Thumbnails to Layer Bounds" needs exact bounds, which scan
     // pixels: leave that mode to the idle task
     if (canvasRect.isEmpty()) return;
+
+    // Wait until the image has settled. While a stroke made at a lower
+    // level of detail (Instant Preview) runs its jobs, every paint device
+    // reads from its low-resolution copy: a thumbnail made then showed the
+    // layer shrunk into a corner and carried another sequence number, so
+    // during a Move every row was redrawn, back and forth, many times a
+    // second. Waiting for the updates to finish also makes the thumbnail
+    // appear once, after the move or brush stroke, as in the classic
+    // editor, and keeps this pass from reading pixels a worker is moving.
+    if (image->currentLevelOfDetail() != 0 || image->hasUpdatesRunning()) {
+        m_d->fastUpdateCompressor.start();
+        return;
+    }
     if (canvasRect != m_d->canvasRect) {
         m_d->cache.clear();
         m_d->canvasRect = canvasRect;
@@ -377,6 +390,12 @@ void KisLayerThumbnailCache::slotFastUpdate()
         if (it != m_d->cache.constEnd() && it->seqNo == seqNo && it->maxSize == maxSize) continue;
 
         const QImage thumb = createCanvasThumbnail(node, maxSize, canvasRect);
+        // a worker switched to the low-resolution copy, or changed the
+        // pixels, while the thumbnail was being made: try again later
+        if (image->currentLevelOfDetail() != 0 || node->thumbnailSeqNo() != seqNo) {
+            m_d->fastUpdateCompressor.start();
+            break;
+        }
         m_d->cache[node] = {thumb, seqNo, maxSize};
         updated << node;
     }

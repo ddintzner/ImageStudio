@@ -90,6 +90,7 @@ KisToolMove::KisToolMove(KoCanvasBase *canvas)
     : KisTool(canvas, KisCursor::moveCursor())
     , m_updateCursorCompressor(100, KisSignalCompressor::FIRST_ACTIVE)
     , m_handlesRectUpdateCompressor(250, KisSignalCompressor::POSTPONE)
+    , m_nudgeStrokeEndCompressor(500, KisSignalCompressor::POSTPONE)
 {
     setObjectName("tool_move");
 
@@ -99,6 +100,14 @@ KisToolMove::KisToolMove(KoCanvasBase *canvas)
     connect(&m_handlesRectUpdateCompressor, &KisSignalCompressor::timeout, this, [this]() {
         if (!isActive() || m_strokeId) return;
         requestHandlesRectUpdate();
+    });
+    // ImageStudio: a burst of arrow-key nudges is one history step; the
+    // move is committed once the keys rest, so the layer's thumbnail and
+    // the full-resolution pixels follow (see endAction)
+    connect(&m_nudgeStrokeEndCompressor, &KisSignalCompressor::timeout, this, [this]() {
+        if (!isActive() || !m_strokeId || mode() == KisTool::PAINT_MODE) return;
+        if (m_currentlyUsingSelection) return;
+        endStroke();
     });
 
     m_optionsWidget = new MoveToolOptionsWidget(nullptr, currentImage()->xRes(), toolId());
@@ -445,6 +454,10 @@ void KisToolMove::moveDiscrete(MoveDirection direction, bool big)
     notifyGuiAfterMove();
     commitChanges();
     setMode(KisTool::HOVER_MODE);
+
+    if (!m_currentlyUsingSelection) {
+        m_nudgeStrokeEndCompressor.start();
+    }
 }
 
 void KisToolMove::activate(const QSet<KoShape*> &shapes)
@@ -662,6 +675,7 @@ void KisToolMove::deactivate()
 {
     m_hoverHandle = -1;
     m_handlesRectUpdateCompressor.stop();
+    m_nudgeStrokeEndCompressor.stop();
     m_actionConnections.clear();
     m_canvasConnections.clear();
 
@@ -864,6 +878,17 @@ void KisToolMove::endAction(KoPointerEvent *event)
     m_dragStart = QPoint();
     m_dragPos = QPoint();
     commitChanges();
+
+    // ImageStudio: moving a layer ends with the drag, as in the classic
+    // editor (one history step per drag). Krita kept the stroke open for
+    // the next drag; with Instant Preview that left the full-resolution
+    // layer unmoved, so its thumbnail and anything reading it stayed at
+    // the old place until another tool or layer was picked. A selection
+    // move stays open: its pixels float until the move is committed.
+    if (!m_currentlyUsingSelection) {
+        m_nudgeStrokeEndCompressor.stop();
+        endStroke();
+    }
 
     // The selection itself stays hidden until the move is committed; until
     // then paint() draws its ants at the moved position.

@@ -198,6 +198,8 @@ private:
     KisSignalCompressor m_updateCursorCompressor;
     /// ImageStudio: refits the transform controls after content changes
     KisSignalCompressor m_handlesRectUpdateCompressor;
+    /// ImageStudio: ends a layer move a moment after the last arrow nudge
+    KisSignalCompressor m_nudgeStrokeEndCompressor;
     /// the handle the cursor is over, -1 for none
     int m_hoverHandle {-1};
     KisSignalAutoConnectionsStore m_actionConnections;
