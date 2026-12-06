@@ -1,0 +1,73 @@
+# Speed test after each Windows build
+
+The `speed-test` job in `.github/workflows/windows-build.yml` runs after the
+Windows build, on its own runner, so the build artifacts are uploaded
+whatever it finds. It takes about 10 to 15 minutes.
+
+## What it does
+
+1. Unpacks the portable zip that the build just made.
+2. Installs `imagestudio_perftest` as a Python plugin in the runner's
+   ImageStudio profile and starts the real app (`run-speed-test.ps1`).
+3. Inside the app the plugin builds a 7000 x 1700 document with 14 layers:
+   a background, 7 paint layers (5 with layer styles: drop shadow, inner
+   shadow, outer glow, stroke, bevel), a group with 2 layers and a drop
+   shadow, and Curves, Hue/Saturation and Levels adjustment layers. It saves
+   the document as .kra, closes it, and then times:
+
+   | Step | How it is done |
+   |---|---|
+   | `open_document` | File > Open of the saved .kra |
+   | `visibility_*` | the Toggle Layer Visibility action (same code as the eye) on a layer with effects, a plain layer, Curves, the group |
+   | `effects_toggle_in_layers_panel` | the Effects eye in the Layers panel (its model) |
+   | `edit_layer_style` | changing the drop shadow distance (scripting call, see below) |
+   | `filter_*` | Gaussian Blur, Unsharp Mask, Hue/Saturation on a full-canvas layer |
+   | `move_nudge_layer_with_effects` | Move tool, Shift+arrow nudges |
+   | `raise_lower_layer` | Ctrl+] / Ctrl+[ |
+   | `duplicate_layer_with_effects` | Ctrl+J |
+   | `undo_redo` | undo and redo of a visibility change |
+
+   Each step runs 4 times (filters and duplicate 3, open 2) and the median
+   counts. A step lasts until the image is idle again; the test polls
+   `Document.isIdle()` from a timer, so the test itself never blocks the UI.
+4. `compare.py` writes the report (job summary and `speed-test-results`
+   artifact) and fails the job when:
+   * the app crashed or hung, or a step broke;
+   * a step made the UI wait for the image longer than 250 ms. These are the
+     waits behind "Waiting for image operation to complete..." (that dialog
+     appears after 1 s). The app logs every such wait when
+     `IMAGESTUDIO_PERF_LOG` is set (`libs/image/KisBusyWaitBroker.cpp`);
+   * the UI froze for longer than 500 ms (a 5 ms heartbeat timer that stopped
+     ticking);
+   * a step is more than 1.5x and 150 ms slower than `baselines.json`.
+
+`edit_layer_style` goes through `Node.setLayerStyleFromAsl`, which waits for
+the image itself, so only its time is judged, not its waits.
+
+## Baselines
+
+`baselines.json` starts with no step times, so at first only crashes,
+blocking waits and freezes fail the job. Every run uploads
+`new-baselines.json` with its own medians: when a run is good, copy it over
+`tools/perf-test/baselines.json` to make those times the bar. Limits are in
+the same file.
+
+## Running it on your own PC
+
+    pwsh tools/perf-test/run-speed-test.ps1 -AppDir C:\path\to\unzipped\imagestudio -OutDir C:\temp\speed
+
+It enables the plugin in your ImageStudio profile; remove
+`enable_imagestudio_perftest=true` from `%LOCALAPPDATA%\imagestudiorc` (or the
+plugin from `%APPDATA%\ImageStudio\krita\pykrita`) afterwards. The plugin does
+nothing unless `IMAGESTUDIO_PERFTEST_OUT` is set.
+
+## Photoshop targets
+
+`photoshop/speed-test.jsx` builds the same document in Photoshop and times the
+same steps. Run it with File > Scripts > Browse…; it writes
+`photoshop-results.json` to Documents\ImageStudio speed test. Saved as
+`photoshop/photoshop-targets.json` (Photoshop 27.2, Dk's PC, 2026-12-06),
+`compare.py` shows them as a "Photoshop ms" column; they never fail the build.
+Scripted timing has a floor: an empty `app.refresh()` costs about 1.3 s and is
+subtracted, and every step still shows about 0.7 s, so treat the targets as an
+upper bound for Photoshop.

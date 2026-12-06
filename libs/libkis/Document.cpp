@@ -834,6 +834,12 @@ bool Document::tryBarrierLock()
     return d->document->image()->tryBarrierLock();
 }
 
+bool Document::isIdle()
+{
+    if (!d->document || !d->document->image()) return true;
+    return d->document->image()->isIdle();
+}
+
 void Document::refreshProjection()
 {
     if (!d->document || !d->document->image()) return;

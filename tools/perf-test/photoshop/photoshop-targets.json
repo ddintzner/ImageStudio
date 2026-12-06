@@ -1,0 +1,293 @@
+{
+ "finished": true,
+ "app": "Photoshop 27.2.0",
+ "os": "Windows",
+ "started": "Sun Dec 06 2026 12:33:10 GMT-0600",
+ "repeat": 4,
+ "document": {
+  "width": 7000,
+  "height": 1700,
+  "layers": 14,
+  "build_ms": 69735
+ },
+ "note": "Each step is timed until Photoshop finished redrawing (fit to screen).",
+ "steps": {
+  "open_document": {
+   "samples": [
+    {
+     "total_ms": 4022
+    },
+    {
+     "total_ms": 4814
+    }
+   ],
+   "raw_median_ms": 4418,
+   "overhead_ms": 0,
+   "median_ms": 4418
+  },
+  "noop_redraw": {
+   "samples": [
+    {
+     "total_ms": 1362
+    },
+    {
+     "total_ms": 1323
+    },
+    {
+     "total_ms": 1322
+    },
+    {
+     "total_ms": 1427
+    },
+    {
+     "total_ms": 1365
+    },
+    {
+     "total_ms": 1301
+    }
+   ],
+   "raw_median_ms": 1342.5,
+   "overhead_ms": 0,
+   "median_ms": 1342.5
+  },
+  "visibility_layer_with_effects": {
+   "samples": [
+    {
+     "total_ms": 2251
+    },
+    {
+     "total_ms": 2267
+    },
+    {
+     "total_ms": 2330
+    },
+    {
+     "total_ms": 2140
+    }
+   ],
+   "raw_median_ms": 2259,
+   "overhead_ms": 1342.5,
+   "median_ms": 916.5
+  },
+  "visibility_plain_layer": {
+   "samples": [
+    {
+     "total_ms": 2227
+    },
+    {
+     "total_ms": 2251
+    },
+    {
+     "total_ms": 2231
+    },
+    {
+     "total_ms": 2107
+    }
+   ],
+   "raw_median_ms": 2229,
+   "overhead_ms": 1342.5,
+   "median_ms": 886.5
+  },
+  "visibility_adjustment_layer": {
+   "samples": [
+    {
+     "total_ms": 2027
+    },
+    {
+     "total_ms": 2035
+    },
+    {
+     "total_ms": 1993
+    },
+    {
+     "total_ms": 2076
+    }
+   ],
+   "raw_median_ms": 2031,
+   "overhead_ms": 1342.5,
+   "median_ms": 688.5
+  },
+  "visibility_group": {
+   "samples": [
+    {
+     "total_ms": 2158
+    },
+    {
+     "total_ms": 2061
+    },
+    {
+     "total_ms": 2013
+    },
+    {
+     "total_ms": 1993
+    }
+   ],
+   "raw_median_ms": 2037,
+   "overhead_ms": 1342.5,
+   "median_ms": 694.5
+  },
+  "effects_toggle_in_layers_panel": {
+   "samples": [
+    {
+     "total_ms": 1997
+    },
+    {
+     "total_ms": 1999
+    },
+    {
+     "total_ms": 2007
+    },
+    {
+     "total_ms": 2022
+    }
+   ],
+   "raw_median_ms": 2003,
+   "overhead_ms": 1342.5,
+   "median_ms": 660.5
+  },
+  "edit_layer_style": {
+   "samples": [
+    {
+     "total_ms": 2051
+    },
+    {
+     "total_ms": 2047
+    },
+    {
+     "total_ms": 2044
+    },
+    {
+     "total_ms": 2036
+    }
+   ],
+   "raw_median_ms": 2045.5,
+   "overhead_ms": 1342.5,
+   "median_ms": 703
+  },
+  "filter_gaussian_blur": {
+   "samples": [
+    {
+     "total_ms": 2153
+    },
+    {
+     "total_ms": 2141
+    },
+    {
+     "total_ms": 2219
+    }
+   ],
+   "raw_median_ms": 2153,
+   "overhead_ms": 1342.5,
+   "median_ms": 810.5
+  },
+  "filter_unsharp_mask": {
+   "samples": [
+    {
+     "total_ms": 2281
+    },
+    {
+     "total_ms": 2128
+    },
+    {
+     "total_ms": 2192
+    }
+   ],
+   "raw_median_ms": 2192,
+   "overhead_ms": 1342.5,
+   "median_ms": 849.5
+  },
+  "filter_hue_saturation": {
+   "samples": [
+    {
+     "total_ms": 2123
+    },
+    {
+     "total_ms": 2135
+    },
+    {
+     "total_ms": 2285
+    }
+   ],
+   "raw_median_ms": 2135,
+   "overhead_ms": 1342.5,
+   "median_ms": 792.5
+  },
+  "move_nudge_layer_with_effects": {
+   "samples": [
+    {
+     "total_ms": 2564
+    },
+    {
+     "total_ms": 2556
+    },
+    {
+     "total_ms": 2524
+    },
+    {
+     "total_ms": 2551
+    }
+   ],
+   "raw_median_ms": 2553.5,
+   "overhead_ms": 1342.5,
+   "median_ms": 1211
+  },
+  "raise_lower_layer": {
+   "samples": [
+    {
+     "total_ms": 2078
+    },
+    {
+     "total_ms": 2040
+    },
+    {
+     "total_ms": 2046
+    },
+    {
+     "total_ms": 2066
+    }
+   ],
+   "raw_median_ms": 2056,
+   "overhead_ms": 1342.5,
+   "median_ms": 713.5
+  },
+  "duplicate_layer_with_effects": {
+   "samples": [
+    {
+     "total_ms": 2722
+    },
+    {
+     "total_ms": 2680
+    },
+    {
+     "total_ms": 2563
+    }
+   ],
+   "raw_median_ms": 2680,
+   "overhead_ms": 1342.5,
+   "median_ms": 1337.5
+  },
+  "undo_redo": {
+   "samples": [
+    {
+     "total_ms": 2270
+    },
+    {
+     "total_ms": 2215
+    },
+    {
+     "total_ms": 2100
+    },
+    {
+     "total_ms": 2201
+    }
+   ],
+   "raw_median_ms": 2208,
+   "overhead_ms": 1342.5,
+   "median_ms": 865.5
+  }
+ },
+ "redraw_overhead_ms": 1342.5,
+ "finished_at": "Sun Dec 06 2026 12:37:22 GMT-0600",
+ "machine": "Dk's PC: Threadripper 2950X, 64 GB, RTX 4070 Ti SUPER",
+ "caveat": "Timed from ExtendScript with app.refresh(); an empty refresh (1342 ms) is subtracted. Every step keeps a ~0.7 s floor from scripting and full redraw, so these are generous targets: by hand Photoshop feels instant for visibility toggles."
+}
