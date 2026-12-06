@@ -173,3 +173,55 @@ jobs:
             _build/CMakeCache.txt
             _build/CMakeFiles/CMakeConfigureLog.yaml
           if-no-files-found: ignore
+
+  # Speed and smoke test of the build just made: opens a large generated
+  # document in the real app and times toggling layers and effects, editing
+  # effects, filters, nudging/reordering/duplicating layers. Fails when a
+  # step blocks the UI, freezes it, breaks, or is slower than
+  # tools/perf-test/baselines.json. Runs on its own runner so the build
+  # artifacts are uploaded whatever it finds. See tools/perf-test/README.md.
+  speed-test:
+    name: Speed test (Windows)
+    needs: windows-x64
+    runs-on: windows-2025
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out the speed test
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: tools/perf-test
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Download the portable build
+        uses: actions/download-artifact@v5
+        with:
+          name: imagestudio-windows-x64-portable
+          path: ${{ runner.temp }}\package
+
+      - name: Unpack
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\package" -Filter *.zip | Select-Object -First 1
+          if (-not $zip) { throw "no portable zip in the build artifact" }
+          7z x $zip.FullName -o"$env:RUNNER_TEMP\app" -y | Out-Null
+          Get-ChildItem "$env:RUNNER_TEMP\app"
+
+      - name: Run the speed test
+        run: pwsh tools/perf-test/run-speed-test.ps1 -AppDir "$env:RUNNER_TEMP\app" -OutDir "${{ github.workspace }}\speed-test"
+
+      - name: Upload speed test results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: speed-test-results
+          path: speed-test
+          if-no-files-found: warn

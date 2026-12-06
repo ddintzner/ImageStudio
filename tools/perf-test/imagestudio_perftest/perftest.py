@@ -1,0 +1,420 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# ImageStudio CI speed test. Runs inside the real app (as a Python plugin)
+# after each Windows build:
+#
+#   1. builds a large test document (testdoc.py), saves it and closes it;
+#   2. opens it again and does what people do all day: toggles layers and
+#      effects, edits effects, runs filters, nudges and reorders layers,
+#      duplicates a layer;
+#   3. times every step until the image is idle again, watches the GUI
+#      thread for freezes, and reads the app's log of blocking waits (the
+#      ones that show "Waiting for image operation to complete...");
+#   4. writes results.json and quits. compare.py judges the results.
+#
+# Environment:
+#   IMAGESTUDIO_PERFTEST_OUT     results file (the test only runs when set)
+#   IMAGESTUDIO_PERF_LOG         blocking-wait log written by the app
+#   IMAGESTUDIO_PERFTEST_WORKDIR where the test document goes
+#   IMAGESTUDIO_PERFTEST_REPEAT  samples per step (default 4)
+
+import json
+import os
+import statistics
+import traceback
+
+try:
+    from PyQt6.QtCore import QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
+    from PyQt6.QtGui import QAction
+    from PyQt6.QtWidgets import QAbstractItemView, QApplication
+    PYQT = "PyQt6"
+except ImportError:
+    from PyQt5.QtCore import QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
+    from PyQt5.QtWidgets import QAbstractItemView, QAction, QApplication
+    PYQT = "PyQt5"
+
+from krita import Extension, Krita
+
+from . import testdoc
+
+OUT = os.environ.get("IMAGESTUDIO_PERFTEST_OUT", "")
+WAIT_LOG = os.environ.get("IMAGESTUDIO_PERF_LOG", "")
+WORKDIR = os.environ.get("IMAGESTUDIO_PERFTEST_WORKDIR", os.path.dirname(OUT) if OUT else "")
+REPEAT = int(os.environ.get("IMAGESTUDIO_PERFTEST_REPEAT", "4"))
+IDLE_TIMEOUT_MS = 180000
+SETTLE_MS = 300
+
+
+def now_epoch_ms():
+    return QDateTime.currentMSecsSinceEpoch()
+
+
+class Abort(Exception):
+    pass
+
+
+class PerfTest:
+    def __init__(self):
+        self.app = Krita.instance()
+        self.clock = QElapsedTimer()
+        self.clock.start()
+        self.results = {
+            "finished": False,
+            "pyqt": PYQT,
+            "app_version": self.app.version(),
+            "started_epoch_ms": now_epoch_ms(),
+            "repeat": REPEAT,
+            "log": [],
+            "steps": {},
+        }
+        self.doc = None
+        self.nodes = {}
+
+        # GUI heartbeat: the longest gap between two ticks is the longest
+        # time the GUI thread was frozen
+        self.heartbeat = QTimer()
+        self.heartbeat.setInterval(5)
+        self.heartbeat.timeout.connect(self._tick)
+        self.last_tick = self.clock.elapsed()
+        self.max_gap = 0
+        self.heartbeat.start()
+
+    # --- infrastructure ------------------------------------------------
+
+    def log(self, text):
+        line = "[%7.1f s] %s" % (self.clock.elapsed() / 1000.0, text)
+        print("perftest: " + line, flush=True)
+        self.results["log"].append(line)
+
+    def save(self):
+        if not OUT:
+            return
+        tmp = OUT + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.results, f, indent=1)
+        os.replace(tmp, OUT)
+
+    def _tick(self):
+        t = self.clock.elapsed()
+        self.max_gap = max(self.max_gap, t - self.last_tick)
+        self.last_tick = t
+
+    def reset_freeze(self):
+        self.last_tick = self.clock.elapsed()
+        self.max_gap = 0
+
+    def pump(self, ms):
+        loop = QEventLoop()
+        QTimer.singleShot(ms, loop.quit)
+        loop.exec()
+
+    def wait_idle(self, timeout_ms=IDLE_TIMEOUT_MS):
+        """Wait, without blocking the GUI thread, until the image is idle."""
+        start = self.clock.elapsed()
+        while True:
+            # let queued signals and timers (compressors, the layer juggler)
+            # run before the check, or an action that schedules its work a
+            # moment later would look idle at once
+            self.pump(5)
+            if self.doc is None or self.doc.isIdle():
+                self.pump(5)
+                if self.doc is None or self.doc.isIdle():
+                    return self.clock.elapsed() - start
+            if self.clock.elapsed() - start > timeout_ms:
+                raise Abort("the image did not become idle within %d s" % (timeout_ms // 1000))
+
+    def wait_log_offset(self):
+        try:
+            return os.path.getsize(WAIT_LOG) if WAIT_LOG else 0
+        except OSError:
+            return 0
+
+    def read_waits(self, offset):
+        if not WAIT_LOG:
+            return []
+        try:
+            with open(WAIT_LOG, "r", encoding="utf-8") as f:
+                f.seek(offset)
+                text = f.read()
+        except OSError:
+            return []
+        waits = []
+        for line in text.splitlines():
+            try:
+                waits.append(json.loads(line))
+            except ValueError:
+                pass
+        return waits
+
+    def action(self, name):
+        a = self.app.action(name)
+        if a is None:
+            # tool actions may live outside the main window's collection
+            for w in QApplication.topLevelWidgets():
+                for candidate in w.findChildren(QAction):
+                    if candidate.objectName() == name:
+                        return candidate
+            raise Abort("action %s not found" % name)
+        return a
+
+    def trigger(self, name):
+        a = self.action(name)
+        if not a.isEnabled():
+            raise Abort("action %s is disabled" % name)
+        a.trigger()
+
+    def activate(self, name):
+        node = self.nodes[name]
+        self.doc.setActiveNode(node)
+        self.pump(50)
+        active = self.doc.activeNode()
+        if active is None or active.name() != name:
+            raise Abort("could not make %s the active layer" % name)
+        return node
+
+    # --- the Layers panel model ----------------------------------------
+
+    def layers_model(self):
+        win = self.app.activeWindow()
+        for dock in win.dockers():
+            if dock.objectName() != "KisLayerBox":
+                continue
+            for view in dock.findChildren(QAbstractItemView):
+                model = view.model()
+                if model is None:
+                    continue
+                roles = {bytes(v).decode(): k for k, v in model.roleNames().items()}
+                if "layerEffectsEnabled" in roles:
+                    return model, roles
+        raise Abort("the Layers panel or its effects role was not found")
+
+    def layers_index(self, model, name, parent=None):
+        from_parent = parent if parent is not None else QModelIndex()
+        for row in range(model.rowCount(from_parent)):
+            idx = model.index(row, 0, from_parent)
+            if model.data(idx, 0) == name:
+                return idx
+            found = self.layers_index(model, name, idx)
+            if found is not None:
+                return found
+        return None
+
+    # --- measuring -------------------------------------------------------
+
+    def measure(self, name, do, undo=None, repeat=None, harness_waits=False, prepare=None):
+        """Time do() until the image is idle, `repeat` times.
+
+        undo() (not timed) restores the document between samples.
+        harness_waits: do() itself calls a scripting function that waits for
+        the image (the waits are the script's, not the app's), so waits and
+        freezes are recorded but not judged."""
+        repeat = repeat or REPEAT
+        step = {"samples": [], "harness_waits": harness_waits}
+        self.results["steps"][name] = step
+        self.log("step %s" % name)
+        try:
+            if prepare:
+                prepare()
+            for i in range(repeat):
+                self.wait_idle()
+                self.pump(SETTLE_MS)
+                offset = self.wait_log_offset()
+                self.reset_freeze()
+                t0 = self.clock.elapsed()
+                epoch0 = now_epoch_ms()
+                do(i)
+                call_ms = self.clock.elapsed() - t0
+                self.wait_idle()
+                total_ms = self.clock.elapsed() - t0
+                # GUI work that follows the image (canvas, thumbnails, panels)
+                self.pump(SETTLE_MS)
+                # a synchronous call that does not process events shows up
+                # as a heartbeat gap; one that does (like opening, which
+                # shows its own progress dialog) is not a freeze
+                self._tick()
+                freeze_ms = self.max_gap
+                waits = self.read_waits(offset)
+                step["samples"].append({
+                    "total_ms": total_ms,
+                    "call_ms": call_ms,
+                    "freeze_ms": freeze_ms,
+                    "waits": [w for w in waits if w.get("epoch_ms", 0) >= epoch0],
+                })
+                if undo:
+                    undo(i)
+                    self.wait_idle()
+            totals = [s["total_ms"] for s in step["samples"]]
+            step["median_ms"] = statistics.median(totals)
+            step["max_freeze_ms"] = max(s["freeze_ms"] for s in step["samples"])
+            step["max_wait_ms"] = max([w["wait_ms"] for s in step["samples"] for w in s["waits"]] or [0])
+            self.log("  median %d ms, worst freeze %d ms, worst blocking wait %d ms"
+                     % (step["median_ms"], step["max_freeze_ms"], step["max_wait_ms"]))
+        except Exception as e:  # a broken step must not stop the others
+            step["error"] = "%s: %s" % (type(e).__name__, e)
+            step["traceback"] = traceback.format_exc()
+            self.log("  FAILED: " + step["error"])
+            try:
+                self.wait_idle(60000)
+            except Exception:
+                pass
+        self.save()
+
+    # --- the test ----------------------------------------------------------
+
+    def run(self):
+        try:
+            self._run()
+        except Exception as e:
+            self.results["fatal"] = "%s: %s" % (type(e).__name__, e)
+            self.results["traceback"] = traceback.format_exc()
+            self.log("FATAL: " + self.results["fatal"])
+        self.results["finished_epoch_ms"] = now_epoch_ms()
+        self.results["finished"] = "fatal" not in self.results
+        self.save()
+        self.log("done")
+        # quit hard: no "save changes?" questions, no session saving
+        QTimer.singleShot(200, lambda: os._exit(0))
+
+    def _run(self):
+        win = self.app.activeWindow()
+        if win is None:
+            raise Abort("no main window")
+        win.qwindow().showMaximized()
+        self.pump(2000)
+
+        path = os.path.join(WORKDIR, "speed-test-document.kra")
+        t0 = self.clock.elapsed()
+        offset = self.wait_log_offset()
+        self.results["document"] = {
+            "width": testdoc.WIDTH, "height": testdoc.HEIGHT, "path": path,
+            "layers": testdoc.build(path, self.log),
+            "build_ms": self.clock.elapsed() - t0,
+        }
+        self.read_waits(offset)  # the script's own waits while building
+        self.save()
+
+        def open_doc(i):
+            if self.doc is not None:
+                self.doc.setModified(False)
+                self.doc.close()
+                self.doc = None
+                self.pump(500)
+            doc = self.app.openDocument(path)
+            if doc is None:
+                raise Abort("could not open " + path)
+            self.app.activeWindow().addView(doc)
+            self.doc = doc
+
+        self.measure("open_document", open_doc, repeat=2)
+        if self.doc is None:
+            raise Abort("the test document did not open")
+
+        def collect(node):
+            for child in node.childNodes():
+                self.nodes[child.name()] = child
+                collect(child)
+        collect(self.doc.rootNode())
+        if self.app.action("zoom_to_fit"):
+            self.trigger("zoom_to_fit")
+        self.wait_idle()
+
+        undo = lambda i: self.trigger("edit_undo")
+
+        # --- visibility (eye) of different kinds of layers
+        for step, layer in (("visibility_layer_with_effects", "Layer 5"),
+                            ("visibility_plain_layer", "Layer 6"),
+                            ("visibility_adjustment_layer", "Curves 1"),
+                            ("visibility_group", "Group 1")):
+            self.measure(step, lambda i: self.trigger("toggle_layer_visibility"),
+                         prepare=lambda layer=layer: self.activate(layer))
+
+        # --- effects on/off through the Layers panel (the "Effects" eye)
+        def effects_toggle(i, layer="Layer 5"):
+            model, roles = self.layers_model()
+            idx = self.layers_index(model, layer)
+            if idx is None:
+                raise Abort("%s is not in the Layers panel" % layer)
+            if not model.setData(idx, i % 2 == 1, roles["layerEffectsEnabled"]):
+                raise Abort("the Layers panel refused to toggle the effects")
+        self.measure("effects_toggle_in_layers_panel", effects_toggle)
+
+        # --- edit effect settings (like changing a value in Layer Style)
+        def edit_effects(i):
+            effects = [testdoc.drop_shadow(distance=20 + 20 * ((i + 1) % 2)), testdoc.inner_shadow(),
+                       testdoc.outer_glow(), testdoc.stroke(), testdoc.bevel()]
+            if not self.nodes["Layer 5"].setLayerStyleFromAsl(testdoc.style_xml("Layer 5", effects)):
+                raise Abort("could not change the layer style")
+        self.measure("edit_layer_style", edit_effects, harness_waits=True)
+
+        # --- filters on a big layer
+        def run_filter(filter_id, layer):
+            def do(i):
+                f = self.app.filter(filter_id)
+                if f is None:
+                    raise Abort("filter %s is missing" % filter_id)
+                node = self.nodes[layer]
+                if not f.startFilter(node, 0, 0, testdoc.WIDTH, testdoc.HEIGHT):
+                    raise Abort("filter %s did not start" % filter_id)
+            return do
+        for filter_id, step in (("gaussian blur", "filter_gaussian_blur"),
+                                ("unsharp", "filter_unsharp_mask"),
+                                ("hsvadjustment", "filter_hue_saturation")):
+            self.measure(step, run_filter(filter_id, "Layer 7"), undo=undo, repeat=3,
+                         prepare=lambda: self.activate("Layer 7"))
+
+        # --- Move tool: nudge a layer with effects (Shift+arrow)
+        def nudge(i):
+            self.trigger("movetool-move-right-more" if i % 2 == 0 else "movetool-move-left-more")
+
+        def prepare_move():
+            self.activate("Layer 5")
+            for name in ("KritaTransform/KisToolMove", "KisToolMove"):
+                try:
+                    self.action(name).trigger()
+                    break
+                except Abort:
+                    pass
+            else:
+                raise Abort("the Move tool action was not found")
+            self.pump(300)
+        self.measure("move_nudge_layer_with_effects", nudge, prepare=prepare_move)
+
+        # --- reorder layers (Ctrl+] / Ctrl+[)
+        self.measure("raise_lower_layer",
+                     lambda i: self.trigger("move_layer_up" if i % 2 == 0 else "move_layer_down"),
+                     prepare=lambda: self.activate("Layer 3"))
+
+        # --- duplicate a layer with effects (Ctrl+J), undone between samples
+        self.measure("duplicate_layer_with_effects", lambda i: self.trigger("duplicatelayer"),
+                     undo=undo, repeat=3, prepare=lambda: self.activate("Layer 5"))
+
+        # --- undo / redo of a style-heavy change
+        self.measure("undo_redo",
+                     lambda i: self.trigger("edit_undo" if i % 2 == 0 else "edit_redo"),
+                     prepare=lambda: (self.activate("Layer 5"),
+                                      self.trigger("toggle_layer_visibility"),
+                                      self.wait_idle()))
+
+
+class PerfTestExtension(Extension):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.test = None
+
+    def setup(self):
+        if not OUT:
+            return
+        print("perftest: plugin loaded, waiting for the main window", flush=True)
+        Krita.instance().notifier().windowCreated.connect(self._window_created)
+
+    def _window_created(self):
+        if self.test is not None:
+            return
+        self.test = PerfTest()
+        self.test.log("main window created")
+        self.test.save()
+        # let startup finish (docks, resources, the welcome page)
+        QTimer.singleShot(5000, self.test.run)
+
+    def createActions(self, window):
+        pass

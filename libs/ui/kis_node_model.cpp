@@ -813,6 +813,24 @@ Qt::ItemFlags KisNodeModel::flags(const QModelIndex &index) const
     return flags;
 }
 
+QHash<int, QByteArray> KisNodeModel::roleNames() const
+{
+    QHash<int, QByteArray> names = QAbstractItemModel::roleNames();
+    names.insert(ActiveRole, "active");
+    names.insert(PropertiesRole, "properties");
+    names.insert(IsGroupRole, "isGroup");
+    names.insert(InlineMaskRole, "inlineMask");
+    names.insert(InlineMaskActiveRole, "inlineMaskActive");
+    names.insert(LayerEffectsRole, "layerEffects");
+    names.insert(LayerEffectsEnabledRole, "layerEffectsEnabled");
+    names.insert(LayerEffectEnabledRole, "layerEffectEnabled");
+    names.insert(LayerEffectsExpandedRole, "layerEffectsExpanded");
+    names.insert(AdjustmentFilterIdRole, "adjustmentFilterId");
+    names.insert(TypeLayerRole, "typeLayer");
+    names.insert(ShapeLayerFillRole, "shapeLayerFill");
+    return names;
+}
+
 bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int role)
 {
     if (role == KisNodeModel::DropEnabled) {
