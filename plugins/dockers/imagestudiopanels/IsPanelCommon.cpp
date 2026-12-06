@@ -143,10 +143,7 @@ KisNodeSP addAdjustmentLayer(KisViewManager *view, const QString &filterId, bool
 void raisePanel(KisViewManager *view, const QString &objectName)
 {
     if (!view || !view->mainWindow()) return;
-    QDockWidget *dock = view->mainWindow()->findChild<QDockWidget *>(objectName);
-    if (!dock) return;
-    if (!dock->isVisible()) dock->show();
-    dock->raise();
+    KisImageStudioAdjustments::showPanel(view->mainWindow(), objectName);
 }
 
 QRect nodesBounds(const KisNodeList &nodes)

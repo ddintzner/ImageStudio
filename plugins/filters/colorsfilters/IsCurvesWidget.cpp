@@ -132,21 +132,60 @@ IsCurveGraph::IsCurveGraph(QWidget *parent)
 {
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
-    QSizePolicy sp(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    sp.setHeightForWidth(true);
-    setSizePolicy(sp);
-}
-
-int IsCurveGraph::heightForWidth(int w) const
-{
-    // the plot is square; the gradient and the sliders sit under it
-    return w - 8 + 24;
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
 
 QRectF IsCurveGraph::plotRect() const
 {
-    const qreal side = qMin<qreal>(width() - 8 - 6, height() - 24);
-    return QRectF(8, 1, side, side);
+    // the largest square that fits, centered left to right
+    const qreal side = qMax<qreal>(10, qMin<qreal>(width() - kLeftMargin - kRightMargin, height() - 1 - kBottomMargin));
+    const qreal left = qFloor((width() - side - kLeftMargin - kRightMargin) / 2.0) + kLeftMargin;
+    return QRectF(left, 1, side, side);
+}
+
+// ============================================================ graph area
+
+IsCurveGraphArea::IsCurveGraphArea(IsCurveGraph *graph, QWidget *io, QWidget *parent)
+    : QWidget(parent)
+    , m_graph(graph)
+    , m_io(io)
+{
+    m_graph->setParent(this);
+    m_io->setParent(this);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+}
+
+QSize IsCurveGraphArea::sizeHint() const
+{
+    const QSize g = m_graph->sizeHint();
+    return QSize(g.width(), g.height() + 4 + m_io->sizeHint().height());
+}
+
+QSize IsCurveGraphArea::minimumSizeHint() const
+{
+    const QSize g = m_graph->minimumSizeHint();
+    const QSize io = m_io->sizeHint();
+    return QSize(qMax(g.width(), io.width()), g.height() + 4 + io.height());
+}
+
+void IsCurveGraphArea::resizeEvent(QResizeEvent *e)
+{
+    QWidget::resizeEvent(e);
+    place();
+}
+
+void IsCurveGraphArea::place()
+{
+    const int ioH = m_io->sizeHint().height();
+    const int side = qMax(IsCurveGraph::kMinSide / 2,
+                          qMin(width() - IsCurveGraph::kLeftMargin - IsCurveGraph::kRightMargin,
+                               height() - 1 - IsCurveGraph::kBottomMargin - 4 - ioH));
+    const int graphH = side + 1 + IsCurveGraph::kBottomMargin;
+    // the graph widget spans the width (the plot centers itself in it), so
+    // clicks just beside the plot still reach the sliders
+    m_graph->setGeometry(0, 0, width(), graphH);
+    const int ioW = qMin(width(), m_io->sizeHint().width());
+    m_io->setGeometry((width() - ioW) / 2, graphH + 4, ioW, ioH);
 }
 
 QPointF IsCurveGraph::toPlot(const QPointF &u) const
@@ -295,7 +334,7 @@ void IsCurveGraph::paintEvent(QPaintEvent *)
     QLinearGradient vg(QPointF(0, r.bottom()), QPointF(0, r.top()));
     vg.setColorAt(0, Qt::black);
     vg.setColorAt(1, Qt::white);
-    p.fillRect(QRectF(0, r.top(), 5, r.height()), vg);
+    p.fillRect(QRectF(r.left() - kLeftMargin, r.top(), 5, r.height()), vg);
     QLinearGradient hg(QPointF(r.left(), 0), QPointF(r.right(), 0));
     hg.setColorAt(0, Qt::black);
     hg.setColorAt(1, Qt::white);
@@ -609,30 +648,34 @@ IsCurvesConfigWidget::IsCurvesConfigWidget(QWidget *parent, KisPaintDeviceSP dev
     for (QToolButton *b : {m_dropBlack, m_dropGray, m_dropWhite}) tools->addWidget(b);
     tools->addSpacing(8);
     for (QToolButton *b : {m_pointMode, m_pencilMode, m_smooth}) tools->addWidget(b);
-    tools->addSpacing(8);
+    // PS keeps the clipping toggle only a little apart from the curve tools
+    tools->addSpacing(3);
     tools->addWidget(m_clipWarning);
     tools->addStretch(1);
     body->addLayout(tools);
 
     m_graph = new IsCurveGraph(this);
-    body->addWidget(m_graph, 1);
-    v->addLayout(body);
 
-    // Input / Output of the selected point
-    QHBoxLayout *io = new QHBoxLayout();
+    // Input / Output of the selected point, right under the graph
+    QWidget *ioBox = new QWidget(this);
+    QHBoxLayout *io = new QHBoxLayout(ioBox);
+    io->setContentsMargins(0, 0, 0, 0);
     io->setSpacing(6);
-    io->addStretch(1);
-    io->addWidget(new QLabel(i18n("Input:"), this));
-    m_input = new QSpinBox(this);
+    io->addWidget(new QLabel(i18n("Input:"), ioBox));
+    m_input = new QSpinBox(ioBox);
     m_input->setRange(0, 255);
     io->addWidget(m_input);
     io->addSpacing(12);
-    io->addWidget(new QLabel(i18n("Output:"), this));
-    m_output = new QSpinBox(this);
+    io->addWidget(new QLabel(i18n("Output:"), ioBox));
+    m_output = new QSpinBox(ioBox);
     m_output->setRange(0, 255);
     io->addWidget(m_output);
-    io->addStretch(1);
-    v->addLayout(io);
+
+    body->addWidget(new IsCurveGraphArea(m_graph, ioBox, this), 1);
+    v->addLayout(body, 1);
+    // like PS the settings fill the Properties panel's height; the graph
+    // shrinks to fit instead of scrolling
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     for (QSpinBox *s : {m_input, m_output}) {
         s->setButtonSymbols(QAbstractSpinBox::NoButtons);
         s->setFixedWidth(46);
@@ -679,8 +722,12 @@ QToolButton *IsCurvesConfigWidget::toolButton(const QString &svg, const QString 
     QToolButton *b = new QToolButton(this);
     b->setAutoRaise(true);
     b->setCheckable(checkable);
-    b->setFixedSize(24, 24);
-    b->setIconSize(QSize(16, 16));
+    b->setFixedSize(28, 28);
+    b->setIconSize(QSize(20, 20));
+    b->setStyleSheet(QStringLiteral(
+        "QToolButton { border: 1px solid transparent; border-radius: 2px; background: transparent; padding: 0px; }"
+        "QToolButton:checked { border: 1px solid rgba(0,0,0,70); background: rgba(0,0,0,45); }"
+        "QToolButton:hover:!checked { border: 1px solid rgba(255,255,255,25); }"));
     b->setIcon(svgIcon(svg.toLatin1(), palette()));
     b->setToolTip(tip);
     return b;

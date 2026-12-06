@@ -864,6 +864,8 @@ bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int 
             // the layer stays active either way; the flag only says which
             // one is framed and shown in Properties
             layer->setProperty("imagestudioMaskActive", value.toBool());
+            // a click on either thumbnail shows that one in Properties
+            layer->setProperty("imagestudioShowSettings", false);
         }
         KisNodeSP mask = inlineMaskOf(layer);
         KisNodeSP target = (value.toBool() && mask) ? mask : layer;

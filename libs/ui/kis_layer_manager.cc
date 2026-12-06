@@ -777,14 +777,16 @@ KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode, const QStrin
                                            KisImageSignalVector(),
                                            kundo2_i18n("%1 Layer", title));
         KisAdjustmentLayerSP adjl = addAdjustmentLayer(activeNode, name, config, selection, &applicator);
+        if (adjl) {
+            // like PS: the new layer's mask is the target in the Layers
+            // panel (painting paints the mask), while Properties shows the
+            // adjustment's settings until either thumbnail is clicked
+            adjl->setProperty("imagestudioMaskActive", true);
+            adjl->setProperty("imagestudioShowSettings", true);
+        }
         applicator.end();
 
-        if (m_view->mainWindow()) {
-            if (QDockWidget *dock = m_view->mainWindow()->findChild<QDockWidget *>(QStringLiteral("ImageStudioPropertiesDocker"))) {
-                if (!dock->isVisible()) dock->show();
-                dock->raise();
-            }
-        }
+        KisImageStudioAdjustments::showPanel(m_view->mainWindow(), QStringLiteral("ImageStudioPropertiesDocker"));
         return adjl;
     }
 

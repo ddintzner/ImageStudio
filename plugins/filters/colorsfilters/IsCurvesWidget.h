@@ -58,10 +58,19 @@ public:
     /// pencil mode: smooths the freehand curve
     void smoothPencil();
 
-    QSize sizeHint() const override { return QSize(260, 270); }
-    QSize minimumSizeHint() const override { return QSize(160, 170); }
-    bool hasHeightForWidth() const override { return true; }
-    int heightForWidth(int w) const override;
+    /// the graph is a square fitted to the widget; these are the space it
+    /// needs around the plot (gradient + gap on the left, the bottom
+    /// gradient and the sliders below)
+    static constexpr int kLeftMargin = 8;
+    static constexpr int kRightMargin = 6;
+    static constexpr int kBottomMargin = 24;
+    static constexpr int kMinSide = 140;
+
+    QSize sizeHint() const override { return QSize(270, 280); }
+    QSize minimumSizeHint() const override
+    {
+        return QSize(kMinSide + kLeftMargin + kRightMargin, kMinSide + 1 + kBottomMargin);
+    }
 
 Q_SIGNALS:
     void curveChanged();
@@ -96,6 +105,25 @@ private:
     QVector<qreal> m_pencil;
     QPointF m_lastPencil;
     bool m_pencilActive = false;
+};
+
+/// Lays out the graph and the Input/Output row under it like PS: the plot
+/// is the largest square that fits the space (height or width, whichever
+/// runs out first), centered, with Input/Output right under it.
+class IsCurveGraphArea : public QWidget
+{
+public:
+    IsCurveGraphArea(IsCurveGraph *graph, QWidget *io, QWidget *parent);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+protected:
+    void resizeEvent(QResizeEvent *e) override;
+
+private:
+    void place();
+    IsCurveGraph *m_graph;
+    QWidget *m_io;
 };
 
 class IsCurvesConfigWidget : public KisConfigWidget

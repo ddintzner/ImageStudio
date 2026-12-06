@@ -573,7 +573,8 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
         const QColor fg = option.palette.color(QPalette::Active, QPalette::Text);
         const QColor bg = option.palette.color(QPalette::Active, QPalette::Base);
         const QIcon icon = KisImageStudioAdjustments::icon(filterId, fg, bg);
-        const int size = qMin(20, thumbRect.height() - 2);
+        // about 4/5 of the thumbnail height, like the classic editor
+        const int size = qBound(16, qRound(thumbRect.height() * 0.8), 28);
         const QRect iconRect = centeredSquare(thumbRect, size);
         const qreal oldOpacity = p->opacity();
         if (!enabled) p->setOpacity(0.35);

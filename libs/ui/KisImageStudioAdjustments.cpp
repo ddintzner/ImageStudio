@@ -3,6 +3,7 @@
  */
 #include "KisImageStudioAdjustments.h"
 
+#include <QVariant>
 #include <klocalizedstring.h>
 #include <filter/kis_filter.h>
 #include <filter/kis_filter_registry.h>
@@ -14,6 +15,11 @@
 #include <QPixmap>
 #include <QSvgRenderer>
 #include <QHash>
+#include <QDockWidget>
+#include <QMainWindow>
+#include <QPointer>
+#include <QTabBar>
+#include <QTimer>
 
 namespace KisImageStudioAdjustments {
 
@@ -124,6 +130,40 @@ static QIcon renderIcon(const QString &filterId, const QColor &fg, const QColor 
         result.addPixmap(pm);
     }
     return result;
+}
+
+namespace {
+
+void bringToFront(QMainWindow *mainWindow, QDockWidget *dock)
+{
+    if (!mainWindow || !dock) return;
+    if (!dock->isVisible()) dock->show();
+    dock->raise();
+    // the main window's tab bars (also those of floating tab groups) keep
+    // the dock widget's address as each tab's data
+    Q_FOREACH (QTabBar *bar, mainWindow->findChildren<QTabBar *>()) {
+        for (int i = 0; i < bar->count(); ++i) {
+            if (bar->tabData(i).value<quintptr>() == quintptr(dock)) {
+                if (bar->currentIndex() != i) bar->setCurrentIndex(i);
+                return;
+            }
+        }
+    }
+}
+
+} // namespace
+
+void showPanel(QMainWindow *mainWindow, const QString &objectName)
+{
+    if (!mainWindow) return;
+    QDockWidget *dock = mainWindow->findChild<QDockWidget *>(objectName);
+    if (!dock) return;
+    bringToFront(mainWindow, dock);
+    // again once the new layer is active, in case anything else raised a
+    // sibling tab meanwhile
+    QPointer<QMainWindow> mw(mainWindow);
+    QPointer<QDockWidget> d(dock);
+    QTimer::singleShot(0, dock, [mw, d]() { bringToFront(mw, d); });
 }
 
 }
