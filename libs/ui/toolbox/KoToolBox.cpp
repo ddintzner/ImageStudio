@@ -634,6 +634,7 @@ void KoToolBox::setViewManager(KisViewManager *viewManager)
         actionCollection->addAction(QUICK_MASK_ACTION, d->quickMaskAction);
         connect(d->quickMaskAction, SIGNAL(triggered()), SLOT(slotQuickMaskTriggered()));
         d->quickMaskButton->setDefaultAction(d->quickMaskAction);
+        connect(d->quickMaskAction, &QAction::toggled, this, [this]() { slotUpdateShortcutTexts(); });
 
         d->screenModeAction = registry->makeQAction(SCREEN_MODE_ACTION, this);
         d->screenModeAction->setObjectName(SCREEN_MODE_ACTION);
@@ -706,6 +707,17 @@ void KoToolBox::slotUpdateShortcutTexts()
         const QString key = d->screenModeAction->shortcut().toString(QKeySequence::NativeText);
         d->screenModeButton->setToolTip(key.isEmpty() ? i18n("Change Screen Mode")
                                                       : i18n("Change Screen Mode (%1)", key));
+    }
+    if (d->quickMaskAction) {
+        // the button shows its action's tooltip; it names the mode a click
+        // switches to, like the classic editor
+        const QString key = d->quickMaskAction->shortcut().toString(QKeySequence::NativeText);
+        const QString name = d->quickMaskAction->isChecked() ? i18n("Exit Quick Mask Mode")
+                                                             : i18n("Edit in Quick Mask Mode");
+        const QString tip = key.isEmpty() ? name : QString("%1 (%2)").arg(name, key);
+        if (d->quickMaskAction->toolTip() != tip) {
+            d->quickMaskAction->setToolTip(tip);
+        }
     }
 }
 

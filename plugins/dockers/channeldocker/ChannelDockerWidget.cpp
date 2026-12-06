@@ -5,6 +5,8 @@
  *  SPDX-License-Identifier: LGPL-2.0-or-later
  */
 
+#include <QToolTip>
+#include <QHelpEvent>
 #include "ChannelDockerWidget.h"
 
 #include <QApplication>
@@ -152,6 +154,29 @@ protected:
         }
     }
 
+    bool event(QEvent *e) override {
+        if (e->type() == QEvent::ToolTip) {
+            // the classic editor's labels for the eye and the thumbnail
+            QHelpEvent *help = static_cast<QHelpEvent *>(e);
+            const int row = rowAt(help->pos());
+            const int x = help->pos().x();
+            QString label;
+            if (row >= 0 && x < MARGIN + EYE_WIDTH) {
+                label = i18n("Indicates channel visibility");
+            } else if (row >= 0 && x >= MARGIN + EYE_WIDTH + 8 && x < MARGIN + EYE_WIDTH + 8 + thumbBox.width()) {
+                label = i18n("Channel thumbnail");
+            }
+            if (label.isEmpty()) {
+                QToolTip::hideText();
+                e->ignore();
+            } else {
+                QToolTip::showText(help->globalPos(), label, this);
+            }
+            return true;
+        }
+        return QWidget::event(e);
+    }
+
     void mousePressEvent(QMouseEvent *e) override {
         const int row = rowAt(e->pos());
         if (e->button() == Qt::RightButton) {
@@ -191,9 +216,9 @@ ChannelDockerWidget::ChannelDockerWidget(QWidget *parent, const char *name)
                 this, SLOT(slotScrollerStateChanged(QScroller::State)));
     }
 
-    m_bnLoad = makeBarButton("channel_load_selection", i18n("Load channel as selection (or Ctrl+click a channel)"));
+    m_bnLoad = makeBarButton("channel_load_selection", i18n("Load channel as selection"));
     m_bnSave = makeBarButton("layer_mask", i18n("Save selection as channel"));
-    m_bnNew = makeBarButton("layer_new", i18n("Create new channel (not available yet)"));
+    m_bnNew = makeBarButton("layer_new", i18n("Create new channel"));
     m_bnNew->setEnabled(false);
     m_bnDelete = makeBarButton("layer_delete", i18n("Delete current channel"));
     connect(m_bnLoad, &QToolButton::clicked, this, [this]() { loadAsSelection(m_selectedRow >= 0 ? m_selectedRow : 0); });

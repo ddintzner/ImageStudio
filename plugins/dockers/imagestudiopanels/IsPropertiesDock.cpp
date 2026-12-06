@@ -27,6 +27,9 @@
 #include <QVBoxLayout>
 #include <QEvent>
 #include <QDynamicPropertyChangeEvent>
+#include <QHelpEvent>
+#include <QToolTip>
+#include <functional>
 #include <QtMath>
 
 #include <klocalizedstring.h>
@@ -61,6 +64,30 @@
 #include <filter/kis_filter_registry.h>
 
 namespace {
+
+/// Works out a button's tooltip when it is about to show, for labels that
+/// follow a state (the clip button reads differently when clipped)
+class LiveToolTip : public QObject
+{
+public:
+    LiveToolTip(QWidget *target, std::function<QString()> text)
+        : QObject(target), m_text(std::move(text))
+    {
+        target->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::ToolTip) {
+            QWidget *w = static_cast<QWidget *>(watched);
+            w->setToolTip(m_text());
+        }
+        return false;
+    }
+
+private:
+    std::function<QString()> m_text;
+};
 
 QWidget *hline(QWidget *parent)
 {
@@ -953,8 +980,14 @@ QWidget *IsPropertiesDock::buildAdjustment(QWidget *parent)
     // Bottom bar: clip to layer, view previous, reset, visibility, delete
     QToolButton *clip = barButton(nullptr, "clip", i18n("This adjustment affects all layers below (click to clip to layer)"));
     connect(clip, &QToolButton::clicked, this, [this]() { triggerAction("toggle_layer_inherit_alpha"); });
+    new LiveToolTip(clip, [this]() {
+        KisLayer *layer = qobject_cast<KisLayer *>(m_node.data());
+        return layer && layer->alphaChannelDisabled()
+            ? i18n("This adjustment clips to the layer (click to affect all layers below)")
+            : i18n("This adjustment affects all layers below (click to clip to layer)");
+    });
 
-    QToolButton *prev = barButton(nullptr, "prev", i18n("Press to view previous state"));
+    QToolButton *prev = barButton(nullptr, "prev", i18n("Press to view previous state (can also press \\ key)"));
     connect(prev, &QToolButton::pressed, this, [this]() {
         KisNodeFilterInterface *fi = dynamic_cast<KisNodeFilterInterface *>(m_node.data());
         if (!fi || !m_previousConfig) return;
@@ -1083,13 +1116,13 @@ QWidget *IsPropertiesDock::buildMask(QWidget *parent, bool adjustmentMask)
         v->addWidget(b, 0, Qt::AlignHCenter);
     }
 
-    QToolButton *load = barButton(nullptr, "a-sc", i18n("Load selection from mask"));
+    QToolButton *load = barButton(nullptr, "a-sc", i18n("Load Selection from Mask"));
     connect(load, &QToolButton::clicked, this, [this]() { triggerAction("selectopaque"); });
-    QToolButton *apply = barButton(nullptr, "a-bw", i18n("Apply mask"));
+    QToolButton *apply = barButton(nullptr, "a-bw", i18n("Apply Mask"));
     apply->setEnabled(false);
-    QToolButton *eye = barButton(nullptr, "eye", i18n("Disable/Enable mask"));
+    QToolButton *eye = barButton(nullptr, "eye", i18n("Disable/Enable Mask"));
     connect(eye, &QToolButton::clicked, this, [this]() { triggerAction("toggle_layer_visibility"); });
-    QToolButton *del = barButton(nullptr, "trash", i18n("Delete mask"));
+    QToolButton *del = barButton(nullptr, "trash", i18n("Delete Mask"));
     connect(del, &QToolButton::clicked, this, [this]() { triggerAction("remove_layer"); });
     if (adjustmentMask) {
         // the mask is the adjustment layer's own: deleting or hiding it

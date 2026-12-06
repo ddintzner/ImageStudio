@@ -3,6 +3,8 @@
  *
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
+#include <QToolTip>
+#include <QHelpEvent>
 #include <tool/KisPaintSymmetryDocument.h>
 #include "PathsDockerDock.h"
 
@@ -220,6 +222,23 @@ public:
     }
 
 protected:
+    bool event(QEvent *e) override {
+        if (e->type() == QEvent::ToolTip) {
+            // the classic editor's label for the path thumbnail
+            QHelpEvent *help = static_cast<QHelpEvent *>(e);
+            const int row = rowAt(help->pos());
+            const int x = help->pos().x();
+            if (row >= 0 && x >= (MARGIN + THUMB_LEFT) && x < (MARGIN + THUMB_LEFT) + thumbBox.width()) {
+                QToolTip::showText(help->globalPos(), i18n("Path thumbnail"), this);
+            } else {
+                QToolTip::hideText();
+                e->ignore();
+            }
+            return true;
+        }
+        return QWidget::event(e);
+    }
+
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         const QPalette &pal = palette();
@@ -311,9 +330,9 @@ PathsDockerDock::PathsDockerDock()
 
     m_bnFill = makeBarButton("path_fill", i18n("Fill path with foreground color"));
     m_bnStroke = makeBarButton("path_stroke", i18n("Stroke path with brush"));
-    m_bnLoad = makeBarButton("channel_load_selection", i18n("Load path as a selection (or Ctrl+click a path)"));
+    m_bnLoad = makeBarButton("channel_load_selection", i18n("Load path as a selection"));
     m_bnFromSelection = makeBarButton("path_from_selection", i18n("Make work path from selection"));
-    m_bnMask = makeBarButton("layer_mask", i18n("Add a mask (not available yet)"));
+    m_bnMask = makeBarButton("layer_mask", i18n("Add a mask"));
     m_bnMask->setEnabled(false);
     m_bnNew = makeBarButton("layer_new", i18n("Create new path"));
     m_bnDelete = makeBarButton("layer_delete", i18n("Delete current path"));

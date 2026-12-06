@@ -2073,7 +2073,7 @@ void LayerBox::setupPhotoshopLayout()
     m_filterTypeCombo = new QComboBox(this);
     m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Kind"));
     m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Name"));
-    m_filterTypeCombo->setToolTip(i18n("Filter layers by kind or by name"));
+    m_filterTypeCombo->setToolTip(i18n("Filter layers by type"));
     m_filterTypeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
     m_kindButtonsBox = new QWidget(this);
@@ -2082,7 +2082,7 @@ void LayerBox::setupPhotoshopLayout()
     kindLayout->setSpacing(0);
     const QList<std::tuple<QString, QString, int>> kinds = {
         {"layer_filter_pixel", i18n("Filter for pixel layers"), KisNodeFilterProxyModel::PixelKind},
-        {"layer_filter_adjustment", i18n("Filter for adjustment and fill layers"), KisNodeFilterProxyModel::AdjustmentKind},
+        {"layer_filter_adjustment", i18n("Filter for adjustment layers"), KisNodeFilterProxyModel::AdjustmentKind},
         {"layer_filter_type", i18n("Filter for type layers"), KisNodeFilterProxyModel::TypeKind},
         {"layer_filter_shape", i18n("Filter for shape layers"), KisNodeFilterProxyModel::ShapeKind},
         {"layer_filter_embedded", i18n("Filter for embedded objects"), KisNodeFilterProxyModel::EmbeddedKind},
@@ -2099,6 +2099,7 @@ void LayerBox::setupPhotoshopLayout()
     m_nameFilterEdit = new QLineEdit(this);
     m_nameFilterEdit->setPlaceholderText(i18n("Layer name"));
     m_nameFilterEdit->setClearButtonEnabled(true);
+    m_nameFilterEdit->setToolTip(i18n("Filter by layer name"));
     m_nameFilterEdit->hide();
     connect(m_nameFilterEdit, SIGNAL(textChanged(QString)), SLOT(slotKindFilterChanged()));
 
@@ -2136,6 +2137,8 @@ void LayerBox::setupPhotoshopLayout()
     ui->cmbComposite->setMaximumWidth(130);
     blendRow->addWidget(ui->cmbComposite, 3);
     ui->opacityLabel->setText(i18n("Opacity:"));
+    ui->cmbComposite->setToolTip(i18n("Set blending mode for selected layer"));
+    ui->doubleOpacity->setToolTip(i18n("Set the master opacity for the layer"));
     blendRow->addWidget(ui->opacityLabel);
     blendRow->addWidget(ui->doubleOpacity);
     blendRow->addStretch(1);
@@ -2157,9 +2160,9 @@ void LayerBox::setupPhotoshopLayout()
         return b;
     };
     m_lockTransparent = makeLockButton("layer_lock_transparent", i18n("Lock transparent pixels"));
-    m_lockPixels = makeLockButton("layer_lock_pixels", i18n("Lock image pixels (not available yet)"));
-    m_lockPosition = makeLockButton("layer_lock_position", i18n("Lock position (not available yet)"));
-    m_lockAll = makeLockButton("layer_lock_all", i18n("Lock all"));
+    m_lockPixels = makeLockButton("layer_lock_pixels", i18n("Lock image pixels"));
+    m_lockPosition = makeLockButton("layer_lock_position", i18n("Lock position"));
+    m_lockAll = makeLockButton("layer_lock_all", i18n("Lock all attributes"));
     lockRow->setSpacing(LOCK_STEP - LOCK_BUTTON);
     Q_FOREACH (QToolButton *b, QList<QToolButton *>({m_lockTransparent, m_lockPixels, m_lockPosition, m_lockAll})) {
         b->setCheckable(true);
@@ -2177,14 +2180,14 @@ void LayerBox::setupPhotoshopLayout()
     m_fillOpacity->setSuffix(i18nc("percent sign after a number", "%"));
     m_fillOpacity->setValue(100);
     m_fillOpacity->setScrubLabel(fillLabel);
-    m_fillOpacity->setToolTip(i18n("Fill opacity (not available yet)"));
+    m_fillOpacity->setToolTip(i18n("Set the interior opacity for the layer"));
     m_fillOpacity->setEnabled(false);
     fillLabel->setEnabled(false);
     lockRow->addWidget(m_fillOpacity);
     lockRow->addStretch(1);
 
     // ---- bottom bar ------------------------------------------------------
-    m_bnLink = makeBarButton("layer_link", i18n("Link layers (not available yet)"));
+    m_bnLink = makeBarButton("layer_link", i18n("Link layers"));
     m_bnLink->setEnabled(false);
     m_bnStyle = makeBarButton("layer_fx", i18n("Add a layer style"));
     m_styleMenu = new QMenu(this);
@@ -2196,7 +2199,7 @@ void LayerBox::setupPhotoshopLayout()
     m_bnAdjustment->setMenu(m_adjustmentMenu);
     m_bnAdjustment->setPopupMode(QToolButton::InstantPopup);
     m_bnGroup = makeBarButton("layer_group", i18n("Create a new group"));
-    ui->bnAdd->setToolTip(i18n("Create a new layer (Alt-click to set its name and options)"));
+    ui->bnAdd->setToolTip(i18n("Create a new layer"));
     ui->bnDelete->setToolTip(i18n("Delete layer"));
 
     QHBoxLayout *bottomBar = new QHBoxLayout();

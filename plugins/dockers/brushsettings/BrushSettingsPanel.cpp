@@ -140,7 +140,7 @@ BrushSettingsPanel::BrushSettingsPanel(QWidget *parent)
     left->setContentsMargins(0, 0, 0, 0);
     left->setSpacing(7);
     QPushButton *brushes = new QPushButton(i18n("Brushes"), main);
-    brushes->setToolTip(i18n("Show the Brushes panel"));
+    brushes->setToolTip(i18n("Toggle the Brushes panel"));
     brushes->setFixedSize(59, 21);
     connect(brushes, &QPushButton::clicked, this, &BrushSettingsPanel::brushesButtonClicked);
     left->addWidget(brushes, 0, Qt::AlignHCenter);

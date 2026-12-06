@@ -54,7 +54,7 @@ IsAdjustmentsDock::IsAdjustmentsDock()
             b->setIcon(IsPanel::icon(IsPanel::adjustmentIconName(id), page));
             b->setIconSize(QSize(20, 20));
             b->setFixedSize(34, 30);
-            b->setToolTip(title);
+            b->setToolTip(i18n("Create a new %1 adjustment layer", title));
             const bool available = KisFilterRegistry::instance()->contains(id);
             b->setEnabled(available);
             connect(b, &QToolButton::clicked, this, [this, id]() { addAdjustment(id); });
