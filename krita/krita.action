@@ -914,7 +914,7 @@
       <iconText>Rotate brush tip clockwise</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut/>
+      <shortcut>Shift+Right</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -926,7 +926,7 @@
       <iconText>Rotate brush tip clockwise (precise)</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut/>
+      <shortcut>Right</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -938,7 +938,7 @@
       <iconText>Rotate brush tip counter-clockwise</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut/>
+      <shortcut>Shift+Left</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -950,7 +950,7 @@
       <iconText>Rotate brush tip counter-clockwise (precise)</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut/>
+      <shortcut>Left</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

@@ -18,6 +18,15 @@ public:
 protected:
     QList<QAction *> createActionsImpl() override;
 
+    /**
+     * ImageStudio: true for tools that paint with a brush tip (Brush, Pencil,
+     * Eraser, stamps, retouch tools...). Only those get the rotate-brush-tip
+     * actions (Left/Right arrow, Shift for 15 degrees, as in the classic
+     * editor), so the arrows stay free for nudging in Move, Transform and the
+     * selection tools.
+     */
+    virtual bool hasBrushTipRotation() const { return false; }
+
 };
 
 #endif // KISTOOLPAINTFACTORYBASE_H

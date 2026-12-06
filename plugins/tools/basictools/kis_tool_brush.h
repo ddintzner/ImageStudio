@@ -184,6 +184,8 @@ public:
 
     ~KisToolBrushFactory() override {}
 
+    bool hasBrushTipRotation() const override { return true; }
+
     KoToolBase * createTool(KoCanvasBase *canvas) override {
         return new KisToolBrush(canvas);
     }
@@ -232,6 +234,8 @@ public:
         setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
     }
 
+    bool hasBrushTipRotation() const override { return true; }
+
     KoToolBase *createTool(KoCanvasBase *canvas) override {
         return new KisToolEraser(canvas);
     }
@@ -271,6 +275,8 @@ public:
         setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
     }
 
+    bool hasBrushTipRotation() const override { return true; }
+
     KoToolBase *createTool(KoCanvasBase *canvas) override {
         return new KisToolCloneStamp(canvas);
     }
@@ -299,6 +305,8 @@ public:
         setPriority(3);
         setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
     }
+
+    bool hasBrushTipRotation() const override { return true; }
 
     KoToolBase *createTool(KoCanvasBase *canvas) override {
         return new KisToolPatternStamp(canvas);
@@ -336,6 +344,8 @@ public:
         setPriority(priority);
         setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
     }
+
+    bool hasBrushTipRotation() const override { return true; }
 
     KoToolBase *createTool(KoCanvasBase *canvas) override {
         return new KisToolRetouch(canvas, m_objectName);
@@ -378,6 +388,8 @@ public:
         setPriority(1);
         setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
     }
+    bool hasBrushTipRotation() const override { return true; }
+
     KoToolBase *createTool(KoCanvasBase *canvas) override { return new KisToolPencilPaint(canvas); }
 };
 
@@ -406,6 +418,8 @@ public:
         setPriority(1);
         setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
     }
+    bool hasBrushTipRotation() const override { return true; }
+
     KoToolBase *createTool(KoCanvasBase *canvas) override { return new KisToolHistoryBrush(canvas); }
 };
 
@@ -433,6 +447,8 @@ public:
         setPriority(1);
         setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
     }
+    bool hasBrushTipRotation() const override { return true; }
+
     KoToolBase *createTool(KoCanvasBase *canvas) override { return new KisToolMixerBrush(canvas); }
 };
 
@@ -461,6 +477,8 @@ public:
         setPriority(1);
         setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
     }
+    bool hasBrushTipRotation() const override { return true; }
+
     KoToolBase *createTool(KoCanvasBase *canvas) override { return new KisToolColorReplacement(canvas); }
 };
 

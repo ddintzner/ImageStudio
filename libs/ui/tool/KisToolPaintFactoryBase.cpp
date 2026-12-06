@@ -38,6 +38,10 @@ QList<QAction *> KisToolPaintFactoryBase::createActionsImpl()
 
     actions << decreaseBrushSize;
 
+    if (!hasBrushTipRotation()) {
+        return actions;
+    }
+
     KisAction *rotateBrushTipClockwise = new KisAction(i18n("Rotate brush tip clockwise"), this);
     rotateBrushTipClockwise->setObjectName("rotate_brush_tip_clockwise");
     actionRegistry->propertizeAction("rotate_brush_tip_clockwise", rotateBrushTipClockwise);
