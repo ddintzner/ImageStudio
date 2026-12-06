@@ -18,7 +18,7 @@
  ["File","Exit","Ctrl+Q","file_quit"],
  ["Edit","Undo","Ctrl+Z","edit_undo"],
  ["Edit","Redo","Ctrl+Shift+Z","edit_redo"],
- ["Edit","Toggle Last State","Ctrl+Alt+Z","is_planned_toggle_last_state"],
+ ["Edit","Toggle Last State","Ctrl+Alt+Z","is_toggle_last_state"],
  ["Edit","Fade","Ctrl+Shift+F","is_planned_fade"],
  ["Edit","Cut","Ctrl+X","edit_cut"],
  ["Edit","Copy","Ctrl+C","edit_copy"],

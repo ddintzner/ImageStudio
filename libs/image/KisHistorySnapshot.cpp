@@ -22,20 +22,12 @@ namespace
 {
 QMutex s_mutex;
 QHash<const KisImage *, QHash<QUuid, KisPaintDeviceSP>> s_snapshots;
-}
 
-void capture(KisImageSP image)
+// the key under which a merged snapshot keeps the image's merged pixels
+const QUuid s_mergedKey(QStringLiteral("{6a1c3a52-58f0-4d3e-9b55-1f0d6a0b7c11}"));
+
+void store(KisImageSP image, const QHash<QUuid, KisPaintDeviceSP> &devices)
 {
-    if (!image) return;
-
-    QHash<QUuid, KisPaintDeviceSP> devices;
-    KisLayerUtils::recursiveApplyNodes(image->root(), [&devices](KisNodeSP node) {
-        KisPaintDeviceSP device = node->paintDevice();
-        if (device) {
-            devices.insert(node->uuid(), new KisPaintDevice(*device));
-        }
-    });
-
     const KisImage *key = image.data();
     {
         QMutexLocker lock(&s_mutex);
@@ -48,6 +40,31 @@ void capture(KisImageSP image)
         s_snapshots.remove(key);
     });
 }
+}
+
+void capture(KisImageSP image)
+{
+    captureFrom(image, image);
+}
+
+void captureFrom(KisImageSP target, KisImageSP source, bool merged, const QUuid &onlyNode)
+{
+    if (!target || !source) return;
+
+    QHash<QUuid, KisPaintDeviceSP> devices;
+    if (merged) {
+        devices.insert(s_mergedKey, new KisPaintDevice(*source->projection()));
+    } else {
+        KisLayerUtils::recursiveApplyNodes(source->root(), [&devices, onlyNode](KisNodeSP node) {
+            if (!onlyNode.isNull() && node->uuid() != onlyNode) return;
+            KisPaintDeviceSP device = node->paintDevice();
+            if (device) {
+                devices.insert(node->uuid(), new KisPaintDevice(*device));
+            }
+        });
+    }
+    store(target, devices);
+}
 
 bool has(const KisImage *image)
 {
@@ -59,6 +76,8 @@ KisPaintDeviceSP sourceFor(const KisImage *image, KisNodeSP node)
 {
     if (!image || !node) return KisPaintDeviceSP();
     QMutexLocker lock(&s_mutex);
-    return s_snapshots.value(image).value(node->uuid());
+    const QHash<QUuid, KisPaintDeviceSP> devices = s_snapshots.value(image);
+    KisPaintDeviceSP merged = devices.value(s_mergedKey);
+    return merged ? merged : devices.value(node->uuid());
 }
 }

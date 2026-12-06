@@ -71,7 +71,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <text>&amp;Edit</text>
       <Action name="edit_undo"/>
       <Action name="edit_redo"/>
-      <Action name="is_planned_toggle_last_state"/>
+      <Action name="is_toggle_last_state"/>
       <Separator/>
       <Action name="is_planned_fade"/>
       <Separator/>
@@ -147,6 +147,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="edit_purge">
         <text>Pur&amp;ge</text>
+        <Action name="is_purge_histories"/>
         <Action name="purge_unused_image_data"/>
       </Menu>
       <Separator/>

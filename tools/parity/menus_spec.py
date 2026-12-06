@@ -86,7 +86,7 @@ FILE = M("file", "&File", [
 
 EDIT = M("edit", "&Edit", [
     A("edit_undo"), A("edit_redo"),
-    P("toggle_last_state", "Toggle Last State", "Ctrl+Alt+Z"),
+    A("is_toggle_last_state"),
     SEP,
     P("fade", "&Fade...", "Ctrl+Shift+F"),
     SEP,
@@ -141,7 +141,7 @@ EDIT = M("edit", "&Edit", [
     P("define_pattern", "Define Pattern..."),
     P("define_custom_shape", "Define Custom Shape..."),
     SEP,
-    M("edit_purge", "Pur&ge", [A("purge_unused_image_data")]),
+    M("edit_purge", "Pur&ge", [A("is_purge_histories"), A("purge_unused_image_data")]),
     SEP,
     M("edit_presets", "Presets", [A("manage_resources"), A("manage_bundles")]),
     SEP,

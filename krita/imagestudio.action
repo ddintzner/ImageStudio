@@ -657,6 +657,30 @@
   </Actions>
   <Actions category="File">
     <text>File</text>
+    <Action name="is_toggle_last_state">
+      <icon/>
+      <text>Toggle Last State</text>
+      <whatsThis/>
+      <toolTip>Switch between the current state and the one before it</toolTip>
+      <iconText>Toggle Last State</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+Z</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_purge_histories">
+      <icon/>
+      <text>&amp;Histories</text>
+      <whatsThis/>
+      <toolTip>Clear the History panel steps of every open document; this can't be undone</toolTip>
+      <iconText>Histories</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_save_copy">
       <icon/>
       <text>Save a &amp;Copy...</text>
