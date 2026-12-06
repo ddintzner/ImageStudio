@@ -22,6 +22,7 @@
 #include "transform_transaction_properties.h"
 #include "krita_utils.h"
 #include "kis_cursor.h"
+#include "KisClassicCursors.h"
 #include "kis_transform_utils.h"
 #include "kis_free_transform_strategy_gsl_helpers.h"
 #include "kis_algebra_2d.h"
@@ -122,6 +123,7 @@ struct KisPerspectiveTransformStrategy::Private
 
     QPointF clickPos;
     QPointF lastMousePos;
+    QPointF hoverPos; // ImageStudio: for the rotate cursor's direction
     ToolTransformArgs clickArgs;
     bool isTransforming {false};
 
@@ -262,6 +264,7 @@ void KisPerspectiveTransformStrategy::setTransformFunction(const QPointF &mouseP
     Q_UNUSED(shiftModifierActive);
     Q_UNUSED(altModifierActive);
 
+    m_d->hoverPos = mousePos;
     QPolygonF transformedPolygon = m_d->transform.map(QPolygonF(m_d->transaction.originalRect()));
     const bool inside = transformedPolygon.containsPoint(mousePos, Qt::OddEvenFill);
 
@@ -308,27 +311,35 @@ QCursor KisPerspectiveTransformStrategy::getCurrentCursor() const
         cursor = KisCursor::arrowCursor();
         break;
     case MOVE:
-        cursor = KisCursor::moveCursor();
+        // ImageStudio: the classic editor's cursors (see KisClassicCursors)
+        cursor = KisClassicCursors::arrow();
         break;
-    case ROTATE:
-        cursor = KisCursor::rotateCursor();
+    case ROTATE: {
+        const QPointF center = m_d->transform.map(m_d->transaction.originalRect().center());
+        const QPointF dir = m_d->converter->imageToWidget(m_d->hoverPos) -
+                            m_d->converter->imageToWidget(center);
+        cursor = KisClassicCursors::rotate(kisRadiansToDegrees(std::atan2(dir.y(), dir.x())));
         break;
+    }
     case DRAG_HANDLE:
-        if (m_d->handleOp == OP_SCALE &&
-            m_d->currentDraggingHandlePoint >= 0 &&
+        if (m_d->currentDraggingHandlePoint >= 0 &&
             m_d->currentDraggingHandlePoint < m_d->dstHandlePoints.size()) {
 
             const QPointF center = m_d->transform.map(m_d->transaction.originalRect().center());
             const QPointF dir =
                 m_d->converter->imageToWidget(m_d->dstHandlePoints[m_d->currentDraggingHandlePoint]) -
                 m_d->converter->imageToWidget(center);
-            qreal angle = std::atan2(dir.y(), dir.x());
-            if (angle < 0) angle += 2 * M_PI;
-            const int octant = qRound(angle * 4.0 / M_PI) % 4;
-            static const Qt::CursorShape shapes[4] = {
-                Qt::SizeHorCursor, Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor
-            };
-            cursor = QCursor(shapes[octant]);
+            const qreal angle = kisRadiansToDegrees(std::atan2(dir.y(), dir.x()));
+
+            if (m_d->handleOp == OP_SCALE) {
+                cursor = KisClassicCursors::scale(angle);
+            } else if (m_d->handleOp == OP_SKEW) {
+                // along the side the handle sits on: across the center line
+                cursor = KisClassicCursors::skew(angle + 90.0);
+            } else {
+                // distort and perspective
+                cursor = KisClassicCursors::distort();
+            }
         } else {
             cursor = KisCursor::pointingHandCursor();
         }

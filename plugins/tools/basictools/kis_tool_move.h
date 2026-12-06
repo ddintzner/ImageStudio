@@ -148,6 +148,8 @@ private:
     bool hitsTransformHandle(const QPointF &viewPoint) const;
     /// the handle under the view point: 0..7 clockwise from top-left, or -1
     int transformHandleAt(const QPointF &viewPoint) const;
+    /// ImageStudio: the rotate zone just outside the box corners
+    bool hitsRotateZone(const QPointF &viewPoint) const;
     /// the Show Transform Controls option (options bar / Tool Options)
     bool showTransformControls() const;
     /// the selected layers, with a targeted layer mask in place of its layer

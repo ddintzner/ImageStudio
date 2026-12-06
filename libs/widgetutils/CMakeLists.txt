@@ -29,6 +29,7 @@ set(kritawidgetutils_LIB_SRCS
     KisDialogStateSaver.cpp
     KisPopupButton.cpp
     kis_cursor.cc
+    KisClassicCursors.cpp
     kis_cursor_cache.cpp
 
     kis_double_parse_spin_box.cpp

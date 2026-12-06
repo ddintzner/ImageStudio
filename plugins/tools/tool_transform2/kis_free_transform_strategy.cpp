@@ -21,6 +21,7 @@
 #include "transform_transaction_properties.h"
 #include "krita_utils.h"
 #include "kis_cursor.h"
+#include "KisClassicCursors.h"
 #include "kis_transform_utils.h"
 #include "kis_free_transform_strategy_gsl_helpers.h"
 #include "kis_algebra_2d.h"
@@ -328,15 +329,12 @@ bool KisFreeTransformStrategy::shiftModifierIsUsed() const
 
 QCursor KisFreeTransformStrategy::Private::getScaleCursor(const QPointF &handlePt)
 {
+    // ImageStudio: the classic editor's double arrow, turned with the box
     QPointF handlePtInWidget = converter->imageToWidget(handlePt);
     QPointF centerPtInWidget = converter->imageToWidget(currentArgs.transformedCenter());
 
     QPointF direction = handlePtInWidget - centerPtInWidget;
-    qreal angle = atan2(direction.y(), direction.x());
-    angle = normalizeAngle(angle);
-
-    int octant = qRound(angle * 4. / M_PI) % 8;
-    return scaleCursors[octant];
+    return KisClassicCursors::scale(kisRadiansToDegrees(atan2(direction.y(), direction.x())));
 }
 
 QCursor KisFreeTransformStrategy::Private::getShearCursor(const QPointF &start, const QPointF &end)
@@ -345,27 +343,34 @@ QCursor KisFreeTransformStrategy::Private::getShearCursor(const QPointF &start, 
     QPointF endPtInWidget = converter->imageToWidget(end);
     QPointF direction = endPtInWidget - startPtInWidget;
 
-    qreal angle = atan2(-direction.y(), direction.x());
-    return QCursor(shearCursorPixmap.transformed(QTransform().rotateRadians(-angle)));
+    return KisClassicCursors::skew(kisRadiansToDegrees(atan2(direction.y(), direction.x())));
 }
 
 QCursor KisFreeTransformStrategy::getCurrentCursor() const
 {
     QCursor cursor;
 
+    // Ctrl on a corner: the box goes to the four-point model (distort)
+    if (m_d->fourPointHandoff) {
+        return KisClassicCursors::distort();
+    }
+
     switch (m_d->function) {
     case NONE:
         cursor = KisCursor::arrowCursor();
         break;
     case MOVE:
-        cursor = KisCursor::moveCursor();
+        // the classic editor shows its plain arrow inside the box
+        cursor = KisClassicCursors::arrow();
         break;
     case ROTATEBOUNDS:
-        cursor = m_d->rotateHandlesCursor;
+    case ROTATE: {
+        // ImageStudio: curved double arrow that bulges away from the box
+        const QPointF dir = m_d->converter->imageToWidget(m_d->lastMousePos) -
+                            m_d->converter->imageToWidget(m_d->currentArgs.transformedCenter());
+        cursor = KisClassicCursors::rotate(kisRadiansToDegrees(atan2(dir.y(), dir.x())));
         break;
-    case ROTATE:
-        cursor = KisCursor::rotateCursor();
-        break;
+    }
     case PERSPECTIVE:
         //TODO: find another cursor for perspective
         cursor = KisCursor::rotateCursor();
