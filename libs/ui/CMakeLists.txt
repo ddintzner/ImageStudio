@@ -64,6 +64,7 @@ set(kritaui_LIB_SRCS
     dialogs/kis_dlg_stroke_selection_properties.cpp
     dialogs/kis_dlg_image_properties.cc
     dialogs/kis_dlg_layer_properties.cc
+    dialogs/KisDlgNewLayer.cpp
     dialogs/kis_dlg_paste_format.cpp
     dialogs/kis_dlg_preferences.cc
     dialogs/slider_and_spin_box_sync.cpp
