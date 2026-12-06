@@ -98,6 +98,24 @@ namespace
 
     bool g_forceDisableTextureBuffers = false;
 
+    /**
+     * ImageStudio: automatic native OpenGL on capable GPUs (Windows).
+     *
+     * Krita always picks Direct3D 11 via ANGLE on Windows when the renderer
+     * is "Auto". ANGLE translates every OpenGL call into Direct3D and has to
+     * run with texture buffers disabled, which makes canvas uploads slower.
+     * On NVIDIA cards the native OpenGL driver is fast and stable, so "Auto"
+     * picks it there. If a launch that picked native OpenGL never got a
+     * working canvas (crash, hang, black screen killed by the user), the next
+     * launch remembers that GPU + driver and goes back to ANGLE until the
+     * driver changes.
+     */
+    bool g_nativeAutoTrialActive = false;     // this launch picked native GL automatically
+    bool g_nativeAutoFallbackNow = false;     // this launch fell back to ANGLE after a failed trial
+    QString g_nativeAutoFailedDevice;         // "renderer|driver" that failed before
+    QString g_nativeAutoCandidateDevice;      // "renderer|driver" of the native GL device found now
+    KLocalizedString g_autoRendererNote;      // shown in Help > GPU Compatibility
+
     void overrideSupportedRenderers(KisOpenGL::OpenGLRenderers supportedRenderers, KisOpenGL::OpenGLRenderer preferredByQt) {
         g_supportedRenderers = supportedRenderers;
         g_rendererPreferredByQt = preferredByQt;
@@ -959,6 +977,87 @@ std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> surfaceFormatSymbolPair
 #endif
 }
 
+const char *nativeTrialKey = "ImageStudioNativeGLTrial";          // "started" while unconfirmed
+const char *nativeTrialDeviceKey = "ImageStudioNativeGLTrialDevice";
+const char *nativeFailedKey = "ImageStudioNativeGLFailedDevice";
+const char *rendererMigrationKey = "ImageStudioRendererDefaultMigrated";
+
+QString displayConfigPath();
+
+QString nativeDeviceId(const KisOpenGLModeProber::Result &info)
+{
+    return info.rendererString() + QLatin1Char('|') + info.driverVersionString();
+}
+
+/**
+ * GPUs whose native OpenGL driver we trust enough to prefer over ANGLE.
+ * Only NVIDIA for now; AMD can be added once tested on real hardware.
+ */
+bool isNativeGLPreferredVendor(const KisOpenGLModeProber::Result &info)
+{
+    const QString vendor = info.vendorString();
+    const QString renderer = info.rendererString();
+    return vendor.contains(QLatin1String("NVIDIA"), Qt::CaseInsensitive) ||
+           renderer.startsWith(QLatin1String("NVIDIA"), Qt::CaseInsensitive);
+}
+
+/**
+ * Runs once per launch, before any probing. Detects a failed native OpenGL
+ * trial from the previous launch and loads the remembered failed device.
+ */
+void prepareNativeAutoTrial(KisOpenGL::OpenGLRenderer preferredRenderer)
+{
+#ifdef Q_OS_WIN
+    if (preferredRenderer != KisOpenGL::RendererAuto) return;
+
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    if (kritarc.value(nativeTrialKey).toString() == QLatin1String("started")) {
+        // The last launch picked native OpenGL on its own and never reached
+        // a working canvas or a clean exit. Don't try it again on this driver.
+        const QString device = kritarc.value(nativeTrialDeviceKey).toString();
+        if (!device.isEmpty()) {
+            kritarc.setValue(nativeFailedKey, device);
+        }
+        kritarc.remove(nativeTrialKey);
+        g_nativeAutoFallbackNow = true;
+        qWarning() << "ImageStudio: native OpenGL did not start correctly last time, using ANGLE";
+    }
+    g_nativeAutoFailedDevice = kritarc.value(nativeFailedKey).toString();
+#else
+    Q_UNUSED(preferredRenderer);
+#endif
+}
+
+/**
+ * Runs once per launch, after the renderer is chosen.
+ */
+void finishNativeAutoTrial(KisOpenGL::OpenGLRenderer preferredRenderer,
+                           const KisOpenGL::RendererConfig &config,
+                           const QString &chosenDevice)
+{
+#ifdef Q_OS_WIN
+    if (preferredRenderer != KisOpenGL::RendererAuto) return;
+
+    if (config.rendererId() == KisOpenGL::RendererDesktopGL && !chosenDevice.isEmpty()) {
+        QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+        kritarc.setValue(nativeTrialKey, QStringLiteral("started"));
+        kritarc.setValue(nativeTrialDeviceKey, chosenDevice);
+        kritarc.sync();
+        g_nativeAutoTrialActive = true;
+        g_autoRendererNote = ki18n("Automatic: native OpenGL is used on this graphics processor for speed.");
+    } else if (!g_nativeAutoFailedDevice.isEmpty() &&
+               g_nativeAutoFailedDevice == g_nativeAutoCandidateDevice) {
+        g_autoRendererNote = ki18n("Native OpenGL did not start correctly with this driver, so Direct3D 11 "
+                                   "via ANGLE is used. Update the graphics driver to try native OpenGL "
+                                   "again, or choose OpenGL in Preferences > Performance.");
+    }
+#else
+    Q_UNUSED(preferredRenderer);
+    Q_UNUSED(config);
+    Q_UNUSED(chosenDevice);
+#endif
+}
+
 /**
  * ImageStudio: startup probe cache.
  *
@@ -980,12 +1079,15 @@ QString probeCacheKey(KisOpenGL::OpenGLRenderer preferredRenderer,
                       KisConfig::CanvasSurfaceBitDepthMode preferredCanvasSurfaceBitMode,
                       bool enableDebug)
 {
-    return QStringLiteral("%1|%2|%3|%4|%5")
+    // "nativegl1" + the failed device: cached results from before the
+    // native-OpenGL rule (or from before a failed trial) are not reused.
+    return QStringLiteral("%1|%2|%3|%4|%5|nativegl1|%6")
         .arg(KritaVersionWrapper::versionString(true))
         .arg(int(preferredRenderer))
         .arg(int(preferredRootSurfaceFormat))
         .arg(int(preferredCanvasSurfaceBitMode))
-        .arg(enableDebug ? 1 : 0);
+        .arg(enableDebug ? 1 : 0)
+        .arg(g_nativeAutoFailedDevice);
 }
 
 QString displayConfigPath()
@@ -1078,6 +1180,8 @@ tryCachedSurfaceConfig(KisOpenGL::OpenGLRenderer preferredRenderer,
     overrideOpenGLWarningString({});
 
     dbgOpenGL << "Using cached OpenGL configuration:" << config.format << config.rendererId();
+    g_nativeAutoCandidateDevice = config.rendererId() == KisOpenGL::RendererDesktopGL
+        ? nativeDeviceId(*info) : QString();
     return config;
 }
 
@@ -1164,12 +1268,16 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
 
     const std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> formatSymbolPairs = surfaceFormatSymbolPairs();
 
+    // ImageStudio: native OpenGL on capable GPUs, with a fallback to ANGLE
+    prepareNativeAutoTrial(preferredRenderer);
+
     // ImageStudio: reuse the mode that worked last time, if it still works
     {
         boost::optional<KisOpenGL::RendererConfig> cached =
             tryCachedSurfaceConfig(preferredRenderer, preferredRootSurfaceFormat,
                                    preferredCanvasSurfaceBitMode, enableDebug, formatSymbolPairs);
         if (cached) {
+            finishNativeAutoTrial(preferredRenderer, *cached, g_nativeAutoCandidateDevice);
             return *cached;
         }
     }
@@ -1248,7 +1356,7 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
      * On Windows we always prefer Angle, not what Qt suggests us
      */
 #ifdef Q_OS_WIN
-    const OpenGLRenderer preferredAutoRenderer = RendererOpenGLES;
+    OpenGLRenderer preferredAutoRenderer = RendererOpenGLES;
 #else
     const OpenGLRenderer preferredAutoRenderer = defaultRenderer;
 #endif
@@ -1317,6 +1425,34 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
             supportedRenderers |= it.key();
         }
     }
+
+#ifdef Q_OS_WIN
+    // ImageStudio: on NVIDIA, "Auto" means native OpenGL instead of ANGLE,
+    // unless that GPU + driver failed a native trial before.
+    if (preferredRenderer == RendererAuto &&
+        !qEnvironmentVariableIsSet("IMAGESTUDIO_PREFER_ANGLE")) {
+
+        const Info glInfo = renderersToTest.value(RendererDesktopGL);
+        QVector<KLocalizedString> ignoredWarnings;
+
+        if (glInfo && glInfo->isSupportedVersion() &&
+            !isOpenGLRendererBlacklisted(glInfo->rendererString(),
+                                         glInfo->driverVersionString(),
+                                         &ignoredWarnings) &&
+            isNativeGLPreferredVendor(*glInfo)) {
+
+            g_nativeAutoCandidateDevice = nativeDeviceId(*glInfo);
+
+            if (g_nativeAutoCandidateDevice == g_nativeAutoFailedDevice) {
+                dbgOpenGL << "Native OpenGL failed before on" << g_nativeAutoFailedDevice << "- keeping ANGLE";
+            } else {
+                dbgOpenGL << "Preferring native OpenGL on" << glInfo->rendererString();
+                preferredAutoRenderer = RendererDesktopGL;
+                compareOp.setPreferredRendererByQt(preferredAutoRenderer);
+            }
+        }
+    }
+#endif
 
     OpenGLRenderer preferredByQt = preferredAutoRenderer;
 
@@ -1421,7 +1557,49 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
         clearProbeCache();
     }
 
+    finishNativeAutoTrial(preferredRenderer, resultConfig,
+                          resultInfo && resultConfig.rendererId() == RendererDesktopGL
+                              ? nativeDeviceId(*resultInfo) : QString());
+
     return resultConfig;
+}
+
+void KisOpenGL::migrateRendererDefault()
+{
+#ifdef Q_OS_WIN
+    // ImageStudio: earlier builds stored or assumed "angle" on Windows. Once,
+    // move those users to "Auto" so they get native OpenGL on NVIDIA cards.
+    // A later explicit choice in Preferences is kept.
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    if (kritarc.value(rendererMigrationKey, false).toBool()) return;
+
+    const QString current = kritarc.value("OpenGLRenderer").toString();
+    if (current.isEmpty() || current == QLatin1String("angle")) {
+        kritarc.setValue("OpenGLRenderer", QStringLiteral("auto"));
+    }
+    kritarc.setValue(rendererMigrationKey, true);
+    kritarc.sync();
+#endif
+}
+
+void KisOpenGL::markRendererWorking()
+{
+    if (!g_nativeAutoTrialActive) return;
+    g_nativeAutoTrialActive = false;
+
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    kritarc.remove(nativeTrialKey);
+    kritarc.remove(nativeFailedKey);
+}
+
+bool KisOpenGL::nativeAutoFallbackHappened()
+{
+    return g_nativeAutoFallbackNow;
+}
+
+QString KisOpenGL::autoRendererNote()
+{
+    return g_autoRendererNote.isEmpty() ? QString() : g_autoRendererNote.toString();
 }
 
 void KisOpenGL::setDefaultSurfaceConfig(const KisOpenGL::RendererConfig &config)

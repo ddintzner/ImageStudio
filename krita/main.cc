@@ -438,11 +438,11 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
 
         logUsage = kritarc.value("LogUsage", true).toBool();
 
-#ifdef Q_OS_WIN
-        const QString preferredRendererString = kritarc.value("OpenGLRenderer", "angle").toString();
-#else
+        // ImageStudio: "Auto" on every platform. On Windows, Auto picks
+        // native OpenGL on NVIDIA cards and ANGLE elsewhere (see KisOpenGL).
+        KisOpenGL::migrateRendererDefault();
+        kritarc.sync();
         const QString preferredRendererString = kritarc.value("OpenGLRenderer", "auto").toString();
-#endif
         preferredRenderer = KisOpenGL::convertConfigToOpenGLRenderer(preferredRendererString);
 
         const KisConfig::CanvasSurfaceBitDepthMode bitDepthMode =
@@ -902,6 +902,9 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
     app.setSingleApplicationReady();
 
     int state = KisApplication::exec();
+
+    // ImageStudio: a clean exit confirms the automatically chosen renderer
+    KisOpenGL::markRendererWorking();
 
     {
         QSettings kritarc(configPath.absoluteFilePath("imagestudiodisplayrc"), QSettings::IniFormat);

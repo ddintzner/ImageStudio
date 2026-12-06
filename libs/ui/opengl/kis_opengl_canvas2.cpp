@@ -276,6 +276,8 @@ void KisOpenGLCanvas2::paintGL()
         KisConfig cfg(false);
         cfg.writeEntry("canvasState", "OPENGL_SUCCESS");
         OPENGL_SUCCESS = true;
+        // ImageStudio: the canvas drew a frame, so keep this renderer
+        KisOpenGL::markRendererWorking();
     }
 }
 

@@ -191,7 +191,9 @@ void KisHelpDialogs::showGpuCompatibility(QWidget *parent)
     QStringList plain;
     for (const auto &row : rows) {
         QLabel *key = new QLabel(row.first, dlg);
-        key->setStyleSheet("color: palette(mid);");
+        // PS draws these labels in normal, readable text color. palette(mid)
+        // is a border shade and was nearly invisible on the dark theme.
+        key->setForegroundRole(QPalette::WindowText);
         QLabel *value = new QLabel(row.second, dlg);
         value->setTextInteractionFlags(Qt::TextSelectableByMouse);
         grid->addWidget(key, r, 0);
@@ -202,7 +204,11 @@ void KisHelpDialogs::showGpuCompatibility(QWidget *parent)
     layout->addSpacing(8);
     layout->addLayout(grid);
 
-    const QStringList warnings = KisOpenGL::getOpenGLWarnings();
+    QStringList warnings = KisOpenGL::getOpenGLWarnings();
+    const QString autoNote = KisOpenGL::autoRendererNote();
+    if (!autoNote.isEmpty()) {
+        warnings.prepend(autoNote);
+    }
     if (!warnings.isEmpty()) {
         QLabel *warn = new QLabel(dlg);
         warn->setWordWrap(true);

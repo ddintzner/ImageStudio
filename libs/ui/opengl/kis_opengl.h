@@ -92,6 +92,16 @@ public:
     static QStringList getOpenGLWarnings();
 
     static QString currentDriver();
+
+    /// ImageStudio: one-time move of old "angle" defaults to "Auto" (Windows)
+    static void migrateRendererDefault();
+    /// ImageStudio: the canvas drew (or the app exited cleanly) with the chosen renderer
+    static void markRendererWorking();
+    /// ImageStudio: this launch went back to ANGLE after native OpenGL failed last time
+    static bool nativeAutoFallbackHappened();
+    /// ImageStudio: why "Auto" picked the renderer it did, for the GPU Compatibility window
+    static QString autoRendererNote();
+
     /// ImageStudio: GPU Compatibility window
     static QString currentRenderer();
     static QString currentVendor();
