@@ -60,3 +60,14 @@ It enables the plugin in your ImageStudio profile; remove
 `enable_imagestudio_perftest=true` from `%LOCALAPPDATA%\imagestudiorc` (or the
 plugin from `%APPDATA%\ImageStudio\krita\pykrita`) afterwards. The plugin does
 nothing unless `IMAGESTUDIO_PERFTEST_OUT` is set.
+
+## Photoshop targets
+
+`photoshop/speed-test.jsx` builds the same document in Photoshop and times the
+same steps. Run it with File > Scripts > Browse…; it writes
+`photoshop-results.json` to Documents\ImageStudio speed test. Saved as
+`photoshop/photoshop-targets.json` (Photoshop 27.2, Dk's PC, 2026-12-06),
+`compare.py` shows them as a "Photoshop ms" column; they never fail the build.
+Scripted timing has a floor: an empty `app.refresh()` costs about 1.3 s and is
+subtracted, and every step still shows about 0.7 s, so treat the targets as an
+upper bound for Photoshop.
