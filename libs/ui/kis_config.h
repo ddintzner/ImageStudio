@@ -709,6 +709,10 @@ public:
     void setEnableBrushSpeedLogging(bool value) const;
     bool enableBrushSpeedLogging(bool defaultValue = false) const;
 
+    /// ImageStudio: record operation timings for Help > Save Performance Report
+    void setRecordPerformanceReport(bool value) const;
+    bool recordPerformanceReport(bool defaultValue = false) const;
+
     void setDisableVectorOptimizations(bool value);
     bool disableVectorOptimizations(bool defaultValue = false) const;
 

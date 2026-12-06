@@ -16,6 +16,7 @@
 #include <QFile>
 
 #include "kis_image.h"
+#include <KisPerfRecorder.h>
 
 
 Q_GLOBAL_STATIC(KisBusyWaitBroker, s_instance)
@@ -56,6 +57,8 @@ struct KisBusyWaitBroker::Private
     // ImageStudio: timing of the outermost GUI-thread wait (perf log only)
     QElapsedTimer perfWaitTimer;
     const char *perfWaitKind = "image";
+    // ImageStudio: start of the wait on the performance report's clock
+    qint64 perfWaitStartUs = 0;
 
     std::function<void(KisImageSP)> feedbackCallback;
 };
@@ -84,9 +87,11 @@ void KisBusyWaitBroker::notifyWaitOnImageStarted(KisImage* image)
     {
         QMutexLocker l(&m_d->lock);
 
-        if (m_d->guiThreadLockCount == 0 && !perfLogPath().isEmpty()) {
+        if (m_d->guiThreadLockCount == 0 &&
+            (!perfLogPath().isEmpty() || KisPerfRecorder::isEnabled())) {
             m_d->perfWaitTimer.start();
             m_d->perfWaitKind = "image";
+            m_d->perfWaitStartUs = KisPerfRecorder::nowUs();
         }
         m_d->guiThreadLockCount++;
         m_d->waitingOnImages[image]++;
@@ -105,6 +110,7 @@ void KisBusyWaitBroker::notifyWaitOnImageEnded(KisImage* image)
 
     qint64 perfWaitMs = -1;
     const char *perfWaitKind = "image";
+    qint64 perfWaitStartUs = 0;
 
     {
         QMutexLocker l(&m_d->lock);
@@ -120,12 +126,19 @@ void KisBusyWaitBroker::notifyWaitOnImageEnded(KisImage* image)
         if (m_d->guiThreadLockCount == 0 && m_d->perfWaitTimer.isValid()) {
             perfWaitMs = m_d->perfWaitTimer.elapsed();
             perfWaitKind = m_d->perfWaitKind;
+            perfWaitStartUs = m_d->perfWaitStartUs;
             m_d->perfWaitTimer.invalidate();
         }
     }
 
     if (perfWaitMs >= 0) {
-        writePerfLogLine(perfWaitKind, perfWaitMs);
+        if (!perfLogPath().isEmpty()) {
+            writePerfLogLine(perfWaitKind, perfWaitMs);
+        }
+        KisPerfRecorder::record(KisPerfRecorder::GuiWait,
+                                QLatin1String(perfWaitKind) == QLatin1String("image")
+                                    ? QStringLiteral("wait for image") : QStringLiteral("general wait"),
+                                perfWaitStartUs, KisPerfRecorder::nowUs() - perfWaitStartUs);
     }
 }
 
@@ -134,9 +147,11 @@ void KisBusyWaitBroker::notifyGeneralWaitStarted()
     if (QThread::currentThread() != qApp->thread()) return;
 
     QMutexLocker l(&m_d->lock);
-    if (m_d->guiThreadLockCount == 0 && !perfLogPath().isEmpty()) {
+    if (m_d->guiThreadLockCount == 0 &&
+        (!perfLogPath().isEmpty() || KisPerfRecorder::isEnabled())) {
         m_d->perfWaitTimer.start();
         m_d->perfWaitKind = "general";
+        m_d->perfWaitStartUs = KisPerfRecorder::nowUs();
     }
     m_d->guiThreadLockCount++;
 }
@@ -147,6 +162,7 @@ void KisBusyWaitBroker::notifyGeneralWaitEnded()
 
     qint64 perfWaitMs = -1;
     const char *perfWaitKind = "general";
+    qint64 perfWaitStartUs = 0;
 
     {
         QMutexLocker l(&m_d->lock);
@@ -155,12 +171,19 @@ void KisBusyWaitBroker::notifyGeneralWaitEnded()
         if (m_d->guiThreadLockCount == 0 && m_d->perfWaitTimer.isValid()) {
             perfWaitMs = m_d->perfWaitTimer.elapsed();
             perfWaitKind = m_d->perfWaitKind;
+            perfWaitStartUs = m_d->perfWaitStartUs;
             m_d->perfWaitTimer.invalidate();
         }
     }
 
     if (perfWaitMs >= 0) {
-        writePerfLogLine(perfWaitKind, perfWaitMs);
+        if (!perfLogPath().isEmpty()) {
+            writePerfLogLine(perfWaitKind, perfWaitMs);
+        }
+        KisPerfRecorder::record(KisPerfRecorder::GuiWait,
+                                QLatin1String(perfWaitKind) == QLatin1String("image")
+                                    ? QStringLiteral("wait for image") : QStringLiteral("general wait"),
+                                perfWaitStartUs, KisPerfRecorder::nowUs() - perfWaitStartUs);
     }
 }
 

@@ -724,6 +724,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Action name="sysinfo"/>
       <Action name="help_gpu_compatibility"/>
+      <Action name="help_save_performance_report"/>
       <Separator/>
       <MergeLocal/>
       <Action name="help_report_bug"/>

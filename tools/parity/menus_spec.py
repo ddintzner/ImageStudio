@@ -541,7 +541,7 @@ HELP = M("help", "&Help", [
     A("help_about_app"),
     A("help_about_plugins"),
     SEP,
-    A("sysinfo"), A("help_gpu_compatibility"),
+    A("sysinfo"), A("help_gpu_compatibility"), A("help_save_performance_report"),
     SEP,
     RAW("<MergeLocal/>"),
     A("help_report_bug"), A("buginfo"), A("crashlog"), A("color_management_report"),
