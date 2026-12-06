@@ -32,6 +32,8 @@
 #include <QPersistentModelIndex>
 #include <QApplication>
 #include <QPainter>
+#include <QPainterPath>
+#include <QMimeData>
 #include <QScrollBar>
 #include <QScroller>
 
@@ -461,10 +463,118 @@ QStyleOptionViewItem NodeView::optionForIndex(const QModelIndex &index) const
     return option;
 }
 
+namespace {
+
+// ImageStudio: our own closed-hand ("grabbing") cursor art for layer drags.
+// The cursor's top-left corner sits on the mouse point during a drag, so the
+// fist is drawn close to that corner. With withPlus a small plus badge marks
+// an Alt-drag copy.
+QPixmap grabbingHandPixmap(qreal dpr, bool withPlus)
+{
+    const int logical = 32;
+    QPixmap pm(qRound(logical * dpr), qRound(logical * dpr));
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.translate(1.5, 1.5);
+
+    // a rounded palm, four folded fingers along the top, the thumb tucked
+    // across the left side; each part outlined so the knuckles read
+    const QPen outline(Qt::black, 1.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    p.setPen(outline);
+    p.setBrush(Qt::white);
+    p.drawRoundedRect(QRectF(3.0, 6.0, 14.0, 12.5), 4.5, 4.5);
+    for (int i = 0; i < 4; ++i) {
+        p.drawRoundedRect(QRectF(3.5 + i * 3.4, 2.5, 3.4, 7.0), 1.7, 1.7);
+    }
+    p.drawRoundedRect(QRectF(0.5, 8.5, 7.5, 4.0), 2.0, 2.0);
+
+    if (withPlus) {
+        const QRectF badge(13.0, 13.0, 9.0, 9.0);
+        p.setPen(QPen(Qt::white, 1.0));
+        p.setBrush(Qt::black);
+        p.drawRect(badge);
+        p.setPen(QPen(Qt::white, 1.4, Qt::SolidLine, Qt::FlatCap));
+        p.drawLine(QPointF(badge.center().x(), badge.top() + 2.0), QPointF(badge.center().x(), badge.bottom() - 2.0));
+        p.drawLine(QPointF(badge.left() + 2.0, badge.center().y()), QPointF(badge.right() - 2.0, badge.center().y()));
+    }
+    p.end();
+    return pm;
+}
+
+} // namespace
+
 void NodeView::startDrag(Qt::DropActions supportedActions)
 {
     DRAG_WHILE_DRAG_WORKAROUND_START();
-    QTreeView::startDrag(supportedActions);
+
+    // ImageStudio: same steps as QAbstractItemView::startDrag(), plus the
+    // closed-hand cursor for the whole drag (reordering rows, dropping on the
+    // panel buttons or on a canvas), as in the classic editor.
+    QModelIndexList indexes;
+    Q_FOREACH (const QModelIndex &index, selectedIndexes()) {
+        if (model()->flags(index) & Qt::ItemIsDragEnabled) {
+            indexes << index;
+        }
+    }
+    if (indexes.isEmpty()) {
+        return;
+    }
+
+    QMimeData *data = model()->mimeData(indexes);
+    if (!data) {
+        return;
+    }
+
+    // a picture of the dragged rows, like the stock view makes
+    QRect bounds;
+    QList<QRect> rowRects;
+    Q_FOREACH (const QModelIndex &index, indexes) {
+        const QRect r = visualRect(index).intersected(viewport()->rect());
+        if (r.isEmpty()) continue;
+        rowRects << r;
+        bounds |= r;
+    }
+
+    QDrag *drag = new QDrag(this);
+    drag->setMimeData(data);
+
+    if (!bounds.isEmpty()) {
+        const qreal dpr = viewport()->devicePixelRatioF();
+        QPixmap rows(bounds.size() * dpr);
+        rows.setDevicePixelRatio(dpr);
+        rows.fill(Qt::transparent);
+        {
+            QPainter p(&rows);
+            p.setOpacity(0.75);
+            Q_FOREACH (const QRect &r, rowRects) {
+                p.drawPixmap(r.topLeft() - bounds.topLeft(), viewport()->grab(r));
+            }
+        }
+        drag->setPixmap(rows);
+        const QPoint hotSpot = d->lastPos - bounds.topLeft();
+        drag->setHotSpot(QPoint(qBound(0, hotSpot.x(), bounds.width() - 1),
+                                qBound(0, hotSpot.y(), bounds.height() - 1)));
+    }
+
+    const qreal cursorDpr = devicePixelRatioF();
+    drag->setDragCursor(grabbingHandPixmap(cursorDpr, false), Qt::MoveAction);
+    drag->setDragCursor(grabbingHandPixmap(cursorDpr, true), Qt::CopyAction);
+    drag->setDragCursor(grabbingHandPixmap(cursorDpr, false), Qt::LinkAction);
+
+    Qt::DropAction defaultAction = Qt::IgnoreAction;
+    if (defaultDropAction() != Qt::IgnoreAction && (supportedActions & defaultDropAction())) {
+        defaultAction = defaultDropAction();
+    } else if ((supportedActions & Qt::CopyAction) && dragDropMode() != QAbstractItemView::InternalMove) {
+        defaultAction = Qt::CopyAction;
+    }
+
+    // KisNodeModel moves the layers itself in dropMimeData(), so unlike the
+    // stock view nothing is removed here after a MoveAction
+    drag->exec(supportedActions, defaultAction);
+    setState(NoState);
 }
 
 QPixmap NodeView::createDragPixmap() const
