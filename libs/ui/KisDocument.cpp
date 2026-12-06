@@ -411,6 +411,7 @@ public:
     KisSignalAutoConnectionsStore referenceLayerConnections;
 
     bool isRecovered = false;
+    bool colorProfileUntagged = false;
 
     bool batchMode { false };
     bool decorationsSyncingDisabled = false;
@@ -2191,6 +2192,18 @@ void KisDocument::setRecovered(bool value)
 bool KisDocument::isRecovered() const
 {
     return d->isRecovered;
+}
+
+void KisDocument::setColorProfileUntagged(bool value)
+{
+    if (value == d->colorProfileUntagged) return;
+    d->colorProfileUntagged = value;
+    Q_EMIT sigColorProfileUntaggedChanged(value);
+}
+
+bool KisDocument::isColorProfileUntagged() const
+{
+    return d->colorProfileUntagged;
 }
 
 void KisDocument::updateEditingTime(bool forceStoreElapsed)

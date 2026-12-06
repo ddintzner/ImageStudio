@@ -1340,10 +1340,8 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     setAcceptDrops(true);
     QTabBar *tabBar = d->findTabBarHACK();
     if (tabBar) {
-        tabBar->setElideMode(Qt::ElideRight);
-        // load customized tab style
+        // load customized tab style (Photoshop-style document tabs)
         customizeTabBar();
-        tabBar->setExpanding(true);
         tabBar->setAcceptDrops(true);
         tabBar->setChangeCurrentOnDrag(true);
 
@@ -1658,44 +1656,71 @@ void KisMainWindow::slotThemeChanged()
 
 void KisMainWindow::customizeTabBar()
 {
-    // update MDI area theme
-    // Tab close button override
-    // just switch this icon out for all OSs so it is easier to see
-    QString closeButtonImageUrl;
-    QString closeButtonHoverColor;
-    if (KisIconUtils::useDarkIcons()) {
-        closeButtonImageUrl = QStringLiteral(":/dark_close-tab.svg");
-        closeButtonHoverColor = QStringLiteral("lightcoral");
-    } else {
-        closeButtonImageUrl = QStringLiteral(":/light_close-tab.svg");
-        closeButtonHoverColor = QStringLiteral("darkred");
-    }
+    // Photoshop-style document tabs: tabs as wide as their title, semibold
+    // text in every tab, the active tab in the panel grey running into the
+    // ruler, inactive tabs darker with dim text, dark dividers, a thin x.
+    QTabBar* tabBar = d->findTabBarHACK();
+    if (!tabBar) return;
+
+    const bool dark = KisIconUtils::useDarkIcons();
+    const QString closeButtonImageUrl = dark
+            ? QStringLiteral(":/dark_imagestudio-doc-tab-close.svg")
+            : QStringLiteral(":/light_imagestudio-doc-tab-close.svg");
+
+    const QPalette pal = qApp->palette();
+    const QColor panel = pal.color(QPalette::Window);
+    const QColor strip = dark ? panel.darker(127) : panel.darker(112);
+    const QColor divider = dark ? panel.darker(150) : panel.darker(130);
+    const QColor activeText = dark ? QColor(0xf0, 0xf0, 0xf0) : pal.color(QPalette::WindowText);
+    const QColor inactiveText = dark ? QColor(0xa0, 0xa0, 0xa0) : pal.color(QPalette::Disabled, QPalette::WindowText);
+    const QColor hoverText = dark ? QColor(0xd8, 0xd8, 0xd8) : pal.color(QPalette::WindowText);
+    const QColor closeHover = dark ? QColor(255, 255, 255, 30) : QColor(0, 0, 0, 30);
+
+    tabBar->setExpanding(false);
+    tabBar->setElideMode(Qt::ElideRight);
+    tabBar->setUsesScrollButtons(false);
+    tabBar->setDrawBase(false);
+
+    // The font goes on the widget, not the style sheet: QTabBar sizes tabs
+    // with its own font, so a style-sheet weight would elide titles early.
+    QFont tabFont = tabBar->font();
+    tabFont.setPixelSize(12);
+    tabFont.setWeight(QFont::DemiBold);
+    tabBar->setFont(tabFont);
+
     QString tabStyleSheet = QStringLiteral(R"(
+            QTabBar { background: %1; border: none; }
+            QTabBar::tab {
+                background: %1; color: %4;
+                border: none;
+                border-top: 1px solid %3;
+                border-bottom: 1px solid %3;
+                border-right: 1px solid %3;
+                min-height: 26px; max-height: 26px;
+                padding: 0px 4px 0px 10px;
+                margin: 0px;
+            }
+            QTabBar::tab:selected { background: %2; color: %5; border-bottom: 1px solid %2; }
+            QTabBar::tab:!selected:hover { color: %6; }
             QTabBar::close-button {
-                image: url(%1);
-                padding: 1.5px;
-                border-radius: 3px;
+                image: url(%7);
+                subcontrol-position: right;
+                margin-left: 6px;
+                padding: 1px;
+                border-radius: 2px;
             }
-            QTabBar::close-button:hover {
-                background-color: %2;
-            }
-            QTabBar::close-button:pressed {
-                background-color: red;
-            }
+            QTabBar::close-button:hover { background: %8; }
+            QTabBar::close-button:pressed { background: %8; }
 
             QHeaderView::section {
                 padding: 7px;
             }
-
            )")
-           .arg(closeButtonImageUrl, closeButtonHoverColor);
+           .arg(strip.name(), panel.name(), divider.name(), inactiveText.name(),
+                activeText.name(), hoverText.name(), closeButtonImageUrl,
+                closeHover.name(QColor::HexArgb));
 
-
-    QTabBar* tabBar = d->findTabBarHACK();
-    if (tabBar) {
-        tabBar->setStyleSheet(tabStyleSheet);
-    }
-
+    tabBar->setStyleSheet(tabStyleSheet);
 }
 
 bool KisMainWindow::canvasDetached() const
