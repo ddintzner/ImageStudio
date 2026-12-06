@@ -19,6 +19,8 @@
 #include <QTreeWidget>
 #include <QUuid>
 #include <QWidget>
+#include <QGroupBox>
+#include <QLabel>
 
 #include <KoColorPopupButton.h>
 #include <KoColorSpaceRegistry.h>
@@ -63,6 +65,11 @@
 #include <kis_color_button.h>
 #include <QComboBox>
 #include <KisAngleSelector.h>
+#include <KisAngleGauge.h>
+#include <QButtonGroup>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QRadioButton>
 #include "KisLayerStyleAngleSelector.h"
 #include <kis_image.h>
 #include <kis_undo_stores.h>
@@ -382,6 +389,219 @@ void makeClassicSliderRow(KisSliderSpinBox *box)
         QWidget *m_target;
     };
     new EnableWatcher(box, row);
+}
+
+} // namespace
+
+// ImageStudio: helpers that bring the effect pages to the classic editor's
+// layout without rewriting their .ui files
+namespace {
+
+bool layoutContains(QLayout *layout, QWidget *widget)
+{
+    if (!layout) return false;
+    for (int i = 0; i < layout->count(); i++) {
+        QLayoutItem *item = layout->itemAt(i);
+        if (item->widget() == widget) return true;
+        if (item->layout() && layoutContains(item->layout(), widget)) return true;
+    }
+    return false;
+}
+
+QFormLayout *formOf(QWidget *widget)
+{
+    QWidget *parent = widget ? widget->parentWidget() : nullptr;
+    while (parent) {
+        Q_FOREACH (QFormLayout *form, parent->findChildren<QFormLayout*>()) {
+            if (layoutContains(form, widget)) return form;
+        }
+        parent = parent->parentWidget();
+    }
+    return nullptr;
+}
+
+/// puts \p replacement where \p old sits in its layout and hides \p old
+void replaceInLayout(QWidget *old, QWidget *replacement)
+{
+    QWidget *parent = old->parentWidget();
+    while (parent) {
+        if (QLayout *layout = parent->layout()) {
+            if (QLayoutItem *item = layout->replaceWidget(old, replacement)) {
+                delete item;
+                old->hide();
+                return;
+            }
+        }
+        parent = parent->parentWidget();
+    }
+}
+
+/// a list with two or three choices becomes a row of radio buttons
+QWidget *comboToRadios(QComboBox *combo)
+{
+    QWidget *box = new QWidget(combo->parentWidget());
+    QHBoxLayout *layout = new QHBoxLayout(box);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(18);
+
+    QButtonGroup *group = new QButtonGroup(box);
+    for (int i = 0; i < combo->count(); i++) {
+        QRadioButton *radio = new QRadioButton(combo->itemText(i), box);
+        group->addButton(radio, i);
+        layout->addWidget(radio);
+    }
+    layout->addStretch(1);
+    if (QAbstractButton *button = group->button(qMax(0, combo->currentIndex()))) {
+        button->setChecked(true);
+    }
+
+    QObject::connect(group, &QButtonGroup::idClicked, combo, &QComboBox::setCurrentIndex);
+    QObject::connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), box, [group](int index) {
+        if (QAbstractButton *button = group->button(index)) {
+            QSignalBlocker blocker(group);
+            button->setChecked(true);
+        }
+    });
+
+    replaceInLayout(combo, box);
+    return box;
+}
+
+/// the gradient Method list (values = psd_gradient_method)
+QComboBox *createMethodCombo(QWidget *parent)
+{
+    QComboBox *combo = new QComboBox(parent);
+    combo->addItem(i18nc("gradient method", "Perceptual"));
+    combo->addItem(i18nc("gradient method", "Linear"));
+    combo->addItem(i18nc("gradient method", "Classic"));
+    combo->addItem(i18nc("gradient method", "Smooth"));
+    combo->setToolTip(i18n("How the colors of the gradient blend into each other"));
+    combo->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    combo->setMinimumWidth(120);
+    return combo;
+}
+
+/// the angle dial with a "Reset Alignment" button after it
+QPushButton *addResetAlignmentButton(QWidget *angleSelector)
+{
+    QWidget *row = new QWidget(angleSelector->parentWidget());
+    QHBoxLayout *layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    replaceInLayout(angleSelector, row);
+    layout->addWidget(angleSelector);
+    angleSelector->show();
+    QPushButton *button = new QPushButton(i18n("Reset Alignment"), row);
+    button->setToolTip(i18n("Move the gradient back to the center of the layer"));
+    layout->addWidget(button);
+    layout->addStretch(1);
+    return button;
+}
+
+/// margins and padding of the classic editor: right-aligned labels in one
+/// column, 10 px between label and control, 6 px between rows, roomy group
+/// boxes, and a gap after each contour thumbnail
+void applyClassicSpacing(QWidget *page)
+{
+    Q_FOREACH (QFormLayout *form, page->findChildren<QFormLayout*>()) {
+        form->setHorizontalSpacing(10);
+        form->setVerticalSpacing(6);
+        form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        for (int row = 0; row < form->rowCount(); row++) {
+            QLayoutItem *label = form->itemAt(row, QFormLayout::LabelRole);
+            if (label && label->widget()) {
+                label->widget()->setMinimumWidth(112);
+                if (QLabel *text = qobject_cast<QLabel*>(label->widget())) {
+                    text->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+                }
+            }
+        }
+    }
+
+    Q_FOREACH (QGroupBox *group, page->findChildren<QGroupBox*>()) {
+        if (group->layout()) {
+            group->layout()->setContentsMargins(12, 8, 12, 10);
+        }
+    }
+
+    Q_FOREACH (KisCmbContour *contour, page->findChildren<KisCmbContour*>()) {
+        Q_FOREACH (QHBoxLayout *row, page->findChildren<QHBoxLayout*>()) {
+            const int index = row->indexOf(contour);
+            if (index >= 0) {
+                row->insertSpacing(index + 1, 12);
+                break;
+            }
+        }
+    }
+}
+
+/// Bevel and Emboss shading: one dial for Angle and Altitude, as in the
+/// classic editor. The dial spans both rows; the angle value and Use Global
+/// Light sit on the first row, the altitude value on the second.
+void arrangeBevelShading(QWidget *page)
+{
+    if (!page) return;
+    KisLayerStyleAngleSelector *selector = page->findChild<KisLayerStyleAngleSelector*>("angleSelector");
+    QWidget *altitude = page->findChild<QWidget*>("intAltitude");
+    QLabel *angleLabel = page->findChild<QLabel*>("label_7");
+    if (!selector || !altitude || !angleLabel) return;
+
+    KisAngleGauge *gauge = selector->angleSelector()->findChild<KisAngleGauge*>();
+    QFormLayout *form = formOf(altitude);
+    if (!gauge || !form) return;
+
+    // take the Altitude row out of the form, keep its label
+    int altitudeRow = -1;
+    QFormLayout::ItemRole role;
+    form->getWidgetPosition(altitude, &altitudeRow, &role);
+    if (altitudeRow < 0) return;
+    QFormLayout::TakeRowResult taken = form->takeRow(altitudeRow);
+    QWidget *altitudeLabel = taken.labelItem ? taken.labelItem->widget() : nullptr;
+    delete taken.labelItem;
+    delete taken.fieldItem;
+
+    // labels: Angle at the top, Altitude at the bottom
+    QWidget *labels = new QWidget(angleLabel->parentWidget());
+    QVBoxLayout *labelsLayout = new QVBoxLayout(labels);
+    labelsLayout->setContentsMargins(0, 0, 0, 0);
+    labelsLayout->setSpacing(6);
+    replaceInLayout(angleLabel, labels);
+    labelsLayout->addWidget(angleLabel);
+    angleLabel->show();
+    labelsLayout->addStretch(1);
+    if (altitudeLabel) {
+        if (QLabel *text = qobject_cast<QLabel*>(altitudeLabel)) {
+            text->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        }
+        labelsLayout->addWidget(altitudeLabel);
+        altitudeLabel->show();
+    }
+    labels->setMinimumWidth(112);
+
+    // controls: dial over two rows, values beside it
+    QWidget *controls = new QWidget(selector->parentWidget());
+    QGridLayout *grid = new QGridLayout(controls);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setHorizontalSpacing(8);
+    grid->setVerticalSpacing(6);
+    replaceInLayout(selector, controls);
+
+    if (gauge->parentWidget() && gauge->parentWidget()->layout()) {
+        gauge->parentWidget()->layout()->removeWidget(gauge);
+    }
+    gauge->setFixedSize(52, 52);
+    grid->addWidget(gauge, 0, 0, 2, 1, Qt::AlignVCenter);
+    grid->addWidget(selector, 0, 1, Qt::AlignLeft | Qt::AlignVCenter);
+    selector->show();
+    gauge->show();
+
+    if (QSpinBox *spin = qobject_cast<QSpinBox*>(altitude)) {
+        spin->setSuffix(QString::fromUtf8("\u00B0"));
+    }
+    altitude->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    grid->addWidget(altitude, 1, 1, Qt::AlignLeft | Qt::AlignVCenter);
+    altitude->show();
+    grid->setColumnStretch(2, 1);
 }
 
 } // namespace
@@ -1552,7 +1772,11 @@ void KisDlgLayerStyle::decoratePages()
             connect(makeDefault, SIGNAL(clicked()), SLOT(slotMakeDefault()));
             connect(resetToDefault, SIGNAL(clicked()), SLOT(slotResetToDefault()));
         }
+
+        applyClassicSpacing(page);
     }
+
+    arrangeBevelShading(m_bevelAndEmboss);
 }
 
 void KisDlgLayerStyle::setLayerName(const QString &name)
@@ -1854,6 +2078,10 @@ BevelAndEmboss::BevelAndEmboss(Contour *contour, Texture *texture, QWidget *pare
     connect(ui.intSize, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
     connect(ui.intSoften, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
 
+    // ImageStudio: Direction is a pair of Up / Down buttons, as in the
+    // classic editor
+    comboToRadios(ui.cmbDirection);
+
     // Shading
     ui.intOpacity->setRange(0, 100);
     KisSpinBoxI18nHelper::setText(ui.intOpacity, i18nc("{n} is the number value, % is the percent sign", "{n}%"));
@@ -1866,7 +2094,7 @@ BevelAndEmboss::BevelAndEmboss(Contour *contour, Texture *texture, QWidget *pare
     connect(ui.angleSelector, SIGNAL(configChanged()), SIGNAL(configChanged()));
 
     connect(ui.intAltitude, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
-    connect(ui.cmbContour, SIGNAL(currentIndexChanged(int)), SIGNAL(configChanged()));
+    connect(ui.cmbContour, SIGNAL(contourChanged()), SIGNAL(configChanged()));
     connect(ui.chkAntiAliased, SIGNAL(toggled(bool)), SIGNAL(configChanged()));
     connect(ui.cmbHighlightMode, SIGNAL(currentIndexChanged(int)), SIGNAL(configChanged()));
     connect(ui.bnHighlightColor, SIGNAL(changed(KoColor)), SIGNAL(configChanged()));
@@ -1880,7 +2108,7 @@ BevelAndEmboss::BevelAndEmboss(Contour *contour, Texture *texture, QWidget *pare
     KisSpinBoxI18nHelper::setText(m_contour->ui.intRange,
                                   i18nc("{n} is the number value, % is the percent sign", "{n}%"));
 
-    connect(m_contour->ui.cmbContour, SIGNAL(currentIndexChanged(int)), SIGNAL(configChanged()));
+    connect(m_contour->ui.cmbContour, SIGNAL(contourChanged()), SIGNAL(configChanged()));
     connect(m_contour->ui.chkAntiAliased, SIGNAL(toggled(bool)), SIGNAL(configChanged()));
     connect(m_contour->ui.intRange, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
 
@@ -1913,8 +2141,7 @@ void BevelAndEmboss::setBevelAndEmboss(const psd_layer_effects_bevel_emboss *bev
     ui.angleSelector->setUseGlobalLight(bevelAndEmboss->useGlobalLight());
 
     ui.intAltitude->setValue(bevelAndEmboss->altitude());
-    // FIXME: curve editing
-    // ui.cmbContour;
+    ui.cmbContour->setLookupTable(bevelAndEmboss->glossContourLookupTable());
     ui.chkAntiAliased->setChecked(bevelAndEmboss->glossAntiAliased());
     ui.cmbHighlightMode->selectCompositeOp(KoID(bevelAndEmboss->highlightBlendMode()));
     ui.bnHighlightColor->setColor(bevelAndEmboss->highlightColor());
@@ -1923,8 +2150,7 @@ void BevelAndEmboss::setBevelAndEmboss(const psd_layer_effects_bevel_emboss *bev
     ui.bnShadowColor->setColor(bevelAndEmboss->shadowColor());
     ui.intOpacity2->setValue(bevelAndEmboss->shadowOpacity());
 
-    // FIXME: curve editing
-    // m_contour->ui.cmbContour;
+    m_contour->ui.cmbContour->setLookupTable(bevelAndEmboss->contourLookupTable());
     m_contour->ui.chkAntiAliased->setChecked(bevelAndEmboss->antiAliased());
     m_contour->ui.intRange->setValue(bevelAndEmboss->contourRange());
 
@@ -1950,6 +2176,11 @@ void BevelAndEmboss::fetchBevelAndEmboss(psd_layer_effects_bevel_emboss *bevelAn
     bevelAndEmboss->setAngle(ui.angleSelector->value());
     bevelAndEmboss->setUseGlobalLight(ui.angleSelector->useGlobalLight());
     bevelAndEmboss->setAltitude(ui.intAltitude->value());
+    {
+        quint8 table[PSD_LOOKUP_TABLE_SIZE];
+        ui.cmbContour->lookupTable(table);
+        bevelAndEmboss->setGlossContourLookupTable(table);
+    }
     bevelAndEmboss->setGlossAntiAliased(ui.chkAntiAliased->isChecked());
     bevelAndEmboss->setHighlightBlendMode(ui.cmbHighlightMode->selectedCompositeOp().id());
     bevelAndEmboss->setHighlightColor(ui.bnHighlightColor->color());
@@ -1958,7 +2189,11 @@ void BevelAndEmboss::fetchBevelAndEmboss(psd_layer_effects_bevel_emboss *bevelAn
     bevelAndEmboss->setShadowColor(ui.bnShadowColor->color());
     bevelAndEmboss->setShadowOpacity(ui.intOpacity2->value());
 
-    // FIXME: curve editing
+    {
+        quint8 table[PSD_LOOKUP_TABLE_SIZE];
+        m_contour->ui.cmbContour->lookupTable(table);
+        bevelAndEmboss->setContourLookupTable(table);
+    }
     bevelAndEmboss->setAntiAliased(m_contour->ui.chkAntiAliased->isChecked());
     bevelAndEmboss->setContourRange(m_contour->ui.intRange->value());
 
@@ -2088,7 +2323,7 @@ DropShadow::DropShadow(Mode mode, QWidget *parent)
     connect(ui.intSpread, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
     connect(ui.intSize, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
 
-    connect(ui.cmbContour, SIGNAL(currentIndexChanged(int)), SIGNAL(configChanged()));
+    connect(ui.cmbContour, SIGNAL(contourChanged()), SIGNAL(configChanged()));
     connect(ui.chkAntiAliased, SIGNAL(toggled(bool)), SIGNAL(configChanged()));
     connect(ui.intNoise, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
 
@@ -2114,8 +2349,7 @@ void DropShadow::setShadow(const psd_layer_effects_shadow_common *shadow)
     ui.intSpread->setValue(shadow->spread());
     ui.intSize->setValue(shadow->size());
 
-    // FIXME: curve editing
-    // ui.cmbContour;
+    ui.cmbContour->setLookupTable(shadow->contourLookupTable());
     ui.chkAntiAliased->setChecked(shadow->antiAliased());
 
     ui.intNoise->setValue(shadow->noise());
@@ -2141,8 +2375,11 @@ void DropShadow::fetchShadow(psd_layer_effects_shadow_common *shadow) const
     shadow->setSpread(ui.intSpread->value());
     shadow->setSize(ui.intSize->value());
 
-    // FIXME: curve editing
-    // ui.cmbContour;
+    {
+        quint8 table[PSD_LOOKUP_TABLE_SIZE];
+        ui.cmbContour->lookupTable(table);
+        shadow->setContourLookupTable(table);
+    }
     shadow->setAntiAliased(ui.chkAntiAliased->isChecked());
     shadow->setNoise(ui.intNoise->value());
 
@@ -2182,6 +2419,18 @@ GradientOverlay::GradientOverlay(KisCanvasResourceProvider *resourceProvider, QW
     connect(ui.chkAlignWithLayer, SIGNAL(toggled(bool)), SIGNAL(configChanged()));
     connect(ui.intScale, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
     connect(ui.chkDither, SIGNAL(toggled(bool)), SIGNAL(configChanged()));
+
+    // ImageStudio: Reset Alignment after the angle, the gradient Method last
+    QPushButton *resetAlignment = addResetAlignmentButton(ui.angleSelector);
+    connect(resetAlignment, &QPushButton::clicked, this, [this]() {
+        m_resetAlignment = true;
+        Q_EMIT configChanged();
+    });
+    m_cmbMethod = createMethodCombo(ui.groupBox_2);
+    if (QFormLayout *form = formOf(ui.intScale)) {
+        form->addRow(new QLabel(i18n("Method:"), ui.groupBox_2), m_cmbMethod);
+    }
+    connect(m_cmbMethod, SIGNAL(currentIndexChanged(int)), SIGNAL(configChanged()));
 }
 
 void GradientOverlay::setGradientOverlay(const psd_layer_effects_gradient_overlay *config, KisResourcesInterfaceSP resourcesInterface)
@@ -2201,6 +2450,8 @@ void GradientOverlay::setGradientOverlay(const psd_layer_effects_gradient_overla
     ui.angleSelector->setValue(config->angle());
     ui.intScale->setValue(config->scale());
     ui.chkDither->setChecked(config->dither());
+    m_cmbMethod->setCurrentIndex((int)config->gradientMethod());
+    m_resetAlignment = false;
 }
 
 void GradientOverlay::fetchGradientOverlay(psd_layer_effects_gradient_overlay *config, QSharedPointer<KisLocalStrokeResources> uploadResourcesInterface) const
@@ -2221,6 +2472,11 @@ void GradientOverlay::fetchGradientOverlay(psd_layer_effects_gradient_overlay *c
     config->setAngle(ui.angleSelector->value());
     config->setScale(ui.intScale->value());
     config->setDither(ui.chkDither->isChecked());
+    config->setGradientMethod((psd_gradient_method)m_cmbMethod->currentIndex());
+    if (m_resetAlignment) {
+        config->setGradientOffset(QPointF());
+        m_resetAlignment = false;
+    }
 }
 
 /********************************************************************/
@@ -2272,7 +2528,7 @@ InnerGlow::InnerGlow(Mode mode, KisCanvasResourceProvider *resourceProvider, QWi
     connect(ui.intChoke, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
     connect(ui.intSize, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
 
-    connect(ui.cmbContour, SIGNAL(currentIndexChanged(int)), SIGNAL(configChanged()));
+    connect(ui.cmbContour, SIGNAL(contourChanged()), SIGNAL(configChanged()));
     connect(ui.chkAntiAliased, SIGNAL(toggled(bool)), SIGNAL(configChanged()));
     connect(ui.intRange, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
     connect(ui.intJitter, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
@@ -2281,7 +2537,23 @@ InnerGlow::InnerGlow(Mode mode, KisCanvasResourceProvider *resourceProvider, QWi
         ui.cmbSource->hide();
         ui.lblSource->hide();
         ui.lblChoke->setText(i18nc("layer styles parameter", "Spread:"));
+    } else {
+        // ImageStudio: Source is a pair of buttons, as in the classic editor
+        comboToRadios(ui.cmbSource);
     }
+
+    // ImageStudio: the gradient Method, under the color and gradient row
+    m_cmbMethod = createMethodCombo(ui.groupBox_2);
+    QLabel *methodLabel = new QLabel(i18n("Method:"), ui.groupBox_2);
+    ui.formLayout->addRow(methodLabel, m_cmbMethod);
+    auto updateMethodEnabled = [this, methodLabel]() {
+        const bool on = ui.radioGradient->isChecked();
+        m_cmbMethod->setEnabled(on);
+        methodLabel->setEnabled(on);
+    };
+    connect(ui.radioGradient, &QRadioButton::toggled, this, updateMethodEnabled);
+    updateMethodEnabled();
+    connect(m_cmbMethod, SIGNAL(currentIndexChanged(int)), SIGNAL(configChanged()));
 
 }
 
@@ -2301,6 +2573,7 @@ void InnerGlow::setConfig(const psd_layer_effects_glow_common *config, KisResour
     }
 
     ui.cmbTechnique->setCurrentIndex((int)config->technique());
+    m_cmbMethod->setCurrentIndex((int)config->gradientMethod());
     ui.intChoke->setValue(config->spread());
     ui.intSize->setValue(config->size());
 
@@ -2312,8 +2585,7 @@ void InnerGlow::setConfig(const psd_layer_effects_glow_common *config, KisResour
         ui.cmbSource->setCurrentIndex(iglow->source() == psd_glow_edge);
     }
 
-    // FIXME: Curve editing
-    //ui.cmbContour;
+    ui.cmbContour->setLookupTable(config->contourLookupTable());
 
     ui.chkAntiAliased->setChecked(config->antiAliased());
     ui.intRange->setValue(config->range());
@@ -2341,6 +2613,7 @@ void InnerGlow::fetchConfig(psd_layer_effects_glow_common *config, QSharedPointe
         config->setGradient(clonedGradient);
     }
     config->setTechnique((psd_technique_type)ui.cmbTechnique->currentIndex());
+    config->setGradientMethod((psd_gradient_method)m_cmbMethod->currentIndex());
     config->setSpread(ui.intChoke->value());
     config->setSize(ui.intSize->value());
 
@@ -2352,8 +2625,11 @@ void InnerGlow::fetchConfig(psd_layer_effects_glow_common *config, QSharedPointe
         iglow->setSource((psd_glow_source)ui.cmbSource->currentIndex());
     }
 
-    // FIXME: Curve editing
-    //ui.cmbContour;
+    {
+        quint8 table[PSD_LOOKUP_TABLE_SIZE];
+        ui.cmbContour->lookupTable(table);
+        config->setContourLookupTable(table);
+    }
 
     config->setAntiAliased(ui.chkAntiAliased->isChecked());
     config->setRange(ui.intRange->value());
@@ -2440,7 +2716,7 @@ Satin::Satin(QWidget *parent)
     connect(ui.intDistance, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
     connect(ui.intSize, SIGNAL(valueChanged(int)), SIGNAL(configChanged()));
 
-    connect(ui.cmbContour, SIGNAL(currentIndexChanged(int)), SIGNAL(configChanged()));
+    connect(ui.cmbContour, SIGNAL(contourChanged()), SIGNAL(configChanged()));
     connect(ui.chkAntiAliased, SIGNAL(toggled(bool)), SIGNAL(configChanged()));
     connect(ui.chkInvert, SIGNAL(toggled(bool)), SIGNAL(configChanged()));
 
@@ -2457,8 +2733,7 @@ void Satin::setSatin(const psd_layer_effects_satin *satin)
     ui.intDistance->setValue(satin->distance());
     ui.intSize->setValue(satin->size());
 
-    // FIXME: Curve editing
-    //ui.cmbContour;
+    ui.cmbContour->setLookupTable(satin->contourLookupTable());
 
     ui.chkAntiAliased->setChecked(satin->antiAliased());
     ui.chkInvert->setChecked(satin->invert());
@@ -2476,8 +2751,11 @@ void Satin::fetchSatin(psd_layer_effects_satin *satin) const
     satin->setDistance(ui.intDistance->value());
     satin->setSize(ui.intSize->value());
 
-    // FIXME: curve editing
-    // ui.cmbContour;
+    {
+        quint8 table[PSD_LOOKUP_TABLE_SIZE];
+        ui.cmbContour->lookupTable(table);
+        satin->setContourLookupTable(table);
+    }
     satin->setAntiAliased(ui.chkAntiAliased->isChecked());
     satin->setInvert(ui.chkInvert->isChecked());
 }
@@ -2531,6 +2809,18 @@ Stroke::Stroke(KisCanvasResourceProvider *resourceProvider, QWidget *parent)
 
     // cold initialization
     ui.fillStack->setCurrentIndex(ui.cmbFillType->currentIndex());
+
+    // ImageStudio: Reset Alignment and the gradient Method on the Gradient fill
+    QPushButton *resetAlignment = addResetAlignmentButton(ui.angleSelector);
+    connect(resetAlignment, &QPushButton::clicked, this, [this]() {
+        m_resetAlignment = true;
+        Q_EMIT configChanged();
+    });
+    m_cmbMethod = createMethodCombo(ui.intScale->parentWidget());
+    if (QFormLayout *form = formOf(ui.intScale)) {
+        form->addRow(new QLabel(i18n("Method:"), ui.intScale->parentWidget()), m_cmbMethod);
+    }
+    connect(m_cmbMethod, SIGNAL(currentIndexChanged(int)), SIGNAL(configChanged()));
 }
 
 void Stroke::setStroke(const psd_layer_effects_stroke *stroke, KisResourcesInterfaceSP resourcesInterface)
@@ -2548,7 +2838,7 @@ void Stroke::setStroke(const psd_layer_effects_stroke *stroke, KisResourcesInter
         ui.cmbGradient->setGradient(gradient);
     }
 
-    ui.chkReverse->setChecked(stroke->antiAliased());
+    ui.chkReverse->setChecked(stroke->reverse());
     ui.cmbStyle->setCurrentIndex((int)stroke->style());
     ui.chkAlignWithLayer->setChecked(stroke->alignWithLayer());
     ui.chkAlignWithLayer->setCheckable(true);
@@ -2562,6 +2852,8 @@ void Stroke::setStroke(const psd_layer_effects_stroke *stroke, KisResourcesInter
 
     ui.chkLinkWithLayer->setChecked(stroke->alignWithLayer());
     ui.intScale_2->setValue(stroke->scale());
+    m_cmbMethod->setCurrentIndex((int)stroke->gradientMethod());
+    m_resetAlignment = false;
 }
 
 void Stroke::fetchStroke(psd_layer_effects_stroke *stroke, QSharedPointer<KisLocalStrokeResources> uploadResourcesInterface) const
@@ -2604,4 +2896,9 @@ void Stroke::fetchStroke(psd_layer_effects_stroke *stroke, QSharedPointer<KisLoc
         stroke->setAlignWithLayer(ui.chkLinkWithLayer->isChecked());
     }
     stroke->setScale(ui.intScale->value());
+    stroke->setGradientMethod((psd_gradient_method)m_cmbMethod->currentIndex());
+    if (m_resetAlignment) {
+        stroke->setGradientOffset(QPointF());
+        m_resetAlignment = false;
+    }
 }

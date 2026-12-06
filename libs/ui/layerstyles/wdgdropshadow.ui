@@ -60,14 +60,7 @@
          <item row="0" column="1">
           <layout class="QHBoxLayout" name="horizontalLayout_2">
            <item>
-            <widget class="KisCmbContour" name="cmbContour" native="true">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-            </widget>
+            <widget class="KisCmbContour" name="cmbContour" native="true"/>
            </item>
            <item>
             <widget class="QCheckBox" name="chkAntiAliased">

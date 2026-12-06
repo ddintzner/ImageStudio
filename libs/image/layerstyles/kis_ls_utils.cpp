@@ -8,6 +8,8 @@
 #include "kis_ls_utils.h"
 
 #include <resources/KoAbstractGradient.h>
+#include <resources/KoStopGradient.h>
+#include <QtMath>
 #include <KoColorSpace.h>
 #include <resources/KoPattern.h>
 
@@ -91,6 +93,96 @@ namespace KisLsUtils
 
             }
         }
+    }
+
+    namespace {
+        // ImageStudio: color math for the gradient Method
+        qreal srgbToLinear(qreal c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); }
+        qreal linearToSrgb(qreal c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055; }
+
+        void linearToOklab(const qreal rgb[3], qreal lab[3])
+        {
+            const qreal l = std::cbrt(0.4122214708 * rgb[0] + 0.5363325363 * rgb[1] + 0.0514459929 * rgb[2]);
+            const qreal m = std::cbrt(0.2119034982 * rgb[0] + 0.6806995451 * rgb[1] + 0.1073969566 * rgb[2]);
+            const qreal s = std::cbrt(0.0883024619 * rgb[0] + 0.2817188376 * rgb[1] + 0.6299787005 * rgb[2]);
+            lab[0] = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+            lab[1] = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+            lab[2] = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+        }
+
+        void oklabToLinear(const qreal lab[3], qreal rgb[3])
+        {
+            const qreal l_ = lab[0] + 0.3963377774 * lab[1] + 0.2158037573 * lab[2];
+            const qreal m_ = lab[0] - 0.1055613458 * lab[1] - 0.0638541728 * lab[2];
+            const qreal s_ = lab[0] - 0.0894841775 * lab[1] - 1.2914855480 * lab[2];
+            const qreal l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+            rgb[0] = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+            rgb[1] = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+            rgb[2] = -0.0041960863 * l - 0.7034134838 * m + 1.7076926963 * s;
+        }
+
+        QColor mixColors(const QColor &a, const QColor &b, qreal f, psd_gradient_method method)
+        {
+            if (method == psd_gradient_method_smooth) {
+                f = f * f * (3.0 - 2.0 * f);
+            }
+            const qreal alpha = a.alphaF() + (b.alphaF() - a.alphaF()) * f;
+            qreal ca[3] = {a.redF(), a.greenF(), a.blueF()};
+            qreal cb[3] = {b.redF(), b.greenF(), b.blueF()};
+            qreal out[3];
+
+            if (method == psd_gradient_method_linear || method == psd_gradient_method_perceptual) {
+                for (int i = 0; i < 3; i++) { ca[i] = srgbToLinear(ca[i]); cb[i] = srgbToLinear(cb[i]); }
+                if (method == psd_gradient_method_perceptual) {
+                    qreal la[3], lb[3], lo[3];
+                    linearToOklab(ca, la);
+                    linearToOklab(cb, lb);
+                    for (int i = 0; i < 3; i++) lo[i] = la[i] + (lb[i] - la[i]) * f;
+                    oklabToLinear(lo, out);
+                } else {
+                    for (int i = 0; i < 3; i++) out[i] = ca[i] + (cb[i] - ca[i]) * f;
+                }
+                for (int i = 0; i < 3; i++) out[i] = linearToSrgb(qBound(0.0, out[i], 1.0));
+            } else {
+                for (int i = 0; i < 3; i++) out[i] = ca[i] + (cb[i] - ca[i]) * f;
+            }
+
+            QColor result;
+            result.setRgbF(qBound(0.0, out[0], 1.0), qBound(0.0, out[1], 1.0), qBound(0.0, out[2], 1.0), qBound(0.0, alpha, 1.0));
+            return result;
+        }
+    }
+
+    KoAbstractGradientSP gradientWithMethod(KoAbstractGradientSP gradient, psd_gradient_method method)
+    {
+        if (!gradient || method == psd_gradient_method_classic) return gradient;
+
+        KoStopGradientSP stopGradient = gradient.dynamicCast<KoStopGradient>();
+        if (!stopGradient) return gradient; // segment gradients keep their own interpolation
+
+        QList<KoGradientStop> stops = stopGradient->stops();
+        if (stops.size() < 2) return gradient;
+        std::sort(stops.begin(), stops.end(), KoGradientStopValueSort());
+
+        const int samples = 128;
+        QList<KoGradientStop> result;
+        for (int i = 0; i <= samples; i++) {
+            const qreal t = qreal(i) / samples;
+            int right = 0;
+            while (right < stops.size() - 1 && stops[right].position < t) right++;
+            const int left = qMax(0, right - 1);
+            const KoGradientStop &a = stops[left];
+            const KoGradientStop &b = stops[right];
+            const qreal span = b.position - a.position;
+            const qreal f = span > 1e-6 ? qBound(0.0, (t - a.position) / span, 1.0) : (t >= b.position ? 1.0 : 0.0);
+            const QColor c = mixColors(a.color.toQColor(), b.color.toQColor(), f, method);
+            result << KoGradientStop(t, KoColor(c, a.color.colorSpace()), COLORSTOP);
+        }
+
+        KoStopGradientSP copy = stopGradient->clone().dynamicCast<KoStopGradient>();
+        if (!copy) return gradient;
+        copy->setStops(result);
+        return copy;
     }
 
     qreal psBlurRadius(qreal size)
@@ -483,7 +575,7 @@ namespace KisLsUtils
             /* end of copy paste from libpsd */
 
             KisGradientPainter gc(fillDevice);
-            gc.setGradient(config->gradient(resourcesInterface));
+            gc.setGradient(gradientWithMethod(config->gradient(resourcesInterface), config->gradientMethod()));
             QPointF gradStart;
             QPointF gradEnd;
             KisGradientPainter::enumGradientRepeat repeat =
@@ -573,7 +665,8 @@ namespace KisLsUtils
             }
 
             QVector<KoColor> table(256);
-            Private::getGradientTable(config->gradient(resourcesInterface).data(), &table, dstDevice->colorSpace());
+            KoAbstractGradientSP gradient = gradientWithMethod(config->gradient(resourcesInterface), config->gradientMethod());
+            Private::getGradientTable(gradient.data(), &table, dstDevice->colorSpace());
 
             Private::applyGradient(dstDevice, baseSelection->pixelSelection(),
                                    effectRect, table,

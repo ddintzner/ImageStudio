@@ -199,6 +199,20 @@ QString bevelStyleToString(psd_bevel_style style)
     return result;
 }
 
+namespace {
+// ImageStudio: the gradient Method of glows, gradient overlays and strokes
+QString gradientMethodToString(psd_gradient_method method)
+{
+    switch (method) {
+    case psd_gradient_method_perceptual: return "Perc";
+    case psd_gradient_method_linear: return "Lnr ";
+    case psd_gradient_method_smooth: return "Smoo";
+    case psd_gradient_method_classic:
+    default: return "Gcls";
+    }
+}
+}
+
 QString gradientTypeToString(psd_gradient_style style)
 {
     QString result = "Lnr ";
@@ -488,6 +502,7 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
             w.writeUnitFloat("Opct", "#Prc", outerGlow->opacity());
 
             w.writeEnum("GlwT", "BETE", techniqueToString(outerGlow->technique(), "BETE"));
+            w.writeEnum("gradientsInterpolationMethod", "gradientInterpolationMethodType", gradientMethodToString(outerGlow->gradientMethod()));
 
             w.writeUnitFloat("Ckmt", "#Pxl", outerGlow->spread());
             w.writeUnitFloat("blur", "#Pxl", outerGlow->size());
@@ -537,6 +552,7 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
             w.writeUnitFloat("Opct", "#Prc", innerGlow->opacity());
 
             w.writeEnum("GlwT", "BETE", techniqueToString(innerGlow->technique(), "BETE"));
+            w.writeEnum("gradientsInterpolationMethod", "gradientInterpolationMethodType", gradientMethodToString(innerGlow->gradientMethod()));
 
             w.writeUnitFloat("Ckmt", "#Pxl", innerGlow->spread());
             w.writeUnitFloat("blur", "#Pxl", innerGlow->size());
@@ -695,6 +711,7 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
                 w.writeUnitFloat("Angl", "#Ang", gradientOverlay->angle());
 
                 w.writeEnum("Type", "GrdT", gradientTypeToString(gradientOverlay->style()));
+                w.writeEnum("gs99", "gradientInterpolationMethodType", gradientMethodToString(gradientOverlay->gradientMethod()));
 
                 w.writeBoolean("Rvrs", gradientOverlay->reverse());
                 w.writeBoolean("Algn", gradientOverlay->alignWithLayer());
@@ -765,6 +782,7 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) c
 
                     w.writeUnitFloat("Angl", "#Ang", stroke->angle());
                     w.writeEnum("Type", "GrdT", gradientTypeToString(stroke->style()));
+                    w.writeEnum("gs99", "gradientInterpolationMethodType", gradientMethodToString(stroke->gradientMethod()));
 
                     w.writeBoolean("Rvrs", stroke->reverse());
                     w.writeUnitFloat("Scl ", "#Prc", stroke->scale());
@@ -1095,6 +1113,19 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     while (style->gradientOverlayCount() < maxEffectInstances) style->insertGradientOverlay(style->gradientOverlayCount(), psd_layer_effects_gradient_overlay());
     while (style->strokeCount() < maxEffectInstances) style->insertStroke(style->strokeCount(), psd_layer_effects_stroke());
 
+    // ImageStudio: files without a gradient Method come from editors that
+    // only had the classic one
+    style->outerGlow()->setGradientMethod(psd_gradient_method_classic);
+    style->innerGlow()->setGradientMethod(psd_gradient_method_classic);
+    for (int i = 0; i < style->gradientOverlayCount(); i++) style->gradientOverlay(i)->setGradientMethod(psd_gradient_method_classic);
+    for (int i = 0; i < style->strokeCount(); i++) style->stroke(i)->setGradientMethod(psd_gradient_method_classic);
+
+    QMap<QString, psd_gradient_method> gradientMethodMap;
+    gradientMethodMap.insert("Perc", psd_gradient_method_perceptual);
+    gradientMethodMap.insert("Lnr ", psd_gradient_method_linear);
+    gradientMethodMap.insert("Gcls", psd_gradient_method_classic);
+    gradientMethodMap.insert("Smoo", psd_gradient_method_smooth);
+
     QMap<QString, psd_gradient_style> gradientStyleMap;
     gradientStyleMap.insert("Lnr ", psd_gradient_style_linear);
     gradientStyleMap.insert("Rdl ", psd_gradient_style_radial);
@@ -1151,6 +1182,7 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_BOOL("/OrGl/present", setEffectPresent, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_BOOL("/OrGl/AntA", setAntiAliased, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_CURVE("/OrGl/TrnS", setContourLookupTable, outerGlow, psd_layer_effects_outer_glow, prefix);
+    CONN_ENUM("/OrGl/gradientsInterpolationMethod", "gradientInterpolationMethodType", setGradientMethod, gradientMethodMap, psd_gradient_method, outerGlow, psd_layer_effects_outer_glow, prefix);
 
     QMap<QString, psd_technique_type> fillTechniqueMap;
     fillTechniqueMap.insert("PrBL", psd_technique_precise);
@@ -1175,6 +1207,7 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_BOOL("/IrGl/present", setEffectPresent, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_BOOL("/IrGl/AntA", setAntiAliased, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_CURVE("/IrGl/TrnS", setContourLookupTable, innerGlow, psd_layer_effects_inner_glow, prefix);
+    CONN_ENUM("/IrGl/gradientsInterpolationMethod", "gradientInterpolationMethodType", setGradientMethod, gradientMethodMap, psd_gradient_method, innerGlow, psd_layer_effects_inner_glow, prefix);
 
     CONN_ENUM("/IrGl/GlwT", "BETE", setTechnique, fillTechniqueMap, psd_technique_type, innerGlow, psd_layer_effects_inner_glow, prefix);
 
@@ -1231,6 +1264,7 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
 
 
         CONN_ENUM("/GrFl/Type", "GrdT", setStyle, gradientStyleMap, psd_gradient_style, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_ENUM("/GrFl/gs99", "gradientInterpolationMethodType", setGradientMethod, gradientMethodMap, psd_gradient_method, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
     };
     connect_gradientOverlay(style->gradientOverlay(), prefix);
 
@@ -1273,6 +1307,7 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
         CONN_UNITF("/FrFX/Angl", "#Ang", setAngle, stroke, psd_layer_effects_stroke, prefix);
         CONN_UNITF("/FrFX/Scl ", "#Prc", setScale, stroke, psd_layer_effects_stroke, prefix);
         CONN_ENUM("/FrFX/Type", "GrdT", setStyle, gradientStyleMap, psd_gradient_style, stroke, psd_layer_effects_stroke, prefix);
+        CONN_ENUM("/FrFX/gs99", "gradientInterpolationMethodType", setGradientMethod, gradientMethodMap, psd_gradient_method, stroke, psd_layer_effects_stroke, prefix);
         CONN_BOOL("/FrFX/Rvrs", setReverse, stroke, psd_layer_effects_stroke, prefix);
         CONN_BOOL("/FrFX/Algn", setAlignWithLayer, stroke, psd_layer_effects_stroke, prefix);
         CONN_POINT("/FrFX/Ofst", setGradientOffset, stroke, psd_layer_effects_stroke, prefix);
