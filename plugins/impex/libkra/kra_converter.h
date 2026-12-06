@@ -8,6 +8,7 @@
 #define _KRA_CONVERTER_H_
 
 #include <QDomDocument>
+#include <QImage>
 #include <QObject>
 #include <QPointer>
 
@@ -39,6 +40,12 @@ public:
      * Retrieve the constructed image
      */
     KisImageSP image();
+
+    /**
+     * ImageStudio: the composite stored in the file (mergedimage.png), or a
+     * null image when the file has none. Call after buildImage().
+     */
+    QImage storedMergedImage();
     vKisNodeSP activeNodes();
     QList<KisPaintingAssistantSP> assistants();
     StoryboardItemList storyboardItemList();

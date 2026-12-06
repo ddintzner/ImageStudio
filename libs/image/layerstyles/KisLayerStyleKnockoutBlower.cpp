@@ -53,6 +53,15 @@ void KisLayerStyleKnockoutBlower::resetKnockoutSelection()
     m_knockoutSelection = 0;
 }
 
+void KisLayerStyleKnockoutBlower::translate(const QPoint &offset)
+{
+    QWriteLocker l(&m_lock);
+    if (m_knockoutSelection) {
+        m_knockoutSelection->setX(m_knockoutSelection->x() + offset.x());
+        m_knockoutSelection->setY(m_knockoutSelection->y() + offset.y());
+    }
+}
+
 void KisLayerStyleKnockoutBlower::apply(KisPainter *painter, KisPaintDeviceSP mergedStyle, const QRect &rect) const
 {
     QReadLocker l(&m_lock);

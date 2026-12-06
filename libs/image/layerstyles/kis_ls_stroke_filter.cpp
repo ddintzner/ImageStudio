@@ -174,3 +174,10 @@ KritaUtils::ThresholdMode KisLsStrokeFilter::sourcePlaneOpacityThresholdRequirem
         config->position() == psd_stroke_inside ? KritaUtils::ThresholdFloor :
         KritaUtils::ThresholdCeil;
 }
+
+bool KisLsStrokeFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
+{
+    // gradient and pattern fills can be tied to the canvas
+    const psd_layer_effects_stroke *config = style->stroke(m_instance);
+    return config && config->fillType() == psd_fill_solid_color;
+}

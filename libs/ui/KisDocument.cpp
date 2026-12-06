@@ -106,6 +106,7 @@
 #include "kis_node_manager.h"
 #include "KisPart.h"
 #include "KisApplication.h"
+#include <KisOpenTiming.h>
 #include "KisDocument.h"
 #include "KisImportExportManager.h"
 #include "KisView.h"
@@ -414,6 +415,7 @@ public:
     bool colorProfileUntagged = false;
 
     bool batchMode { false };
+    bool asyncInitialRefresh { false };
     bool decorationsSyncingDisabled = false;
     bool wasStorageAdded = false;
     bool documentIsClosing = false;
@@ -1149,6 +1151,16 @@ bool KisDocument::fileBatchMode() const
 void KisDocument::setFileBatchMode(const bool batchMode)
 {
     d->batchMode = batchMode;
+}
+
+bool KisDocument::asyncInitialRefresh() const
+{
+    return d->asyncInitialRefresh;
+}
+
+void KisDocument::setAsyncInitialRefresh(bool value)
+{
+    d->asyncInitialRefresh = value;
 }
 
 void KisDocument::Private::uploadLinkedResourcesFromLayersToStorage()
@@ -2068,7 +2080,11 @@ bool KisDocument::openFile()
         d->importExportManager->setUpdater(updater);
     }
 
-    KisImportExportErrorCode status = d->importExportManager->importDocument(localFilePath(), typeName);
+    KisImportExportErrorCode status = ImportExportCodes::Failure;
+    {
+        KisOpenTiming::Scope timing("import-total");
+        status = d->importExportManager->importDocument(localFilePath(), typeName);
+    }
 
     if (!status.isOk()) {
         if (window && window->viewManager()) {
@@ -2096,6 +2112,8 @@ bool KisDocument::openFile()
         dlg.exec();
         setPath(QString());
     }
+
+    KisOpenTiming::Scope timing("after-import (loading-finished signal, undo clear)");
 
     setMimeTypeAfterLoading(typeName);
     d->syncDecorationsWrapperLayerState();

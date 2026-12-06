@@ -916,6 +916,8 @@ void KisPaintDevice::Private::uploadFrameData(DataSP srcData, DataSP dstData)
     dstData->dataManager()->bitBltRough(srcData->dataManager(), rect);
     dstData->setX(srcData->x());
     dstData->setY(srcData->y());
+    // ImageStudio: new content number after the pixels are in place
+    dstData->cache()->invalidate();
 }
 
 void KisPaintDevice::Private::testingFetchLodDevice(KisPaintDeviceSP targetDevice)
@@ -1186,6 +1188,17 @@ int KisPaintDevice::sequenceNumber() const
     return m_d->cache()->sequenceNumber();
 }
 
+quint64 KisPaintDevice::contentSequenceNumber() const
+{
+    return m_d->cache()->contentSequenceNumber();
+}
+
+quint64 KisPaintDevice::allocateContentSequenceNumber()
+{
+    static QAtomicInteger<quint64> s_counter(0);
+    return s_counter.fetchAndAddOrdered(1) + 1;
+}
+
 void KisPaintDevice::estimateMemoryStats(qint64 &imageData, qint64 &temporaryData, qint64 &lodData) const
 {
     m_d->estimateMemoryStats(imageData, temporaryData, lodData);
@@ -1217,7 +1230,8 @@ KisDefaultBoundsBaseSP KisPaintDevice::defaultBounds() const
 void KisPaintDevice::moveTo(const QPoint &pt)
 {
     m_d->currentStrategy()->move(pt);
-    m_d->cache()->invalidate();
+    // ImageStudio: a move keeps the content sequence number
+    m_d->cache()->invalidateAfterMove();
 }
 
 QPoint KisPaintDevice::offset() const

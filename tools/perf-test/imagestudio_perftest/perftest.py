@@ -365,8 +365,11 @@ class PerfTest:
                 ("gaussian blur", "filter_gaussian_blur", {"horizRadius": 5, "vertRadius": 5}),
                 ("unsharp", "filter_unsharp_mask", {"halfSize": 2, "amount": 0.5, "threshold": 0}),
                 ("hsvadjustment", "filter_hue_saturation", {"h": 0, "s": 20, "v": 0})):
+            # Filter.startFilter() waits for the image itself (before and
+            # after the filter), so those waits are the script's, not the
+            # app's: the Filter menu runs filters without blocking the UI
             self.measure(step, run_filter(filter_id, "Layer 7", settings), undo=undo, repeat=3,
-                         prepare=lambda: self.activate("Layer 7"))
+                         harness_waits=True, prepare=lambda: self.activate("Layer 7"))
 
         # --- Move tool: nudge a layer with effects (Shift+arrow)
         def nudge(i):

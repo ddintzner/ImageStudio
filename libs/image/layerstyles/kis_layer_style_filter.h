@@ -51,6 +51,15 @@ public:
      */
     virtual QRect changedRect(const QRect & rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const = 0;
 
+    /**
+     * ImageStudio: true if moving the layer only moves the effect's result,
+     * i.e. the effect depends on the layer's own pixels and nothing tied to
+     * the canvas position (no noise, patterns, canvas-aligned gradients).
+     * The rendered effect is then shifted when the layer is moved instead
+     * of being rendered again. False is always safe.
+     */
+    virtual bool isTranslationInvariant(KisPSDLayerStyleSP style) const;
+
 protected:
     KisLayerStyleFilter(const KisLayerStyleFilter &rhs);
 

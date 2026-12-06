@@ -1842,6 +1842,9 @@ bool KisMainWindow::openDocumentInternal(const QString &path, OpenFlags flags)
 
     if (flags & BatchMode) {
         newdoc->setFileBatchMode(true);
+    } else {
+        // ImageStudio: show the image at once, render the layers afterwards
+        newdoc->setAsyncInitialRefresh(true);
     }
 
     d->firstTime = true;

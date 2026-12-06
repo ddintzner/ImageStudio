@@ -28,6 +28,9 @@ public:
 
     void clear(const QRect &rc);
 
+    /// ImageStudio: move every plane by \p offset (the layer was moved)
+    void translate(const QPoint &offset);
+
     void apply(KisPaintDeviceSP dstDevice, const QRect &rect, KisLayerStyleFilterEnvironment *env);
 
     KisPaintDeviceList getLodCapableDevices() const;

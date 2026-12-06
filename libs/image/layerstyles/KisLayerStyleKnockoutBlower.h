@@ -23,6 +23,9 @@ public:
     void setKnockoutSelection(KisSelectionSP selection);
     void resetKnockoutSelection();
 
+    /// ImageStudio: move the knockout selection by \p offset (the layer was moved)
+    void translate(const QPoint &offset);
+
 
     void apply(KisPainter *painter, KisPaintDeviceSP mergedStyle, const QRect &rect) const;
     bool isEmpty() const;

@@ -504,3 +504,10 @@ QRect KisLsBevelEmbossFilter::changedRect(const QRect &rect, KisPSDLayerStyleSP 
     BevelEmbossRectCalculator d(rect, w.config);
     return d.totalChangeRect(rect, w.config);
 }
+
+bool KisLsBevelEmbossFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
+{
+    // the texture pattern can be tied to the canvas
+    const psd_layer_effects_bevel_emboss *config = style->bevelAndEmboss();
+    return config && !config->textureEnabled();
+}

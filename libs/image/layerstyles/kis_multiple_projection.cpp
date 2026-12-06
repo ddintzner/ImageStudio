@@ -134,6 +134,18 @@ void KisMultipleProjection::clear(const QRect &rc)
     }
 }
 
+void KisMultipleProjection::translate(const QPoint &offset)
+{
+    QWriteLocker writeLocker(&m_d->lock);
+
+    PlanesMap::iterator it = m_d->planes.begin();
+    PlanesMap::iterator end = m_d->planes.end();
+
+    for (; it != end; ++it) {
+        it->device->moveTo(it->device->offset() + offset);
+    }
+}
+
 void KisMultipleProjection::apply(KisPaintDeviceSP dstDevice, const QRect &rect, KisLayerStyleFilterEnvironment *env)
 {
     QReadLocker readLocker(&m_d->lock);

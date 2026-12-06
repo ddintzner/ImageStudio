@@ -305,3 +305,10 @@ QRect KisLsDropShadowFilter::changedRect(const QRect &rect, KisPSDLayerStyleSP s
     return style->context()->keep_original ?
         d.finalChangeRect() : rect | d.finalChangeRect();
 }
+
+bool KisLsDropShadowFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
+{
+    // noise and jitter are random per canvas pixel
+    const psd_layer_effects_shadow_base *config = getShadowStruct(style);
+    return config && config->noise() == 0 && config->jitter() == 0;
+}

@@ -120,3 +120,10 @@ QRect KisLsOverlayFilter::changedRect(const QRect &rect, KisPSDLayerStyleSP styl
     Q_UNUSED(env);
     return rect;
 }
+
+bool KisLsOverlayFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
+{
+    Q_UNUSED(style);
+    // gradient and pattern overlays can be tied to the canvas
+    return m_mode == Color;
+}

@@ -200,6 +200,15 @@ public:
     void setFileBatchMode(const bool batchMode);
 
     /**
+     * ImageStudio: when true, a loader that can show the stored composite at
+     * once (.kra with mergedimage.png) opens the document without waiting
+     * for every layer to be rendered; the layers are rendered in the
+     * background afterwards. Set by the GUI open path and by scripting.
+     */
+    bool asyncInitialRefresh() const;
+    void setAsyncInitialRefresh(bool value);
+
+    /**
      * Sets the error message to be shown to the user (use i18n()!)
      * when loading or saving fails.
      * If you asked the user about something and they chose "Cancel",

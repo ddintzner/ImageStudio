@@ -3,6 +3,7 @@
  *
  *  SPDX-License-Identifier: LGPL-2.0-or-later
  */
+#include <KisOpenTiming.h>
 #include "Krita.h"
 
 #include <QPointer>
@@ -340,10 +341,20 @@ Document* Krita::openDocument(const QString &filename)
 {
     KisDocument *document = KisPart::instance()->createDocument();
     document->setFileBatchMode(this->batchmode());
-    if (!document->openPath(filename, KisDocument::DontAddToRecent)) {
+    // ImageStudio: like File > Open, show the stored composite at once and
+    // render the layers in the background (call Document.waitForDone() to
+    // wait for them). Batch mode keeps the old, fully rendered behavior.
+    document->setAsyncInitialRefresh(!this->batchmode());
+    bool opened = false;
+    {
+        KisOpenTiming::Scope timing("open-path (all loading)");
+        opened = document->openPath(filename, KisDocument::DontAddToRecent);
+    }
+    if (!opened) {
         delete document;
         return 0;
     }
+    KisOpenTiming::Scope timing("add-document");
     KisPart::instance()->addDocument(document);
     document->setFileBatchMode(false);
     return new Document(document, true);
