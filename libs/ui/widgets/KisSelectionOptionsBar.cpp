@@ -272,6 +272,7 @@ KisSelectionOptionsBar::KisSelectionOptionsBar(QWidget *parent)
         l->addSpacing(4);
         l->addWidget(new QLabel(i18n("Style:"), m_styleGroup));
         m_styleCombo = new QComboBox(m_styleGroup);
+        m_styleCombo->setToolTip(i18n("Sets how marquee tool draws"));
         m_styleCombo->addItem(i18n("Normal"));
         m_styleCombo->addItem(i18n("Fixed Ratio"));
         m_styleCombo->addItem(i18n("Fixed Size"));
