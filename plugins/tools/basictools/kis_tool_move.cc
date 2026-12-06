@@ -544,31 +544,24 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
         gc.restore();
     }
 
-    // Transform controls: a box around the content with eight handles.
+    // Transform controls: a box around the content with eight handles,
+    // drawn like the Free Transform box.
     const QRectF box = showTransformControls() ? currentHandlesRect() : QRectF();
     if (!box.isEmpty()) {
         const QRectF viewBox = pixelToView(box);
-        const qreal t = decorationThickness();
-        const qreal hs = 4.0 * t; // 8 px handles, same as the transform box
-
-        gc.save();
-        gc.setRenderHint(QPainter::Antialiasing, false);
-        QPen pen(QColor(85, 142, 240));
-        pen.setCosmetic(true);
-        pen.setWidthF(t);
-        gc.setPen(pen);
-        gc.setBrush(Qt::NoBrush);
-        gc.drawRect(viewBox);
-        gc.setBrush(Qt::white);
+        QPolygonF quad;
+        quad << viewBox.topLeft() << viewBox.topRight()
+             << viewBox.bottomRight() << viewBox.bottomLeft();
+        QVector<QPointF> handles;
         const qreal xs[] = {viewBox.left(), viewBox.center().x(), viewBox.right()};
         const qreal ys[] = {viewBox.top(), viewBox.center().y(), viewBox.bottom()};
         for (int i = 0; i < 3; ++i) {
             for (int j = 0; j < 3; ++j) {
                 if (i == 1 && j == 1) continue;
-                gc.drawRect(QRectF(xs[i] - hs, ys[j] - hs, 2 * hs, 2 * hs));
+                handles << QPointF(xs[i], ys[j]);
             }
         }
-        gc.restore();
+        paintClassicTransformBox(gc, quad, handles);
     }
 }
 

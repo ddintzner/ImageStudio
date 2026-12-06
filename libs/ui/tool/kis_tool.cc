@@ -48,6 +48,9 @@
 #include <KisResourceServerProvider.h>
 
 #include "opengl/kis_opengl_canvas2.h"
+#include <QSet>
+#include <QtMath>
+#include <cmath>
 #include "kis_canvas_resource_provider.h"
 #include "canvas/kis_canvas2.h"
 #include "kis_coordinates_converter.h"
@@ -719,6 +722,153 @@ QRectF KisTool::measureTagRect(const QPointF &viewAnchor,
         }
     }
     return rect;
+}
+
+namespace {
+
+// UI scale step of the classic editor: 1 or 2 (the screen ratio rounded)
+int classicUiScale(qreal dpr)
+{
+    return qMax(1, qRound(dpr));
+}
+
+// Liang-Barsky clip of segment a-b to rc; false if nothing is left
+bool clipSegment(QPointF &a, QPointF &b, const QRectF &rc)
+{
+    qreal t0 = 0.0, t1 = 1.0;
+    const qreal dx = b.x() - a.x();
+    const qreal dy = b.y() - a.y();
+    const qreal p[4] = {-dx, dx, -dy, dy};
+    const qreal q[4] = {a.x() - rc.left(), rc.right() - a.x(),
+                        a.y() - rc.top(), rc.bottom() - a.y()};
+    for (int i = 0; i < 4; ++i) {
+        if (qFuzzyIsNull(p[i])) {
+            if (q[i] < 0) return false;
+        } else {
+            const qreal r = q[i] / p[i];
+            if (p[i] < 0) {
+                if (r > t1) return false;
+                if (r > t0) t0 = r;
+            } else {
+                if (r < t0) return false;
+                if (r < t1) t1 = r;
+            }
+        }
+    }
+    const QPointF a0 = a;
+    a = a0 + t0 * QPointF(dx, dy);
+    b = a0 + t1 * QPointF(dx, dy);
+    return true;
+}
+
+// handle square in device pixels around a device-space center
+QRect classicHandleDeviceRect(const QPointF &deviceCenter, int scale)
+{
+    const int size = 7 * scale;
+    const int cx = qRound(deviceCenter.x());
+    const int cy = qRound(deviceCenter.y());
+    return QRect(cx - size / 2, cy - size / 2, size, size);
+}
+
+}
+
+QRectF KisTool::classicHandleRect(const QPointF &widgetCenter, qreal dpr)
+{
+    dpr = qMax(dpr, qreal(1e-3));
+    const QRect r = classicHandleDeviceRect(widgetCenter * dpr, classicUiScale(dpr));
+    return QRectF(r.x() / dpr, r.y() / dpr, r.width() / dpr, r.height() / dpr);
+}
+
+void KisTool::paintClassicTransformBox(QPainter &gc,
+                                       const QPolygonF &quad,
+                                       const QVector<QPointF> &handles)
+{
+    QPaintDevice *device = gc.device();
+    if (!device || quad.size() < 2) return;
+
+    const qreal dpr = qMax(device->devicePixelRatioF(), qreal(1e-3));
+    const int scale = classicUiScale(dpr);
+    const int border = scale;
+    const qreal period = 2.0 * scale;
+
+    // current painter coordinates -> device pixels
+    const QTransform toDevice = gc.transform() * QTransform::fromScale(dpr, dpr);
+
+    QVector<QRect> handleRects;
+    Q_FOREACH (const QPointF &pt, handles) {
+        handleRects << classicHandleDeviceRect(toDevice.map(pt), scale);
+    }
+
+    QVector<QRect> deviceRects;
+
+    // dotted outline: one device pixel every `period`, measured from each
+    // corner, left out inside the handles (they are hollow)
+    const QRectF deviceBounds = QRectF(0, 0, device->width() * dpr, device->height() * dpr).adjusted(-16, -16, 16, 16);
+    QSet<QPair<int, int>> seen;
+    for (int i = 0; i < quad.size(); ++i) {
+        QPointF a = toDevice.map(quad[i]);
+        QPointF b = toDevice.map(quad[(i + 1) % quad.size()]);
+        const QPointF start = a;
+        const qreal fullLen = std::hypot(b.x() - a.x(), b.y() - a.y());
+        if (fullLen < 0.5 || !clipSegment(a, b, deviceBounds)) continue;
+
+        const QPointF dir = (b - a) / std::hypot(b.x() - a.x(), b.y() - a.y());
+        // keep the dot phase anchored at the corner when the edge is clipped
+        const qreal skipped = std::hypot(a.x() - start.x(), a.y() - start.y());
+        const qreal len = std::hypot(b.x() - a.x(), b.y() - a.y());
+        qreal d = std::ceil(skipped / period) * period - skipped;
+        for (; d <= len; d += period) {
+            const QPointF p = a + dir * d;
+            const int px = qFloor(p.x());
+            const int py = qFloor(p.y());
+            bool inHandle = false;
+            Q_FOREACH (const QRect &hr, handleRects) {
+                if (hr.adjusted(-1, -1, 1, 1).contains(px, py)) {
+                    inHandle = true;
+                    break;
+                }
+            }
+            if (inHandle) continue;
+            const QPair<int, int> key(px, py);
+            if (seen.contains(key)) continue;
+            seen.insert(key);
+            deviceRects << QRect(px, py, 1, 1);
+        }
+    }
+
+    // hollow handles
+    Q_FOREACH (const QRect &hr, handleRects) {
+        const int s = hr.width();
+        deviceRects << QRect(hr.left(), hr.top(), s, border);
+        deviceRects << QRect(hr.left(), hr.top() + s - border, s, border);
+        deviceRects << QRect(hr.left(), hr.top() + border, border, s - 2 * border);
+        deviceRects << QRect(hr.left() + s - border, hr.top() + border, border, s - 2 * border);
+    }
+
+    if (deviceRects.isEmpty()) return;
+
+    static const QColor boxGrey(128, 128, 128);
+
+    KisOpenGLCanvas2 *glCanvas = dynamic_cast<KisOpenGLCanvas2*>(device);
+    if (glCanvas) {
+        QVector<QRectF> widgetRects;
+        widgetRects.reserve(deviceRects.size());
+        Q_FOREACH (const QRect &r, deviceRects) {
+            widgetRects << QRectF(r.x() / dpr, r.y() / dpr, r.width() / dpr, r.height() / dpr);
+        }
+        gc.beginNativePainting();
+        glCanvas->paintContrastRects(widgetRects, boxGrey);
+        gc.endNativePainting();
+    } else {
+        gc.save();
+        gc.setTransform(QTransform::fromScale(1.0 / dpr, 1.0 / dpr));
+        gc.setRenderHint(QPainter::Antialiasing, false);
+        gc.setCompositionMode(QPainter::CompositionMode_Difference);
+        Q_FOREACH (const QRect &r, deviceRects) {
+            gc.fillRect(r, boxGrey);
+        }
+        gc.restore();
+    }
 }
 
 QRectF KisTool::paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,

@@ -296,6 +296,29 @@ protected:
     QRectF paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
                            const QList<QPair<QString, QString>> &rows);
 
+public:
+    /**
+     * ImageStudio: the transform box the classic editor draws for Free
+     * Transform and for the Move tool's transform controls: a 1 device-pixel
+     * dotted outline (one dot every 2 UI-scale pixels) and hollow square
+     * handles, 7 px with a 1 px border per UI scale step (UI scale is the
+     * screen ratio rounded, so 14/2 px at 150% and 200%). Everything is drawn
+     * in neutral grey that contrasts with what is under it, like the classic
+     * editor's difference-blended box.
+     *
+     * @p quad (box corners, in order) and @p handles (handle centers) are in
+     * the painter's current coordinates; the painter's device must be the
+     * canvas widget. Static so the transform strategies can use it too.
+     */
+    static void paintClassicTransformBox(QPainter &gc,
+                                         const QPolygonF &quad,
+                                         const QVector<QPointF> &handles);
+
+    /// Widget-coordinate rect a classic handle covers around @p center
+    /// (also what to pass to canvas updates), for a widget of ratio @p dpr
+    static QRectF classicHandleRect(const QPointF &widgetCenter, qreal dpr);
+
+protected:
     /// Start a measure-tag label with one of these to get a drawn glyph in
     /// front of it: horizontal distance (bar + left arrow) and vertical
     /// distance (down arrow onto a bar), as on the classic Move readout.

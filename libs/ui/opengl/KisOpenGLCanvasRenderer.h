@@ -70,6 +70,16 @@ private:
 public:
     void paintToolOutline(const KisOptimizedBrushOutline &path, const QRect &viewportUpdateRect, const int thickness = 1);
 
+    /**
+     * ImageStudio: fill @p widgetRects (widget coordinates, normally aligned
+     * to device pixels) so that they contrast with whatever is under them:
+     * result = c * (1 - dst), the same blend as the tool outline. With
+     * c = 50% grey it is black canvas -> mid grey, white -> black, as close
+     * to the classic editor's grey "difference" transform box as one GL
+     * blend gets. Used for the transform box's dotted outline and handles.
+     */
+    void paintContrastRects(const QVector<QRectF> &widgetRects, const QRect &viewportUpdateRect, const QColor &color);
+
     void setDisplayFilter(QSharedPointer<KisDisplayFilter> displayFilter);
     void notifyImageColorSpaceChanged(const KoColorSpace *cs);
 
