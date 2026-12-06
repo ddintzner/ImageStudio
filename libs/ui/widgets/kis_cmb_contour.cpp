@@ -19,11 +19,14 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QScopedPointer>
 #include <QScreen>
 #include <QSpinBox>
 #include <QTextStream>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include "KisCurveWidgetControlsManager.h"
 #include <QtMath>
 
 #include <klocalizedstring.h>
@@ -122,7 +125,9 @@ public:
         connect(save, &QPushButton::clicked, this, [this]() { saveCurve(); });
         connect(add, &QPushButton::clicked, this, [this]() { newPreset(); });
 
-        m_curveWidget->setupInOutControls(m_in, m_out, 0, 100, 0, 100);
+        // the controls manager is owned by this dialog and keeps the
+        // In/Out spin boxes in sync with the selected curve point
+        m_ioControls.reset(new KisCurveWidgetControlsManagerInt(m_curveWidget, m_in, m_out, 0, 100, 0, 100));
         m_curveWidget->setCurve(curve);
 
         auto syncCorner = [this]() {
@@ -206,6 +211,7 @@ private:
     KisCurveWidget *m_curveWidget {nullptr};
     QSpinBox *m_in {nullptr};
     QSpinBox *m_out {nullptr};
+    QScopedPointer<KisCurveWidgetControlsManagerInt> m_ioControls;
     QCheckBox *m_corner {nullptr};
 };
 
