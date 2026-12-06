@@ -974,7 +974,7 @@ QWidget *IsPropertiesDock::buildAdjustment(QWidget *parent)
             : i18n("This adjustment affects all layers below (click to clip to layer)");
     });
 
-    QToolButton *prev = barButton(nullptr, "prev", i18n("Press to view previous state"));
+    QToolButton *prev = barButton(nullptr, "prev", i18n("Press to view previous state (can also press \\ key)"));
     connect(prev, &QToolButton::pressed, this, [this]() {
         KisNodeFilterInterface *fi = dynamic_cast<KisNodeFilterInterface *>(m_node.data());
         if (!fi || !m_previousConfig) return;

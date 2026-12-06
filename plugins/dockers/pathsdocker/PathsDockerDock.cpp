@@ -3,6 +3,8 @@
  *
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
+#include <QToolTip>
+#include <QHelpEvent>
 #include <tool/KisPaintSymmetryDocument.h>
 #include "PathsDockerDock.h"
 
@@ -220,6 +222,23 @@ public:
     }
 
 protected:
+    bool event(QEvent *e) override {
+        if (e->type() == QEvent::ToolTip) {
+            // the classic editor's label for the path thumbnail
+            QHelpEvent *help = static_cast<QHelpEvent *>(e);
+            const int row = rowAt(help->pos());
+            const int x = help->pos().x();
+            if (row >= 0 && x >= (MARGIN + THUMB_LEFT) && x < (MARGIN + THUMB_LEFT) + thumbBox.width()) {
+                QToolTip::showText(help->globalPos(), i18n("Path thumbnail"), this);
+            } else {
+                QToolTip::hideText();
+                e->ignore();
+            }
+            return true;
+        }
+        return QWidget::event(e);
+    }
+
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         const QPalette &pal = palette();

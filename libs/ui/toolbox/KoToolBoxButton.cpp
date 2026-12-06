@@ -289,7 +289,7 @@ QString KoToolBoxButton::shortcutOf(const KoToolAction *tool) const
 void KoToolBoxButton::updateToolTip()
 {
     if (m_moreButton) {
-        setToolTip(i18n("Edit Toolbar"));
+        setToolTip(i18n("Edit Toolbar..."));
         return;
     }
     KoToolAction *tool = currentTool();

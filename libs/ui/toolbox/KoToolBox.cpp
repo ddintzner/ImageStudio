@@ -712,7 +712,7 @@ void KoToolBox::slotUpdateShortcutTexts()
         // the button shows its action's tooltip; it names the mode a click
         // switches to, like the classic editor
         const QString key = d->quickMaskAction->shortcut().toString(QKeySequence::NativeText);
-        const QString name = d->quickMaskAction->isChecked() ? i18n("Edit in Standard Mode")
+        const QString name = d->quickMaskAction->isChecked() ? i18n("Exit Quick Mask Mode")
                                                              : i18n("Edit in Quick Mask Mode");
         const QString tip = key.isEmpty() ? name : QString("%1 (%2)").arg(name, key);
         if (d->quickMaskAction->toolTip() != tip) {

@@ -5,6 +5,8 @@
  *  SPDX-License-Identifier: LGPL-2.0-or-later
  */
 
+#include <QToolTip>
+#include <QHelpEvent>
 #include "ChannelDockerWidget.h"
 
 #include <QApplication>
@@ -150,6 +152,29 @@ protected:
             p.drawText(QRect(rr.right() - 100, rr.top(), 88, rr.height()),
                        Qt::AlignVCenter | Qt::AlignRight, r.shortcut);
         }
+    }
+
+    bool event(QEvent *e) override {
+        if (e->type() == QEvent::ToolTip) {
+            // the classic editor's labels for the eye and the thumbnail
+            QHelpEvent *help = static_cast<QHelpEvent *>(e);
+            const int row = rowAt(help->pos());
+            const int x = help->pos().x();
+            QString label;
+            if (row >= 0 && x < MARGIN + EYE_WIDTH) {
+                label = i18n("Indicates channel visibility");
+            } else if (row >= 0 && x >= MARGIN + EYE_WIDTH + 8 && x < MARGIN + EYE_WIDTH + 8 + thumbBox.width()) {
+                label = i18n("Channel thumbnail");
+            }
+            if (label.isEmpty()) {
+                QToolTip::hideText();
+                e->ignore();
+            } else {
+                QToolTip::showText(help->globalPos(), label, this);
+            }
+            return true;
+        }
+        return QWidget::event(e);
     }
 
     void mousePressEvent(QMouseEvent *e) override {

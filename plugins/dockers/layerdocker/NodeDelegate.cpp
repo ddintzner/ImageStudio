@@ -1581,8 +1581,36 @@ bool NodeDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const Q
         // names itself, the rest of the row shows no tooltip (Krita's large
         // layer preview popup is not used)
         QHelpEvent *helpEvent = static_cast<QHelpEvent*>(event);
+        const QPoint pos = helpEvent->pos();
+        QString label;
         if (index.column() == NodeView::VISIBILITY_COL) {
-            QToolTip::showText(helpEvent->globalPos(), i18n("Indicates layer visibility"), d->view);
+            label = i18n("Toggles layer visibility. Alt-click to only show layer.");
+        } else {
+            const int effectRows = effectsRowCount(index);
+            for (int row = 0; row < effectRows && label.isEmpty(); ++row) {
+                if (effectEyeRect(fullOption, index, row).contains(pos)) {
+                    label = row == 0 ? i18n("Toggle all layer effect visibilities")
+                                     : i18n("Toggle individual layer effect visibility on or off");
+                }
+            }
+            if (label.isEmpty() && option.rect.contains(pos)) {
+                const QRect thumb = thumbnailClickRect(option, index);
+                const QRect mask = maskThumbnailClickRect(option, index);
+                const QRect fx = fxBadgeRect(option, index);
+                if (fx.isValid() && fx.contains(pos)) {
+                    label = i18n("Indicates layer effects");
+                } else if (mask.isValid() && mask.contains(pos)) {
+                    label = i18n("Layer mask thumbnail");
+                } else if (mask.isValid() && QRect(QPoint(qMin(thumb.right(), mask.left()), thumb.top()),
+                                                   QPoint(qMax(thumb.right(), mask.left()), thumb.bottom())).contains(pos)) {
+                    label = i18n("Indicates layer mask is linked to layer");
+                } else if (thumb.isValid() && thumb.contains(pos)) {
+                    label = isGroupRow(index) ? i18n("Indicates a group") : i18n("Layer thumbnail");
+                }
+            }
+        }
+        if (!label.isEmpty()) {
+            QToolTip::showText(helpEvent->globalPos(), label, d->view);
             return true;
         }
         auto hoveredProperty = d->propForMousePos(index, helpEvent->pos(), option);
