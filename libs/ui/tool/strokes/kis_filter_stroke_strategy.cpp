@@ -20,6 +20,7 @@
 #include "kis_image_animation_interface.h"
 #include "kis_painter.h"
 #include "KisAnimAutoKey.h"
+#include "kis_image_signal_router.h"
 #include <commands_new/KisDisableDirtyRequestsCommand.h>
 
 
@@ -302,6 +303,11 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
                 QRect extraUpdateRect;
                 qSwap(extraUpdateRect, m_d->nextExternalUpdateRect);
 
+                // ImageStudio: keep the old preview on screen until the
+                // new one is completely recomposited, instead of letting
+                // it fill in tile by tile. Closed by the barrier job below.
+                beginUiBatch();
+
                 shared->node()->setDirty(shared->processRect | extraUpdateRect);
 
                /**
@@ -320,6 +326,10 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
                                    , KisStrokeJobData::BARRIER, KisStrokeJobData::EXCLUSIVE);
             }
         });
+
+        // A BARRIER job only runs once every pending projection update
+        // has finished, so the canvas shows the whole new preview at once.
+        addJobBarrier(jobs, [this](){ endUiBatch(); });
 
         runnableJobsInterface()->addRunnableJobs(jobs);
 
@@ -355,9 +365,12 @@ void KisFilterStrokeStrategy::cancelStrokeCallback()
             }
 
             if (!updateRect.isEmpty()) {
+                beginUiBatch();
                 m_d->node->setDirty(updateRect);
             }
         });
+        // nobody will continue this preview, so release the canvas
+        addJobBarrier(jobs, [this](){ endUiBatch(); });
     } else if (!m_d->nextExternalUpdateRect.isEmpty()) {
 
         KisLodTransform t(m_d->levelOfDetail);
@@ -374,6 +387,20 @@ void KisFilterStrokeStrategy::cancelStrokeCallback()
 void KisFilterStrokeStrategy::finishStrokeCallback()
 {
     KisStrokeStrategyUndoCommandBased::finishStrokeCallback();
+}
+
+void KisFilterStrokeStrategy::beginUiBatch()
+{
+    if (m_d->cancelledUpdates->uiBatchOpen.testAndSetOrdered(0, 1)) {
+        m_d->image->signalRouter()->emitNotifyBatchUpdateStarted();
+    }
+}
+
+void KisFilterStrokeStrategy::endUiBatch()
+{
+    if (m_d->cancelledUpdates->uiBatchOpen.testAndSetOrdered(1, 0)) {
+        m_d->image->signalRouter()->emitNotifyBatchUpdateEnded();
+    }
 }
 
 void KisFilterStrokeStrategy::setPreviewRect(const QRect &rect)
