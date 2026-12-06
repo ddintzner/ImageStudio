@@ -511,8 +511,8 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
     if (m_strokeId && mode() == KisTool::PAINT_MODE) {
         const QPoint d = m_dragPos - m_dragStart;
         QList<QPair<QString, QString>> rows;
-        rows << qMakePair(measureTagGlyphDX() + QStringLiteral(" :"), QString("%1 px").arg(d.x()));
-        rows << qMakePair(measureTagGlyphDY() + QStringLiteral(" :"), QString("%1 px").arg(d.y()));
+        rows << qMakePair(measureTagGlyphDX() + QStringLiteral(":"), QString("%1 px").arg(d.x()));
+        rows << qMakePair(measureTagGlyphDY() + QStringLiteral(":"), QString("%1 px").arg(d.y()));
         paintMeasureTag(&gc, m_dragViewPos, rows);
     }
 
