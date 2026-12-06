@@ -17,6 +17,7 @@
 #include "kis_processing_applicator.h"
 
 #include <memory>
+#include <atomic>
 
 // HACK! please refactor out!
 #include "kis_simple_stroke_strategy.h"
@@ -229,13 +230,31 @@ const QSet<QString>& KisNodePropertyListCommand::propsWithNoUpdates()
     return noUpdates;
 }
 
+namespace {
+std::atomic<bool> s_visibilityUndoable {true};
+}
+
+void KisNodePropertyListCommand::setVisibilityChangesUndoable(bool value)
+{
+    s_visibilityUndoable = value;
+}
+
+bool KisNodePropertyListCommand::visibilityChangesUndoable()
+{
+    return s_visibilityUndoable;
+}
+
 void KisNodePropertyListCommand::setNodePropertiesAutoUndo(KisNodeSP node, KisImageSP image, PropertyList proplist)
 {
     const QSet<QString> properties = changedProperties(node->sectionModelProperties(), proplist);
 
+    const bool onlyVisibility = properties.size() == 1
+        && *properties.begin() == KisLayerPropertiesIcons::visible.id();
+
     const bool undo = !properties.isEmpty() &&
         (properties.size() != 1 ||
-         !KisLayerPropertiesIcons::isStatelessProperty(*properties.begin()));
+         !KisLayerPropertiesIcons::isStatelessProperty(*properties.begin())) &&
+        !(onlyVisibility && !s_visibilityUndoable);
 
     std::unique_ptr<KUndo2Command> cmd(new KisNodePropertyListCommand(node, proplist));
 

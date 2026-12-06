@@ -43,6 +43,7 @@
 #include <QMoveEvent>
 #include <QUrl>
 #include <QMessageBox>
+#include <kundo2stack.h>
 #include <QStatusBar>
 #include <QStyleFactory>
 #include <QMenu>
@@ -888,7 +889,7 @@ static void applyImageStudioPanelLayout(QMainWindow *window)
 
     const QList<QStringList> groups = {
         {QStringLiteral("ImageStudioColorDocker"), QStringLiteral("PaletteDocker")},
-        {QStringLiteral("ImageStudioPropertiesDocker"), QStringLiteral("ImageStudioAdjustmentsDocker")},
+        {QStringLiteral("ImageStudioPropertiesDocker"), QStringLiteral("ImageStudioAdjustmentsDocker"), QStringLiteral("History")},
         {QStringLiteral("KisLayerBox"), QStringLiteral("ChannelDocker"), QStringLiteral("PathsDocker")},
     };
     // Kept where they are: the tool options panel is needed until the
@@ -2437,7 +2438,8 @@ void KisMainWindow::setMainWindowLayoutForCurrentMainWidget(int widgetIndex, boo
         // 4: Layers, Channels and Paths get their own group again
         // 5: both of the above, merged for the batched build
         // 6: the Photoshop-style Color panel replaces Krita's color selector
-        const int panelLayoutVersion = 6;
+        // 7: History joins the Properties / Adjustments group
+        const int panelLayoutVersion = 7;
         if (d->windowStateConfig.readEntry("ImageStudioPanelLayout", 0) < panelLayoutVersion) {
             applyImageStudioPanelLayout(this);
             d->windowStateConfig.writeEntry("ImageStudioPanelLayout", panelLayoutVersion);
@@ -2699,6 +2701,39 @@ void KisMainWindow::slotSaveCopy()
     d->saveCopyMode = false;
     if (saved) {
         Q_EMIT documentSaved();
+    }
+}
+
+void KisMainWindow::slotToggleLastState()
+{
+    // Like the classic editor: switches between the current state and the
+    // one before it. The first press steps back; the next press steps
+    // forward again, as long as nothing else moved the history in between.
+    if (!d->activeView || !d->activeView->document()) return;
+    KUndo2Stack *stack = d->activeView->document()->undoStack();
+    if (!stack) return;
+
+    const QVariant toggledTo = stack->property("imagestudioToggledTo");
+    if (toggledTo.isValid() && toggledTo.toInt() == stack->index() && stack->canRedo()) {
+        stack->setProperty("imagestudioToggledTo", QVariant());
+        stack->redo();
+    } else if (stack->canUndo()) {
+        stack->undo();
+        stack->setProperty("imagestudioToggledTo", stack->index());
+    }
+}
+
+void KisMainWindow::slotPurgeHistories()
+{
+    if (QMessageBox::question(this, i18nc("@title:window", "Purge"),
+                              i18n("Clear the history steps of every open document?\nThis can't be undone."),
+                              QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok) != QMessageBox::Ok) {
+        return;
+    }
+    Q_FOREACH (QPointer<KisDocument> doc, KisPart::instance()->documents()) {
+        if (!doc || !doc->image()) continue;
+        doc->image()->waitForDone();
+        doc->undoStack()->clear();
     }
 }
 
@@ -4104,6 +4139,10 @@ void KisMainWindow::createActions()
     connect(saveCopy, SIGNAL(triggered(bool)), this, SLOT(slotSaveCopy()));
     KisAction *revert = actionManager->createAction("is_revert");
     connect(revert, SIGNAL(triggered(bool)), this, SLOT(slotRevert()));
+    KisAction *toggleLastState = actionManager->createAction("is_toggle_last_state");
+    connect(toggleLastState, SIGNAL(triggered(bool)), this, SLOT(slotToggleLastState()));
+    KisAction *purgeHistories = actionManager->createAction("is_purge_histories");
+    connect(purgeHistories, SIGNAL(triggered(bool)), this, SLOT(slotPurgeHistories()));
 #ifndef Q_OS_HAIKU
     d->themeManager->setThemeMenuAction(new KActionMenu(i18nc("@action:inmenu", "&Themes"), this));
     d->themeManager->registerThemeActions(actionCollection());

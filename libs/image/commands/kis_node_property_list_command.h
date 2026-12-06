@@ -35,6 +35,13 @@ public:
     typedef KisBaseNode::PropertyList PropertyList;
     static void setNodePropertiesAutoUndo(KisNodeSP node, KisImageSP image, PropertyList proplist);
 
+    /**
+     * ImageStudio: History Options > Make Layer Visibility Changes Undoable.
+     * When off, a change that only toggles visibility adds no history step.
+     */
+    static void setVisibilityChangesUndoable(bool value);
+    static bool visibilityChangesUndoable();
+
 private:
     void doUpdate(const KisBaseNode::PropertyList &oldPropertyList,
                   const KisBaseNode::PropertyList &newPropertyList, const QRect &totalUpdateExtent);

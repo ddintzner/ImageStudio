@@ -389,6 +389,10 @@ private Q_SLOTS:
 
     /// ImageStudio: File > Revert (Photoshop F12): reopen the last saved version of the file.
     void slotRevert();
+    /// ImageStudio: Edit > Toggle Last State (Alt+Ctrl+Z)
+    void slotToggleLastState();
+    /// ImageStudio: Edit > Purge > Histories
+    void slotPurgeHistories();
 
     void slotExportAdvance();
 
