@@ -12,6 +12,8 @@
 #include <KisImagePaths.h>
 #include <kis_image.h>
 
+#include <algorithm>
+
 namespace {
 
 int indexOf(const QList<KisImagePath> &paths, const QString &name)
@@ -30,7 +32,7 @@ KisPaintSymmetry symmetryOf(KisImageSP image, const KisImagePath &path)
         KisPaintSymmetry s = KisPaintSymmetry::fromString(path.symmetry);
         if (s.kind() == KisPaintSymmetry::CustomPath) {
             // a drawn path mirrors across its current shape, so editing it with the Pen tool counts
-            return KisPaintSymmetry::fromPath(path.path, canvas);
+            return KisPaintSymmetry::fromPath(path.path, canvas, s.components());
         }
         if (s.isOn()) return s;
     }
@@ -100,12 +102,22 @@ void KisPaintSymmetryDocument::makeActive(KisImageSP image, const QString &pathN
     QList<KisImagePath> paths = KisImagePaths::paths(image);
     const int i = indexOf(paths, pathName);
     if (i < 0 || paths[i].path.isEmpty()) return;
-    if (paths[i].symmetry.isEmpty()) {
-        KisPaintSymmetry s = KisPaintSymmetry::fromPath(paths[i].path, image->size());
+    const KisPaintSymmetry existing = KisPaintSymmetry::fromString(paths[i].symmetry);
+    if (paths[i].symmetry.isEmpty() || existing.kind() == KisPaintSymmetry::CustomPath) {
+        // a path drawn as several lines mirrors across the lines picked with
+        // the Path Selection tool; with none picked, each stroke uses the nearest
+        QVector<int> picked;
+        KisImagePathsNotifier *notifier = KisImagePathsNotifier::instance();
+        if (notifier->activePath(image.data()) == pathName) {
+            const QList<int> sel = notifier->selection(image.data()).components.values();
+            for (int c : sel) picked << c;
+            std::sort(picked.begin(), picked.end());
+        }
+        KisPaintSymmetry s = KisPaintSymmetry::fromPath(paths[i].path, image->size(), picked);
         paths[i].symmetry = s.toString();
     }
     KisImageSymmetryState state = KisImagePaths::symmetryState(image);
-    if (state.active == pathName && !state.hidden) return;
+    if (state.active == pathName && !state.hidden && paths == KisImagePaths::paths(image)) return;
     if (!state.active.isEmpty() && state.active != pathName) state.last = state.active;
     state.active = pathName;
     state.hidden = false;
@@ -150,7 +162,7 @@ void KisPaintSymmetryDocument::commitTransform(KisImageSP image, const KisPaintS
     const int i = indexOf(paths, state.active);
     if (i < 0) return;
     if (symmetry.kind() == KisPaintSymmetry::CustomPath) {
-        paths[i].path = symmetry.guide();
+        paths[i].path = symmetry.customPath();
     } else {
         paths[i].path = symmetry.clippedGuide(QRectF(QPointF(), QSizeF(image->size())));
     }
