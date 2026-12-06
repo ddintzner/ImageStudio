@@ -55,6 +55,8 @@ public:
 };
 
 
+class QComboBox;
+
 class BevelAndEmboss : public QWidget {
     Q_OBJECT
 public:
@@ -134,6 +136,8 @@ Q_SIGNALS:
 
 private:
     Ui::WdgGradientOverlay ui;
+    QComboBox *m_cmbMethod {nullptr};
+    mutable bool m_resetAlignment {false};
 };
 
 class InnerGlow : public QWidget {
@@ -155,6 +159,7 @@ Q_SIGNALS:
 private:
     Ui::WdgInnerGlow ui;
     Mode m_mode;
+    QComboBox *m_cmbMethod {nullptr};
 };
 
 class PatternOverlay : public QWidget {
@@ -197,6 +202,8 @@ Q_SIGNALS:
 
 private:
     Ui::WdgStroke ui;
+    QComboBox *m_cmbMethod {nullptr};
+    mutable bool m_resetAlignment {false};
 };
 
 

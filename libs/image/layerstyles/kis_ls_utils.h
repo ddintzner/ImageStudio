@@ -12,6 +12,8 @@
 
 #include "kis_lod_transform.h"
 #include <KoPattern.h>
+#include <resources/KoAbstractGradient.h>
+#include "psd.h"
 
 struct psd_layer_effects_context;
 class psd_layer_effects_shadow_base;
@@ -43,6 +45,10 @@ namespace KisLsUtils
      * shadow and glow about 30% shorter and fainter.
      */
     qreal psBlurRadius(qreal size);
+
+    /// ImageStudio: a copy of a stop gradient resampled with the classic
+    /// editor's Method (Perceptual / Linear / Smooth); Classic returns it as is
+    KoAbstractGradientSP gradientWithMethod(KoAbstractGradientSP gradient, psd_gradient_method method);
     void applyGaussianWithTransaction(KisPixelSelectionSP selection,
                                       const QRect &applyRect,
                                       qreal radius);
