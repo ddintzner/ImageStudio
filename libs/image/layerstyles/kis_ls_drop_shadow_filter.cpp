@@ -6,6 +6,28 @@
 
 #include "kis_ls_drop_shadow_filter.h"
 
+#include <KisOpenTiming.h>
+#include <QElapsedTimer>
+
+namespace {
+/// ImageStudio: stage times of slow shadow/glow renders, CI speed test log only
+struct StageTimer {
+    QElapsedTimer total, stage;
+    QByteArray line;
+    StageTimer() { if (KisOpenTiming::enabled()) { total.start(); stage.start(); } }
+    void mark(const char *name) {
+        if (!stage.isValid()) return;
+        line += QByteArray(" ") + name + "=" + QByteArray::number(stage.restart());
+    }
+    void finish(const QRect &rc) {
+        if (!total.isValid() || total.elapsed() < 100) return;
+        KisOpenTiming::printLine("fx-stages shadow/glow " + QByteArray::number(rc.width()) + "x" +
+                                 QByteArray::number(rc.height()) + line + " total=" +
+                                 QByteArray::number(total.elapsed()));
+    }
+};
+}
+
 #include <cstdlib>
 #include <cstring>
 
@@ -124,12 +146,14 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
     if (applyRect.isEmpty()) return;
 
     ShadowRectsData d(applyRect, context, shadow, ShadowRectsData::NEED_RECT);
+    StageTimer timing;
 
     KisCachedSelection::Guard s1(*env->cachedSelection());
     KisSelectionSP baseSelection = s1.selection();
     KisLsUtils::selectionFromAlphaChannel(srcDevice, baseSelection, d.spreadNeedRect);
 
     KisPixelSelectionSP selection = baseSelection->pixelSelection();
+    timing.mark("alpha");
 
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("0_selection_initial.png");
 
@@ -146,6 +170,7 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
         knockOutSelection = s2.selection()->pixelSelection();
         knockOutSelection->makeCloneFromRough(selection, selection->selectedRect());
     }
+    timing.mark("knockout-copy");
 
     if (shadow->technique() == psd_technique_precise) {
         KisLsUtils::findEdge(selection, d.blurNeedRect, true);
@@ -170,12 +195,14 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
         // the dilate kernel is fully on up to radius - 1
         KisGaussianKernel::applyDilate(selection, d.blurNeedRect, d.spread_size + 1, QBitArray(), 0, true);
     }
+    timing.mark("spread");
 
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("1_selection_spread.png");
 
     if (d.blur_size) {
         KisLsUtils::applyGaussianWithTransaction(selection, d.noiseNeedRect, KisLsUtils::psBlurRadius(d.blur_size));
     }
+    timing.mark("blur");
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("2_selection_blur.png");
 
     if (shadow->range() != KisLsUtils::FULL_PERCENT_RANGE) {
@@ -204,6 +231,7 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
                                        // alone (Linear = unchanged)
                                        false);
 
+    timing.mark("range+contour");
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("3_selection_contour.png");
 
     /**
@@ -237,6 +265,7 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
         gc.setCompositeOpId(COMPOSITE_ERASE);
         gc.bitBlt(knockOutRect.topLeft(), knockOutSelection, knockOutRect);
     }
+    timing.mark("noise+knockout");
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("5_selection_knockout.png");
 
     KisLsUtils::applyFinalSelection(KisMultipleProjection::defaultProjectionId(),
@@ -249,6 +278,8 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
                                     shadow,
                                     resourcesInterface,
                                     env);
+    timing.mark("fill");
+    timing.finish(applyRect);
 }
 
 const psd_layer_effects_shadow_base*

@@ -7,6 +7,8 @@
 #include "kis_layer_style_filter_projection_plane.h"
 
 #include <KisPerfRecorder.h>
+#include <KisOpenTiming.h>
+#include <QElapsedTimer>
 #include <QScopedPointer>
 #include <QReadWriteLock>
 #include <QMutex>
@@ -198,6 +200,9 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
                 QString("%1 %2x%3").arg(m_d->sourceLayer->name()).arg(rc.width()).arg(rc.height())));
         }
 
+        QElapsedTimer timer;
+        if (KisOpenTiming::enabled()) timer.start();
+
         m_d->projection.clear(rc);
         m_d->filter->processDirectly(source,
                                      &m_d->projection,
@@ -205,6 +210,15 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
                                      rc,
                                      m_d->style,
                                      m_d->environment.data());
+
+        // ImageStudio: slow effect renders in the CI speed test log
+        if (timer.isValid() && timer.elapsed() >= 100) {
+            KisOpenTiming::printLine(QString("fx %1 %2x%3 at %4,%5 lod%6 %7 ms")
+                                     .arg(m_d->filter->id())
+                                     .arg(rc.width()).arg(rc.height()).arg(rc.x()).arg(rc.y())
+                                     .arg(m_d->environment->currentLevelOfDetail())
+                                     .arg(timer.elapsed()).toUtf8());
+        }
     };
 
     // Low-resolution passes (Instant Preview) use separate data: no caching

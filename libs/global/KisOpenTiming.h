@@ -7,6 +7,7 @@
 #ifndef KISOPENTIMING_H
 #define KISOPENTIMING_H
 
+#include <QByteArray>
 #include <QElapsedTimer>
 #include <QtGlobal>
 #include <cstdio>
@@ -31,6 +32,14 @@ inline void print(const char *phase, qint64 ms)
 {
     if (!enabled()) return;
     std::fprintf(stdout, "perftest-app: open %s %lld ms\n", phase, static_cast<long long>(ms));
+    std::fflush(stdout);
+}
+
+/// any other "perftest-app: <text>" line, same conditions as print()
+inline void printLine(const QByteArray &text)
+{
+    if (!enabled()) return;
+    std::fprintf(stdout, "perftest-app: %s\n", text.constData());
     std::fflush(stdout);
 }
 
