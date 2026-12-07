@@ -338,6 +338,38 @@ KisFilterConfigurationSP KisFilterSelectorWidget::configuration()
 
 }
 
+QHBoxLayout *KisFilterSelectorWidget::setImageStudioMode(bool showPresetRow)
+{
+    Ui_FilterSelector &ui = d->uiFilterSelector;
+    ui.chkRememberPreset->hide();
+    ui.pushButtonEditPresets->hide();
+    ui.btnXML->hide();
+    ui.scrollArea->setFrameShape(QFrame::NoFrame);
+    if (!ui.horizontalLayout->property("isPresetLabel").toBool()) {
+        ui.horizontalLayout->insertWidget(0, new QLabel(i18n("Preset:"), this));
+        ui.horizontalLayout->setProperty("isPresetLabel", true);
+    }
+    for (int i = 0; i < ui.horizontalLayout->count(); ++i) {
+        if (QWidget *w = ui.horizontalLayout->itemAt(i)->widget()) {
+            if (w != ui.chkRememberPreset && w != ui.pushButtonEditPresets && w != ui.btnXML) w->setVisible(showPresetRow);
+        }
+    }
+    return ui.horizontalLayout;
+}
+
+QWidget *KisFilterSelectorWidget::configurationWidget() const
+{
+    return d->currentFilterConfigurationWidget;
+}
+
+void KisFilterSelectorWidget::setConfiguration(KisFilterConfigurationSP config)
+{
+    if (d->currentFilterConfigurationWidget && config) {
+        d->currentFilterConfigurationWidget->setConfiguration(config);
+        Q_EMIT configurationChanged();
+    }
+}
+
 void KisFilterTree::setFilterModel(QAbstractItemModel *model)
 {
     m_model = model;
