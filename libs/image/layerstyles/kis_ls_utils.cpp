@@ -167,13 +167,38 @@ namespace KisLsUtils
             }
         }
 
-        // 3. per pixel: widen the disk until a column doesn't fit
+        // 3. per pixel: widen the disk until a column doesn't fit. Pixels
+        //    whose whole (2 maxRadius + 1) square is in the set (most of a
+        //    large shape's inside) take maxRadius from a summed-area table.
+        QVector<quint32> area((w + 1) * (h + 1), 0);
+        for (int y = 0; y < h; y++) {
+            const quint8 *row = mask + y * w;
+            const quint32 *above = area.constData() + y * (w + 1);
+            quint32 *cur = area.data() + (y + 1) * (w + 1);
+            quint32 rowSum = 0;
+            for (int x = 0; x < w; x++) {
+                rowSum += row[x] ? 1 : 0;
+                cur[x + 1] = above[x + 1] + rowSum;
+            }
+        }
+        auto squareInSet = [&](int x, int y) -> bool {
+            const int x0 = x - maxRadius, x1 = x + maxRadius + 1;
+            const int y0 = y - maxRadius, y1 = y + maxRadius + 1;
+            const int cx0 = qMax(0, x0), cx1 = qMin(w, x1), cy0 = qMax(0, y0), cy1 = qMin(h, y1);
+            const bool clipped = cx0 != x0 || cx1 != x1 || cy0 != y0 || cy1 != y1;
+            if (clipped && !outsideInSet) return false;
+            const quint32 inside = area[cy1 * (w + 1) + cx1] - area[cy0 * (w + 1) + cx1]
+                                 - area[cy1 * (w + 1) + cx0] + area[cy0 * (w + 1) + cx0];
+            return inside == quint32((cx1 - cx0) * (cy1 - cy0));
+        };
+
         const qint16 outsideColumn = qint16(outsideInSet ? vCap : 0);
         for (int y = 0; y < h; y++) {
             const qint16 *c = clear.constData() + y * w;
             qint16 *out = result + y * w;
             for (int x = 0; x < w; x++) {
                 if (!c[x]) { out[x] = -1; continue; }
+                if (squareInSet(x, y)) { out[x] = qint16(maxRadius); continue; }
                 int m = std::numeric_limits<int>::max();
                 int r = maxRadius;
                 for (int d = 0; d <= maxRadius; d++) {
