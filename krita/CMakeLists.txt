@@ -138,11 +138,12 @@ endif()
 # 554: 552 and 553 merged for the batched build.
 # 557: Toggle Last State and Edit > Purge > Histories (History panel).
 # 558: Help > Save Performance Report.
-set(KRITA5_XMLGUI_VERSION 558)
+# 559: File > Scripts items (Browse..., Export Layers to Files..., planned items).
+set(KRITA5_XMLGUI_VERSION 559)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "2befd626e4916933ad669fb4c8f21556")
+set(krita5_xmlgui_hash_expected "d482ca174df0d1e1638878a0edfe6ad6")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================
@@ -169,6 +170,8 @@ endif()
 set(KRITA5_XMLGUI_PATH "${CMAKE_CURRENT_BINARY_DIR}/krita5.xmlgui")
 set(KRITA_QRC_PATH "${CMAKE_CURRENT_BINARY_DIR}/krita.qrc")
 set(KRITARC_PATH "${CMAKE_CURRENT_SOURCE_DIR}/data/kritarc")
+# ImageStudio defaults (main config is imagestudiorc, so kritarc above is not read).
+set(IMAGESTUDIORC_PATH "${CMAKE_CURRENT_SOURCE_DIR}/data/imagestudiorc")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/krita5.xmlgui" "${KRITA5_XMLGUI_PATH}" @ONLY)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/krita.qrc" "${KRITA_QRC_PATH}" @ONLY)
 

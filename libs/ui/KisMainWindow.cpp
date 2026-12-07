@@ -1317,6 +1317,18 @@ KisMainWindow::KisMainWindow(QUuid uuid)
         }
     }
 
+    // File > Scripts items that come from Python add-ons. If Python is not
+    // available (or the add-on is switched off), show them greyed out instead
+    // of letting the menu lose them.
+    Q_FOREACH (const QString &name, QStringList({QStringLiteral("is_scripts_browse"), QStringLiteral("export_layers")})) {
+        if (!actionCollection()->action(name)) {
+            QAction *missing = KisActionRegistry::instance()->makeQAction(name, this);
+            missing->setEnabled(false);
+            missing->setToolTip(i18n("Needs Python scripting, which is not loaded"));
+            actionCollection()->addAction(name, missing);
+        }
+    }
+
     // If we have customized the toolbars, load that first
     setLocalXMLFile(KoResourcePaths::locateLocal("data", "krita5.xmlgui"));
     setXMLFile(":/kxmlgui5/krita5.xmlgui");

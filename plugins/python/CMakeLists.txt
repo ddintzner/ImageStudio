@@ -78,6 +78,8 @@ install_pykrita_plugin(plugin_importer)
 install_pykrita_plugin(mixer_slider_docker)
 install_pykrita_plugin(mutator)
 install_pykrita_plugin(channels2layers)
+# ImageStudio: File > Scripts > Browse...
+install_pykrita_plugin(imagestudio_scripts)
 install_pykrita_plugin(photobash_images)
 install_pykrita_plugin(workflow_buttons)
 
@@ -101,6 +103,7 @@ install( FILES
     plugin_importer/plugin_importer.action
     tenbrushes/tenbrushes.action
     tenscripts/tenscripts.action
+    imagestudio_scripts/imagestudio_scripts.action
 DESTINATION  ${KDE_INSTALL_DATADIR}/krita/actions)
 
 install(
