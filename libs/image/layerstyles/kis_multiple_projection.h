@@ -12,6 +12,7 @@
 #include "kritaimage_export.h"
 
 class KisLayerStyleFilterEnvironment;
+class KoColor;
 
 class KRITAIMAGE_EXPORT KisMultipleProjection
 {
@@ -33,6 +34,15 @@ public:
 
     /// ImageStudio: move every plane by \p offset (the layer was moved)
     void translate(const QPoint &offset);
+
+    /**
+     * ImageStudio: change how plane \p id is drawn without rendering it
+     * again: blend mode and opacity (applied when compositing) and, when
+     * \p newColor is given, the color of a solid-color plane (every pixel
+     * gets the color, its alpha stays). Only the full-resolution data is
+     * touched. Returns false when there is no such plane.
+     */
+    bool restyle(const QString &id, const QString &compositeOpId, quint8 opacity, const KoColor *newColor);
 
     void apply(KisPaintDeviceSP dstDevice, const QRect &rect, KisLayerStyleFilterEnvironment *env);
 

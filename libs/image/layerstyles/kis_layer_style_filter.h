@@ -67,6 +67,33 @@ public:
      */
     virtual QString styleKey() const;
 
+    enum ReuseVerdict {
+        ReuseUnknown, ///< no own comparison: the style XML decides
+        ReuseNo,      ///< settings that shape the effect changed: render again
+        ReuseYes      ///< the result for oldStyle fits newStyle after restyleResult()
+    };
+
+    /**
+     * ImageStudio: compare this effect in \p oldStyle and \p newStyle
+     * field by field. ReuseYes means the rendered result can be kept and
+     * only needs restyleResult() (blend mode, opacity, color) and a shift
+     * by \p shift (distance/angle). Used while dragging Layer Style
+     * sliders, so that Opacity, Color, Blend Mode (and Distance/Angle when
+     * the effect allows it) don't render the effect again.
+     */
+    virtual ReuseVerdict canReuseResult(KisPSDLayerStyleSP oldStyle,
+                                        KisPSDLayerStyleSP newStyle,
+                                        QPoint *shift) const;
+
+    /**
+     * ImageStudio: bring a result rendered for \p oldStyle in line with
+     * \p newStyle after canReuseResult() said ReuseYes. False if that
+     * is not possible after all (the result must be rendered again).
+     */
+    virtual bool restyleResult(KisMultipleProjection *dst,
+                               KisPSDLayerStyleSP oldStyle,
+                               KisPSDLayerStyleSP newStyle) const;
+
 protected:
     KisLayerStyleFilter(const KisLayerStyleFilter &rhs);
 

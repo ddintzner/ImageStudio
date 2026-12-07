@@ -310,6 +310,50 @@ void KisLayerStyleFilterProjectionPlane::adoptRenderedResult(const KisLayerStyle
     m_d->cacheGeneration++;
 }
 
+int KisLayerStyleFilterProjectionPlane::adoptRestyledResult(const KisLayerStyleFilterProjectionPlane &rhs)
+{
+    if (&rhs == this || !m_d->filter || !rhs.m_d->filter ||
+        m_d->filter->id() != rhs.m_d->filter->id()) {
+
+        return KisLayerStyleFilter::ReuseNo;
+    }
+
+    QPoint shift;
+    const KisLayerStyleFilter::ReuseVerdict verdict =
+        m_d->filter->canReuseResult(rhs.m_d->style, m_d->style, &shift);
+
+    if (verdict != KisLayerStyleFilter::ReuseYes) return verdict;
+
+    // restyling touches the full-resolution data only
+    if (m_d->environment->currentLevelOfDetail() > 0) {
+        return KisLayerStyleFilter::ReuseNo;
+    }
+
+    adoptRenderedResult(rhs);
+
+    QWriteLocker writeLocker(&m_d->cacheLock);
+    QMutexLocker l(&m_d->cacheMutex);
+
+    if (!m_d->cacheValid || m_d->cacheRegion.isEmpty()) {
+        // nothing was rendered yet: the next update renders it
+        return KisLayerStyleFilter::ReuseYes;
+    }
+
+    if (!m_d->filter->restyleResult(&m_d->projection, rhs.m_d->style, m_d->style)) {
+        m_d->cacheRegion = QRegion();
+        m_d->cacheGeneration++;
+        return KisLayerStyleFilter::ReuseNo;
+    }
+
+    if (!shift.isNull()) {
+        m_d->projection.translate(shift);
+        m_d->cacheRegion.translate(shift);
+    }
+    m_d->cacheGeneration++;
+
+    return KisLayerStyleFilter::ReuseYes;
+}
+
 QString KisLayerStyleFilterProjectionPlane::styleKey() const
 {
     return m_d->filter ? m_d->filter->styleKey() : QString();
@@ -324,7 +368,15 @@ void KisLayerStyleFilterProjectionPlane::apply(KisPainter *painter, const QRect 
 
 KisPaintDeviceList KisLayerStyleFilterProjectionPlane::getLodCapableDevices() const
 {
-    return m_d->projection.getLodCapableDevices();
+    KisPaintDeviceList list = m_d->projection.getLodCapableDevices();
+
+    // ImageStudio: the Stroke's knockout has low-res data too now; a zoom
+    // change must rebuild it from the full-res one like the projection
+    KisPaintDeviceSP knockout = m_d->knockoutBlower.knockoutDevice();
+    if (knockout) {
+        list << knockout;
+    }
+    return list;
 }
 
 bool KisLayerStyleFilterProjectionPlane::isEmpty() const

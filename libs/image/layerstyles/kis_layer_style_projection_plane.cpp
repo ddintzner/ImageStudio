@@ -8,6 +8,9 @@
 
 #include "kis_global.h"
 #include "kis_layer_style_filter_projection_plane.h"
+#include "kis_layer_style_filter.h"
+#include "psd.h"
+#include <QByteArray>
 #include "kis_layer_projection_plane.h"
 #include "KisStrokeLayerStyleFilterProjectionPlane.h"
 #include "kis_psd_layer_style.h"
@@ -521,6 +524,18 @@ QHash<QString, QString> effectSignatures(KisPSDLayerStyleSP style)
         e.parentNode().removeChild(e);
     }
 
+    // the serializer writes every contour as Linear: add the real tables
+    auto lut = [] (const quint8 *table) {
+        return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(table), PSD_LOOKUP_TABLE_SIZE).toHex());
+    };
+    if (style->satin()) {
+        result["ChFX"] += "|contour:" + lut(style->satin()->contourLookupTable());
+    }
+    if (style->bevelAndEmboss()) {
+        result["ebbl"] += "|contour:" + lut(style->bevelAndEmboss()->contourLookupTable());
+        result["ebbl"] += "|gloss:" + lut(style->bevelAndEmboss()->glossContourLookupTable());
+    }
+
     result[QString()] += doc.toString(0);
     result[QString()] += style->context()->keep_original ? "|keep" : "|nokeep";
     return result;
@@ -548,11 +563,21 @@ void KisLayerStyleProjectionPlane::adoptUnchangedEffects(const KisLayerStyleProj
         const QString key = plane->styleKey();
         const int index = used[key]++;
         if (key.isEmpty()) continue;
-        if (oldSigs.value(key) != newSigs.value(key)) continue;
 
         const QList<KisLayerStyleFilterProjectionPlaneSP> &candidates = oldByKey[key];
-        if (index < candidates.size()) {
-            plane->adoptRenderedResult(*candidates[index]);
-        }
+        if (index >= candidates.size()) continue;
+
+        /**
+         * Shadows and glows compare their settings themselves: a new
+         * opacity, color, blend mode (or distance/angle of a plain Drop
+         * Shadow) keeps the rendered mask, so dragging those sliders in the
+         * Layer Style dialog doesn't blur the whole layer again. They also
+         * see Contour changes, which the style XML leaves out.
+         */
+        const int verdict = plane->adoptRestyledResult(*candidates[index]);
+        if (verdict != KisLayerStyleFilter::ReuseUnknown) continue;
+
+        if (oldSigs.value(key) != newSigs.value(key)) continue;
+        plane->adoptRenderedResult(*candidates[index]);
     }
 }

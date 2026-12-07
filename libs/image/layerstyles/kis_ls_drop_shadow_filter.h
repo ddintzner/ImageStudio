@@ -41,10 +41,14 @@ public:
     QRect changedRect(const QRect & rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const override;
     bool isTranslationInvariant(KisPSDLayerStyleSP style) const override;
     QString styleKey() const override;
+    ReuseVerdict canReuseResult(KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle, QPoint *shift) const override;
+    bool restyleResult(KisMultipleProjection *dst, KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle) const override;
 
 private:
     KisLsDropShadowFilter(const KisLsDropShadowFilter &rhs);
     const psd_layer_effects_shadow_base* getShadowStruct(KisPSDLayerStyleSP style) const;
+    // ImageStudio: null when the style has no such effect copy
+    const psd_layer_effects_shadow_base* getShadowStructChecked(KisPSDLayerStyleSP style) const;
 
     void applyDropShadow(KisPaintDeviceSP srcDevice,
                          KisMultipleProjection *dst,

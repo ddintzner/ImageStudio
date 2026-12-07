@@ -52,6 +52,15 @@ public:
      */
     void adoptRenderedResult(const KisLayerStyleFilterProjectionPlane &rhs);
 
+    /**
+     * ImageStudio: the effect's settings changed between \p rhs's style and
+     * this plane's. Asks the filter whether \p rhs's result can be kept with
+     * a new blend mode/opacity/color and a shift (KisLayerStyleFilter::
+     * canReuseResult). Returns that verdict; on ReuseYes the result is
+     * adopted and restyled (only when it worked, otherwise nothing is kept).
+     */
+    int adoptRestyledResult(const KisLayerStyleFilterProjectionPlane &rhs);
+
     /// ImageStudio: see KisLayerStyleFilter::styleKey()
     QString styleKey() const;
 

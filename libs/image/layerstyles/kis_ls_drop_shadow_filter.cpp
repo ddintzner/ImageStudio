@@ -7,6 +7,7 @@
 #include "kis_ls_drop_shadow_filter.h"
 
 #include <cstdlib>
+#include <cstring>
 
 
 #include <KoUpdater.h>
@@ -322,4 +323,82 @@ QString KisLsDropShadowFilter::styleKey() const
     case InnerGlow: return QStringLiteral("IrGl");
     }
     return QString();
+}
+
+const psd_layer_effects_shadow_base*
+KisLsDropShadowFilter::getShadowStructChecked(KisPSDLayerStyleSP style) const
+{
+    if (!style) return 0;
+
+    if (m_mode == DropShadow) {
+        return m_instance >= 0 && m_instance < style->dropShadowCount() ? style->dropShadow(m_instance) : 0;
+    } else if (m_mode == InnerShadow) {
+        return m_instance >= 0 && m_instance < style->innerShadowCount() ? style->innerShadow(m_instance) : 0;
+    }
+    return getShadowStruct(style);
+}
+
+KisLayerStyleFilter::ReuseVerdict
+KisLsDropShadowFilter::canReuseResult(KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle, QPoint *shift) const
+{
+    const psd_layer_effects_shadow_base *o = getShadowStructChecked(oldStyle);
+    const psd_layer_effects_shadow_base *n = getShadowStructChecked(newStyle);
+    if (!o || !n) return ReuseNo;
+
+    // switched on/off: the plane is freed or filled by a render
+    if (!o->effectEnabled() || !n->effectEnabled()) return ReuseNo;
+
+    // everything that shapes the shadow/glow mask
+    if (o->spread() != n->spread() ||
+        o->size() != n->size() ||
+        o->antiAliased() != n->antiAliased() ||
+        o->noise() != n->noise() ||
+        o->knocksOut() != n->knocksOut() ||
+        o->invertsSelection() != n->invertsSelection() ||
+        o->edgeHidden() != n->edgeHidden() ||
+        o->technique() != n->technique() ||
+        o->range() != n->range() ||
+        o->jitter() != n->jitter() ||
+        o->fillType() != psd_fill_solid_color ||
+        n->fillType() != psd_fill_solid_color ||
+        memcmp(o->contourLookupTable(), n->contourLookupTable(), PSD_LOOKUP_TABLE_SIZE) != 0) {
+
+        return ReuseNo;
+    }
+
+    if (oldStyle->context()->keep_original != newStyle->context()->keep_original) {
+        return ReuseNo;
+    }
+
+    const QPoint oldOffset = o->calculateOffset(oldStyle->context());
+    const QPoint newOffset = n->calculateOffset(newStyle->context());
+
+    if (oldOffset != newOffset) {
+        /**
+         * Only a plain Drop Shadow moves as a whole with its offset: with
+         * "Layer Knocks Out Drop Shadow" the layer's own shape is cut out at
+         * a fixed place, and noise is tied to the canvas.
+         */
+        if (m_mode != DropShadow || n->knocksOut() || n->noise() > 0 || n->jitter() > 0) {
+            return ReuseNo;
+        }
+    }
+
+    *shift = newOffset - oldOffset;
+    return ReuseYes;
+}
+
+bool KisLsDropShadowFilter::restyleResult(KisMultipleProjection *dst, KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle) const
+{
+    const psd_layer_effects_shadow_base *o = getShadowStructChecked(oldStyle);
+    const psd_layer_effects_shadow_base *n = getShadowStructChecked(newStyle);
+    if (!o || !n) return false;
+
+    const quint8 opacityU8 = quint8(qRound(255.0 / 100.0 * n->opacity()));
+    const KoColor newColor = n->color();
+    const bool colorChanged = !(o->color() == newColor);
+
+    return dst->restyle(KisMultipleProjection::defaultProjectionId(),
+                        n->blendMode(), opacityU8,
+                        colorChanged ? &newColor : 0);
 }

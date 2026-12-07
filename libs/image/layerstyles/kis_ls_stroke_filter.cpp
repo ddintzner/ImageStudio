@@ -92,7 +92,8 @@ void KisLsStrokeFilter::applyStroke(KisPaintDeviceSP srcDevice,
 
     const QRect needRect = kisGrowRect(applyRect, borderSize(config->position(), config->size()));
 
-    KisSelectionSP baseSelection = blower->knockoutSelectionLazy();
+    // ImageStudio: LoD-aware knockout (see knockoutSelectionLazy(bounds))
+    KisSelectionSP baseSelection = blower->knockoutSelectionLazy(srcDevice->defaultBounds());
     KisPixelSelectionSP selection = baseSelection->pixelSelection();
 
     KisCachedSelection::Guard s1(*env->cachedSelection());

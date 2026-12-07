@@ -25,6 +25,8 @@
 #include <kactioncollection.h>
 #include <klocalizedstring.h>
 #include <QMessageBox>
+#include <QMutex>
+#include <QSharedPointer>
 #include <QUrl>
 
 #include <kis_file_name_requester.h>
@@ -1197,12 +1199,44 @@ namespace {
  * queuing it as a stroke keeps it safe without making the GUI wait, so the
  * dialog no longer has to wait for the image to go idle before it opens.
  */
+/**
+ * ImageStudio: the newest style the dialog asked to preview. Slider drags
+ * send many changes; a preview stroke that has not started yet takes the
+ * newest one when it starts, and no second stroke is queued meanwhile, so
+ * the canvas never works through a backlog of outdated previews.
+ */
+struct LayerStylePreviewQueue
+{
+    QMutex mutex;
+    KisPSDLayerStyleSP pending;
+    bool strokeQueued = false;
+
+    /// true if a new stroke must be started for \p style
+    bool push(KisPSDLayerStyleSP style) {
+        QMutexLocker l(&mutex);
+        pending = style;
+        if (strokeQueued) return false;
+        strokeQueued = true;
+        return true;
+    }
+
+    KisPSDLayerStyleSP take() {
+        QMutexLocker l(&mutex);
+        KisPSDLayerStyleSP style = pending;
+        pending.clear();
+        strokeQueued = false;
+        return style;
+    }
+};
+
+typedef QSharedPointer<LayerStylePreviewQueue> LayerStylePreviewQueueSP;
+
 struct LayerStylePreviewStroke : public KisSimpleStrokeStrategy
 {
-    LayerStylePreviewStroke(KisLayerSP layer, KisPSDLayerStyleSP style)
+    LayerStylePreviewStroke(KisLayerSP layer, LayerStylePreviewQueueSP queue)
         : KisSimpleStrokeStrategy(QLatin1String("ImageStudioLayerStylePreview")),
           m_layer(layer),
-          m_style(style)
+          m_queue(queue)
     {
         setClearsRedoOnStart(false);
         enableJob(JOB_INIT, true);
@@ -1215,8 +1249,11 @@ struct LayerStylePreviewStroke : public KisSimpleStrokeStrategy
     }
 
     void initStrokeCallback() override {
+        KisPSDLayerStyleSP style = m_queue->take();
+        if (!style) return;
+
         beginUiBatch();
-        KisSetLayerStyleCommand::updateLayerStyle(m_layer, m_style);
+        KisSetLayerStyleCommand::updateLayerStyle(m_layer, style);
     }
 
     void finishStrokeCallback() override {
@@ -1247,13 +1284,13 @@ private:
 
 private:
     KisLayerSP m_layer;
-    KisPSDLayerStyleSP m_style;
+    LayerStylePreviewQueueSP m_queue;
     KisImageWSP m_batchImage;
     QAtomicInt m_uiBatchOpen {0};
 };
 }
 
-void updateLayerStyles(KisLayerSP layer, KisDlgLayerStyle *dlg, KoCanvasResourcesInterfaceSP canvasResourcesInterface)
+void updateLayerStyles(KisLayerSP layer, KisDlgLayerStyle *dlg, KoCanvasResourcesInterfaceSP canvasResourcesInterface, LayerStylePreviewQueueSP queue)
 {
     // ImageStudio: with Preview unticked the canvas shows the old style
     KisPSDLayerStyleSP style = dlg->previewStyle()->cloneWithResourcesSnapshot(
@@ -1266,7 +1303,9 @@ void updateLayerStyles(KisLayerSP layer, KisDlgLayerStyle *dlg, KoCanvasResource
         return;
     }
 
-    KisStrokeId strokeId = image->startStroke(new LayerStylePreviewStroke(layer, style));
+    if (!queue->push(style)) return; // the queued preview stroke takes it
+
+    KisStrokeId strokeId = image->startStroke(new LayerStylePreviewStroke(layer, queue));
     image->endStroke(strokeId);
 }
 
@@ -1302,7 +1341,8 @@ void KisLayerManager::layerStyle()
     KisDlgLayerStyle dlg(newStyle, m_view->canvasResourceProvider());
     dlg.setLayerName(layer->name());
 
-    std::function<void ()> updateCall(std::bind(updateLayerStyles, layer, &dlg, canvasResourcesInterface));
+    LayerStylePreviewQueueSP previewQueue(new LayerStylePreviewQueue());
+    std::function<void ()> updateCall(std::bind(updateLayerStyles, layer, &dlg, canvasResourcesInterface, previewQueue));
     SignalToFunctionProxy proxy(updateCall);
     connect(&dlg, SIGNAL(configChanged()), &proxy, SLOT(start()));
 
