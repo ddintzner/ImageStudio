@@ -14,7 +14,7 @@ class ExportLayersExtension(Extension):
         pass
 
     def createActions(self, window):
-        action = window.createAction("export_layers", i18n("Export Layers"))
+        action = window.createAction("export_layers", i18n("Export Layers to Files..."))
         action.setToolTip(i18n("Plugin to export layers from a document."))
         action.triggered.connect(self.initialize)
 

@@ -43,6 +43,20 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="scripts">
         <text>S&amp;cripts</text>
+        <Action name="is_planned_image_processor"/>
+        <Action name="is_planned_delete_empty_layers"/>
+        <Action name="is_planned_flatten_layer_effects"/>
+        <Action name="is_planned_flatten_masks"/>
+        <Separator/>
+        <Action name="is_planned_layer_comps_to_files"/>
+        <Action name="export_layers"/>
+        <Separator/>
+        <Action name="is_planned_script_events_manager"/>
+        <Separator/>
+        <Action name="is_planned_load_files_into_stack"/>
+        <Action name="is_planned_statistics"/>
+        <Separator/>
+        <Action name="is_scripts_browse"/>
       </Menu>
       <Menu name="file_import_menu">
         <text>&amp;Import</text>
