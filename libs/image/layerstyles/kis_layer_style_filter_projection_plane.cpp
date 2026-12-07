@@ -7,6 +7,8 @@
 #include "kis_layer_style_filter_projection_plane.h"
 
 #include <KisPerfRecorder.h>
+#include <KisOpenTiming.h>
+#include <QElapsedTimer>
 #include <QScopedPointer>
 #include <QReadWriteLock>
 #include <QMutex>
@@ -79,6 +81,20 @@ QVector<quint64> sourceContentKey(KisLayer *layer, KisPaintDeviceSP src, QPoint 
 
 }
 
+
+namespace {
+/**
+ * ImageStudio: big-block rendering (see Private::cacheInFlight) is off. In
+ * batch 12 it gave no gain for whole-layer updates and made partial ones
+ * (a cut in a layer mask) render whole 2048 px blocks instead of the area
+ * that changed. IMAGESTUDIO_FX_BLOCKS=1 turns it on for experiments.
+ */
+bool blocksEnabled()
+{
+    static const bool value = qEnvironmentVariableIntValue("IMAGESTUDIO_FX_BLOCKS") == 1;
+    return value;
+}
+}
 
 struct KisLayerStyleFilterProjectionPlane::Private
 {
@@ -154,6 +170,36 @@ struct KisLayerStyleFilterProjectionPlane::Private
      */
     QWaitCondition cacheCond;
     QVector<QRect> cacheInFlight;
+
+    /**
+     * ImageStudio: the same cache for the low-resolution data (Instant
+     * Preview). Each frame of a Move drag at <= 50% zoom used to render all
+     * effects again at low resolution; now the stored low-res result is
+     * shifted like the full-res one. The low-res data of a device has its
+     * own content number, which changes when it is refreshed from full res
+     * at the start of a preview stroke, so a stale result is never reused.
+     * Guarded by cacheMutex / cacheLock like the full-res fields.
+     */
+    /**
+     * ImageStudio: the stored result set aside when the key changed. Moving
+     * a layer with a linked mask moves the layer and the mask one after the
+     * other; an update running in between sees them apart (a different key)
+     * and used to throw the whole stored result away, so the next frame
+     * rendered every effect again at full size. Now the old result is kept
+     * here and taken back when its key returns, minus whatever was drawn
+     * over it meanwhile. Guarded by cacheMutex.
+     */
+    bool parkedValid = false;
+    QVector<quint64> parkedContentSeq;
+    QPoint parkedOffset;
+    QRegion parkedRegion;
+
+    bool lodValid = false;
+    int lodLevel = 0;
+    quint64 lodGeneration = 0;
+    QVector<quint64> lodContentSeq;
+    QPoint lodOffset;
+    QRegion lodRegion;
 };
 
 KisLayerStyleFilterProjectionPlane::
@@ -195,7 +241,17 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
         if (KisPerfRecorder::isEnabled()) {
             perfScope.reset(new KisPerfRecorder::Scope(
                 KisPerfRecorder::LayerStyle, m_d->filter->id(),
-                QString("%1 %2x%3").arg(m_d->sourceLayer->name()).arg(rc.width()).arg(rc.height())));
+                QString("%1 lod%2 %3x%4").arg(m_d->sourceLayer->name())
+                    .arg(m_d->environment->currentLevelOfDetail())
+                    .arg(rc.width()).arg(rc.height())));
+        }
+
+        QElapsedTimer timer;
+        if (KisOpenTiming::enabled()) timer.start();
+
+        if (m_d->environment->currentLevelOfDetail() == 0) {
+            QMutexLocker l(&m_d->cacheMutex);
+            m_d->parkedRegion -= rc;
         }
 
         m_d->projection.clear(rc);
@@ -205,13 +261,84 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
                                      rc,
                                      m_d->style,
                                      m_d->environment.data());
+
+        // ImageStudio: slow effect renders in the CI speed test log
+        if (timer.isValid() && timer.elapsed() >= 100) {
+            KisOpenTiming::printLine(QString("fx %1 %2x%3 at %4,%5 lod%6 %7 ms")
+                                     .arg(m_d->filter->id())
+                                     .arg(rc.width()).arg(rc.height()).arg(rc.x()).arg(rc.y())
+                                     .arg(m_d->environment->currentLevelOfDetail())
+                                     .arg(timer.elapsed()).toUtf8());
+        }
     };
 
-    // Low-resolution passes (Instant Preview) use separate data: no caching
-    if (!src || m_d->environment->currentLevelOfDetail() > 0) {
+    if (!src) {
         QReadLocker readLocker(&m_d->cacheLock);
         render(rect, src);
         return rect;
+    }
+
+    // Low-resolution passes (Instant Preview): their own cached result
+    const int lod = m_d->environment->currentLevelOfDetail();
+    if (lod > 0) {
+        while (true) {
+            QPoint offset;
+            const QVector<quint64> contentSeq = sourceContentKey(m_d->sourceLayer, src, &offset);
+
+            QReadLocker readLocker(&m_d->cacheLock);
+
+            bool needsShift = false;
+            quint64 generation = 0;
+            QRect todo;
+            {
+                QMutexLocker l(&m_d->cacheMutex);
+                const bool sameContent = m_d->lodValid && m_d->lodLevel == lod &&
+                    m_d->lodContentSeq == contentSeq;
+
+                if (sameContent && m_d->lodOffset != offset &&
+                    m_d->filter->isTranslationInvariant(m_d->style)) {
+                    needsShift = true;
+                } else {
+                    if (!sameContent || m_d->lodOffset != offset) {
+                        m_d->lodValid = true;
+                        m_d->lodLevel = lod;
+                        m_d->lodContentSeq = contentSeq;
+                        m_d->lodOffset = offset;
+                        m_d->lodRegion = QRegion();
+                        m_d->lodGeneration++;
+                    }
+                    generation = m_d->lodGeneration;
+                    todo = (QRegion(rect) - m_d->lodRegion).boundingRect();
+                }
+            }
+
+            if (!needsShift) {
+                if (!todo.isEmpty()) {
+                    render(todo, src);
+                    QMutexLocker l(&m_d->cacheMutex);
+                    if (m_d->lodGeneration == generation) {
+                        m_d->lodRegion += todo;
+                    }
+                }
+                return rect;
+            }
+
+            readLocker.unlock();
+            {
+                QWriteLocker writeLocker(&m_d->cacheLock);
+                QMutexLocker l(&m_d->cacheMutex);
+                if (m_d->lodValid && m_d->lodLevel == lod &&
+                    m_d->lodContentSeq == contentSeq && m_d->lodOffset != offset) {
+
+                    const QPoint delta = offset - m_d->lodOffset;
+                    m_d->projection.translate(delta);
+                    m_d->knockoutBlower.translate(delta);
+                    m_d->lodRegion.translate(delta);
+                    m_d->lodOffset = offset;
+                    m_d->lodGeneration++;
+                }
+            }
+        }
     }
 
     /**
@@ -361,8 +488,26 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
         QReadLocker readLocker(&m_d->cacheLock);
 
         bool needsShift = false;
+        bool restored = false;
         quint64 generation = 0;
         QRect todo;
+
+        {
+            QMutexLocker l(&m_d->cacheMutex);
+
+            const bool sameContent = m_d->cacheValid && m_d->cacheContentSeq == contentSeq;
+
+            if (!sameContent && m_d->parkedValid && m_d->parkedContentSeq == contentSeq) {
+                // the key went back to the one set aside: take its result back
+                std::swap(m_d->cacheContentSeq, m_d->parkedContentSeq);
+                std::swap(m_d->cacheOffset, m_d->parkedOffset);
+                std::swap(m_d->cacheRegion, m_d->parkedRegion);
+                m_d->cacheValid = true;
+                m_d->cacheGeneration++;
+                restored = true;
+            }
+        }
+        if (restored) continue;
 
         {
             QMutexLocker l(&m_d->cacheMutex);
@@ -378,6 +523,12 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
                 if (!sameContent || m_d->cacheOffset != offset) {
                     // new pixels (or a move the effect can't follow): what
                     // is stored stays, but none of it counts as current
+                    if (!sameContent && m_d->cacheValid && !m_d->cacheRegion.isEmpty()) {
+                        m_d->parkedValid = true;
+                        m_d->parkedContentSeq = m_d->cacheContentSeq;
+                        m_d->parkedOffset = m_d->cacheOffset;
+                        m_d->parkedRegion = m_d->cacheRegion;
+                    }
                     m_d->cacheValid = true;
                     m_d->cacheContentSeq = contentSeq;
                     m_d->cacheOffset = offset;
@@ -391,7 +542,7 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
         }
 
         if (!needsShift) {
-            if (!todo.isEmpty() && renderInBlocks(todo, generation)) {
+            if (!todo.isEmpty() && blocksEnabled() && renderInBlocks(todo, generation)) {
                 // done: every block of todo is rendered (or was by others)
             } else if (!todo.isEmpty()) {
                 render(todo, src);
@@ -425,6 +576,9 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
                 m_d->cacheRegion.translate(delta);
                 m_d->cacheOffset = offset;
                 m_d->cacheGeneration++;
+                // the data set aside moved too
+                m_d->parkedRegion.translate(delta);
+                m_d->parkedOffset += delta;
             }
         }
         // and look again (the pixels may have changed meanwhile)
@@ -460,6 +614,10 @@ void KisLayerStyleFilterProjectionPlane::adoptRenderedResult(const KisLayerStyle
     m_d->cacheContentSeq = seq;
     m_d->cacheOffset = offset;
     m_d->cacheRegion = region;
+    m_d->parkedValid = false;
+    m_d->parkedRegion = QRegion();
+    m_d->lodValid = false;
+    m_d->lodGeneration++;
     m_d->cacheGeneration++;
 }
 
@@ -495,6 +653,10 @@ int KisLayerStyleFilterProjectionPlane::adoptRestyledResult(const KisLayerStyleF
     if (!m_d->filter->restyleResult(&m_d->projection, rhs.m_d->style, m_d->style)) {
         m_d->cacheRegion = QRegion();
         m_d->cacheGeneration++;
+        m_d->parkedValid = false;
+        m_d->parkedRegion = QRegion();
+        m_d->lodValid = false;
+        m_d->lodGeneration++;
         return KisLayerStyleFilter::ReuseNo;
     }
 
@@ -503,6 +665,11 @@ int KisLayerStyleFilterProjectionPlane::adoptRestyledResult(const KisLayerStyleF
         m_d->cacheRegion.translate(shift);
     }
     m_d->cacheGeneration++;
+    // the set-aside data and the low-res data were not restyled
+    m_d->parkedValid = false;
+    m_d->parkedRegion = QRegion();
+    m_d->lodValid = false;
+    m_d->lodGeneration++;
 
     return KisLayerStyleFilter::ReuseYes;
 }

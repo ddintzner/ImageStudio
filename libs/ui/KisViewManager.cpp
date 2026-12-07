@@ -16,6 +16,7 @@
 
 #include "KisViewManager.h"
 #include <KisOpenTiming.h>
+#include <QElapsedTimer>
 #include <QPrinter>
 
 #include <QAction>
@@ -553,21 +554,29 @@ void KisViewManager::setCurrentView(KisView *view)
         showHideScrollbars();
     }
 
-    d->filterManager.setView(imageView);
-    d->selectionManager.setView(imageView);
-    d->guidesManager.setView(imageView);
-    d->nodeManager.setView(imageView);
-    d->imageManager.setView(imageView);
-    d->canvasControlsManager.setView(imageView);
-    d->actionManager.setView(imageView);
-    d->gridManager.setView(imageView);
-    d->statusBar.setView(imageView);
-    d->paintingAssistantsManager.setView(imageView);
-    d->mirrorManager.setView(imageView);
+    // ImageStudio: open timing of the slow parts (CI speed test log only)
+    auto timed = [] (const char *phase, auto &&fn) {
+        QElapsedTimer t;
+        if (KisOpenTiming::enabled()) t.start();
+        fn();
+        if (t.isValid() && t.elapsed() >= 30) KisOpenTiming::print(phase, t.elapsed());
+    };
+
+    timed("add-view: filter manager", [&] { d->filterManager.setView(imageView); });
+    timed("add-view: selection manager", [&] { d->selectionManager.setView(imageView); });
+    timed("add-view: guides manager", [&] { d->guidesManager.setView(imageView); });
+    timed("add-view: node manager (Layers)", [&] { d->nodeManager.setView(imageView); });
+    timed("add-view: image manager", [&] { d->imageManager.setView(imageView); });
+    timed("add-view: canvas controls manager", [&] { d->canvasControlsManager.setView(imageView); });
+    timed("add-view: action manager", [&] { d->actionManager.setView(imageView); });
+    timed("add-view: grid manager", [&] { d->gridManager.setView(imageView); });
+    timed("add-view: status bar", [&] { d->statusBar.setView(imageView); });
+    timed("add-view: assistants manager", [&] { d->paintingAssistantsManager.setView(imageView); });
+    timed("add-view: mirror manager", [&] { d->mirrorManager.setView(imageView); });
 
     if (d->currentImageView) {
-        d->currentImageView->notifyCurrentStateChanged(true);
-        d->currentImageView->canvasController()->activate();
+        timed("add-view: view state changed", [&] { d->currentImageView->notifyCurrentStateChanged(true); });
+        timed("add-view: panels (all)", [&] { d->currentImageView->canvasController()->activate(); });
         d->currentImageView->canvasController()->setFocus();
 
         d->viewConnections.addUniqueConnection(
@@ -589,12 +598,14 @@ void KisViewManager::setCurrentView(KisView *view)
                     &KisCanvasResourceProvider::slotOnScreenResolutionChanged);
     }
 
-    d->actionManager.updateGUI();
+    timed("add-view: action states", [&] { d->actionManager.updateGUI(); });
 
-    canvasResourceProvider()->slotImageSizeChanged();
-    canvasResourceProvider()->slotOnScreenResolutionChanged();
+    timed("add-view: resource provider", [&] {
+        canvasResourceProvider()->slotImageSizeChanged();
+        canvasResourceProvider()->slotOnScreenResolutionChanged();
+    });
 
-    Q_EMIT viewChanged();
+    timed("add-view: viewChanged signal", [&] { Q_EMIT viewChanged(); });
 }
 
 KisImageWSP KisViewManager::image() const

@@ -170,6 +170,9 @@ struct Q_DECL_HIDDEN KisLayer::Private
 
     KisPSDLayerStyleSP layerStyle;
     KisLayerStyleProjectionPlaneSP layerStyleProjectionPlane;
+    // ImageStudio: the effects rendered before every effect was turned off,
+    // so turning them on again doesn't draw them from scratch
+    KisLayerStyleProjectionPlaneSP setAsideStyleProjectionPlane;
 
     KisLayerProjectionPlaneSP projectionPlane;
     KisSafeNodeProjectionStoreSP safeProjection;
@@ -263,12 +266,23 @@ void KisLayer::setLayerStyle(KisPSDLayerStyleSP layerStyle)
             KisLayerStyleProjectionPlaneSP(0);
 
         // ImageStudio: effects that didn't change keep what they rendered
-        if (plane && m_d->layerStyleProjectionPlane) {
-            plane->adoptUnchangedEffects(*m_d->layerStyleProjectionPlane);
+        KisLayerStyleProjectionPlaneSP previous = m_d->layerStyleProjectionPlane ?
+            m_d->layerStyleProjectionPlane : m_d->setAsideStyleProjectionPlane;
+        if (plane && previous) {
+            plane->adoptUnchangedEffects(*previous);
+        }
+
+        if (plane) {
+            m_d->setAsideStyleProjectionPlane.clear();
+        } else if (m_d->layerStyleProjectionPlane) {
+            m_d->setAsideStyleProjectionPlane = m_d->layerStyleProjectionPlane;
         }
 
         m_d->layerStyleProjectionPlane = plane;
     } else {
+        if (m_d->layerStyleProjectionPlane) {
+            m_d->setAsideStyleProjectionPlane = m_d->layerStyleProjectionPlane;
+        }
         m_d->layerStyleProjectionPlane.clear();
         m_d->layerStyle.clear();
     }

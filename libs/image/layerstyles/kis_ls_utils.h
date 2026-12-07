@@ -29,6 +29,33 @@ namespace KisLsUtils
 
     QRect growSelectionUniform(KisPixelSelectionSP selection, int growSize, const QRect &applyRect);
 
+    /**
+     * ImageStudio: for every pixel of a w x h mask (row-major, nonzero =
+     * inside the set), the largest radius r in [-1, maxRadius] such that the
+     * disk of radius r around the pixel lies inside the set; -1 for pixels
+     * outside it. The disk is the one KisGrowSelectionFilter and
+     * KisShrinkSelectionFilter use (computeBorder), so a binary erosion by r
+     * keeps exactly the pixels with result >= r. Pixels beyond the mask
+     * count as inside when \p outsideInSet is true. Cost: about
+     * min(result, maxRadius) steps per pixel instead of one shrink pass per
+     * radius.
+     */
+    KRITAIMAGE_EXPORT void inscribedDiskRadii(const quint8 *mask, int w, int h,
+                                              bool outsideInSet, int maxRadius,
+                                              qint16 *result);
+
+    /**
+     * ImageStudio: Bevel & Emboss's shape ramp in one go. Same as painting,
+     * for i = 0..size-1, the selection grown by (initialSize - i - 1) with
+     * selectedness (i + 1) / size (or (size - i - 1) / size when \p invert)
+     * into \p dst with COMPOSITE_COPY, the way the classic code did with one
+     * grow/shrink pass per step. Exact for hard-edged shapes; soft
+     * (antialiased or feathered) edges are interpolated between the
+     * radii where the shape is fully in and fully out.
+     */
+    void paintBevelRamp(KisPixelSelectionSP src, KisPixelSelectionSP dst,
+                        const QRect &applyRect, int size, int initialSize, bool invert);
+
     KRITAIMAGE_EXPORT void selectionFromAlphaChannel(KisPaintDeviceSP srcDevice,
                                                         KisSelectionSP dstSelection,
                                                         const QRect &srcRect);

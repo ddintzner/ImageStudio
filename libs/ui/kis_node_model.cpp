@@ -825,6 +825,7 @@ QHash<int, QByteArray> KisNodeModel::roleNames() const
     names.insert(IsGroupRole, "isGroup");
     names.insert(InlineMaskRole, "inlineMask");
     names.insert(InlineMaskActiveRole, "inlineMaskActive");
+    names.insert(InlineMaskThumbnailRole, "inlineMaskThumbnail"); // ImageStudio: speed test
     names.insert(LayerEffectsRole, "layerEffects");
     names.insert(LayerEffectsEnabledRole, "layerEffectsEnabled");
     names.insert(LayerEffectEnabledRole, "layerEffectEnabled");

@@ -37,6 +37,13 @@ class KoCompositeOpBase : public KoCompositeOp
     static const qint32 pixel_size   = _CSTraits::pixelSize;
 
 public:
+    /**
+     * Set to true in an op whose composeColorChannels() leaves the
+     * destination pixel unchanged (color and alpha) whenever the source
+     * alpha is zero, with all channel flags on.
+     */
+    static constexpr bool skipsTransparentSource = false;
+
     KoCompositeOpBase(const KoColorSpace* cs, const QString& id, const QString& category)
         : KoCompositeOp(cs, id, category) { }
 
@@ -89,6 +96,27 @@ private:
             const quint8*        mask = maskRowStart;
 
             for (qint32 c=0; c<params.cols; ++c) {
+                /**
+                 * ImageStudio: ops that leave the destination untouched under
+                 * a fully transparent source pixel skip such runs in a tight
+                 * loop. Layer effect planes are mostly empty, and the full
+                 * per-pixel path cost ~5 ns even for those pixels.
+                 */
+                if (_compositeOp::skipsTransparentSource && allChannelFlags &&
+                    alpha_pos != -1 && srcInc != 0) {
+
+                    if (src[alpha_pos] == zeroValue<channels_type>()) {
+                        do {
+                            src += channels_nb;
+                            dst += channels_nb;
+                            if (useMask) ++mask;
+                            ++c;
+                        } while (c < params.cols && src[alpha_pos] == zeroValue<channels_type>());
+
+                        if (c >= params.cols) break;
+                    }
+                }
+
                 channels_type srcAlpha = (alpha_pos == -1) ? unitValue<channels_type>() : src[alpha_pos];
                 channels_type dstAlpha = (alpha_pos == -1) ? unitValue<channels_type>() : dst[alpha_pos];
                 channels_type mskAlpha = useMask ? scale<channels_type>(*mask) : unitValue<channels_type>();
