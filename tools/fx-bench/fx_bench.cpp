@@ -18,6 +18,9 @@
  * usage: fx_bench <photo.jpg or WxH> <styles dir> [out dir] [repeat]
  */
 
+#ifdef FXBENCH_CALLGRIND
+#include <valgrind/callgrind.h>
+#endif
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -297,10 +300,24 @@ int main(int argc, char **argv)
             image->waitForDone();
             const qint64 since = KisPerfRecorder::nowUs();
             t.restart();
+#ifdef FXBENCH_CALLGRIND
+            CALLGRIND_START_INSTRUMENTATION;
+#endif
             step.doIt(i);
             image->waitForDone();
+#ifdef FXBENCH_CALLGRIND
+            CALLGRIND_STOP_INSTRUMENTATION;
+#endif
             const qint64 ms = t.elapsed();
             times << ms;
+            if (qEnvironmentVariableIsSet("FXBENCH_VERBOSE")) {
+                const Breakdown b = breakdown(since);
+                QStringList fx;
+                for (auto it = b.fx.constBegin(); it != b.fx.constEnd(); ++it) {
+                    fx << QString("%1 %2x %3ms").arg(it.key()).arg(it.value().count).arg(it.value().totalUs / 1000);
+                }
+                out << QString("  %1 #%2 %3 ms | %4").arg(step.name).arg(i).arg(ms).arg(fx.join("; ")) << Qt::endl;
+            }
             if (ms > worstMs) { worstMs = ms; worst = breakdown(since); }
         }
         std::sort(times.begin(), times.end());
