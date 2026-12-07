@@ -112,13 +112,15 @@ static constexpr int FX_ROW_H = 18;     // one line of the stack
 static constexpr int FX_EYE = 14;       // eye of an effects line
 static constexpr int FX_INDENT = 18;    // effects are indented under "Effects"
 static constexpr int FX_BADGE_W = 32;   // fx glyph and chevron at the row's right
+static constexpr int FX_BOTTOM_PAD = 6; // room under the last effect, before the row gap
 
 QSize NodeDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     KisNodeViewColorScheme scm;
     // ImageStudio: an open effects stack makes the row taller, in every
     // column, so the eye column keeps the same height
-    const int height = d->rowHeight + effectsRowCount(index) * FX_ROW_H;
+    const int fxRows = effectsRowCount(index);
+    const int height = d->rowHeight + fxRows * FX_ROW_H + (fxRows ? FX_BOTTOM_PAD : 0);
     if (index.column() == NodeView::VISIBILITY_COL) {
         return QSize(scm.visibilityColumnWidth(), height);
     }
@@ -353,9 +355,9 @@ bool NodeDelegate::effectsEditorEvent(QMouseEvent *mouseEvent, QAbstractItemMode
     if (!rows || pos.y() < option.rect.top() + d->rowHeight) return false;
 
     const int row = (pos.y() - option.rect.top() - d->rowHeight) / FX_ROW_H;
-    if (row < 0 || row >= rows) return true;
+    if (row < 0) return true;
 
-    if (effectEyeRect(option, index, row).contains(pos) && mouseEvent->type() == QEvent::MouseButtonPress) {
+    if (row < rows && effectEyeRect(option, index, row).contains(pos) && mouseEvent->type() == QEvent::MouseButtonPress) {
         if (row == 0) {
             const bool on = index.data(KisNodeModel::LayerEffectsEnabledRole).toBool();
             model->setData(index, !on, KisNodeModel::LayerEffectsEnabledRole);
@@ -369,7 +371,8 @@ bool NodeDelegate::effectsEditorEvent(QMouseEvent *mouseEvent, QAbstractItemMode
         return true;
     }
 
-    // elsewhere on the stack: select the layer; double-click opens its style
+    // elsewhere on the stack (or the padding under it): select the layer;
+    // double-click opens its style
     d->view->setCurrentIndex(index);
     if (mouseEvent->type() == QEvent::MouseButtonDblClick) {
         Q_EMIT sigOpenLayerStyle();
