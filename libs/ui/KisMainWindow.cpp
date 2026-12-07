@@ -8,6 +8,7 @@
 */
 
 #include "KisMainWindow.h"
+#include <KisOpenTiming.h>
 #include <KisPerfRecorder.h>
 #include "KisPerfReport.h"
 #include "kis_action_registry.h"
@@ -1520,7 +1521,10 @@ void KisMainWindow::showView(KisView *imageView, QMdiSubWindow *subwin)
         imageView->setViewManager(d->viewManager);
 
         imageView->canvasBase()->setFavoriteResourceManager(d->viewManager->paintOpBox()->favoriteResourcesManager());
-        imageView->slotLoadingFinished();
+        {
+            KisOpenTiming::Scope timing("add-view: view loading finished");
+            imageView->slotLoadingFinished();
+        }
 
         if (!subwin) {
             QMdiSubWindow *currentSubWin = d->mdiArea->currentSubWindow();
@@ -1988,10 +1992,20 @@ KisView* KisMainWindow::addViewAndNotifyLoadingCompleted(KisDocument *document,
 {
     showWelcomeScreen(false); // see workaround in function header
 
-    KisView *view = KisPart::instance()->createView(document, d->viewManager, this);
-    addView(view, subWindow);
-
-    Q_EMIT guiLoadingFinished();
+    // ImageStudio: open timing (CI speed test log only)
+    KisView *view = nullptr;
+    {
+        KisOpenTiming::Scope timing("add-view: create view + canvas");
+        view = KisPart::instance()->createView(document, d->viewManager, this);
+    }
+    {
+        KisOpenTiming::Scope timing("add-view: show view (panels, tab)");
+        addView(view, subWindow);
+    }
+    {
+        KisOpenTiming::Scope timing("add-view: guiLoadingFinished");
+        Q_EMIT guiLoadingFinished();
+    }
 
 #ifdef Q_OS_ANDROID
     // HACK: When opening documents on Android, the main window sometimes fails
@@ -4085,6 +4099,7 @@ KisView* KisMainWindow::newView(QObject *document, QMdiSubWindow *subWindow)
 {
     KisDocument *doc = qobject_cast<KisDocument*>(document);
     KisView *view = addViewAndNotifyLoadingCompleted(doc, subWindow);
+    KisOpenTiming::Scope timing("add-view: update actions");
     d->actionManager()->updateGUI();
 
     return view;
