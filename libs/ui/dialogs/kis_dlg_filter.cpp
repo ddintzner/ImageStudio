@@ -468,9 +468,11 @@ void KisDlgFilter::arrangeForFilter()
         Q_FOREACH (QWidget *w, cfg->findChildren<QWidget *>()) {
             if (w->property("imagestudioDialogButton").toBool()) {
                 d->sideExtras->addWidget(w);
+                w->show();
                 d->movedWidgets << w;
             } else if (w->property("imagestudioDialogSideColumn").toBool()) {
                 d->sideBottom->addWidget(w);
+                w->show();
                 d->movedWidgets << w;
             }
         }

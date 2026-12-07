@@ -18,6 +18,9 @@
 #include <QEvent>
 #include <QPainter>
 #include <QCheckBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
 
 #include <KoBasicHistogramProducers.h>
 #include <kis_paint_device.h>
@@ -116,6 +119,39 @@ KisLevelsConfigWidget::KisLevelsConfigWidget(QWidget * parent, KisPaintDeviceSP 
     connect(m_page.sliderOutputLevels, SIGNAL(whitePointChanged(qreal)), SLOT(slot_sliderOutputLevels_whitePointChanged(qreal)));
     connect(m_page.buttonAutoLevels, SIGNAL(clicked()), SLOT(slot_buttonAutoLevels_clicked()));
     connect(m_page.buttonAutoLevelsAllChannels, SIGNAL(clicked()), SLOT(slot_buttonAutoLevelsAllChannels_clicked()));
+
+    // ImageStudio: Photoshop's Levels. Channel menu (RGB, Red, Green, Blue),
+    // Input/Output Levels; Auto and Options... go to the dialog's right column.
+    for (QWidget *w : std::initializer_list<QWidget *>{m_page.buttonLightnessMode, m_page.buttonAllChannelsMode, m_page.buttonResetAll,
+                       m_page.buttonLinearHistogram, m_page.buttonLogarithmicHistogram,
+                       m_page.buttonScaleHistogramToFit, m_page.buttonScaleHistogramToCutLongPeaks,
+                       m_page.buttonAutoLevels, m_page.buttonResetInputLevels, m_page.buttonResetOutputLevels,
+                       m_page.containerAllChannels}) {
+        w->hide();
+    }
+    m_page.textLabel2->setText(i18n("Input Levels:"));
+    m_page.textLabel3->setText(i18n("Output Levels:"));
+    if (QWidget *holder = m_page.comboBoxChannel->parentWidget()) {
+        Q_FOREACH (QHBoxLayout *l, holder->findChildren<QHBoxLayout *>()) {
+            const int at = l->indexOf(m_page.comboBoxChannel);
+            if (at >= 0) { l->insertWidget(at, new QLabel(i18n("Channel:"), holder)); break; }
+        }
+    }
+    QPushButton *autoButton = new QPushButton(i18n("Auto"), this);
+    autoButton->setProperty("imagestudioDialogButton", true);
+    autoButton->setToolTip(i18n("Apply automatic levels to every channel"));
+    autoButton->setEnabled(m_colorSpace->colorModelId() == RGBAColorModelID);
+    QPushButton *optionsButton = new QPushButton(i18n("Options..."), this);
+    optionsButton->setProperty("imagestudioDialogButton", true);
+    optionsButton->setEnabled(m_colorSpace->colorModelId() == RGBAColorModelID);
+    autoButton->hide();
+    optionsButton->hide();
+    connect(autoButton, &QPushButton::clicked, this, [this]() {
+        m_autoApplyNoDialog = true;
+        slot_buttonAutoLevelsAllChannels_clicked();
+        m_autoApplyNoDialog = false;
+    });
+    connect(optionsButton, SIGNAL(clicked()), SLOT(slot_buttonAutoLevelsAllChannels_clicked()));
 }
 
 KisLevelsConfigWidget::~KisLevelsConfigWidget()
@@ -302,7 +338,6 @@ void KisLevelsConfigWidget::updateWidgets()
         m_page.containerAllChannels->hide();
     } else {
         m_page.comboBoxChannel->show();
-        m_page.containerAllChannels->show();
         const int index = m_page.comboBoxChannel->findData(m_activeChannel);
         m_page.comboBoxChannel->setCurrentIndex(index);
     }
@@ -668,6 +703,12 @@ void KisLevelsConfigWidget::slot_buttonAutoLevelsAllChannels_clicked()
 
     connect(m_autoLevelsWidget, SIGNAL(parametersChanged()), SLOT(slot_autoLevelsWidgetAllChannels_parametersChanged()));
     slot_autoLevelsWidgetAllChannels_parametersChanged();
+    if (m_autoApplyNoDialog) {
+        // PS "Auto": keep the result of the default options, no dialog
+        autolevelsDialog->deleteLater();
+        m_autoLevelsWidget = nullptr;
+        return;
+    }
 
     autolevelsDialog->setCaption(i18nc("@title:window", "Auto Levels"));
     autolevelsDialog->setMainWidget(m_autoLevelsWidget);
