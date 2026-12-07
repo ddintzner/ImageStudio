@@ -46,11 +46,11 @@ def _effect(key, body):
         key, key, _bool("enab", True), _bool("present", True), "".join(body))
 
 
-def drop_shadow(distance=20, size=30):
+def drop_shadow(distance=20, size=30, opacity=75, spread=0):
     return _effect("DrSh", [
         _enum("Md  ", "BlnM", "Mltp"), _color("Clr ", (0, 0, 0)),
-        _unit("Opct", "#Prc", 75), _bool("uglg", False), _unit("lagl", "#Ang", 120),
-        _unit("Dstn", "#Pxl", distance), _unit("Ckmt", "#Pxl", 0),
+        _unit("Opct", "#Prc", opacity), _bool("uglg", False), _unit("lagl", "#Ang", 120),
+        _unit("Dstn", "#Pxl", distance), _unit("Ckmt", "#Pxl", spread),
         _unit("blur", "#Pxl", size), _unit("Nose", "#Prc", 0), _bool("AntA", False),
         _bool("layerConceals", True)])
 
@@ -63,11 +63,11 @@ def inner_shadow(distance=10, size=20):
         _unit("blur", "#Pxl", size), _unit("Nose", "#Prc", 0)])
 
 
-def outer_glow(size=40):
+def outer_glow(size=40, spread=0):
     return _effect("OrGl", [
         _enum("Md  ", "BlnM", "Scrn"), _color("Clr ", (255, 255, 190)),
         _unit("Opct", "#Prc", 75), _enum("GlwT", "BETE", "SfBL"),
-        _unit("Ckmt", "#Pxl", 0), _unit("blur", "#Pxl", size),
+        _unit("Ckmt", "#Pxl", spread), _unit("blur", "#Pxl", size),
         _unit("Nose", "#Prc", 0), _unit("Inpr", "#Prc", 50)])
 
 
@@ -78,14 +78,14 @@ def stroke(size=6):
         _enum("PntT", "FrFl", "SClr"), _color("Clr ", (200, 30, 30))])
 
 
-def bevel(size=15):
+def bevel(size=15, soften=0):
     return _effect("ebbl", [
         _enum("hglM", "BlnM", "Scrn"), _color("hglC", (255, 255, 255)), _unit("hglO", "#Prc", 75),
         _enum("sdwM", "BlnM", "Mltp"), _color("sdwC", (0, 0, 0)), _unit("sdwO", "#Prc", 75),
         _enum("bvlT", "bvlT", "SfBL"), _enum("bvlS", "BESl", "InrB"),
         _bool("uglg", False), _unit("lagl", "#Ang", 120), _unit("Lald", "#Ang", 30),
         _unit("srgR", "#Prc", 100), _unit("blur", "#Pxl", size),
-        _enum("bvlD", "BESs", "In  "), _unit("Sftn", "#Pxl", 0)])
+        _enum("bvlD", "BESs", "In  "), _unit("Sftn", "#Pxl", soften)])
 
 
 def style_xml(name, effects, enabled=True):

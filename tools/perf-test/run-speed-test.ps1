@@ -3,6 +3,10 @@
 # Runs the ImageStudio speed test on Windows against an unpacked build.
 #
 #   pwsh tools/perf-test/run-speed-test.ps1 -AppDir <folder with bin\imagestudio.exe> -OutDir <folder>
+#        [-Photo <a .jpg for the photo steps>]
+#
+# Without -Photo it makes a photo-like stand-in with make_photo.py (needs
+# numpy and Pillow); if that fails the photo steps are skipped.
 #
 # It installs the test as a Python plugin into this user's ImageStudio
 # profile, starts the app, waits for it to quit (or kills it after
@@ -12,8 +16,10 @@
 param(
     [Parameter(Mandatory = $true)][string]$AppDir,
     [Parameter(Mandatory = $true)][string]$OutDir,
-    [int]$TimeoutMinutes = 25,
-    [int]$Repeat = 4
+    [int]$TimeoutMinutes = 35,
+    [int]$Repeat = 4,
+    [string]$Photo = '',
+    [string]$PhotoSource = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,6 +56,25 @@ $env:IMAGESTUDIO_PERFTEST_OUT = $results
 $env:IMAGESTUDIO_PERF_LOG = $waitLog
 $env:IMAGESTUDIO_PERFTEST_WORKDIR = $OutDir
 $env:IMAGESTUDIO_PERFTEST_REPEAT = "$Repeat"
+
+# The photo for the photo steps (kept out of OutDir so it is never uploaded)
+if ($Photo) {
+    if (-not (Test-Path $Photo)) { throw "photo not found: $Photo" }
+    $Photo = (Resolve-Path $Photo).Path
+    if (-not $PhotoSource) { $PhotoSource = 'real' }
+} else {
+    $Photo = Join-Path ([IO.Path]::GetTempPath()) 'imagestudio-speed-test-photo.jpg'
+    python (Join-Path $here 'make_photo.py') $Photo
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $Photo)) {
+        $PhotoSource = 'generated'
+    } else {
+        Write-Host "::warning::Could not make the stand-in photo (pip install numpy pillow); the photo steps are skipped."
+        $Photo = ''
+    }
+}
+$env:IMAGESTUDIO_PERFTEST_PHOTO = $Photo
+$env:IMAGESTUDIO_PERFTEST_PHOTO_SOURCE = $PhotoSource
+if ($Photo) { Write-Host "Photo steps use a $PhotoSource photo" }
 
 $stdout = Join-Path $OutDir 'app-stdout.log'
 $stderr = Join-Path $OutDir 'app-stderr.log'

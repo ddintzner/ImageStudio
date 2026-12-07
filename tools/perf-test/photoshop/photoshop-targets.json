@@ -2,292 +2,575 @@
  "finished": true,
  "app": "Photoshop 27.2.0",
  "os": "Windows",
- "started": "Sun Dec 06 2026 12:33:10 GMT-0600",
+ "started": "Sun Dec 06 2026 23:31:53 GMT-0600",
  "repeat": 4,
  "document": {
   "width": 7000,
   "height": 1700,
   "layers": 14,
-  "build_ms": 69735
+  "build_ms": 52974
  },
  "note": "Each step is timed until Photoshop finished redrawing (fit to screen).",
  "steps": {
   "open_document": {
    "samples": [
     {
-     "total_ms": 4022
+     "total_ms": 5423
     },
     {
-     "total_ms": 4814
+     "total_ms": 4503
     }
    ],
-   "raw_median_ms": 4418,
+   "raw_median_ms": 4963,
    "overhead_ms": 0,
-   "median_ms": 4418
+   "median_ms": 4963
   },
   "noop_redraw": {
    "samples": [
     {
-     "total_ms": 1362
+     "total_ms": 1234
     },
     {
-     "total_ms": 1323
+     "total_ms": 1265
     },
     {
-     "total_ms": 1322
+     "total_ms": 1229
     },
     {
-     "total_ms": 1427
+     "total_ms": 1235
     },
     {
-     "total_ms": 1365
+     "total_ms": 1230
     },
     {
-     "total_ms": 1301
+     "total_ms": 1241
     }
    ],
-   "raw_median_ms": 1342.5,
+   "raw_median_ms": 1234.5,
    "overhead_ms": 0,
-   "median_ms": 1342.5
+   "median_ms": 1234.5
   },
   "visibility_layer_with_effects": {
    "samples": [
     {
-     "total_ms": 2251
+     "total_ms": 2024
     },
     {
-     "total_ms": 2267
+     "total_ms": 1942
     },
     {
-     "total_ms": 2330
+     "total_ms": 1891
     },
     {
-     "total_ms": 2140
+     "total_ms": 1927
     }
    ],
-   "raw_median_ms": 2259,
-   "overhead_ms": 1342.5,
-   "median_ms": 916.5
+   "raw_median_ms": 1934.5,
+   "overhead_ms": 1234.5,
+   "median_ms": 700
   },
   "visibility_plain_layer": {
    "samples": [
     {
-     "total_ms": 2227
+     "total_ms": 1915
     },
     {
-     "total_ms": 2251
+     "total_ms": 1911
     },
     {
-     "total_ms": 2231
+     "total_ms": 1955
     },
     {
-     "total_ms": 2107
+     "total_ms": 1853
     }
    ],
-   "raw_median_ms": 2229,
-   "overhead_ms": 1342.5,
-   "median_ms": 886.5
+   "raw_median_ms": 1913,
+   "overhead_ms": 1234.5,
+   "median_ms": 678.5
   },
   "visibility_adjustment_layer": {
    "samples": [
     {
-     "total_ms": 2027
+     "total_ms": 1864
     },
     {
-     "total_ms": 2035
+     "total_ms": 1848
     },
     {
-     "total_ms": 1993
+     "total_ms": 1866
     },
     {
-     "total_ms": 2076
+     "total_ms": 1846
     }
    ],
-   "raw_median_ms": 2031,
-   "overhead_ms": 1342.5,
-   "median_ms": 688.5
+   "raw_median_ms": 1856,
+   "overhead_ms": 1234.5,
+   "median_ms": 621.5
   },
   "visibility_group": {
    "samples": [
     {
-     "total_ms": 2158
+     "total_ms": 2177
     },
     {
-     "total_ms": 2061
+     "total_ms": 1897
     },
     {
-     "total_ms": 2013
+     "total_ms": 1876
     },
     {
-     "total_ms": 1993
+     "total_ms": 1853
     }
    ],
-   "raw_median_ms": 2037,
-   "overhead_ms": 1342.5,
-   "median_ms": 694.5
+   "raw_median_ms": 1886.5,
+   "overhead_ms": 1234.5,
+   "median_ms": 652
   },
   "effects_toggle_in_layers_panel": {
    "samples": [
     {
-     "total_ms": 1997
+     "total_ms": 1878
     },
     {
-     "total_ms": 1999
+     "total_ms": 1873
     },
     {
-     "total_ms": 2007
+     "total_ms": 1847
     },
     {
-     "total_ms": 2022
+     "total_ms": 1911
     }
    ],
-   "raw_median_ms": 2003,
-   "overhead_ms": 1342.5,
-   "median_ms": 660.5
+   "raw_median_ms": 1875.5,
+   "overhead_ms": 1234.5,
+   "median_ms": 641
   },
   "edit_layer_style": {
    "samples": [
     {
-     "total_ms": 2051
+     "total_ms": 1856
     },
     {
-     "total_ms": 2047
+     "total_ms": 1870
     },
     {
-     "total_ms": 2044
+     "total_ms": 1780
     },
     {
-     "total_ms": 2036
+     "total_ms": 1820
     }
    ],
-   "raw_median_ms": 2045.5,
-   "overhead_ms": 1342.5,
-   "median_ms": 703
+   "raw_median_ms": 1838,
+   "overhead_ms": 1234.5,
+   "median_ms": 603.5
   },
   "filter_gaussian_blur": {
    "samples": [
     {
-     "total_ms": 2153
+     "total_ms": 2062
     },
     {
-     "total_ms": 2141
+     "total_ms": 2052
     },
     {
-     "total_ms": 2219
+     "total_ms": 2014
     }
    ],
-   "raw_median_ms": 2153,
-   "overhead_ms": 1342.5,
-   "median_ms": 810.5
+   "raw_median_ms": 2052,
+   "overhead_ms": 1234.5,
+   "median_ms": 817.5
   },
   "filter_unsharp_mask": {
    "samples": [
     {
-     "total_ms": 2281
+     "total_ms": 2095
     },
     {
-     "total_ms": 2128
+     "total_ms": 2038
     },
     {
-     "total_ms": 2192
+     "total_ms": 1992
     }
    ],
-   "raw_median_ms": 2192,
-   "overhead_ms": 1342.5,
-   "median_ms": 849.5
+   "raw_median_ms": 2038,
+   "overhead_ms": 1234.5,
+   "median_ms": 803.5
   },
   "filter_hue_saturation": {
    "samples": [
     {
-     "total_ms": 2123
+     "total_ms": 1991
     },
     {
-     "total_ms": 2135
+     "total_ms": 1958
     },
     {
-     "total_ms": 2285
+     "total_ms": 1973
     }
    ],
-   "raw_median_ms": 2135,
-   "overhead_ms": 1342.5,
-   "median_ms": 792.5
+   "raw_median_ms": 1973,
+   "overhead_ms": 1234.5,
+   "median_ms": 738.5
   },
   "move_nudge_layer_with_effects": {
    "samples": [
     {
-     "total_ms": 2564
+     "total_ms": 2230
     },
     {
-     "total_ms": 2556
+     "total_ms": 2245
     },
     {
-     "total_ms": 2524
+     "total_ms": 2234
     },
     {
-     "total_ms": 2551
+     "total_ms": 2170
     }
    ],
-   "raw_median_ms": 2553.5,
-   "overhead_ms": 1342.5,
-   "median_ms": 1211
+   "raw_median_ms": 2232,
+   "overhead_ms": 1234.5,
+   "median_ms": 997.5
   },
   "raise_lower_layer": {
    "samples": [
     {
-     "total_ms": 2078
+     "total_ms": 1972
     },
     {
-     "total_ms": 2040
+     "total_ms": 1919
     },
     {
-     "total_ms": 2046
+     "total_ms": 1923
     },
     {
-     "total_ms": 2066
+     "total_ms": 1899
     }
    ],
-   "raw_median_ms": 2056,
-   "overhead_ms": 1342.5,
-   "median_ms": 713.5
+   "raw_median_ms": 1921,
+   "overhead_ms": 1234.5,
+   "median_ms": 686.5
   },
   "duplicate_layer_with_effects": {
    "samples": [
     {
-     "total_ms": 2722
+     "total_ms": 2345
     },
     {
-     "total_ms": 2680
+     "total_ms": 2352
     },
     {
-     "total_ms": 2563
+     "total_ms": 2323
     }
    ],
-   "raw_median_ms": 2680,
-   "overhead_ms": 1342.5,
-   "median_ms": 1337.5
+   "raw_median_ms": 2345,
+   "overhead_ms": 1234.5,
+   "median_ms": 1110.5
   },
   "undo_redo": {
    "samples": [
     {
-     "total_ms": 2270
+     "total_ms": 2016
     },
     {
-     "total_ms": 2215
+     "total_ms": 1997
     },
     {
-     "total_ms": 2100
+     "total_ms": 1931
     },
     {
-     "total_ms": 2201
+     "total_ms": 1984
     }
    ],
-   "raw_median_ms": 2208,
-   "overhead_ms": 1342.5,
-   "median_ms": 865.5
+   "raw_median_ms": 1990.5,
+   "overhead_ms": 1234.5,
+   "median_ms": 756
+  },
+  "photo_open": {
+   "samples": [
+    {
+     "total_ms": 3551
+    },
+    {
+     "total_ms": 4124
+    }
+   ],
+   "raw_median_ms": 3837.5,
+   "overhead_ms": 1234.5,
+   "median_ms": 2603
+  },
+  "photo_duplicate_layer": {
+   "samples": [
+    {
+     "total_ms": 2495
+    },
+    {
+     "total_ms": 2438
+    },
+    {
+     "total_ms": 2438
+    }
+   ],
+   "raw_median_ms": 2438,
+   "overhead_ms": 1234.5,
+   "median_ms": 1203.5
+  },
+  "photo_add_layer_mask": {
+   "samples": [
+    {
+     "total_ms": 1921
+    },
+    {
+     "total_ms": 1883
+    },
+    {
+     "total_ms": 1909
+    }
+   ],
+   "raw_median_ms": 1909,
+   "overhead_ms": 1234.5,
+   "median_ms": 674.5
+  },
+  "photo_add_layer_effects": {
+   "samples": [
+    {
+     "total_ms": 2295
+    },
+    {
+     "total_ms": 1880
+    },
+    {
+     "total_ms": 1946
+    }
+   ],
+   "raw_median_ms": 1946,
+   "overhead_ms": 1234.5,
+   "median_ms": 711.5
+  },
+  "photo_edit_drop_shadow_opacity": {
+   "samples": [
+    {
+     "total_ms": 1860
+    },
+    {
+     "total_ms": 1904
+    },
+    {
+     "total_ms": 1864
+    },
+    {
+     "total_ms": 1854
+    }
+   ],
+   "raw_median_ms": 1862,
+   "overhead_ms": 1234.5,
+   "median_ms": 627.5
+  },
+  "photo_edit_drop_shadow_distance": {
+   "samples": [
+    {
+     "total_ms": 1909
+    },
+    {
+     "total_ms": 1864
+    },
+    {
+     "total_ms": 1915
+    },
+    {
+     "total_ms": 1908
+    }
+   ],
+   "raw_median_ms": 1908.5,
+   "overhead_ms": 1234.5,
+   "median_ms": 674
+  },
+  "photo_edit_drop_shadow_size": {
+   "samples": [
+    {
+     "total_ms": 1961
+    },
+    {
+     "total_ms": 1913
+    },
+    {
+     "total_ms": 1936
+    },
+    {
+     "total_ms": 1901
+    }
+   ],
+   "raw_median_ms": 1924.5,
+   "overhead_ms": 1234.5,
+   "median_ms": 690
+  },
+  "photo_edit_drop_shadow_spread": {
+   "samples": [
+    {
+     "total_ms": 1936
+    },
+    {
+     "total_ms": 1914
+    },
+    {
+     "total_ms": 1886
+    },
+    {
+     "total_ms": 1922
+    }
+   ],
+   "raw_median_ms": 1918,
+   "overhead_ms": 1234.5,
+   "median_ms": 683.5
+  },
+  "photo_edit_stroke_size": {
+   "samples": [
+    {
+     "total_ms": 1895
+    },
+    {
+     "total_ms": 1905
+    },
+    {
+     "total_ms": 1893
+    },
+    {
+     "total_ms": 1905
+    }
+   ],
+   "raw_median_ms": 1900,
+   "overhead_ms": 1234.5,
+   "median_ms": 665.5
+  },
+  "photo_zoom_in": {
+   "samples": [
+    {
+     "total_ms": 2190
+    },
+    {
+     "total_ms": 2169
+    },
+    {
+     "total_ms": 1943
+    },
+    {
+     "total_ms": 1903
+    }
+   ],
+   "raw_median_ms": 2056,
+   "overhead_ms": 1234.5,
+   "median_ms": 821.5
+  },
+  "photo_zoom_out": {
+   "samples": [
+    {
+     "total_ms": 1908
+    },
+    {
+     "total_ms": 1849
+    },
+    {
+     "total_ms": 1839
+    },
+    {
+     "total_ms": 1833
+    }
+   ],
+   "raw_median_ms": 1844,
+   "overhead_ms": 1234.5,
+   "median_ms": 609.5
+  },
+  "photo_zoom_100_and_fit": {
+   "samples": [
+    {
+     "total_ms": 2009
+    },
+    {
+     "total_ms": 1590
+    },
+    {
+     "total_ms": 1870
+    },
+    {
+     "total_ms": 1553
+    }
+   ],
+   "raw_median_ms": 1730,
+   "overhead_ms": 1234.5,
+   "median_ms": 495.5
+  },
+  "photo_filter_gaussian_blur": {
+   "samples": [
+    {
+     "total_ms": 2072
+    },
+    {
+     "total_ms": 2070
+    },
+    {
+     "total_ms": 2103
+    }
+   ],
+   "raw_median_ms": 2072,
+   "overhead_ms": 1234.5,
+   "median_ms": 837.5
+  },
+  "photo_filter_unsharp_mask": {
+   "samples": [
+    {
+     "total_ms": 2200
+    },
+    {
+     "total_ms": 2126
+    },
+    {
+     "total_ms": 2111
+    }
+   ],
+   "raw_median_ms": 2126,
+   "overhead_ms": 1234.5,
+   "median_ms": 891.5
+  },
+  "photo_filter_hue_saturation": {
+   "samples": [
+    {
+     "total_ms": 1954
+    },
+    {
+     "total_ms": 1923
+    },
+    {
+     "total_ms": 1915
+    }
+   ],
+   "raw_median_ms": 1923,
+   "overhead_ms": 1234.5,
+   "median_ms": 688.5
+  },
+  "photo_filter_motion_blur": {
+   "samples": [
+    {
+     "total_ms": 1999
+    },
+    {
+     "total_ms": 1987
+    },
+    {
+     "total_ms": 1986
+    }
+   ],
+   "raw_median_ms": 1987,
+   "overhead_ms": 1234.5,
+   "median_ms": 752.5
   }
  },
- "redraw_overhead_ms": 1342.5,
- "finished_at": "Sun Dec 06 2026 12:37:22 GMT-0600",
- "machine": "Dk's PC: Threadripper 2950X, 64 GB, RTX 4070 Ti SUPER",
- "caveat": "Timed from ExtendScript with app.refresh(); an empty refresh (1342 ms) is subtracted. Every step keeps a ~0.7 s floor from scripting and full redraw, so these are generous targets: by hand Photoshop feels instant for visibility toggles."
+ "redraw_overhead_ms": 1234.5,
+ "photo": {
+  "file": "rudolphs-still-1.jpg",
+  "source": "real",
+  "width": 6999,
+  "height": 1732,
+  "copy_layer": "Background copy"
+ },
+ "finished_at": "Sun Dec 06 2026 23:40:42 GMT-0600",
+ "machine": "Dk's PC: Threadripper 2950X, 64 GB, RTX 4070 Ti SUPER"
 }

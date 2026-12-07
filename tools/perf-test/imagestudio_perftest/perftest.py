@@ -17,6 +17,9 @@
 #   IMAGESTUDIO_PERF_LOG         blocking-wait log written by the app
 #   IMAGESTUDIO_PERFTEST_WORKDIR where the test document goes
 #   IMAGESTUDIO_PERFTEST_REPEAT  samples per step (default 4)
+#   IMAGESTUDIO_PERFTEST_PHOTO   a photo (JPG) for the photo steps; they are
+#                                skipped when it is not set
+#   IMAGESTUDIO_PERFTEST_PHOTO_SOURCE  "real" or "generated", for the report
 
 import json
 import os
@@ -24,16 +27,16 @@ import statistics
 import traceback
 
 try:
-    from PyQt6.QtCore import QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
+    from PyQt6.QtCore import QByteArray, QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
     from PyQt6.QtGui import QAction
     from PyQt6.QtWidgets import QAbstractItemView, QApplication
     PYQT = "PyQt6"
 except ImportError:
-    from PyQt5.QtCore import QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
+    from PyQt5.QtCore import QByteArray, QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
     from PyQt5.QtWidgets import QAbstractItemView, QAction, QApplication
     PYQT = "PyQt5"
 
-from krita import Extension, Krita
+from krita import Extension, Krita, Selection
 
 from . import testdoc
 
@@ -41,6 +44,8 @@ OUT = os.environ.get("IMAGESTUDIO_PERFTEST_OUT", "")
 WAIT_LOG = os.environ.get("IMAGESTUDIO_PERF_LOG", "")
 WORKDIR = os.environ.get("IMAGESTUDIO_PERFTEST_WORKDIR", os.path.dirname(OUT) if OUT else "")
 REPEAT = int(os.environ.get("IMAGESTUDIO_PERFTEST_REPEAT", "4"))
+PHOTO = os.environ.get("IMAGESTUDIO_PERFTEST_PHOTO", "")
+PHOTO_SOURCE = os.environ.get("IMAGESTUDIO_PERFTEST_PHOTO_SOURCE", "real")
 IDLE_TIMEOUT_MS = 180000
 SETTLE_MS = 300
 
@@ -403,6 +408,202 @@ class PerfTest:
                      prepare=lambda: (self.activate("Layer 5"),
                                       self.trigger("toggle_layer_visibility"),
                                       self.wait_idle()))
+
+        self.close_doc()
+        self.run_photo()
+
+    def close_doc(self):
+        if self.doc is not None:
+            self.doc.setModified(False)
+            self.doc.close()
+            self.doc = None
+            self.nodes = {}
+            self.pump(500)
+
+    # --- the photo steps -----------------------------------------------------
+    # What Dk does by hand on a film still: open the JPG, duplicate the layer,
+    # mask the copy to an ellipse (Add Layer Mask with a selection), give it
+    # Drop Shadow, Stroke and the other effects, change the Drop Shadow's
+    # opacity, distance and size, zoom in and out, run common filters.
+    # photoshop/speed-test.jsx runs the same steps with the same values.
+
+    # Sizes a designer uses on a 7000 px wide image (the generated document's
+    # steps keep their smaller sizes so their targets stay valid)
+    PHOTO_STYLE = {"distance": 60, "size": 120, "opacity": 75, "spread": 15, "stroke": 24,
+                   "inner_distance": 30, "inner_size": 60, "glow_size": 120, "glow_spread": 10,
+                   "bevel_size": 60, "bevel_soften": 4}
+    # each edit step switches between the value above and this one
+    PHOTO_EDITS = (("photo_edit_drop_shadow_opacity", "opacity", 35),
+                   ("photo_edit_drop_shadow_distance", "distance", 200),
+                   ("photo_edit_drop_shadow_size", "size", 300),
+                   ("photo_edit_drop_shadow_spread", "spread", 40),
+                   ("photo_edit_stroke_size", "stroke", 60))
+    PHOTO_FILTERS = (("gaussian blur", "photo_filter_gaussian_blur", {"horizRadius": 25, "vertRadius": 25}),
+                     ("unsharp", "photo_filter_unsharp_mask", {"halfSize": 8, "amount": 1.5, "threshold": 0}),
+                     ("hsvadjustment", "photo_filter_hue_saturation", {"h": 0, "s": 20, "v": 0}),
+                     ("motion blur", "photo_filter_motion_blur", {"blurAngle": 0, "blurLength": 120}))
+
+    def photo_style(self, name, **changes):
+        v = dict(self.PHOTO_STYLE)
+        v.update(changes)
+        return testdoc.style_xml(name, [
+            testdoc.drop_shadow(v["distance"], v["size"], v["opacity"], v["spread"]),
+            testdoc.inner_shadow(v["inner_distance"], v["inner_size"]),
+            testdoc.outer_glow(v["glow_size"], v["glow_spread"]),
+            testdoc.stroke(v["stroke"]),
+            testdoc.bevel(v["bevel_size"], v["bevel_soften"])])
+
+    @staticmethod
+    def mask_ellipse(width, height):
+        """The layer mask's shape, same box as photoshop/speed-test.jsx:
+        an ellipse over the middle 60% of the width and 84% of the height."""
+        left, right = round(width * 0.2), round(width * 0.8)
+        top, bottom = round(height * 0.08), round(height * 0.92)
+        cx, cy = (left + right) / 2.0, (top + bottom) / 2.0
+        rx, ry = (right - left) / 2.0, (bottom - top) / 2.0
+        rows = []
+        for y in range(height):
+            dy = (y + 0.5 - cy) / ry
+            if abs(dy) >= 1:
+                rows.append(bytes(width))
+                continue
+            half = rx * (1 - dy * dy) ** 0.5
+            x0, x1 = max(0, round(cx - half)), min(width, round(cx + half))
+            rows.append(bytes(x0) + b"\xff" * (x1 - x0) + bytes(width - x1))
+        return b"".join(rows)
+
+    def run_photo(self):
+        if not PHOTO:
+            self.results["photo"] = {"skipped": "IMAGESTUDIO_PERFTEST_PHOTO is not set"}
+            self.log("photo steps skipped: no photo given")
+            self.save()
+            return
+        if not os.path.isfile(PHOTO):
+            self.results["photo"] = {"skipped": "photo not found"}
+            raise Abort("the photo %s does not exist" % PHOTO)
+        self.results["photo"] = {"file": os.path.basename(PHOTO), "source": PHOTO_SOURCE,
+                                 "bytes": os.path.getsize(PHOTO)}
+
+        def open_photo(i):
+            self.close_doc()
+            doc = self.app.openDocument(PHOTO)
+            if doc is None:
+                raise Abort("could not open the photo")
+            self.app.activeWindow().addView(doc)
+            self.doc = doc
+
+        self.measure("photo_open", open_photo, repeat=2)
+        if self.doc is None:
+            raise Abort("the photo did not open")
+        doc = self.doc
+        width, height = doc.width(), doc.height()
+        self.results["photo"].update({"width": width, "height": height})
+        self.save()
+        if self.app.action("zoom_to_fit"):
+            self.trigger("zoom_to_fit")
+        self.wait_idle()
+
+        layers = doc.rootNode().childNodes()
+        if not layers:
+            raise Abort("the photo has no layers")
+        base = layers[0]
+        undo = lambda i: self.trigger("edit_undo")
+
+        def activate_base():
+            doc.setActiveNode(base)
+            self.pump(50)
+
+        # Ctrl+J, undone between samples; then once more for real
+        self.measure("photo_duplicate_layer", lambda i: self.trigger("duplicatelayer"),
+                     undo=undo, repeat=3, prepare=activate_base)
+        activate_base()
+        self.trigger("duplicatelayer")
+        self.wait_idle()
+        copy = doc.activeNode()
+        if copy is None or copy.uniqueId() == base.uniqueId():
+            raise Abort("the duplicated photo layer is not active")
+        name = copy.name()
+        self.results["photo"]["copy_layer"] = name
+
+        def set_style(**changes):
+            def do(i):
+                if not copy.setLayerStyleFromAsl(self.photo_style(name, **changes)):
+                    raise Abort("could not set the layer style of the photo copy")
+            return do
+
+        # Add Layer Mask with an elliptical selection active (the mask is made
+        # from the selection, like the Layers panel button in Photoshop)
+        mask_bytes = self.mask_ellipse(width, height)
+
+        def select_ellipse():
+            sel = Selection()
+            sel.setPixelData(QByteArray(mask_bytes), 0, 0, width, height)
+            doc.setSelection(sel)
+            doc.setActiveNode(copy)
+            self.pump(50)
+            self.wait_idle()
+
+        def undo_mask(i):
+            self.trigger("edit_undo")
+            self.wait_idle()
+            select_ellipse()
+        self.measure("photo_add_layer_mask", lambda i: self.trigger("add_new_transparency_mask"),
+                     undo=undo_mask, repeat=3, prepare=select_ellipse)
+        doc.setActiveNode(copy)
+        self.pump(50)
+        if doc.selection() is None:
+            select_ellipse()
+        self.trigger("add_new_transparency_mask")
+        self.wait_idle()
+        if not any(c.type() == "transparencymask" for c in copy.childNodes()):
+            raise Abort("the layer mask was not added to the photo copy")
+        if doc.selection() is not None:
+            self.trigger("deselect")
+            self.wait_idle()
+
+        # Drop Shadow, Inner Shadow, Outer Glow, Stroke, Bevel on the masked
+        # copy (undone between samples, then kept)
+        self.measure("photo_add_layer_effects", set_style(), undo=undo, repeat=3,
+                     harness_waits=True)
+        set_style()(0)
+        self.wait_idle()
+
+        # edit one effect value at a time, back and forth
+        for step, key, other in self.PHOTO_EDITS:
+            def do(i, key=key, other=other):
+                value = other if i % 2 == 0 else self.PHOTO_STYLE[key]
+                set_style(**{key: value})(i)
+            self.measure(step, do, harness_waits=True)
+
+        # zoom: four steps in from Fit on Screen, four back out, then 100% / Fit
+        self.measure("photo_zoom_in", lambda i: self.trigger("view_zoom_in"))
+        self.measure("photo_zoom_out", lambda i: self.trigger("view_zoom_out"))
+        self.measure("photo_zoom_100_and_fit",
+                     lambda i: self.trigger("zoom_to_100pct" if i % 2 == 0 else "zoom_to_fit"))
+        self.trigger("zoom_to_fit")
+        self.wait_idle()
+
+        # common filters on the copy (the layer with the effects)
+        def run_filter(filter_id, settings):
+            def do(i):
+                f = self.app.filter(filter_id)
+                if f is None:
+                    raise Abort("filter %s is missing" % filter_id)
+                cfg = f.configuration()
+                for key, value in settings.items():
+                    cfg.setProperty(key, value)
+                f.setConfiguration(cfg)
+                if not f.startFilter(copy, 0, 0, width, height):
+                    raise Abort("filter %s did not start" % filter_id)
+            return do
+
+        def activate_copy():
+            doc.setActiveNode(copy)
+            self.pump(50)
+        for filter_id, step, settings in self.PHOTO_FILTERS:
+            self.measure(step, run_filter(filter_id, settings), undo=undo, repeat=3,
+                         harness_waits=True, prepare=activate_copy)
+        self.close_doc()
 
 
 class PerfTestExtension(Extension):
