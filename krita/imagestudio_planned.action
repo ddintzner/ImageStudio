@@ -305,6 +305,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_delete_empty_layers">
+      <icon/>
+      <text>Delete All Empty Layers</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Delete All Empty Layers</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_delete_hidden_layers">
       <icon/>
       <text>&amp;Hidden Layers</text>
@@ -509,6 +521,30 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_flatten_layer_effects">
+      <icon/>
+      <text>Flatten All Layer Effects</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Flatten All Layer Effects</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_flatten_masks">
+      <icon/>
+      <text>Flatten All Masks</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Flatten All Masks</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_focus_area">
       <icon/>
       <text>Focus Area...</text>
@@ -557,6 +593,30 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_image_processor">
+      <icon/>
+      <text>Image Processor...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Image Processor...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_layer_comps_to_files">
+      <icon/>
+      <text>Layer Comps to Files...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Layer Comps to Files...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_layer_content_options">
       <icon/>
       <text>Layer Co&amp;ntent Options...</text>
@@ -587,6 +647,18 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Link Layers</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_load_files_into_stack">
+      <icon/>
+      <text>Load Files into Stack...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Load Files into Stack...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -1013,6 +1085,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_script_events_manager">
+      <icon/>
+      <text>Script Events Manager...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Script Events Manager...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_select_and_mask">
       <icon/>
       <text>Select and Mask...</text>
@@ -1073,6 +1157,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_statistics">
+      <icon/>
+      <text>Statistics...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Statistics...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_subject">
       <icon/>
       <text>Subject</text>
@@ -1127,103 +1223,6 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>200%</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <!-- File > Scripts -->
-    <Action name="is_planned_image_processor">
-      <icon/>
-      <text>Image Processor...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Image Processor...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_delete_empty_layers">
-      <icon/>
-      <text>Delete All Empty Layers</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Delete All Empty Layers</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_flatten_layer_effects">
-      <icon/>
-      <text>Flatten All Layer Effects</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Flatten All Layer Effects</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_flatten_masks">
-      <icon/>
-      <text>Flatten All Masks</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Flatten All Masks</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_layer_comps_to_files">
-      <icon/>
-      <text>Layer Comps to Files...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Layer Comps to Files...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_script_events_manager">
-      <icon/>
-      <text>Script Events Manager...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Script Events Manager...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_load_files_into_stack">
-      <icon/>
-      <text>Load Files into Stack...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Load Files into Stack...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_statistics">
-      <icon/>
-      <text>Statistics...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Statistics...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
