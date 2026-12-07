@@ -153,17 +153,18 @@ void KisGradientMapFilter::processImpl(KisPaintDeviceSP device,
                                        KoUpdater *progressUpdater,
                                        const ColorModeStrategy &colorModeStrategy) const
 {
-    Q_UNUSED(config);
-    
     Q_ASSERT(!device.isNull());
 
+    // ImageStudio: PS "Reverse" option flips the gradient
+    const bool reverse = config && config->getBool("is_reverse", false);
     const KoColorSpace *colorSpace = device->colorSpace();
     const int pixelSize = colorSpace->pixelSize();
 
     KisSequentialIteratorProgress it(device, applyRect, progressUpdater);
 
     while (it.nextPixel()) {
-        const qreal t = colorSpace->intensityF(it.oldRawData());
+        qreal t = colorSpace->intensityF(it.oldRawData());
+        if (reverse) t = 1.0 - t;
         const qreal pixelOpacity = colorSpace->opacityF(it.oldRawData());
         const quint8 *color = colorModeStrategy.colorAt(t, it.x(), it.y());
         memcpy(it.rawData(), color, pixelSize);
