@@ -269,6 +269,19 @@ QImage KisLayerThumbnailCache::thumbnail(KisNodeSP node) const
     } else {
         image = QImage(1, 1, QImage::Format_ARGB32);
         image.fill(0);
+
+        /**
+         * ImageStudio: the GUI-thread pass only looked at nodes already in
+         * the cache. After the cache was emptied (document opened, canvas
+         * resized or cropped) rows stayed blank, a 1x1 dot, until the idle
+         * task got a quiet image, which with layer styles or a busy
+         * document could take very long. A row asking for a missing
+         * thumbnail now queues its node for the fast pass.
+         */
+        if (node && m_d->image && !m_d->addedNodes.contains(KisNodeWSP(node))) {
+            m_d->addedNodes << node;
+            m_d->fastUpdateCompressor.start();
+        }
     }
 
     return image;
