@@ -11,6 +11,11 @@
 #include <kis_convolution_painter.h>
 #include <kis_transaction.h>
 #include <QRect>
+#include "KoColorSpace.h"
+#include "kis_default_bounds.h"
+#include "kis_paint_device.h"
+#include <QVector>
+#include <cmath>
 
 
 qreal KisGaussianKernel::sigmaFromRadius(qreal radius)
@@ -98,6 +103,150 @@ KisGaussianKernel::createUniform2DKernel(qreal xRadius, qreal yRadius)
     return KisConvolutionKernel::fromMatrix(uni, 0, uni.sum());
 }
 
+
+
+// ImageStudio: fast paths for one-byte devices (layer styles)
+namespace {
+
+bool fastU8PathAllowed(KisPaintDeviceSP device)
+{
+    return device && device->colorSpace()->pixelSize() == 1 &&
+        !(device->defaultBounds()->wrapAroundMode() && device->supportsWraproundMode());
+}
+
+/**
+ * Reads \p rc into a row-major buffer. With \p clampTo valid, pixels
+ * outside it repeat its nearest edge pixel (BORDER_REPEAT of the
+ * convolution painter); otherwise the device is read as is.
+ */
+QVector<quint8> readU8(KisPaintDeviceSP device, const QRect &rc, const QRect &clampTo)
+{
+    QVector<quint8> buf(rc.width() * rc.height());
+    const QRect a = clampTo.isValid() ? (rc & clampTo) : rc;
+    if (a == rc || a.isEmpty()) {
+        device->readBytes(buf.data(), rc);
+        return buf;
+    }
+
+    QVector<quint8> tmp(a.width() * a.height());
+    device->readBytes(tmp.data(), a);
+
+    QVector<int> cols(rc.width());
+    for (int x = 0; x < rc.width(); x++) {
+        cols[x] = qBound(a.left(), rc.left() + x, a.right()) - a.left();
+    }
+    for (int y = 0; y < rc.height(); y++) {
+        const int sy = qBound(a.top(), rc.top() + y, a.bottom()) - a.top();
+        const quint8 *src = tmp.constData() + sy * a.width();
+        quint8 *dst = buf.data() + y * rc.width();
+        for (int x = 0; x < rc.width(); x++) {
+            dst[x] = src[cols[x]];
+        }
+    }
+    return buf;
+}
+
+// box widths (odd) of n box blurs that together approximate a Gaussian
+QVector<int> boxesForGauss(qreal sigma, int n)
+{
+    const qreal wIdeal = std::sqrt(12.0 * sigma * sigma / n + 1.0);
+    int wl = int(std::floor(wIdeal));
+    if (wl % 2 == 0) wl--;
+    wl = qMax(1, wl);
+    const int wu = wl + 2;
+    const qreal mIdeal = (12.0 * sigma * sigma - n * wl * wl - 4.0 * n * wl - 3.0 * n) / (-4.0 * wl - 4.0);
+    const int m = qRound(mIdeal);
+
+    QVector<int> sizes;
+    for (int i = 0; i < n; i++) {
+        sizes << (i < m ? wl : wu);
+    }
+    return sizes;
+}
+
+// one horizontal box pass of radius r; edges repeat (they lie in the margin)
+void boxBlurH(const float *src, float *dst, int w, int h, int r)
+{
+    const float inv = 1.0f / float(2 * r + 1);
+    const int last = w - 1;
+    for (int y = 0; y < h; y++) {
+        const float *s = src + qint64(y) * w;
+        float *d = dst + qint64(y) * w;
+        double acc = 0.0;
+        for (int k = -r; k <= r; k++) {
+            acc += s[qBound(0, k, last)];
+        }
+        for (int x = 0; x < w; x++) {
+            d[x] = float(acc) * inv;
+            acc += s[qMin(x + r + 1, last)] - s[qMax(x - r, 0)];
+        }
+    }
+}
+
+// one vertical box pass, walking rows so memory is read in order
+void boxBlurV(const float *src, float *dst, int w, int h, int r)
+{
+    const float inv = 1.0f / float(2 * r + 1);
+    const int last = h - 1;
+    QVector<double> acc(w, 0.0);
+    double *a = acc.data();
+    for (int k = -r; k <= r; k++) {
+        const float *s = src + qint64(qBound(0, k, last)) * w;
+        for (int x = 0; x < w; x++) a[x] += s[x];
+    }
+    for (int y = 0; y < h; y++) {
+        float *d = dst + qint64(y) * w;
+        for (int x = 0; x < w; x++) d[x] = float(a[x]) * inv;
+        const float *add = src + qint64(qMin(y + r + 1, last)) * w;
+        const float *sub = src + qint64(qMax(y - r, 0)) * w;
+        for (int x = 0; x < w; x++) a[x] += double(add[x]) - double(sub[x]);
+    }
+}
+
+}
+
+bool KisGaussianKernel::applyGaussianU8Fast(KisPaintDeviceSP device, const QRect &rect, qreal radius)
+{
+    if (!fastU8PathAllowed(device) || rect.isEmpty() || radius <= 0.0) return false;
+
+    // small kernels: the regular path is exact and already cheap
+    if (kernelSizeFromRadius(radius) < 25) return false;
+
+    const QVector<int> boxes = boxesForGauss(sigmaFromRadius(radius), 3);
+    int margin = 0;
+    Q_FOREACH (int b, boxes) margin += b / 2;
+
+    const QRect readRect = rect.adjusted(-margin, -margin, margin, margin);
+    const int w = readRect.width();
+    const int h = readRect.height();
+
+    const QVector<quint8> src = readU8(device, readRect, QRect());
+    QVector<float> bufA(w * h);
+    QVector<float> bufB(w * h);
+    for (int i = 0; i < src.size(); i++) bufA[i] = src[i];
+
+    float *a = bufA.data();
+    float *b = bufB.data();
+    Q_FOREACH (int box, boxes) {
+        boxBlurH(a, b, w, h, box / 2);
+        std::swap(a, b);
+    }
+    Q_FOREACH (int box, boxes) {
+        boxBlurV(a, b, w, h, box / 2);
+        std::swap(a, b);
+    }
+
+    QVector<quint8> out(rect.width() * rect.height());
+    for (int y = 0; y < rect.height(); y++) {
+        const float *s = a + qint64(y + margin) * w + margin;
+        quint8 *d = out.data() + y * rect.width();
+        for (int x = 0; x < rect.width(); x++) {
+            d[x] = quint8(qBound(0, int(s[x] + 0.5f), 255));
+        }
+    }
+    device->writeBytes(out.constData(), rect);
+    return true;
+}
 
 void KisGaussianKernel::applyGaussian(KisPaintDeviceSP device,
                                       const QRect& rect,
@@ -341,9 +490,88 @@ Eigen::Matrix<qreal, Eigen::Dynamic, Eigen::Dynamic> KisGaussianKernel::createDi
     return matrix;
 }
 
+
+namespace {
+/**
+ * ImageStudio: the same result as convolving with createDilateMatrix()
+ * (BORDER_REPEAT, clamped to 0-255), but the full-weight disk is summed
+ * with per-row running sums and only the soft rim pixel by pixel, so the
+ * cost grows with the radius instead of its square. Used by Stroke and
+ * Drop Shadow / Glow Spread.
+ */
+bool applyDilateU8Fast(KisPaintDeviceSP device, const QRect &rect, qreal radius)
+{
+    if (!fastU8PathAllowed(device) || rect.isEmpty() || radius < 2.0) return false;
+
+    const int c = int(std::ceil(radius));
+    const qreal fadeStart = qMax(1.0, radius - 1.0);
+    const qreal fullLimit = qMin(fadeStart, radius + 1e-3);
+
+    // the rows of the full-weight disk and the soft rim
+    QVector<int> halfWidth(2 * c + 1, -1);
+    struct RimPixel { int dx; int dy; float w; };
+    QVector<RimPixel> rim;
+    for (int dy = -c; dy <= c; dy++) {
+        for (int dx = -c; dx <= c; dx++) {
+            const qreal d = std::sqrt(qreal(dx * dx + dy * dy));
+            if (d <= fullLimit) {
+                halfWidth[dy + c] = qMax(halfWidth[dy + c], std::abs(dx));
+            } else if (d <= radius + 1e-3) {
+                const qreal wgt = qMax(0.0, radius - d);
+                if (wgt > 0.0) rim << RimPixel{dx, dy, float(wgt)};
+            }
+        }
+    }
+
+    QRect dataRect = rect | device->defaultBounds()->bounds();
+    if (device->defaultBounds()->bounds() == KisDefaultBounds().bounds()) {
+        dataRect = rect | device->exactBounds();
+    }
+
+    const QRect readRect = rect.adjusted(-c, -c, c, c);
+    const int w = readRect.width();
+    const QVector<quint8> src = readU8(device, readRect, dataRect);
+
+    // running sums along each row: P[y][x] = sum of src[y][0..x-1]
+    QVector<qint32> prefix((w + 1) * readRect.height());
+    for (int y = 0; y < readRect.height(); y++) {
+        const quint8 *s = src.constData() + y * w;
+        qint32 *p = prefix.data() + y * (w + 1);
+        p[0] = 0;
+        for (int x = 0; x < w; x++) p[x + 1] = p[x] + s[x];
+    }
+
+    QVector<quint8> out(rect.width() * rect.height());
+    for (int y = 0; y < rect.height(); y++) {
+        const int by = y + c;
+        quint8 *d = out.data() + y * rect.width();
+        for (int x = 0; x < rect.width(); x++) {
+            const int bx = x + c;
+            float sum = 0.0f;
+            for (int dy = -c; dy <= c; dy++) {
+                const int hw = halfWidth[dy + c];
+                if (hw < 0) continue;
+                const qint32 *p = prefix.constData() + (by + dy) * (w + 1);
+                sum += float(p[bx + hw + 1] - p[bx - hw]);
+            }
+            if (sum < 255.0f) {
+                for (const RimPixel &r : rim) {
+                    sum += r.w * src[(by + r.dy) * w + bx + r.dx];
+                }
+            }
+            d[x] = quint8(qBound(0, qRound(sum), 255));
+        }
+    }
+    device->writeBytes(out.constData(), rect);
+    return true;
+}
+}
+
 void KisGaussianKernel::applyDilate(KisPaintDeviceSP device, const QRect &rect, qreal radius, const QBitArray &channelFlags, KoUpdater *progressUpdater, bool createTransaction)
 {
     KIS_SAFE_ASSERT_RECOVER_RETURN(device->colorSpace()->pixelSize() == 1);
+
+    if (applyDilateU8Fast(device, rect, radius)) return;
 
     QPoint srcTopLeft = rect.topLeft();
 

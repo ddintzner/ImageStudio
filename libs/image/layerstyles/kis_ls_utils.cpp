@@ -33,8 +33,70 @@
 #include "kis_default_bounds_base.h"
 #include "kis_cached_paint_device.h"
 
+#include <QThread>
+#include <QVector>
+#include <thread>
+#include <vector>
+
 namespace KisLsUtils
 {
+
+    namespace {
+    /**
+     * ImageStudio: Bevel & Emboss grows or shrinks the layer's shape once per
+     * pixel of Size (60 passes for Size 60), each pass costing about 2 x
+     * radius operations per pixel on one thread. A pixel's result only
+     * depends on pixels within the radius, and the filter treats everything
+     * outside the rect it is given as empty, so horizontal strips are run on
+     * all cores, each on a private copy of the strip plus a radius-high
+     * margin above and below (clipped to applyRect). The margin rows are
+     * thrown away, so the result is identical to one pass over applyRect.
+     */
+    bool growSelectionInStrips(KisPixelSelectionSP selection, int growSize, const QRect &rect)
+    {
+        const int radius = qAbs(growSize);
+        const int threads = qMin(QThread::idealThreadCount(), 32);
+        if (threads < 2 || radius < 2 || rect.width() < 64 || rect.height() < 128) return false;
+
+        const int stripHeight = qMax((rect.height() + threads - 1) / threads, qMax(32, radius));
+        QVector<QRect> strips;
+        for (int y = rect.top(); y <= rect.bottom(); y += stripHeight) {
+            strips << QRect(rect.left(), y, rect.width(), qMin(stripHeight, rect.bottom() - y + 1));
+        }
+        if (strips.size() < 2) return false;
+
+        // read once on this thread; the workers only touch their own copies
+        QVector<quint8> source(rect.width() * rect.height());
+        selection->readBytes(source.data(), rect);
+        QVector<quint8> result(source.size());
+
+        auto runStrip = [&](const QRect &strip) {
+            const QRect proc = strip.adjusted(0, -radius, 0, radius) & rect;
+            KisPixelSelectionSP scratch = new KisPixelSelection(selection->defaultBounds());
+            scratch->writeBytes(source.constData() + (proc.top() - rect.top()) * rect.width(), proc);
+            if (growSize > 0) {
+                KisGrowSelectionFilter filter(radius, radius);
+                filter.process(scratch, proc);
+            } else {
+                KisShrinkSelectionFilter filter(radius, radius, false);
+                filter.process(scratch, proc);
+            }
+            scratch->readBytes(result.data() + (strip.top() - rect.top()) * rect.width(), strip);
+        };
+
+        std::vector<std::thread> workers;
+        workers.reserve(strips.size() - 1);
+        for (int i = 1; i < strips.size(); i++) {
+            const QRect strip = strips[i];
+            workers.emplace_back([&runStrip, strip]() { runStrip(strip); });
+        }
+        runStrip(strips[0]);
+        for (std::thread &t : workers) t.join();
+
+        selection->writeBytes(result.constData(), rect);
+        return true;
+    }
+    }
 
     QRect growSelectionUniform(KisPixelSelectionSP selection, int growSize, const QRect &applyRect)
     {
@@ -43,11 +105,15 @@ namespace KisLsUtils
         if (growSize > 0) {
             KisGrowSelectionFilter filter(growSize, growSize);
             changeRect = filter.changeRect(applyRect, selection->defaultBounds());
-            filter.process(selection, applyRect);
+            if (!growSelectionInStrips(selection, growSize, applyRect)) {
+                filter.process(selection, applyRect);
+            }
         } else if (growSize < 0) {
             KisShrinkSelectionFilter filter(qAbs(growSize), qAbs(growSize), false);
             changeRect = filter.changeRect(applyRect, selection->defaultBounds());
-            filter.process(selection, applyRect);
+            if (!growSelectionInStrips(selection, growSize, applyRect)) {
+                filter.process(selection, applyRect);
+            }
         }
 
         return changeRect;
@@ -201,6 +267,11 @@ namespace KisLsUtils
                                       const QRect &applyRect,
                                       qreal radius)
     {
+        // ImageStudio: three box blurs, constant cost for any Size
+        if (KisGaussianKernel::applyGaussianU8Fast(selection, applyRect, radius)) {
+            return;
+        }
+
         KisGaussianKernel::applyGaussian(selection, applyRect,
                                          radius, radius,
                                          QBitArray(), 0, true,
