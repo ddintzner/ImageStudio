@@ -2211,9 +2211,13 @@ void LayerBox::updateLayerFiltering()
 {
     if (!layerFilterWidget || !m_filteringModel) return;
     const bool filtering = !m_filterSwitch || m_filterSwitch->isChecked();
-    m_filteringModel->setAcceptedLabels(filtering ? layerFilterWidget->getActiveColors() : QSet<int>());
+    QSet<int> labels;
+    if (filtering && m_filterTypeCombo && m_colorFilterCombo && m_filterTypeCombo->currentIndex() == 2) {
+        labels.insert(m_colorFilterCombo->currentData().toInt());
+    }
+    m_filteringModel->setAcceptedLabels(labels);
 
-    QString text = layerFilterWidget->getTextFilter();
+    QString text;
     int kinds = 0;
     if (filtering && m_filterTypeCombo) {
         if (m_filterTypeCombo->currentIndex() == 1 && m_nameFilterEdit && !m_nameFilterEdit->text().isEmpty()) {
@@ -2232,13 +2236,16 @@ void LayerBox::updateLayerFiltering()
 
 void LayerBox::slotKindFilterChanged()
 {
-    const bool byName = m_filterTypeCombo->currentIndex() == 1;
-    m_kindButtonsBox->setVisible(!byName);
-    m_nameFilterEdit->setVisible(byName);
-    // picking a kind turns filtering on, as in the classic editor
-    if (sender() != m_filterSwitch && sender() != m_filterTypeCombo) {
-        m_filterSwitch->setChecked(true);
-    }
+    const int type = m_filterTypeCombo->currentIndex();
+    m_kindButtonsBox->setVisible(type == 0);
+    m_nameFilterEdit->setVisible(type == 1);
+    m_colorFilterCombo->setVisible(type == 2);
+    // the switch greys out the type list and its controls, as in the classic editor
+    const bool on = m_filterSwitch->isChecked();
+    m_filterTypeCombo->setEnabled(on);
+    m_kindButtonsBox->setEnabled(on);
+    m_nameFilterEdit->setEnabled(on);
+    m_colorFilterCombo->setEnabled(on);
     updateLayerFiltering();
 }
 
@@ -2265,6 +2272,9 @@ void LayerBox::setupPhotoshopLayout()
     m_filterTypeCombo = new QComboBox(this);
     m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Kind"));
     m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Name"));
+    // ImageStudio: color labels are filtered from this list, like the classic
+    // editor's "Color" filter type (no separate funnel button)
+    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Color"));
     m_filterTypeCombo->setToolTip(i18n("Filter layers by type"));
     m_filterTypeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
@@ -2297,10 +2307,44 @@ void LayerBox::setupPhotoshopLayout()
     m_nameFilterEdit->hide();
     connect(m_nameFilterEdit, SIGNAL(textChanged(QString)), SLOT(slotKindFilterChanged()));
 
+    m_colorFilterCombo = new QComboBox(this);
+    m_colorFilterCombo->setToolTip(i18n("Filter by color label"));
+    m_colorFilterCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    {
+        // Krita's label order; index = color label id
+        const QStringList names = {i18nc("color label", "None"), i18nc("color label", "Blue"),
+                                   i18nc("color label", "Green"), i18nc("color label", "Yellow"),
+                                   i18nc("color label", "Orange"), i18nc("color label", "Brown"),
+                                   i18nc("color label", "Red"), i18nc("color label", "Violet"),
+                                   i18nc("color label", "Gray")};
+        const QVector<QColor> colors = KisNodeViewColorScheme::instance()->allColorLabels();
+        for (int i = 0; i < names.size() && i < colors.size(); ++i) {
+            QPixmap chip(12, 12);
+            chip.fill(i == 0 ? QColor(Qt::transparent) : colors[i]);
+            if (i == 0) {
+                QPainter cp(&chip);
+                cp.setPen(QColor(150, 150, 150));
+                cp.drawRect(0, 0, 11, 11);
+                cp.drawLine(0, 11, 11, 0);
+            }
+            m_colorFilterCombo->addItem(QIcon(chip), names[i], i);
+        }
+    }
+    m_colorFilterCombo->hide();
+    connect(m_colorFilterCombo, SIGNAL(currentIndexChanged(int)), SLOT(slotKindFilterChanged()));
+
+    // ImageStudio: the on/off switch at the end of the filter controls, like
+    // the classic editor; off greys out the type list and its buttons
     m_filterSwitch = makeBarButton("layer_filter_switch", i18n("Turn layer filtering on or off"));
     m_filterSwitch->setCheckable(true);
     m_filterSwitch->setFixedHeight(FIELD_HEIGHT);
     m_filterSwitch->setChecked(true);
+    connect(m_filterSwitch, &QToolButton::toggled, this, [this](bool on) {
+        const QString icon = on ? QStringLiteral("layer_filter_switch") : QStringLiteral("layer_filter_switch_off");
+        m_filterSwitch->setProperty("imagestudioIcon", icon);
+        m_filterSwitch->setIcon(KisIconUtils::loadIcon(icon));
+        m_filterSwitch->setToolTip(on ? i18n("Turn layer filtering off") : i18n("Turn layer filtering on"));
+    });
     connect(m_filterSwitch, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
     connect(m_filterTypeCombo, SIGNAL(currentIndexChanged(int)), SLOT(slotKindFilterChanged()));
 
@@ -2311,19 +2355,15 @@ void LayerBox::setupPhotoshopLayout()
     filterRow->addSpacing(8);
     filterRow->addWidget(m_kindButtonsBox);
     filterRow->addWidget(m_nameFilterEdit, 4);
-    filterRow->addStretch(1);
-    // Krita's color label filter and the panel options stay at the end
-    ui->bnLayerFilters->setFixedSize(BAR_BUTTON_W, FIELD_HEIGHT);
-    ui->bnLayerFilters->setAutoRaise(true);
-    ui->bnLayerFilters->setIconSize(QSize(BAR_ICON, BAR_ICON));
-    ui->bnLayerFilters->setToolTip(i18n("Filter by color label"));
-    filterRow->addWidget(ui->bnLayerFilters);
+    filterRow->addWidget(m_colorFilterCombo);
+    filterRow->addSpacing(4);
     filterRow->addWidget(m_filterSwitch);
-    ui->configureLayerDockerToolbar->setFixedSize(BAR_BUTTON_W, FIELD_HEIGHT);
-    ui->configureLayerDockerToolbar->setAutoRaise(true);
-    ui->configureLayerDockerToolbar->setIconSize(QSize(BAR_ICON, BAR_ICON));
-    ui->configureLayerDockerToolbar->setToolTip(i18n("Layers panel options"));
-    filterRow->addWidget(ui->configureLayerDockerToolbar);
+    filterRow->addStretch(1);
+    // ImageStudio: nothing else on this row, like the classic editor. Krita's
+    // color label funnel is replaced by the "Color" type above, and the panel
+    // menu is the one at the right of the tab strip (imagestudioPanelMenu).
+    ui->bnLayerFilters->hide();
+    ui->configureLayerDockerToolbar->hide();
 
     // ---- blending mode and Opacity ---------------------------------------
     QHBoxLayout *blendRow = new QHBoxLayout();
@@ -2435,7 +2475,7 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- assemble ----------------------------------------------------------
     // taller fields, like the classic editor's header rows
-    Q_FOREACH (QComboBox *w, QList<QComboBox *>({m_filterTypeCombo, ui->cmbComposite})) {
+    Q_FOREACH (QComboBox *w, QList<QComboBox *>({m_filterTypeCombo, m_colorFilterCombo, ui->cmbComposite})) {
         w->setMinimumHeight(FIELD_HEIGHT);
         w->setMaximumHeight(FIELD_HEIGHT);
         // the same dark fill, light border and chevron as Opacity and Fill

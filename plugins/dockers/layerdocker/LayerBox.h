@@ -252,6 +252,7 @@ private:
     QComboBox *m_filterTypeCombo {nullptr};
     QLineEdit *m_nameFilterEdit {nullptr};
     QWidget *m_kindButtonsBox {nullptr};
+    QComboBox *m_colorFilterCombo {nullptr};
     QList<QToolButton *> m_kindButtons;
     QToolButton *m_filterSwitch {nullptr};
     QToolButton *m_lockTransparent {nullptr};

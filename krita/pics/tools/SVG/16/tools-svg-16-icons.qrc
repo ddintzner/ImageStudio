@@ -262,6 +262,7 @@
         <file>dark_layer_hidden.svg</file>
         <file>dark_layer_filter_shape.svg</file>
         <file>dark_layer_filter_switch.svg</file>
+        <file>dark_layer_filter_switch_off.svg</file>
         <file>dark_layer_filter_type.svg</file>
         <file>dark_layer_fx.svg</file>
         <file>dark_layer_group.svg</file>
@@ -320,6 +321,7 @@
         <file>light_layer_hidden.svg</file>
         <file>light_layer_filter_shape.svg</file>
         <file>light_layer_filter_switch.svg</file>
+        <file>light_layer_filter_switch_off.svg</file>
         <file>light_layer_filter_type.svg</file>
         <file>light_layer_fx.svg</file>
         <file>light_layer_group.svg</file>
