@@ -29,6 +29,7 @@
 #include "kis_asl_layer_style_serializer.h"
 #include <QDomDocument>
 #include <QHash>
+#include <QSet>
 #include <QTextStream>
 
 struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
@@ -47,6 +48,22 @@ struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
 
 
     KisPSDLayerStyleSP style;
+
+    /**
+     * ImageStudio: rendered effects that the current style no longer has
+     * (turned off with their eye, or deleted), with the settings they were
+     * rendered with. Turning an effect back on takes its old render instead
+     * of drawing it again. A few at most: each holds a layer-sized result.
+     */
+    struct Retired {
+        KisLayerStyleFilterProjectionPlaneSP plane;
+        QString key;        // effect kind
+        QString keySig;     // settings of all effects of that kind
+        QString commonSig;  // settings shared by all effects
+    };
+    QList<Retired> retired;
+    static const int maxRetired = 4;
+
     bool canHaveChildNodes = false;
     bool dependsOnLowerNodes = false;
 
@@ -545,18 +562,22 @@ QHash<QString, QString> effectSignatures(KisPSDLayerStyleSP style)
 
 void KisLayerStyleProjectionPlane::adoptUnchangedEffects(const KisLayerStyleProjectionPlane &oldPlane)
 {
-    if (&oldPlane == this || !oldPlane.m_d->style || !m_d->style) return;
+    if (&oldPlane == this || !m_d->style) return;
 
     const QHash<QString, QString> oldSigs = effectSignatures(oldPlane.m_d->style);
     const QHash<QString, QString> newSigs = effectSignatures(m_d->style);
 
-    if (oldSigs.value(QString()) != newSigs.value(QString())) return;
+    const bool sameCommon = oldPlane.m_d->style &&
+        oldSigs.value(QString()) == newSigs.value(QString());
 
     // the n-th plane of an effect in the old style <-> the n-th in the new
     QHash<QString, QList<KisLayerStyleFilterProjectionPlaneSP>> oldByKey;
     Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, oldPlane.m_d->allStyles()) {
         oldByKey[plane->styleKey()] << plane;
     }
+
+    QSet<const KisLayerStyleFilterProjectionPlane*> taken;
+    QVector<KisLayerStyleFilterProjectionPlaneSP> notAdopted;
 
     QHash<QString, int> used;
     Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, m_d->allStyles()) {
@@ -565,7 +586,10 @@ void KisLayerStyleProjectionPlane::adoptUnchangedEffects(const KisLayerStyleProj
         if (key.isEmpty()) continue;
 
         const QList<KisLayerStyleFilterProjectionPlaneSP> &candidates = oldByKey[key];
-        if (index >= candidates.size()) continue;
+        if (!sameCommon || index >= candidates.size()) {
+            notAdopted << plane;
+            continue;
+        }
 
         /**
          * Shadows and glows compare their settings themselves: a new
@@ -575,9 +599,45 @@ void KisLayerStyleProjectionPlane::adoptUnchangedEffects(const KisLayerStyleProj
          * see Contour changes, which the style XML leaves out.
          */
         const int verdict = plane->adoptRestyledResult(*candidates[index]);
-        if (verdict != KisLayerStyleFilter::ReuseUnknown) continue;
-
-        if (oldSigs.value(key) != newSigs.value(key)) continue;
+        if (verdict == KisLayerStyleFilter::ReuseYes) {
+            taken << candidates[index].data();
+            continue;
+        }
+        if (verdict != KisLayerStyleFilter::ReuseUnknown || oldSigs.value(key) != newSigs.value(key)) {
+            notAdopted << plane;
+            continue;
+        }
         plane->adoptRenderedResult(*candidates[index]);
+        taken << candidates[index].data();
     }
+
+    // ImageStudio: an effect turned back on takes the render it had before
+    QList<Private::Retired> pool = oldPlane.m_d->retired;
+    Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, notAdopted) {
+        const QString key = plane->styleKey();
+        for (int i = 0; i < pool.size(); i++) {
+            const Private::Retired &r = pool[i];
+            if (r.key == key &&
+                r.keySig == newSigs.value(key) &&
+                r.commonSig == newSigs.value(QString())) {
+
+                plane->adoptRenderedResult(*r.plane);
+                pool.removeAt(i);
+                break;
+            }
+        }
+    }
+
+    // what the old style rendered and this one doesn't use is kept aside
+    QList<Private::Retired> retired;
+    if (oldPlane.m_d->style) {
+        Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, oldPlane.m_d->allStyles()) {
+            const QString key = plane->styleKey();
+            if (key.isEmpty() || taken.contains(plane.data()) || plane->isEmpty()) continue;
+            retired << Private::Retired{plane, key, oldSigs.value(key), oldSigs.value(QString())};
+        }
+    }
+    retired << pool;
+    while (retired.size() > Private::maxRetired) retired.removeLast();
+    m_d->retired = retired;
 }
