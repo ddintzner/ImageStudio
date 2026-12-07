@@ -541,12 +541,40 @@ bool applyDilateU8Fast(KisPaintDeviceSP device, const QRect &rect, qreal radius)
         for (int x = 0; x < w; x++) p[x + 1] = p[x] + s[x];
     }
 
+    /**
+     * Most pixels are decided by two square sums from a summed-area table
+     * (unsigned wrap-around arithmetic stays exact for any square below
+     * 16 million pixels): nothing in the kernel's bounding square gives 0,
+     * and a full pixel's worth inside the full-weight square that fits the
+     * disk gives 255. Only the band near the grown edge is summed exactly.
+     */
+    const int h = readRect.height();
+    QVector<quint32> area((w + 1) * (h + 1), 0);
+    for (int y = 0; y < h; y++) {
+        const quint8 *srow = src.constData() + y * w;
+        const quint32 *above = area.constData() + y * (w + 1);
+        quint32 *cur = area.data() + (y + 1) * (w + 1);
+        quint32 rowSum = 0;
+        for (int x = 0; x < w; x++) {
+            rowSum += srow[x];
+            cur[x + 1] = above[x + 1] + rowSum;
+        }
+    }
+    auto squareSum = [&](int cx, int cy, int half) -> quint32 {
+        const int x0 = cx - half, x1 = cx + half + 1, y0 = cy - half, y1 = cy + half + 1;
+        return area[y1 * (w + 1) + x1] - area[y0 * (w + 1) + x1]
+             - area[y1 * (w + 1) + x0] + area[y0 * (w + 1) + x0];
+    };
+    const int innerHalf = int(std::floor(fullLimit / std::sqrt(2.0)));
+
     QVector<quint8> out(rect.width() * rect.height());
     for (int y = 0; y < rect.height(); y++) {
         const int by = y + c;
         quint8 *d = out.data() + y * rect.width();
         for (int x = 0; x < rect.width(); x++) {
             const int bx = x + c;
+            if (squareSum(bx, by, c) == 0) { d[x] = 0; continue; }
+            if (innerHalf >= 0 && squareSum(bx, by, innerHalf) >= 255) { d[x] = 255; continue; }
             float sum = 0.0f;
             for (int dy = -c; dy <= c; dy++) {
                 const int hw = halfWidth[dy + c];
