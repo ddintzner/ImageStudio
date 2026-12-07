@@ -29,10 +29,10 @@ whatever it finds. It takes about 10 to 15 minutes.
    | `photo_open` | File > Open of the test photo (JPG) |
    | `photo_duplicate_layer` | Ctrl+J on the photo layer |
    | `photo_add_layer_mask` | Add Layer Mask on the copy with an elliptical selection (middle 60% x 84%) |
-   | `photo_add_layer_effects` | Drop Shadow, Inner Shadow, Outer Glow, Stroke, Bevel on the masked copy |
-   | `photo_edit_drop_shadow_*` | Drop Shadow opacity 75/40, distance 20/60, size 30/80 |
+   | `photo_add_layer_effects` | Drop Shadow (distance 60, spread 15, size 120), Inner Shadow (30/60), Outer Glow (120, spread 10), Stroke 24 px, Bevel 60 (soften 4) on the masked copy: sizes for a 7000 px image |
+   | `photo_edit_*` | Drop Shadow opacity 75/35, distance 60/200, size 120/300, spread 15/40; Stroke size 24/60 |
    | `photo_zoom_in`, `photo_zoom_out`, `photo_zoom_100_and_fit` | View > Zoom In/Out four steps each way, 100% / Fit on Screen |
-   | `photo_filter_*` | Gaussian Blur, Unsharp Mask, Hue/Saturation, Motion Blur on the copy (with its effects) |
+   | `photo_filter_*` | Gaussian Blur 25 px, Unsharp Mask 150% / 8 px, Hue/Saturation +20, Motion Blur 120 px on the copy (with its effects) |
 
    Each step runs 4 times (filters and duplicate 3, open 2) and the median
    counts. A step lasts until the image is idle again; the test polls
@@ -94,7 +94,7 @@ same steps. Run it with File > Scripts > Browse…; it writes
 `photoshop-results.json` to Documents\ImageStudio speed test. For the photo
 steps put the photo in that folder as `test-photo.jpg` (or
 `rudolphs-still-1.jpg`); otherwise it asks for one at the start. Saved as
-`photoshop/photoshop-targets.json` (Photoshop 27.2, Dk's PC, 2026-12-07, real photo),
+`photoshop/photoshop-targets.json` (Photoshop 27.2, Dk's PC, 2026-12-07, real photo; most photo steps wait for a run with the larger sizes),
 `compare.py` shows them as a "Photoshop ms" column; they never fail the build.
 Scripted timing has a floor: an empty `app.refresh()` costs about 1.3 s and is
 subtracted, and every step still shows about 0.7 s, so treat the targets as an

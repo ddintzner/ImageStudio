@@ -314,6 +314,34 @@
    "overhead_ms": 1244,
    "median_ms": 1164
   },
+  "photo_add_layer_mask": {
+   "samples": [
+    {
+     "total_ms": 2055
+    },
+    {
+     "total_ms": 1921
+    },
+    {
+     "total_ms": 1907
+    }
+   ],
+   "raw_median_ms": 1921,
+   "overhead_ms": 1238,
+   "median_ms": 683
+  }
+ },
+ "redraw_overhead_ms": 1244,
+ "photo": {
+  "file": "rudolphs-still-1.jpg",
+  "source": "real",
+  "width": 6999,
+  "height": 1732,
+  "copy_layer": "Background copy"
+ },
+ "finished_at": "Sun Dec 06 2026 22:33:48 GMT-0600",
+ "machine": "Dk's PC: Threadripper 2950X, 64 GB, RTX 4070 Ti SUPER",
+ "stale_steps": {
   "photo_zoom_in": {
    "samples": [
     {
@@ -435,22 +463,6 @@
    "overhead_ms": 1244,
    "median_ms": 710
   },
-  "photo_add_layer_mask": {
-   "samples": [
-    {
-     "total_ms": 2055
-    },
-    {
-     "total_ms": 1921
-    },
-    {
-     "total_ms": 1907
-    }
-   ],
-   "raw_median_ms": 1921,
-   "overhead_ms": 1238,
-   "median_ms": 683
-  },
   "photo_add_layer_effects": {
    "samples": [
     {
@@ -525,15 +537,5 @@
    "median_ms": 643.5
   }
  },
- "redraw_overhead_ms": 1244,
- "photo": {
-  "file": "rudolphs-still-1.jpg",
-  "source": "real",
-  "width": 6999,
-  "height": 1732,
-  "copy_layer": "Background copy"
- },
- "finished_at": "Sun Dec 06 2026 22:33:48 GMT-0600",
- "machine": "Dk's PC: Threadripper 2950X, 64 GB, RTX 4070 Ti SUPER",
- "photo_steps_note": "photo_open, duplicate, zoom and filter times from the 2026-12-07 run without the mask (the masked run filtered the mask instead of the pixels); mask, effects and Drop Shadow edits from the masked run."
+ "stale_steps_note": "Photo steps timed with the old small effect and filter sizes; the test now uses sizes for a 7000 px image. Re-run the current speed-test.jsx to replace them. photo_open, photo_duplicate_layer and photo_add_layer_mask run before any effect and are still valid."
 }

@@ -124,37 +124,37 @@ function effect(fields) {
     }
     return d;
 }
-function dropShadow(distance, size, opacity) {
+function dropShadow(distance, size, opacity, spread) {
     return ["DrSh", effect([["enum", "Md  ", "BlnM", "Mltp"], ["color", "Clr ", 0, 0, 0],
         ["unit", "Opct", "#Prc", opacity || 75], ["bool", "uglg", false], ["unit", "lagl", "#Ang", 120],
-        ["unit", "Dstn", "#Pxl", distance || 20], ["unit", "Ckmt", "#Pxl", 0],
+        ["unit", "Dstn", "#Pxl", distance || 20], ["unit", "Ckmt", "#Pxl", spread || 0],
         ["unit", "blur", "#Pxl", size || 30], ["unit", "Nose", "#Prc", 0], ["bool", "AntA", false],
         ["bool", "layerConceals", true]])];
 }
-function innerShadow() {
+function innerShadow(distance, size) {
     return ["IrSh", effect([["enum", "Md  ", "BlnM", "Mltp"], ["color", "Clr ", 0, 0, 0],
         ["unit", "Opct", "#Prc", 60], ["bool", "uglg", false], ["unit", "lagl", "#Ang", 120],
-        ["unit", "Dstn", "#Pxl", 10], ["unit", "Ckmt", "#Pxl", 0],
-        ["unit", "blur", "#Pxl", 20], ["unit", "Nose", "#Prc", 0]])];
+        ["unit", "Dstn", "#Pxl", distance || 10], ["unit", "Ckmt", "#Pxl", 0],
+        ["unit", "blur", "#Pxl", size || 20], ["unit", "Nose", "#Prc", 0]])];
 }
-function outerGlow() {
+function outerGlow(size, spread) {
     return ["OrGl", effect([["enum", "Md  ", "BlnM", "Scrn"], ["color", "Clr ", 255, 255, 190],
         ["unit", "Opct", "#Prc", 75], ["enum", "GlwT", "BETE", "SfBL"],
-        ["unit", "Ckmt", "#Pxl", 0], ["unit", "blur", "#Pxl", 40],
+        ["unit", "Ckmt", "#Pxl", spread || 0], ["unit", "blur", "#Pxl", size || 40],
         ["unit", "Nose", "#Prc", 0], ["unit", "Inpr", "#Prc", 50]])];
 }
-function strokeFx() {
+function strokeFx(size) {
     return ["FrFX", effect([["enum", "Md  ", "BlnM", "Nrml"], ["unit", "Opct", "#Prc", 100],
-        ["unit", "Sz  ", "#Pxl", 6], ["enum", "Styl", "FStl", "OutF"],
+        ["unit", "Sz  ", "#Pxl", size || 6], ["enum", "Styl", "FStl", "OutF"],
         ["enum", "PntT", "FrFl", "SClr"], ["color", "Clr ", 200, 30, 30]])];
 }
-function bevel() {
+function bevel(size, soften) {
     return ["ebbl", effect([["enum", "hglM", "BlnM", "Scrn"], ["color", "hglC", 255, 255, 255],
         ["unit", "hglO", "#Prc", 75], ["enum", "sdwM", "BlnM", "Mltp"], ["color", "sdwC", 0, 0, 0],
         ["unit", "sdwO", "#Prc", 75], ["enum", "bvlT", "bvlT", "SfBL"], ["enum", "bvlS", "BESl", "InrB"],
         ["bool", "uglg", false], ["unit", "lagl", "#Ang", 120], ["unit", "Lald", "#Ang", 30],
-        ["unit", "srgR", "#Prc", 100], ["unit", "blur", "#Pxl", 15],
-        ["enum", "bvlD", "BESs", "In  "], ["unit", "Sftn", "#Pxl", 0]])];
+        ["unit", "srgR", "#Prc", 100], ["unit", "blur", "#Pxl", size || 15],
+        ["enum", "bvlD", "BESs", "In  "], ["unit", "Sftn", "#Pxl", soften || 0]])];
 }
 
 function applyStyle(effects) {
@@ -367,11 +367,22 @@ function findPhoto() {
 }
 
 // same steps and values as run_photo() in imagestudio_perftest/perftest.py
-var PHOTO_STYLE = { distance: 20, size: 30, opacity: 75 };
+// sizes a designer uses on a 7000 px wide image
+var PHOTO_STYLE = { distance: 60, size: 120, opacity: 75, spread: 15, stroke: 24,
+                    inner_distance: 30, inner_size: 60, glow_size: 120, glow_spread: 10,
+                    bevel_size: 60, bevel_soften: 4 };
+// each edit step switches between the value above and this one
+var PHOTO_EDITS = [["photo_edit_drop_shadow_opacity", "opacity", 35],
+                   ["photo_edit_drop_shadow_distance", "distance", 200],
+                   ["photo_edit_drop_shadow_size", "size", 300],
+                   ["photo_edit_drop_shadow_spread", "spread", 40],
+                   ["photo_edit_stroke_size", "stroke", 60]];
 function photoStyle(changes) {
-    var v = { distance: PHOTO_STYLE.distance, size: PHOTO_STYLE.size, opacity: PHOTO_STYLE.opacity };
-    for (var k in changes) if (changes.hasOwnProperty(k)) v[k] = changes[k];
-    applyStyle([dropShadow(v.distance, v.size, v.opacity), innerShadow(), outerGlow(), strokeFx(), bevel()]);
+    var v = {};
+    for (var k in PHOTO_STYLE) if (PHOTO_STYLE.hasOwnProperty(k)) v[k] = PHOTO_STYLE[k];
+    for (var c in changes) if (changes.hasOwnProperty(c)) v[c] = changes[c];
+    applyStyle([dropShadow(v.distance, v.size, v.opacity, v.spread), innerShadow(v.inner_distance, v.inner_size),
+                outerGlow(v.glow_size, v.glow_spread), strokeFx(v.stroke), bevel(v.bevel_size, v.bevel_soften)]);
 }
 
 // same box as mask_ellipse() in perftest.py
@@ -451,9 +462,7 @@ function runPhoto(photoFile) {
     activateCopy();
     photoStyle({});
 
-    var edits = [["photo_edit_drop_shadow_opacity", "opacity", 40],
-                 ["photo_edit_drop_shadow_distance", "distance", 60],
-                 ["photo_edit_drop_shadow_size", "size", 80]];
+    var edits = PHOTO_EDITS;
     for (var e = 0; e < edits.length; e++) {
         (function (step, key, other) {
             measure(step, function (i) {
@@ -470,13 +479,13 @@ function runPhoto(photoFile) {
     measure("photo_zoom_100_and_fit", function (i) { runMenuItem(cTID(i % 2 === 0 ? "ActP" : "FtOn")); });
     runMenuItem(cTID("FtOn"));
 
-    measure("photo_filter_gaussian_blur", function () { doc.activeLayer.applyGaussianBlur(5); },
+    measure("photo_filter_gaussian_blur", function () { doc.activeLayer.applyGaussianBlur(25); },
             backToCopy, 3, activateCopy);
-    measure("photo_filter_unsharp_mask", function () { doc.activeLayer.applyUnSharpMask(50, 2, 0); },
+    measure("photo_filter_unsharp_mask", function () { doc.activeLayer.applyUnSharpMask(150, 8, 0); },
             backToCopy, 3, activateCopy);
     measure("photo_filter_hue_saturation", function () { hueSaturation(20); },
             backToCopy, 3, activateCopy);
-    measure("photo_filter_motion_blur", function () { doc.activeLayer.applyMotionBlur(0, 20); },
+    measure("photo_filter_motion_blur", function () { doc.activeLayer.applyMotionBlur(0, 120); },
             backToCopy, 3, activateCopy);
 
     doc.close(SaveOptions.DONOTSAVECHANGES);

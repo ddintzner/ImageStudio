@@ -427,15 +427,31 @@ class PerfTest:
     # opacity, distance and size, zoom in and out, run common filters.
     # photoshop/speed-test.jsx runs the same steps with the same values.
 
-    PHOTO_STYLE = {"distance": 20, "size": 30, "opacity": 75}
+    # Sizes a designer uses on a 7000 px wide image (the generated document's
+    # steps keep their smaller sizes so their targets stay valid)
+    PHOTO_STYLE = {"distance": 60, "size": 120, "opacity": 75, "spread": 15, "stroke": 24,
+                   "inner_distance": 30, "inner_size": 60, "glow_size": 120, "glow_spread": 10,
+                   "bevel_size": 60, "bevel_soften": 4}
+    # each edit step switches between the value above and this one
+    PHOTO_EDITS = (("photo_edit_drop_shadow_opacity", "opacity", 35),
+                   ("photo_edit_drop_shadow_distance", "distance", 200),
+                   ("photo_edit_drop_shadow_size", "size", 300),
+                   ("photo_edit_drop_shadow_spread", "spread", 40),
+                   ("photo_edit_stroke_size", "stroke", 60))
+    PHOTO_FILTERS = (("gaussian blur", "photo_filter_gaussian_blur", {"horizRadius": 25, "vertRadius": 25}),
+                     ("unsharp", "photo_filter_unsharp_mask", {"halfSize": 8, "amount": 1.5, "threshold": 0}),
+                     ("hsvadjustment", "photo_filter_hue_saturation", {"h": 0, "s": 20, "v": 0}),
+                     ("motion blur", "photo_filter_motion_blur", {"blurAngle": 0, "blurLength": 120}))
 
     def photo_style(self, name, **changes):
-        values = dict(self.PHOTO_STYLE)
-        values.update(changes)
-        return testdoc.style_xml(name, [testdoc.drop_shadow(values["distance"], values["size"],
-                                                            values["opacity"]),
-                                        testdoc.inner_shadow(), testdoc.outer_glow(),
-                                        testdoc.stroke(), testdoc.bevel()])
+        v = dict(self.PHOTO_STYLE)
+        v.update(changes)
+        return testdoc.style_xml(name, [
+            testdoc.drop_shadow(v["distance"], v["size"], v["opacity"], v["spread"]),
+            testdoc.inner_shadow(v["inner_distance"], v["inner_size"]),
+            testdoc.outer_glow(v["glow_size"], v["glow_spread"]),
+            testdoc.stroke(v["stroke"]),
+            testdoc.bevel(v["bevel_size"], v["bevel_soften"])])
 
     @staticmethod
     def mask_ellipse(width, height):
@@ -552,10 +568,8 @@ class PerfTest:
         set_style()(0)
         self.wait_idle()
 
-        # edit one Drop Shadow value at a time, back and forth
-        for step, key, other in (("photo_edit_drop_shadow_opacity", "opacity", 40),
-                                 ("photo_edit_drop_shadow_distance", "distance", 60),
-                                 ("photo_edit_drop_shadow_size", "size", 80)):
+        # edit one effect value at a time, back and forth
+        for step, key, other in self.PHOTO_EDITS:
             def do(i, key=key, other=other):
                 value = other if i % 2 == 0 else self.PHOTO_STYLE[key]
                 set_style(**{key: value})(i)
@@ -586,11 +600,7 @@ class PerfTest:
         def activate_copy():
             doc.setActiveNode(copy)
             self.pump(50)
-        for filter_id, step, settings in (
-                ("gaussian blur", "photo_filter_gaussian_blur", {"horizRadius": 5, "vertRadius": 5}),
-                ("unsharp", "photo_filter_unsharp_mask", {"halfSize": 2, "amount": 0.5, "threshold": 0}),
-                ("hsvadjustment", "photo_filter_hue_saturation", {"h": 0, "s": 20, "v": 0}),
-                ("motion blur", "photo_filter_motion_blur", {"blurAngle": 0, "blurLength": 20})):
+        for filter_id, step, settings in self.PHOTO_FILTERS:
             self.measure(step, run_filter(filter_id, settings), undo=undo, repeat=3,
                          harness_waits=True, prepare=activate_copy)
         self.close_doc()
