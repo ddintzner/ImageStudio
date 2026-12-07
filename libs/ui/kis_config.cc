@@ -1105,6 +1105,12 @@ int KisConfig::openGLTextureSize(bool defaultValue) const
     return (defaultValue ? 256 : m_cfg.readEntry("textureSize", 256));
 }
 
+void KisConfig::setOpenGLTextureSize(int size) const
+{
+    // Preferences > Performance > Cache Tile Size: 128, 256 or 512 px
+    m_cfg.writeEntry("textureSize", qBound(128, size, 512));
+}
+
 bool KisConfig::forceOpenGLFenceWorkaround(bool defaultValue) const
 {
     return (defaultValue ? false : m_cfg.readEntry("forceOpenGLFenceWorkaround", false));
@@ -1112,7 +1118,17 @@ bool KisConfig::forceOpenGLFenceWorkaround(bool defaultValue) const
 
 int KisConfig::numMipmapLevels(bool defaultValue) const
 {
-    return (defaultValue ? 4 : m_cfg.readEntry("numMipmapLevels", 4));
+    if (defaultValue) return 4;
+    // Preferences > Performance > Cache Levels. The overlap kept around each
+    // GPU tile is (1 << levels) px, so deep levels need big tiles.
+    const int size = openGLTextureSize();
+    const int maxLevels = size >= 512 ? 6 : size >= 256 ? 5 : 4;
+    return qBound(1, m_cfg.readEntry("numMipmapLevels", 4), maxLevels);
+}
+
+void KisConfig::setNumMipmapLevels(int levels) const
+{
+    m_cfg.writeEntry("numMipmapLevels", qBound(1, levels, 6));
 }
 
 int KisConfig::textureOverlapBorder() const

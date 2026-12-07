@@ -38,6 +38,8 @@
 #include <QStyleFactory>
 #include <QSysInfo>
 #include <QTimer>
+#include "dialogs/kis_dlg_preferences.h"
+#include <kactioncollection.h>
 #include <QWidget>
 #include <QImageReader>
 #include <QImageWriter>
@@ -198,6 +200,7 @@ public:
     KisLongPressEventFilter *longPressEventFilter {nullptr};
     QPointer<KisMainWindow> mainWindow; // The first mainwindow we create on startup
     bool batchRun {false};
+    bool scratchDisksKeysHeld {false}; // Ctrl+Alt held at launch (Photoshop: pick scratch disks)
     QVector<QByteArray> earlyRemoteArguments;
     QVector<QString> earlyFileOpenEvents;
     QScopedPointer<KisExtendedModifiersMapperPluginInterface> extendedModifiersPluginInterface;
@@ -234,6 +237,10 @@ KisApplication::KisApplication(const QString &key, int &argc, char **argv)
     : QtSingleApplication(key, argc, argv)
     , d(new Private)
 {
+    // ImageStudio: like Photoshop, holding Ctrl+Alt while starting opens the
+    // scratch disk choice. Read the keys as early as possible.
+    d->scratchDisksKeysHeld = (QGuiApplication::queryKeyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier))
+        == (Qt::ControlModifier | Qt::AltModifier);
 #ifdef Q_OS_ANDROID
     // The hardware renderer backend on Android doesn't support proper stacking,
     // causing windows with QtQuick widgets to always stack behind everything
@@ -685,6 +692,17 @@ bool KisApplication::start(const KisApplicationArguments &args)
     // Check for autosave files that can be restored, if we're not running a batch run (test)
     if (!d->batchRun) {
         checkAutosaveFiles();
+    }
+
+    if (d->scratchDisksKeysHeld && !d->batchRun && d->mainWindow) {
+        QPointer<KisMainWindow> mainWindow = d->mainWindow;
+        QTimer::singleShot(0, this, [mainWindow]() {
+            if (!mainWindow) return;
+            QAction *prefs = mainWindow->actionCollection()->action(QStringLiteral("options_configure"));
+            if (!prefs) return;
+            prefs->setData(QList<QVariant>({int(KisDlgPreferences::ScratchDisks), 0}));
+            prefs->trigger();
+        });
     }
 
     setSplashScreenLoadingText(QString()); // done loading, so clear out label

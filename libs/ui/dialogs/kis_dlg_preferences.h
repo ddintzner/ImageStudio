@@ -36,6 +36,10 @@ class KisInputConfigurationPage;
 class KoConfigAuthorPage;
 class KisGuidesGridPrefsPage;
 class KisCursorsPrefsPage;
+class KisPsPerformancePage;
+class KisPsScratchDisksPage;
+class KisPsTransparencyPage;
+class QLineEdit;
 class KisProofingConfigModel;
 class KisFrameRateLimitModel;
 
@@ -208,6 +212,8 @@ private Q_SLOTS:
 
 public:
     void setDefault();
+    /// Stores the settings (Edit > Color Settings dialog).
+    void save();
     WdgColorSettings  *m_page;
     QButtonGroup m_pasteBehaviourGroup;
     QList<QLabel*> m_monitorProfileLabels;
@@ -403,6 +409,7 @@ public:
         Fullscreen,
         Input,
         PopupPalette,
+        ScratchDisks, // ImageStudio
     };
     enum GeneralTabs {
         File,
@@ -447,10 +454,11 @@ public:
 private:
     KPageWidgetItem* getPage(Page page_enum);
     void switchTab (PageDesc tab);
+    void setupPhotoshopLayout();
+    void stepPage(int delta);
 
+    QWidget *m_hiddenHolder {nullptr};
     GeneralTab *m_general;
-    ShortcutSettingsTab  *m_shortcutSettings;
-    ColorSettingsTab *m_colorSettings;
     PerformanceTab *m_performanceSettings;
     DisplaySettingsTab  *m_displaySettings;
     TabletSettingsTab *m_tabletSettings;
@@ -460,6 +468,10 @@ private:
     KisGuidesGridPrefsPage *m_guidesGridSettings {nullptr};
     KisCursorsPrefsPage *m_cursorsSettings {nullptr};
     KoConfigAuthorPage *m_authorPage;
+    KisPsPerformancePage *m_psPerformance {nullptr};
+    KisPsScratchDisksPage *m_psScratch {nullptr};
+    KisPsTransparencyPage *m_psTransparency {nullptr};
+    QLineEdit *m_search {nullptr};
 
     QList<KPageWidgetItem*> m_pages;
 
@@ -467,6 +479,7 @@ private Q_SLOTS:
 
     void slotButtonClicked(QAbstractButton *button);
     void slotDefault();
+    void slotSearch(const QString &text);
 
 private:
 
