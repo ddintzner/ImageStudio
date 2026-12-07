@@ -32,6 +32,9 @@ whatever it finds. It takes about 10 to 15 minutes.
    | `photo_add_layer_effects` | Drop Shadow (distance 60, spread 15, size 120), Inner Shadow (30/60), Outer Glow (120, spread 10), Stroke 24 px, Bevel 60 (soften 4) on the masked copy: sizes for a 7000 px image |
    | `photo_edit_*` | Drop Shadow opacity 75/35, distance 60/200, size 120/300, spread 15/40; Stroke size 24/60 |
    | `photo_zoom_in`, `photo_zoom_out`, `photo_zoom_100_and_fit` | View > Zoom In/Out four steps each way, 100% / Fit on Screen |
+   | `photo_effect_<effect>_off`, `_on` | One effect's eye in the Layers panel off, then on (Stroke, Drop Shadow, Outer Glow, Inner Shadow, Bevel & Emboss) |
+   | `photo_move_drag_fit`, `photo_move_drag_100` | Move tool mouse drag of the masked copy (30 moves, 16 ms apart) at Fit on Screen (Instant Preview) and at 100% |
+   | `photo_mask_cut` | Rectangular selection, Edit > Cut on the copy's layer mask; afterwards the log says whether the Layers panel mask thumbnail changed |
    | `photo_filter_*` | Gaussian Blur 25 px, Unsharp Mask 150% / 8 px, Hue/Saturation +20, Motion Blur 120 px on the copy (with its effects) |
 
    Each step runs 4 times (filters and duplicate 3, open 2) and the median

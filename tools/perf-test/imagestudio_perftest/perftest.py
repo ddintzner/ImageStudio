@@ -27,13 +27,14 @@ import statistics
 import traceback
 
 try:
-    from PyQt6.QtCore import QByteArray, QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
-    from PyQt6.QtGui import QAction
-    from PyQt6.QtWidgets import QAbstractItemView, QApplication
+    from PyQt6.QtCore import QByteArray, QDateTime, QElapsedTimer, QEvent, QEventLoop, QModelIndex, QPoint, QPointF, Qt, QTimer
+    from PyQt6.QtGui import QAction, QMouseEvent
+    from PyQt6.QtWidgets import QAbstractItemView, QApplication, QWidget
     PYQT = "PyQt6"
 except ImportError:
-    from PyQt5.QtCore import QByteArray, QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
-    from PyQt5.QtWidgets import QAbstractItemView, QAction, QApplication
+    from PyQt5.QtCore import QByteArray, QDateTime, QElapsedTimer, QEvent, QEventLoop, QModelIndex, QPoint, QPointF, Qt, QTimer
+    from PyQt5.QtGui import QMouseEvent
+    from PyQt5.QtWidgets import QAbstractItemView, QAction, QApplication, QWidget
     PYQT = "PyQt5"
 
 from krita import Extension, Krita, Selection
@@ -453,6 +454,50 @@ class PerfTest:
             testdoc.stroke(v["stroke"]),
             testdoc.bevel(v["bevel_size"], v["bevel_soften"])])
 
+    def canvas_widget(self):
+        """The canvas widget of the active view (OpenGL or QPainter)."""
+        win = self.app.activeWindow().qwindow()
+        best = None
+        for w in win.findChildren(QWidget):
+            cls = w.metaObject().className()
+            if cls in ("KisOpenGLCanvas2", "KisQPainterCanvas") and w.isVisible():
+                if best is None or w.width() * w.height() > best.width() * best.height():
+                    best = w
+        if best is None:
+            raise Abort("the canvas widget was not found")
+        return best
+
+    def mouse(self, widget, kind, pos, buttons):
+        button = Qt.MouseButton.LeftButton if kind != QEvent.Type.MouseMove else Qt.MouseButton.NoButton
+        local = QPointF(pos)
+        glob = QPointF(widget.mapToGlobal(pos))
+        ev = QMouseEvent(kind, local, glob, button, buttons, Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(widget, ev)
+
+    def drag(self, widget, start, delta, steps=30, frame_ms=16):
+        """A real mouse drag on the canvas: press, `steps` moves, release."""
+        left = Qt.MouseButton.LeftButton
+        self.mouse(widget, QEvent.Type.MouseMove, start, Qt.MouseButton.NoButton)
+        self.pump(frame_ms)
+        self.mouse(widget, QEvent.Type.MouseButtonPress, start, left)
+        self.pump(frame_ms)
+        for k in range(1, steps + 1):
+            p = QPoint(start.x() + round(delta.x() * k / steps), start.y() + round(delta.y() * k / steps))
+            self.mouse(widget, QEvent.Type.MouseMove, p, left)
+            self.pump(frame_ms)
+        end = QPoint(start.x() + delta.x(), start.y() + delta.y())
+        self.mouse(widget, QEvent.Type.MouseButtonRelease, end, Qt.MouseButton.NoButton)
+
+    def select_tool(self, *names):
+        for name in names:
+            try:
+                self.action(name).trigger()
+                self.pump(300)
+                return
+            except Abort:
+                pass
+        raise Abort("none of the tool actions %s was found" % (names,))
+
     @staticmethod
     def mask_ellipse(width, height):
         """The layer mask's shape, same box as photoshop/speed-test.jsx:
@@ -582,6 +627,109 @@ class PerfTest:
                      lambda i: self.trigger("zoom_to_100pct" if i % 2 == 0 else "zoom_to_fit"))
         self.trigger("zoom_to_fit")
         self.wait_idle()
+
+        # --- Dk's reports (batch 12): Move drag, effect off/on, mask cut ---
+
+        # one effect off, then back on, with its eye in the Layers panel
+        # (the same click Dk makes); each direction is its own step
+        model, roles = self.layers_model()
+
+        def effect_eye(label, enabled):
+            idx = self.layers_index(model, name)
+            if idx is None:
+                raise Abort("%s is not in the Layers panel" % name)
+            entries = model.data(idx, roles["layerEffects"]) or []
+            entry = next((e for e in entries if e.get("name") == label), None)
+            if entry is None:
+                raise Abort("the Layers panel shows no %s effect" % label)
+            if not model.setData(idx, {"key": entry["key"], "enabled": enabled},
+                                 roles["layerEffectEnabled"]):
+                raise Abort("the Layers panel refused to switch %s" % label)
+
+        for label in ("Stroke", "Drop Shadow", "Outer Glow", "Inner Shadow", "Bevel & Emboss"):
+            step = label.lower().replace(" & ", "_").replace(" ", "_")
+            self.measure("photo_effect_%s_off" % step,
+                         lambda i, label=label: effect_eye(label, False),
+                         undo=lambda i, label=label: (effect_eye(label, True), self.wait_idle()),
+                         repeat=3)
+            self.measure("photo_effect_%s_on" % step,
+                         lambda i, label=label: effect_eye(label, True),
+                         undo=lambda i, label=label: (effect_eye(label, False), self.wait_idle()),
+                         repeat=3,
+                         prepare=lambda label=label: (effect_eye(label, False), self.wait_idle()))
+            self.wait_idle()
+
+        # Move tool: drag the masked copy across the canvas at Fit on Screen
+        # (Instant Preview applies) and at 100%; undone between samples
+        def move_drag(i):
+            widget = self.canvas_widget()
+            c = QPoint(widget.width() // 2, widget.height() // 2)
+            d = QPoint(widget.width() // 8, widget.height() // 10)
+            if i % 2:
+                d = QPoint(-d.x(), -d.y())
+            self.drag(widget, c, d)
+
+        def prepare_move_photo(zoom_action):
+            def prepare():
+                doc.setActiveNode(copy)
+                self.trigger(zoom_action)
+                self.select_tool("KritaTransform/KisToolMove", "KisToolMove")
+                self.wait_idle()
+            return prepare
+        self.measure("photo_move_drag_fit", move_drag, undo=undo, repeat=3,
+                     prepare=prepare_move_photo("zoom_to_fit"))
+        self.measure("photo_move_drag_100", move_drag, undo=undo, repeat=3,
+                     prepare=prepare_move_photo("zoom_to_100pct"))
+        self.trigger("zoom_to_fit")
+        self.wait_idle()
+
+        # marquee + Cut on the layer mask, like Dk's test; also checks that
+        # the mask row's thumbnail shows the cut
+        mask = next(c for c in copy.childNodes() if c.type() == "transparencymask")
+        cut_index = [0]
+
+        def mask_thumb():
+            """The mask thumbnail the Layers panel shows on the copy's row."""
+            idx = self.layers_index(model, name)
+            if idx is None or "inlineMaskThumbnail" not in roles:
+                raise Abort("the Layers panel mask thumbnail is not available")
+            img = model.data(idx, roles["inlineMaskThumbnail"])
+            if img is None or img.isNull():
+                return b""
+            return bytes(img.constBits().asarray(img.sizeInBytes()))
+
+        def select_box():
+            k = cut_index[0] % 4
+            x = round(width * (0.30 + 0.08 * k))
+            y = round(height * 0.25)
+            sel = Selection()
+            sel.select(x, y, round(width * 0.12), round(height * 0.5), 255)
+            doc.setSelection(sel)
+            doc.setActiveNode(mask)
+            self.pump(50)
+            self.wait_idle()
+
+        def cut(i):
+            self.trigger("edit_cut")
+
+        def after_cut(i):
+            cut_index[0] += 1
+            self.trigger("deselect")
+            self.wait_idle()
+
+        self.measure("photo_mask_cut", cut, undo=after_cut, repeat=4, prepare=select_box)
+        # the Layers panel thumbnail of the mask after one more cut
+        before = mask_thumb()
+        select_box()
+        self.trigger("edit_cut")
+        self.wait_idle()
+        self.pump(600)
+        self.results["photo"]["mask_thumbnail_changed_after_cut"] = mask_thumb() != before
+        self.log("  mask thumbnail changed after cut: %s" % self.results["photo"]["mask_thumbnail_changed_after_cut"])
+        self.trigger("deselect")
+        self.wait_idle()
+        doc.setActiveNode(copy)
+        self.pump(50)
 
         # common filters on the copy (the layer with the effects)
         def run_filter(filter_id, settings):

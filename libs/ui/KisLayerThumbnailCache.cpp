@@ -363,10 +363,16 @@ void KisLayerThumbnailCache::slotFastUpdate()
     // second. Waiting for the updates to finish also makes the thumbnail
     // appear once, after the move or brush stroke, as in the classic
     // editor, and keeps this pass from reading pixels a worker is moving.
-    if (image->currentLevelOfDetail() != 0 || image->hasUpdatesRunning()) {
+    if (image->currentLevelOfDetail() != 0) {
         m_d->fastUpdateCompressor.start();
         return;
     }
+    // ImageStudio: masks don't wait for the recompositing. After a cut on a
+    // layer mask whose layer has effects, the effects take seconds to redraw
+    // and the mask row kept showing the old mask all that time. A mask's
+    // pixels don't depend on the recompositing; layers wait as before.
+    const bool updatesRunning = image->hasUpdatesRunning();
+    bool deferred = false;
     if (canvasRect != m_d->canvasRect) {
         m_d->cache.clear();
         m_d->canvasRect = canvasRect;
@@ -396,6 +402,11 @@ void KisLayerThumbnailCache::slotFastUpdate()
         // groups and filter/adjustment layers show a projection that is
         // still being recomposited; the idle task makes those
         if (!dynamic_cast<KisPaintLayer*>(node.data()) && !dynamic_cast<KisMask*>(node.data())) continue;
+        if (updatesRunning && !dynamic_cast<KisMask*>(node.data())) {
+            if (!m_d->cache.contains(node)) m_d->addedNodes << node;
+            deferred = true;
+            continue;
+        }
         if (budget.elapsed() > 25) break; // the rest wait for the idle task
 
         const int seqNo = node->thumbnailSeqNo();
@@ -411,6 +422,10 @@ void KisLayerThumbnailCache::slotFastUpdate()
         }
         m_d->cache[node] = {thumb, seqNo, maxSize};
         updated << node;
+    }
+
+    if (deferred) {
+        m_d->fastUpdateCompressor.start();
     }
 
     Q_FOREACH (KisNodeSP node, updated) {

@@ -82,6 +82,20 @@ QVector<quint64> sourceContentKey(KisLayer *layer, KisPaintDeviceSP src, QPoint 
 }
 
 
+namespace {
+/**
+ * ImageStudio: big-block rendering (see Private::cacheInFlight) is off. In
+ * batch 12 it gave no gain for whole-layer updates and made partial ones
+ * (a cut in a layer mask) render whole 2048 px blocks instead of the area
+ * that changed. IMAGESTUDIO_FX_BLOCKS=1 turns it on for experiments.
+ */
+bool blocksEnabled()
+{
+    static const bool value = qEnvironmentVariableIntValue("IMAGESTUDIO_FX_BLOCKS") == 1;
+    return value;
+}
+}
+
 struct KisLayerStyleFilterProjectionPlane::Private
 {
     Private(KisLayer *_sourceLayer)
@@ -526,7 +540,7 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
         }
 
         if (!needsShift) {
-            if (!todo.isEmpty() && renderInBlocks(todo, generation)) {
+            if (!todo.isEmpty() && blocksEnabled() && renderInBlocks(todo, generation)) {
                 // done: every block of todo is rendered (or was by others)
             } else if (!todo.isEmpty()) {
                 render(todo, src);
