@@ -26,8 +26,10 @@ KoZoomTool::KoZoomTool(KoCanvasBase *canvas)
     QPixmap inPixmap, outPixmap;
     inPixmap.load(":/zoom_in_cursor.png");
     outPixmap.load(":/zoom_out_cursor.png");
-    m_inCursor = QCursor(inPixmap, 4, 4);
-    m_outCursor = QCursor(outPixmap, 4, 4);
+    // ImageStudio: Photoshop-style magnifier cursors (tools/icons/zoom_cursors.py);
+    // the click point is the middle of the lens, as in Photoshop.
+    m_inCursor = QCursor(inPixmap, 11, 11);
+    m_outCursor = QCursor(outPixmap, 11, 11);
 }
 
 void KoZoomTool::mouseReleaseEvent(KoPointerEvent *event)
@@ -47,7 +49,7 @@ void KoZoomTool::mouseMoveEvent(KoPointerEvent *event)
 void KoZoomTool::keyPressEvent(QKeyEvent *event)
 {
     event->ignore();
-    updateCursor(event->modifiers() & Qt::ControlModifier);
+    updateCursor(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
 
     KoInteractionTool::keyPressEvent(event);
 }
@@ -55,7 +57,7 @@ void KoZoomTool::keyPressEvent(QKeyEvent *event)
 void KoZoomTool::keyReleaseEvent(QKeyEvent *event)
 {
     event->ignore();
-    updateCursor(event->modifiers() & Qt::ControlModifier);
+    updateCursor(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
 
     KoInteractionTool::keyReleaseEvent(event);
 }

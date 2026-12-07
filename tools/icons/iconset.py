@@ -1149,11 +1149,18 @@ def _():
 
 
 def _magnifier(sign):
-    glass = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(13, 13, 9.5) + circle_path(13, 13, 7.3) + '"/>'
-             '<path fill="C" d="M19.6 21.2l2-2 7.4 7.4c.6.6.6 1.4 0 2-.6.6-1.4.6-2 0Z"/>')
-    bar = '<rect x="8.5" y="12" width="9" height="2.2" fill="C"/>'
+    # Photoshop's Zoom In / Zoom Out button shape: a large lens at the upper
+    # left with the sign inside it, and a short, thick handle that widens
+    # towards the lower right corner (our own drawing). The same art is
+    # written over krita/pics/Breeze-*/*_zoom-in.svg / *_zoom-out.svg (View >
+    # Zoom In/Out, shortcut editor, Text tool toolbar) so all zoom icons match.
+    glass = ('<path fill="C" fill-rule="evenodd" d="' + circle_path(12.5, 12.5, 10) + circle_path(12.5, 12.5, 7.6) + '"/>'
+             '<g transform="rotate(45 12.5 12.5)">'
+             '<rect x="21.9" y="11" width="3.4" height="3" fill="C"/>'
+             '<rect x="24.6" y="10" width="9.4" height="5" rx="2.5" fill="C"/></g>')
+    bar = '<rect x="8.3" y="11.3" width="8.4" height="2.4" fill="C"/>'
     if sign == "+":
-        bar += '<rect x="11.9" y="8.6" width="2.2" height="9" fill="C"/>'
+        bar += '<rect x="11.3" y="8.3" width="2.4" height="8.4" fill="C"/>'
     return glass + bar
 
 
