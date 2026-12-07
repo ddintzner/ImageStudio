@@ -9,7 +9,8 @@
 // step is timed until Photoshop has finished redrawing.
 //
 // Then it times the photo steps on a real photo (like Dk's hand tests): open
-// the JPG, duplicate the layer, add Stroke + Drop Shadow to the copy, change
+// the JPG, duplicate the layer, mask the copy to an ellipse (Add Layer Mask
+// with a selection), give it Drop Shadow, Stroke and the other effects, change
 // the Drop Shadow's opacity, distance and size, zoom in and out, run common
 // filters on the copy. The photo is test-photo.jpg (or rudolphs-still-1.jpg)
 // in the folder below; when neither is there the script asks for a JPG at
@@ -370,7 +371,34 @@ var PHOTO_STYLE = { distance: 20, size: 30, opacity: 75 };
 function photoStyle(changes) {
     var v = { distance: PHOTO_STYLE.distance, size: PHOTO_STYLE.size, opacity: PHOTO_STYLE.opacity };
     for (var k in changes) if (changes.hasOwnProperty(k)) v[k] = changes[k];
-    applyStyle([dropShadow(v.distance, v.size, v.opacity), strokeFx()]);
+    applyStyle([dropShadow(v.distance, v.size, v.opacity), innerShadow(), outerGlow(), strokeFx(), bevel()]);
+}
+
+// same box as mask_ellipse() in perftest.py
+function selectEllipse(w, h) {
+    var d = new ActionDescriptor();
+    var r = new ActionReference();
+    r.putProperty(cTID("Chnl"), cTID("fsel"));
+    d.putReference(cTID("null"), r);
+    var e = new ActionDescriptor();
+    e.putUnitDouble(cTID("Top "), cTID("#Pxl"), Math.round(h * 0.08));
+    e.putUnitDouble(cTID("Left"), cTID("#Pxl"), Math.round(w * 0.2));
+    e.putUnitDouble(cTID("Btom"), cTID("#Pxl"), Math.round(h * 0.92));
+    e.putUnitDouble(cTID("Rght"), cTID("#Pxl"), Math.round(w * 0.8));
+    d.putObject(cTID("T   "), cTID("Elps"), e);
+    d.putBoolean(cTID("AntA"), false);
+    executeAction(cTID("setd"), d, DialogModes.NO);
+}
+
+// Layers panel "Add layer mask" with a selection = Reveal Selection
+function addLayerMask() {
+    var d = new ActionDescriptor();
+    d.putClass(cTID("Nw  "), cTID("Chnl"));
+    var r = new ActionReference();
+    r.putEnumerated(cTID("Chnl"), cTID("Chnl"), cTID("Msk "));
+    d.putReference(cTID("At  "), r);
+    d.putEnumerated(cTID("Usng"), cTID("UsrM"), cTID("RvlS"));
+    executeAction(cTID("Mk  "), d, DialogModes.NO);
 }
 
 function runPhoto(photoFile) {
@@ -401,7 +429,15 @@ function runPhoto(photoFile) {
     function activateCopy() { doc.activeLayer = copy; }
     function backToCopy() { historyBack(); activateCopy(); }
 
-    measure("photo_add_stroke_drop_shadow", function () { photoStyle({}); }, backToCopy, 3, activateCopy);
+    var pw = results.photo.width, ph = results.photo.height;
+    function selectOnCopy() { activateCopy(); selectEllipse(pw, ph); }
+    measure("photo_add_layer_mask", function () { addLayerMask(); },
+            function () { historyBack(); selectOnCopy(); }, 3, selectOnCopy);
+    selectOnCopy();
+    addLayerMask();
+    doc.selection.deselect();
+
+    measure("photo_add_layer_effects", function () { photoStyle({}); }, backToCopy, 3, activateCopy);
     activateCopy();
     photoStyle({});
 

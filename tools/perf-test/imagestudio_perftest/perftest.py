@@ -27,16 +27,16 @@ import statistics
 import traceback
 
 try:
-    from PyQt6.QtCore import QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
+    from PyQt6.QtCore import QByteArray, QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
     from PyQt6.QtGui import QAction
     from PyQt6.QtWidgets import QAbstractItemView, QApplication
     PYQT = "PyQt6"
 except ImportError:
-    from PyQt5.QtCore import QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
+    from PyQt5.QtCore import QByteArray, QDateTime, QElapsedTimer, QEventLoop, QModelIndex, QTimer
     from PyQt5.QtWidgets import QAbstractItemView, QAction, QApplication
     PYQT = "PyQt5"
 
-from krita import Extension, Krita
+from krita import Extension, Krita, Selection
 
 from . import testdoc
 
@@ -422,7 +422,8 @@ class PerfTest:
 
     # --- the photo steps -----------------------------------------------------
     # What Dk does by hand on a film still: open the JPG, duplicate the layer,
-    # give the copy a Stroke and a Drop Shadow, change the Drop Shadow's
+    # mask the copy to an ellipse (Add Layer Mask with a selection), give it
+    # Drop Shadow, Stroke and the other effects, change the Drop Shadow's
     # opacity, distance and size, zoom in and out, run common filters.
     # photoshop/speed-test.jsx runs the same steps with the same values.
 
@@ -433,7 +434,27 @@ class PerfTest:
         values.update(changes)
         return testdoc.style_xml(name, [testdoc.drop_shadow(values["distance"], values["size"],
                                                             values["opacity"]),
-                                        testdoc.stroke()])
+                                        testdoc.inner_shadow(), testdoc.outer_glow(),
+                                        testdoc.stroke(), testdoc.bevel()])
+
+    @staticmethod
+    def mask_ellipse(width, height):
+        """The layer mask's shape, same box as photoshop/speed-test.jsx:
+        an ellipse over the middle 60% of the width and 84% of the height."""
+        left, right = round(width * 0.2), round(width * 0.8)
+        top, bottom = round(height * 0.08), round(height * 0.92)
+        cx, cy = (left + right) / 2.0, (top + bottom) / 2.0
+        rx, ry = (right - left) / 2.0, (bottom - top) / 2.0
+        rows = []
+        for y in range(height):
+            dy = (y + 0.5 - cy) / ry
+            if abs(dy) >= 1:
+                rows.append(bytes(width))
+                continue
+            half = rx * (1 - dy * dy) ** 0.5
+            x0, x1 = max(0, round(cx - half)), min(width, round(cx + half))
+            rows.append(bytes(x0) + b"\xff" * (x1 - x0) + bytes(width - x1))
+        return b"".join(rows)
 
     def run_photo(self):
         if not PHOTO:
@@ -494,8 +515,39 @@ class PerfTest:
                     raise Abort("could not set the layer style of the photo copy")
             return do
 
-        # Stroke + Drop Shadow on the copy (undone between samples, then kept)
-        self.measure("photo_add_stroke_drop_shadow", set_style(), undo=undo, repeat=3,
+        # Add Layer Mask with an elliptical selection active (the mask is made
+        # from the selection, like the Layers panel button in Photoshop)
+        mask_bytes = self.mask_ellipse(width, height)
+
+        def select_ellipse():
+            sel = Selection()
+            sel.setPixelData(QByteArray(mask_bytes), 0, 0, width, height)
+            doc.setSelection(sel)
+            doc.setActiveNode(copy)
+            self.pump(50)
+            self.wait_idle()
+
+        def undo_mask(i):
+            self.trigger("edit_undo")
+            self.wait_idle()
+            select_ellipse()
+        self.measure("photo_add_layer_mask", lambda i: self.trigger("add_new_transparency_mask"),
+                     undo=undo_mask, repeat=3, prepare=select_ellipse)
+        doc.setActiveNode(copy)
+        self.pump(50)
+        if doc.selection() is None:
+            select_ellipse()
+        self.trigger("add_new_transparency_mask")
+        self.wait_idle()
+        if not any(c.type() == "transparencymask" for c in copy.childNodes()):
+            raise Abort("the layer mask was not added to the photo copy")
+        if doc.selection() is not None:
+            self.trigger("deselect")
+            self.wait_idle()
+
+        # Drop Shadow, Inner Shadow, Outer Glow, Stroke, Bevel on the masked
+        # copy (undone between samples, then kept)
+        self.measure("photo_add_layer_effects", set_style(), undo=undo, repeat=3,
                      harness_waits=True)
         set_style()(0)
         self.wait_idle()

@@ -28,7 +28,8 @@ whatever it finds. It takes about 10 to 15 minutes.
    | `undo_redo` | undo and redo of a visibility change |
    | `photo_open` | File > Open of the test photo (JPG) |
    | `photo_duplicate_layer` | Ctrl+J on the photo layer |
-   | `photo_add_stroke_drop_shadow` | Stroke + Drop Shadow on the copy |
+   | `photo_add_layer_mask` | Add Layer Mask on the copy with an elliptical selection (middle 60% x 84%) |
+   | `photo_add_layer_effects` | Drop Shadow, Inner Shadow, Outer Glow, Stroke, Bevel on the masked copy |
    | `photo_edit_drop_shadow_*` | Drop Shadow opacity 75/40, distance 20/60, size 30/80 |
    | `photo_zoom_in`, `photo_zoom_out`, `photo_zoom_100_and_fit` | View > Zoom In/Out four steps each way, 100% / Fit on Screen |
    | `photo_filter_*` | Gaussian Blur, Unsharp Mask, Hue/Saturation, Motion Blur on the copy (with its effects) |

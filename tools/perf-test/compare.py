@@ -110,8 +110,8 @@ def markdown(results, problems, rows, limits, photoshop=None):
         if photo.get("skipped"):
             out.append("Photo steps skipped: %s." % photo["skipped"])
         elif photo:
-            out.append("Photo steps (photo_*): %s photo, %sx%s, on a duplicated layer with Stroke and "
-                       "Drop Shadow." % (photo.get("source", "?"), photo.get("width", "?"),
+            out.append("Photo steps (photo_*): %s photo, %sx%s, on a duplicated layer with an "
+                       "elliptical layer mask and five effects." % (photo.get("source", "?"), photo.get("width", "?"),
                                          photo.get("height", "?")))
         out.append("")
     out.append("**%s**" % ("PASSED" if not problems else "FAILED"))
