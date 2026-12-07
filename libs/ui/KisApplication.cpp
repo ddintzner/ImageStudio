@@ -6,6 +6,7 @@
  */
 
 #include "KisApplication.h"
+#include "kis_image_config.h"
 #include <KisPerfRecorder.h>
 #include "KisPerfUiMonitor.h"
 
@@ -523,6 +524,21 @@ bool KisApplication::start(const KisApplicationArguments &args)
 
     // ImageStudio: Preferences > Performance > Performance Report
     KisPerfRecorder::setEnabled(cfg.recordPerformanceReport());
+
+    // ImageStudio: the Preferences dialog saves every value, so configs
+    // from older builds hold Krita's defaults (200 history states, 50% of
+    // RAM) as if chosen. Move those to the new defaults once; a value the
+    // user picked themselves is kept.
+    if (!cfg.readEntry("ImageStudioMemoryDefaultsApplied", false)) {
+        if (cfg.undoStackLimit() == 200) {
+            cfg.setUndoStackLimit(cfg.undoStackLimit(true));
+        }
+        KisImageConfig imageCfg(false);
+        if (qFuzzyCompare(imageCfg.memoryHardLimitPercent(), 50.0)) {
+            imageCfg.setMemoryHardLimitPercent(imageCfg.memoryHardLimitPercent(true));
+        }
+        cfg.writeEntry("ImageStudioMemoryDefaultsApplied", true);
+    }
 
 #if defined(Q_OS_WIN)
 #ifdef ENV32BIT

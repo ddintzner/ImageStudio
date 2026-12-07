@@ -15,6 +15,8 @@
 #include "kis_node.h"
 #include "kis_paint_device.h"
 #include "kis_layer_utils.h"
+#include "kis_simple_stroke_strategy.h"
+#include "kis_stroke_job_strategy.h"
 
 namespace KisHistorySnapshot
 {
@@ -64,6 +66,47 @@ void captureFrom(KisImageSP target, KisImageSP source, bool merged, const QUuid 
         });
     }
     store(target, devices);
+}
+
+namespace
+{
+/**
+ * Copies the layers' pixels in one sequential job. It is not exclusive, so
+ * it runs next to the background render of the composite (which only
+ * writes projections, never the layers' own pixels), and it doesn't end
+ * other strokes or touch the history.
+ */
+class CaptureSnapshotStroke : public KisSimpleStrokeStrategy
+{
+public:
+    CaptureSnapshotStroke(KisImageWSP image)
+        : KisSimpleStrokeStrategy(QLatin1String("ImageStudioHistorySnapshot")),
+          m_image(image)
+    {
+        enableJob(JOB_INIT, true, KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
+        setClearsRedoOnStart(false);
+        setRequestsOtherStrokesToEnd(false);
+        setCanForgetAboutMe(true);
+    }
+
+    void initStrokeCallback() override
+    {
+        KisImageSP image = m_image;
+        if (image && !has(image.data())) {
+            capture(image);
+        }
+    }
+
+private:
+    KisImageWSP m_image;
+};
+}
+
+void captureAsync(KisImageSP image)
+{
+    if (!image || has(image.data())) return;
+    KisStrokeId id = image->startStroke(new CaptureSnapshotStroke(image));
+    image->endStroke(id);
 }
 
 bool has(const KisImage *image)

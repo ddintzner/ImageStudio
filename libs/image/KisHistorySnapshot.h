@@ -22,6 +22,15 @@ namespace KisHistorySnapshot
 /// takes a new snapshot of all layers; call with the image idle (barrier lock)
 KRITAIMAGE_EXPORT void capture(KisImageSP image);
 /**
+ * ImageStudio: takes the snapshot from inside the image's own queue, without
+ * waiting on the GUI thread. Used when a document opens: the layers' pixels
+ * are final then, while the composite may still be rendering in the
+ * background (a barrier lock here kept the window frozen until every layer
+ * and effect had rendered, 8 s in the speed test). Strokes queued after it
+ * (the user's first brush stroke) run after the snapshot.
+ */
+KRITAIMAGE_EXPORT void captureAsync(KisImageSP image);
+/**
  * makes the pixels of \p source (a snapshot copy of \p target, whose nodes
  * keep the same ids) the History Brush source of \p target. With
  * \p merged, every layer paints from the merged image of \p source; with

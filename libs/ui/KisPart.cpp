@@ -320,12 +320,12 @@ void KisPart::addView(KisView *view)
     }
 
     // ImageStudio: the History Brush paints back the state the document had
-    // when it was opened, so that state is kept from the first view on
+    // when it was opened, so that state is kept from the first view on. It
+    // is taken in the image's queue: a barrier lock here waited for the
+    // whole background render of a just-opened document (8 s frozen).
     KisImageSP image = view->image();
     if (image && !KisHistorySnapshot::has(image.data())) {
-        image->barrierLock(true);
-        KisHistorySnapshot::capture(image);
-        image->unlock();
+        KisHistorySnapshot::captureAsync(image);
     }
 
     Q_EMIT sigViewAdded(view);

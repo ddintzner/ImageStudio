@@ -21,6 +21,8 @@
 #include "kis_layer_utils.h"
 #include "kis_node_manager.h"
 #include "kis_layer.h"
+#include "kis_abstract_projection_plane.h"
+#include "kis_paint_layer.h"
 #include "kis_generator_layer.h"
 #include "kis_selection_mask.h"
 
@@ -72,22 +74,68 @@ struct MoveNodeStruct {
     }
 
     void doRedoUpdates() {
-        if (oldParent && !suppressOldParentRefresh) {
-            image->refreshGraphAsync(oldParent, KisProjectionUpdateFlag::NoFilthy);
-        }
-
-        if (newParent && oldParent != newParent) {
-            node->setDirty(image->bounds());
-        }
+        doUpdates(oldParent, newParent, suppressOldParentRefresh);
     }
 
     void doUndoUpdates() {
-        if (newParent && !suppressNewParentRefresh) {
-            image->refreshGraphAsync(newParent, KisProjectionUpdateFlag::NoFilthy);
+        doUpdates(newParent, oldParent, suppressNewParentRefresh);
+    }
+
+    /**
+     * ImageStudio: Krita recomposited the whole image (every layer, effect
+     * and adjustment layer above) for each reorder, duplicate or delete.
+     * Moving a layer in the stack, adding or removing it changes the picture
+     * only where the layer itself is visible (its pixels and effects), so
+     * only that area is redone. Layers that clip to the ones below
+     * (inherit alpha) and masks can change pixels elsewhere; then the whole
+     * image is redone as before.
+     */
+    static bool hasClippedChild(KisNodeSP parent) {
+        if (!parent) return false;
+        for (KisNodeSP child = parent->firstChild(); child; child = child->nextSibling()) {
+            const KisLayer *layer = dynamic_cast<const KisLayer*>(child.data());
+            if (layer && layer->alphaChannelDisabled()) return true;
+        }
+        return false;
+    }
+
+    bool changedArea(QRect *area, bool adding) const {
+        if (!dynamic_cast<const KisLayer*>(node.data())) return false;
+        if (hasClippedChild(oldParent) || hasClippedChild(newParent)) return false;
+
+        // a new copy of a group, fill, vector or text layer may not have
+        // rendered its pixels yet, so its bounds can't be trusted
+        if (adding && !dynamic_cast<const KisPaintLayer*>(node.data())) return false;
+
+        KisAbstractProjectionPlaneSP plane = node->projectionPlane();
+        if (!plane) return false;
+
+        *area = plane->looseUserVisibleBounds() & image->bounds();
+        return true;
+    }
+
+    void doUpdates(KisNodeSP fromParent, KisNodeSP toParent, bool suppressFromRefresh) {
+        QRect area;
+        if (!changedArea(&area, !fromParent)) {
+            if (fromParent && !suppressFromRefresh) {
+                image->refreshGraphAsync(fromParent, KisProjectionUpdateFlag::NoFilthy);
+            }
+            if (toParent && fromParent != toParent) {
+                node->setDirty(image->bounds());
+            }
+            return;
         }
 
-        if (oldParent && oldParent != newParent) {
-            node->setDirty(image->bounds());
+        // nothing of the layer is visible: the picture doesn't change
+        if (area.isEmpty()) return;
+
+        // each node redoes its own area, so a shared parent can't be
+        // refreshed only once for all of them (suppressFromRefresh)
+        if (fromParent) {
+            image->refreshGraphAsync(fromParent, area, KisProjectionUpdateFlag::NoFilthy);
+        }
+        if (toParent && fromParent != toParent) {
+            node->setDirty(area);
         }
     }
 

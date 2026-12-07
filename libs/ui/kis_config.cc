@@ -191,7 +191,9 @@ void KisConfig::setUndoEnabled(bool undo) const
 
 int KisConfig::undoStackLimit(bool defaultValue) const
 {
-    return (defaultValue ? 200 : m_cfg.readEntry("undoStackLimit", 200));
+    // ImageStudio: 50 history states, like the classic editor (Krita: 200).
+    // Fewer stored steps keep more memory for the image itself.
+    return (defaultValue ? 50 : m_cfg.readEntry("undoStackLimit", 50));
 }
 
 void KisConfig::setUndoStackLimit(int limit) const

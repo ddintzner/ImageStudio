@@ -1232,6 +1232,10 @@ void KisNodeManager::raiseNode()
     KUndo2MagicString actionName = kundo2_i18n("Raise Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->raiseNode(selectedNodes());
+    // ImageStudio: each press is its own history step, as in the classic
+    // editor, and the canvas updates at once. Krita kept the stroke open
+    // 750 ms to merge repeated presses, so every press looked slow.
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::lowerNode()
@@ -1241,6 +1245,10 @@ void KisNodeManager::lowerNode()
     KUndo2MagicString actionName = kundo2_i18n("Lower Nodes");
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->lowerNode(selectedNodes());
+    // ImageStudio: each press is its own history step, as in the classic
+    // editor, and the canvas updates at once. Krita kept the stroke open
+    // 750 ms to merge repeated presses, so every press looked slow.
+    m_d->endJugglerNow();
 }
 
 void KisNodeManager::removeSingleNode(KisNodeSP node)
