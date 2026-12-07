@@ -434,6 +434,95 @@
    "raw_median_ms": 1954,
    "overhead_ms": 1244,
    "median_ms": 710
+  },
+  "photo_add_layer_mask": {
+   "samples": [
+    {
+     "total_ms": 2055
+    },
+    {
+     "total_ms": 1921
+    },
+    {
+     "total_ms": 1907
+    }
+   ],
+   "raw_median_ms": 1921,
+   "overhead_ms": 1238,
+   "median_ms": 683
+  },
+  "photo_add_layer_effects": {
+   "samples": [
+    {
+     "total_ms": 2123
+    },
+    {
+     "total_ms": 1885
+    },
+    {
+     "total_ms": 1834
+    }
+   ],
+   "raw_median_ms": 1885,
+   "overhead_ms": 1238,
+   "median_ms": 647
+  },
+  "photo_edit_drop_shadow_opacity": {
+   "samples": [
+    {
+     "total_ms": 1880
+    },
+    {
+     "total_ms": 1800
+    },
+    {
+     "total_ms": 1874
+    },
+    {
+     "total_ms": 1879
+    }
+   ],
+   "raw_median_ms": 1876.5,
+   "overhead_ms": 1238,
+   "median_ms": 638.5
+  },
+  "photo_edit_drop_shadow_distance": {
+   "samples": [
+    {
+     "total_ms": 1873
+    },
+    {
+     "total_ms": 1843
+    },
+    {
+     "total_ms": 1926
+    },
+    {
+     "total_ms": 1874
+    }
+   ],
+   "raw_median_ms": 1873.5,
+   "overhead_ms": 1238,
+   "median_ms": 635.5
+  },
+  "photo_edit_drop_shadow_size": {
+   "samples": [
+    {
+     "total_ms": 1916
+    },
+    {
+     "total_ms": 1874
+    },
+    {
+     "total_ms": 1889
+    },
+    {
+     "total_ms": 1840
+    }
+   ],
+   "raw_median_ms": 1881.5,
+   "overhead_ms": 1238,
+   "median_ms": 643.5
   }
  },
  "redraw_overhead_ms": 1244,
@@ -446,80 +535,5 @@
  },
  "finished_at": "Sun Dec 06 2026 22:33:48 GMT-0600",
  "machine": "Dk's PC: Threadripper 2950X, 64 GB, RTX 4070 Ti SUPER",
- "stale_steps_note": "From the earlier script version without the layer mask and with only Stroke + Drop Shadow; not comparable with the masked five-effect steps. Re-run the current speed-test.jsx to replace them.",
- "stale_steps": {
-  "photo_add_stroke_drop_shadow": {
-   "samples": [
-    {
-     "total_ms": 1800
-    },
-    {
-     "total_ms": 1771
-    },
-    {
-     "total_ms": 1775
-    }
-   ],
-   "raw_median_ms": 1775,
-   "overhead_ms": 1244,
-   "median_ms": 531
-  },
-  "photo_edit_drop_shadow_opacity": {
-   "samples": [
-    {
-     "total_ms": 2028
-    },
-    {
-     "total_ms": 1915
-    },
-    {
-     "total_ms": 1850
-    },
-    {
-     "total_ms": 1841
-    }
-   ],
-   "raw_median_ms": 1882.5,
-   "overhead_ms": 1244,
-   "median_ms": 638.5
-  },
-  "photo_edit_drop_shadow_distance": {
-   "samples": [
-    {
-     "total_ms": 1828
-    },
-    {
-     "total_ms": 1772
-    },
-    {
-     "total_ms": 1823
-    },
-    {
-     "total_ms": 1848
-    }
-   ],
-   "raw_median_ms": 1825.5,
-   "overhead_ms": 1244,
-   "median_ms": 581.5
-  },
-  "photo_edit_drop_shadow_size": {
-   "samples": [
-    {
-     "total_ms": 1864
-    },
-    {
-     "total_ms": 1842
-    },
-    {
-     "total_ms": 1854
-    },
-    {
-     "total_ms": 1873
-    }
-   ],
-   "raw_median_ms": 1859,
-   "overhead_ms": 1244,
-   "median_ms": 615
-  }
- }
+ "photo_steps_note": "photo_open, duplicate, zoom and filter times from the 2026-12-07 run without the mask (the masked run filtered the mask instead of the pixels); mask, effects and Drop Shadow edits from the masked run."
 }

@@ -426,7 +426,17 @@ function runPhoto(photoFile) {
     var copy = base.duplicate();
     doc.activeLayer = copy;
     results.photo.copy_layer = copy.name;
-    function activateCopy() { doc.activeLayer = copy; }
+    // target the layer's pixels, not its mask (after Add Layer Mask the mask
+    // is the target, and Hue/Saturation or the filters would hit the mask)
+    function activateCopy() {
+        doc.activeLayer = copy;
+        var d = new ActionDescriptor();
+        var r = new ActionReference();
+        r.putEnumerated(cTID("Chnl"), cTID("Chnl"), cTID("RGB "));
+        d.putReference(cTID("null"), r);
+        d.putBoolean(cTID("MkVs"), false);
+        executeAction(cTID("slct"), d, DialogModes.NO);
+    }
     function backToCopy() { historyBack(); activateCopy(); }
 
     var pw = results.photo.width, ph = results.photo.height;
