@@ -127,6 +127,7 @@
 #include "dialogs/KisHelpDialogs.h"
 #include "dialogs/kis_delayed_save_dialog.h"
 #include "dialogs/kis_dlg_preferences.h"
+#include "dialogs/KisPsPreferencesPages.h"
 #include "kis_action_manager.h"
 #include "KisApplication.h"
 #include "kis_canvas2.h"
@@ -4202,6 +4203,20 @@ void KisMainWindow::createActions()
     // ImageStudio: Help menu entries that Krita does not have.
     KisAction *whatsNew = actionManager->createAction("help_whats_new");
     connect(whatsNew, &QAction::triggered, this, [this]() { KisHelpDialogs::showWhatsNew(this); });
+    // ImageStudio: Edit > Color Settings (Shift+Ctrl+K), as in Photoshop:
+    // Krita's Color Management page in its own dialog. The menu entry keeps
+    // its planned-command name; a real action with that name wins.
+    KisAction *colorSettings = actionManager->createAction("is_planned_color_settings");
+    colorSettings->setToolTip(i18n("Color Settings"));
+    colorSettings->setActivationFlags(KisAction::NONE);
+    connect(colorSettings, &QAction::triggered, this, [this]() {
+        KisDlgColorSettings dlg(this);
+        if (dlg.exec() == QDialog::Accepted) {
+            KisConfigNotifier::instance()->notifyConfigChanged();
+            KisImageConfigNotifier::instance()->notifyConfigChanged();
+        }
+    });
+
     KisAction *gpuCompatibility = actionManager->createAction("help_gpu_compatibility");
     connect(gpuCompatibility, &QAction::triggered, this, [this]() { KisHelpDialogs::showGpuCompatibility(this); });
     KisAction *performanceReport = actionManager->createAction("help_save_performance_report");

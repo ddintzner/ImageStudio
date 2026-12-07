@@ -288,7 +288,9 @@ public:
     bool forceOpenGLFenceWorkaround(bool defaultValue = false) const;
 
     int numMipmapLevels(bool defaultValue = false) const;
+    void setNumMipmapLevels(int levels) const;
     int openGLTextureSize(bool defaultValue = false) const;
+    void setOpenGLTextureSize(int size) const;
     int textureOverlapBorder() const;
 
     quint32 getGridMainStyle(bool defaultValue = false) const;

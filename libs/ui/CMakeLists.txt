@@ -54,6 +54,7 @@ set(kritaui_LIB_SRCS
     dialogs/kis_about_application.cpp
     dialogs/KisHelpDialogs.cpp
     dialogs/KisGuidesGridPrefsPage.cpp
+    dialogs/KisPsPreferencesPages.cpp
     dialogs/KisCursorsPrefsPage.cpp
     dialogs/kis_dlg_adj_layer_props.cc
     dialogs/kis_dlg_adjustment_layer.cc
