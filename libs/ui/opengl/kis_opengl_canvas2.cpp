@@ -345,6 +345,12 @@ void KisOpenGLCanvas2::paintToolOutline(const KisOptimizedBrushOutline &path, in
     d->renderer->paintToolOutline(path, updateRect, thickness);
 }
 
+void KisOpenGLCanvas2::paintContrastRects(const QVector<QRectF> &widgetRects, const QColor &color)
+{
+    const QRect updateRect = d->updateRect ? *d->updateRect : QRect();
+    d->renderer->paintContrastRects(widgetRects, updateRect, color);
+}
+
 bool KisOpenGLCanvas2::isBusy() const
 {
     const bool isBusyStatus = d->glSyncObject && !d->glSyncObject->isSignaled();

@@ -16,6 +16,7 @@
 
 
 #include "kis_cursor.h"
+#include "KisClassicCursors.h"
 #include "kis_selection.h"
 #include <KoToolManager.h>
 #include <QPen>
@@ -544,31 +545,24 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
         gc.restore();
     }
 
-    // Transform controls: a box around the content with eight handles.
+    // Transform controls: a box around the content with eight handles,
+    // drawn like the Free Transform box.
     const QRectF box = showTransformControls() ? currentHandlesRect() : QRectF();
     if (!box.isEmpty()) {
         const QRectF viewBox = pixelToView(box);
-        const qreal t = decorationThickness();
-        const qreal hs = 4.0 * t; // 8 px handles, same as the transform box
-
-        gc.save();
-        gc.setRenderHint(QPainter::Antialiasing, false);
-        QPen pen(QColor(85, 142, 240));
-        pen.setCosmetic(true);
-        pen.setWidthF(t);
-        gc.setPen(pen);
-        gc.setBrush(Qt::NoBrush);
-        gc.drawRect(viewBox);
-        gc.setBrush(Qt::white);
+        QPolygonF quad;
+        quad << viewBox.topLeft() << viewBox.topRight()
+             << viewBox.bottomRight() << viewBox.bottomLeft();
+        QVector<QPointF> handles;
         const qreal xs[] = {viewBox.left(), viewBox.center().x(), viewBox.right()};
         const qreal ys[] = {viewBox.top(), viewBox.center().y(), viewBox.bottom()};
         for (int i = 0; i < 3; ++i) {
             for (int j = 0; j < 3; ++j) {
                 if (i == 1 && j == 1) continue;
-                gc.drawRect(QRectF(xs[i] - hs, ys[j] - hs, 2 * hs, 2 * hs));
+                handles << QPointF(xs[i], ys[j]);
             }
         }
-        gc.restore();
+        paintClassicTransformBox(gc, quad, handles);
     }
 }
 
@@ -662,6 +656,29 @@ int KisToolMove::transformHandleAt(const QPointF &viewPoint) const
     return -1;
 }
 
+bool KisToolMove::hitsRotateZone(const QPointF &viewPoint) const
+{
+    // ImageStudio: just outside a corner of the box, as in the classic
+    // editor, the pointer turns into the rotate arrow
+    if (!showTransformControls()) return false;
+    const QRectF box = currentHandlesRect();
+    if (box.isEmpty()) return false;
+
+    const QRectF viewBox = pixelToView(box);
+    if (viewBox.contains(viewPoint)) return false;
+
+    const qreal reach = 24.0; // logical px out from the corner
+    const QPointF corners[4] = {viewBox.topLeft(), viewBox.topRight(),
+                                viewBox.bottomRight(), viewBox.bottomLeft()};
+    for (int i = 0; i < 4; ++i) {
+        if (qAbs(viewPoint.x() - corners[i].x()) <= reach &&
+            qAbs(viewPoint.y() - corners[i].y()) <= reach) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool KisToolMove::showTransformControls() const
 {
     return !m_optionsWidget || m_optionsWidget->showTransformControls();
@@ -734,7 +751,8 @@ void KisToolMove::beginPrimaryAction(KoPointerEvent *event)
     // A handle of the box enters Free Transform on what is being moved,
     // as in the classic editor. The toolbox keeps Move highlighted, and
     // Enter or Esc comes back here.
-    if (hitsTransformHandle(canvas()->viewConverter()->documentToView(event->point))) {
+    const QPointF pressView = canvas()->viewConverter()->documentToView(event->point);
+    if (hitsTransformHandle(pressView) || hitsRotateZone(pressView)) {
         endStroke();
         event->ignore();
         KoToolManager::instance()->switchToolRequested("KisToolTransform");
@@ -789,19 +807,34 @@ void KisToolMove::mouseMoveEvent(KoPointerEvent *event)
     m_lastCursorPos = convertToPixelCoord(event).toPoint();
     KisTool::mouseMoveEvent(event);
 
-    // Resize cursors over the box handles, as in the classic editor
+    // Resize cursors over the box handles and the rotate cursor just
+    // outside its corners, as in the classic editor
     if (mode() == KisTool::HOVER_MODE) {
-        const int handle = transformHandleAt(canvas()->viewConverter()->documentToView(event->point));
-        if (handle != m_hoverHandle) {
-            m_hoverHandle = handle;
-            if (handle >= 0) {
-                static const Qt::CursorShape shapes[8] = {
-                    Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor,
-                    Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor};
-                useCursor(QCursor(shapes[handle]));
+        const QPointF viewPoint = canvas()->viewConverter()->documentToView(event->point);
+        int handle = transformHandleAt(viewPoint);
+        const bool rotateZone = handle < 0 && hitsRotateZone(viewPoint);
+        if (rotateZone) handle = 100; // any value that is not a handle
+        const QRectF viewBox = pixelToView(currentHandlesRect());
+        if (handle >= 0) {
+            QCursor c;
+            if (rotateZone) {
+                const QPointF dir = viewPoint - viewBox.center();
+                c = KisClassicCursors::rotate(kisRadiansToDegrees(std::atan2(dir.y(), dir.x())));
             } else {
-                resetCursorStyle();
+                // clockwise from the top-left corner
+                const QPointF handles[8] = {
+                    viewBox.topLeft(), QPointF(viewBox.center().x(), viewBox.top()),
+                    viewBox.topRight(), QPointF(viewBox.right(), viewBox.center().y()),
+                    viewBox.bottomRight(), QPointF(viewBox.center().x(), viewBox.bottom()),
+                    viewBox.bottomLeft(), QPointF(viewBox.left(), viewBox.center().y())};
+                const QPointF dir = handles[handle] - viewBox.center();
+                c = KisClassicCursors::scale(kisRadiansToDegrees(std::atan2(dir.y(), dir.x())));
             }
+            m_hoverHandle = handle;
+            useCursor(c);
+        } else if (m_hoverHandle >= 0) {
+            m_hoverHandle = -1;
+            resetCursorStyle();
         }
         if (handle >= 0) return;
     }

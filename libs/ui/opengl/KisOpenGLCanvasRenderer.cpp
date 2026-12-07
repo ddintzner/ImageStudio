@@ -1030,6 +1030,75 @@ void KisOpenGLCanvasRenderer::updatePixelGridMode()
     d->gridColor = cfg.getPixelGridColor();
 }
 
+void KisOpenGLCanvasRenderer::paintContrastRects(const QVector<QRectF> &widgetRects, const QRect &viewportUpdateRect, const QColor &color)
+{
+    if (widgetRects.isEmpty()) return;
+    if (!d->solidColorShader->bind()) {
+        return;
+    }
+
+    const QSizeF &widgetSize = d->pixelAlignedWidgetSize;
+
+    // plain widget coordinates (no flake transform)
+    QMatrix4x4 projectionMatrix;
+    projectionMatrix.setToIdentity();
+    projectionMatrix.ortho(0, widgetSize.width(), widgetSize.height(), 0, NEAR_VAL, FAR_VAL);
+    d->solidColorShader->setUniformValue(d->solidColorShader->location(Uniform::ModelViewProjection), projectionMatrix);
+
+    d->solidColorShader->setUniformValue(
+                d->solidColorShader->location(Uniform::FragmentColor),
+                QVector4D(color.redF(), color.greenF(), color.blueF(), 1.0f));
+
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_ONE, GL_SRC_COLOR, GL_ZERO, GL_ONE);
+    glBlendEquationSeparate(GL_FUNC_SUBTRACT, GL_FUNC_ADD);
+
+    if (!viewportUpdateRect.isEmpty()) {
+        const QRect deviceUpdateRect = widgetToSurface(viewportUpdateRect).toAlignedRect();
+        glScissor(deviceUpdateRect.x(), deviceUpdateRect.y(), deviceUpdateRect.width(), deviceUpdateRect.height());
+        glEnable(GL_SCISSOR_TEST);
+    }
+
+    if (KisOpenGL::supportsVAO()) {
+        d->outlineVAO.bind();
+        d->lineVertexBuffer.bind();
+    }
+
+    d->lineVerticesStagingBuffer.clear();
+    d->lineVerticesStagingBuffer.reserve(widgetRects.size() * 6);
+    Q_FOREACH (const QRectF &rc, widgetRects) {
+        const QVector3D a(rc.left(), rc.top(), 0);
+        const QVector3D b(rc.right(), rc.top(), 0);
+        const QVector3D c(rc.right(), rc.bottom(), 0);
+        const QVector3D e(rc.left(), rc.bottom(), 0);
+        d->lineVerticesStagingBuffer << a << b << c << a << c << e;
+    }
+
+    if (KisOpenGL::supportsVAO()) {
+        d->lineVertexBuffer.allocate(d->lineVerticesStagingBuffer.constData(), 3 * d->lineVerticesStagingBuffer.size() * sizeof(float));
+    } else {
+        d->solidColorShader->enableAttributeArray(PROGRAM_VERTEX_ATTRIBUTE);
+        d->solidColorShader->setAttributeArray(PROGRAM_VERTEX_ATTRIBUTE, d->lineVerticesStagingBuffer.constData());
+    }
+
+    glDrawArrays(GL_TRIANGLES, 0, d->lineVerticesStagingBuffer.size());
+
+    if (KisOpenGL::supportsVAO()) {
+        d->lineVertexBuffer.release();
+        d->outlineVAO.release();
+    }
+
+    if (!viewportUpdateRect.isEmpty()) {
+        glDisable(GL_SCISSOR_TEST);
+    }
+
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFunc(GL_ONE, GL_ZERO);
+    glDisable(GL_BLEND);
+
+    d->solidColorShader->release();
+}
+
 QRectF KisOpenGLCanvasRenderer::widgetToSurface(const QRectF &rc)
 {
     const qreal ratio = devicePixelRatioF();
