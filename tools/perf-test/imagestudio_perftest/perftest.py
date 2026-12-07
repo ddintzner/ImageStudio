@@ -17,6 +17,9 @@
 #   IMAGESTUDIO_PERF_LOG         blocking-wait log written by the app
 #   IMAGESTUDIO_PERFTEST_WORKDIR where the test document goes
 #   IMAGESTUDIO_PERFTEST_REPEAT  samples per step (default 4)
+#   IMAGESTUDIO_PERFTEST_PHOTO   a photo (JPG) for the photo steps; they are
+#                                skipped when it is not set
+#   IMAGESTUDIO_PERFTEST_PHOTO_SOURCE  "real" or "generated", for the report
 
 import json
 import os
@@ -41,6 +44,8 @@ OUT = os.environ.get("IMAGESTUDIO_PERFTEST_OUT", "")
 WAIT_LOG = os.environ.get("IMAGESTUDIO_PERF_LOG", "")
 WORKDIR = os.environ.get("IMAGESTUDIO_PERFTEST_WORKDIR", os.path.dirname(OUT) if OUT else "")
 REPEAT = int(os.environ.get("IMAGESTUDIO_PERFTEST_REPEAT", "4"))
+PHOTO = os.environ.get("IMAGESTUDIO_PERFTEST_PHOTO", "")
+PHOTO_SOURCE = os.environ.get("IMAGESTUDIO_PERFTEST_PHOTO_SOURCE", "real")
 IDLE_TIMEOUT_MS = 180000
 SETTLE_MS = 300
 
@@ -403,6 +408,140 @@ class PerfTest:
                      prepare=lambda: (self.activate("Layer 5"),
                                       self.trigger("toggle_layer_visibility"),
                                       self.wait_idle()))
+
+        self.close_doc()
+        self.run_photo()
+
+    def close_doc(self):
+        if self.doc is not None:
+            self.doc.setModified(False)
+            self.doc.close()
+            self.doc = None
+            self.nodes = {}
+            self.pump(500)
+
+    # --- the photo steps -----------------------------------------------------
+    # What Dk does by hand on a film still: open the JPG, duplicate the layer,
+    # give the copy a Stroke and a Drop Shadow, change the Drop Shadow's
+    # opacity, distance and size, zoom in and out, run common filters.
+    # photoshop/speed-test.jsx runs the same steps with the same values.
+
+    PHOTO_STYLE = {"distance": 20, "size": 30, "opacity": 75}
+
+    def photo_style(self, name, **changes):
+        values = dict(self.PHOTO_STYLE)
+        values.update(changes)
+        return testdoc.style_xml(name, [testdoc.drop_shadow(values["distance"], values["size"],
+                                                            values["opacity"]),
+                                        testdoc.stroke()])
+
+    def run_photo(self):
+        if not PHOTO:
+            self.results["photo"] = {"skipped": "IMAGESTUDIO_PERFTEST_PHOTO is not set"}
+            self.log("photo steps skipped: no photo given")
+            self.save()
+            return
+        if not os.path.isfile(PHOTO):
+            self.results["photo"] = {"skipped": "photo not found"}
+            raise Abort("the photo %s does not exist" % PHOTO)
+        self.results["photo"] = {"file": os.path.basename(PHOTO), "source": PHOTO_SOURCE,
+                                 "bytes": os.path.getsize(PHOTO)}
+
+        def open_photo(i):
+            self.close_doc()
+            doc = self.app.openDocument(PHOTO)
+            if doc is None:
+                raise Abort("could not open the photo")
+            self.app.activeWindow().addView(doc)
+            self.doc = doc
+
+        self.measure("photo_open", open_photo, repeat=2)
+        if self.doc is None:
+            raise Abort("the photo did not open")
+        doc = self.doc
+        width, height = doc.width(), doc.height()
+        self.results["photo"].update({"width": width, "height": height})
+        self.save()
+        if self.app.action("zoom_to_fit"):
+            self.trigger("zoom_to_fit")
+        self.wait_idle()
+
+        layers = doc.rootNode().childNodes()
+        if not layers:
+            raise Abort("the photo has no layers")
+        base = layers[0]
+        undo = lambda i: self.trigger("edit_undo")
+
+        def activate_base():
+            doc.setActiveNode(base)
+            self.pump(50)
+
+        # Ctrl+J, undone between samples; then once more for real
+        self.measure("photo_duplicate_layer", lambda i: self.trigger("duplicatelayer"),
+                     undo=undo, repeat=3, prepare=activate_base)
+        activate_base()
+        self.trigger("duplicatelayer")
+        self.wait_idle()
+        copy = doc.activeNode()
+        if copy is None or copy.uniqueId() == base.uniqueId():
+            raise Abort("the duplicated photo layer is not active")
+        name = copy.name()
+        self.results["photo"]["copy_layer"] = name
+
+        def set_style(**changes):
+            def do(i):
+                if not copy.setLayerStyleFromAsl(self.photo_style(name, **changes)):
+                    raise Abort("could not set the layer style of the photo copy")
+            return do
+
+        # Stroke + Drop Shadow on the copy (undone between samples, then kept)
+        self.measure("photo_add_stroke_drop_shadow", set_style(), undo=undo, repeat=3,
+                     harness_waits=True)
+        set_style()(0)
+        self.wait_idle()
+
+        # edit one Drop Shadow value at a time, back and forth
+        for step, key, other in (("photo_edit_drop_shadow_opacity", "opacity", 40),
+                                 ("photo_edit_drop_shadow_distance", "distance", 60),
+                                 ("photo_edit_drop_shadow_size", "size", 80)):
+            def do(i, key=key, other=other):
+                value = other if i % 2 == 0 else self.PHOTO_STYLE[key]
+                set_style(**{key: value})(i)
+            self.measure(step, do, harness_waits=True)
+
+        # zoom: four steps in from Fit on Screen, four back out, then 100% / Fit
+        self.measure("photo_zoom_in", lambda i: self.trigger("view_zoom_in"))
+        self.measure("photo_zoom_out", lambda i: self.trigger("view_zoom_out"))
+        self.measure("photo_zoom_100_and_fit",
+                     lambda i: self.trigger("zoom_to_100pct" if i % 2 == 0 else "zoom_to_fit"))
+        self.trigger("zoom_to_fit")
+        self.wait_idle()
+
+        # common filters on the copy (the layer with the effects)
+        def run_filter(filter_id, settings):
+            def do(i):
+                f = self.app.filter(filter_id)
+                if f is None:
+                    raise Abort("filter %s is missing" % filter_id)
+                cfg = f.configuration()
+                for key, value in settings.items():
+                    cfg.setProperty(key, value)
+                f.setConfiguration(cfg)
+                if not f.startFilter(copy, 0, 0, width, height):
+                    raise Abort("filter %s did not start" % filter_id)
+            return do
+
+        def activate_copy():
+            doc.setActiveNode(copy)
+            self.pump(50)
+        for filter_id, step, settings in (
+                ("gaussian blur", "photo_filter_gaussian_blur", {"horizRadius": 5, "vertRadius": 5}),
+                ("unsharp", "photo_filter_unsharp_mask", {"halfSize": 2, "amount": 0.5, "threshold": 0}),
+                ("hsvadjustment", "photo_filter_hue_saturation", {"h": 0, "s": 20, "v": 0}),
+                ("motion blur", "photo_filter_motion_blur", {"blurAngle": 0, "blurLength": 20})):
+            self.measure(step, run_filter(filter_id, settings), undo=undo, repeat=3,
+                         harness_waits=True, prepare=activate_copy)
+        self.close_doc()
 
 
 class PerfTestExtension(Extension):

@@ -26,6 +26,12 @@ whatever it finds. It takes about 10 to 15 minutes.
    | `raise_lower_layer` | Ctrl+] / Ctrl+[ |
    | `duplicate_layer_with_effects` | Ctrl+J |
    | `undo_redo` | undo and redo of a visibility change |
+   | `photo_open` | File > Open of the test photo (JPG) |
+   | `photo_duplicate_layer` | Ctrl+J on the photo layer |
+   | `photo_add_stroke_drop_shadow` | Stroke + Drop Shadow on the copy |
+   | `photo_edit_drop_shadow_*` | Drop Shadow opacity 75/40, distance 20/60, size 30/80 |
+   | `photo_zoom_in`, `photo_zoom_out`, `photo_zoom_100_and_fit` | View > Zoom In/Out four steps each way, 100% / Fit on Screen |
+   | `photo_filter_*` | Gaussian Blur, Unsharp Mask, Hue/Saturation, Motion Blur on the copy (with its effects) |
 
    Each step runs 4 times (filters and duplicate 3, open 2) and the median
    counts. A step lasts until the image is idle again; the test polls
@@ -44,6 +50,22 @@ whatever it finds. It takes about 10 to 15 minutes.
 `edit_layer_style` goes through `Node.setLayerStyleFromAsl`, which waits for
 the image itself, so only its time is judged, not its waits.
 
+## The test photo
+
+The photo steps mirror Dk's hand tests on a 6999 x 1732 film still. That
+photo is copyrighted, so it is never committed here and never uploaded with
+the results. CI downloads it from the link in the `SPEED_TEST_PHOTO_URL`
+repository secret (Settings > Secrets and variables > Actions). If the link
+needs a token, put it in `SPEED_TEST_PHOTO_TOKEN`; it is sent as
+`Authorization: Bearer`. For a file in a private GitHub repository use
+`https://api.github.com/repos/OWNER/REPO/contents/PATH` with a fine-grained
+token that can read that repository's contents.
+
+Without the secret (or when the download fails) CI uses `make_photo.py`, a
+generated photo-like JPG of the same size and file size. The report says
+which photo was used; `photo_*` baselines and Photoshop times are only
+compared against runs that used the same kind of photo.
+
 ## Baselines
 
 `baselines.json` starts with no step times, so at first only crashes,
@@ -54,7 +76,10 @@ the same file.
 
 ## Running it on your own PC
 
-    pwsh tools/perf-test/run-speed-test.ps1 -AppDir C:\path\to\unzipped\imagestudio -OutDir C:\temp\speed
+    pwsh tools/perf-test/run-speed-test.ps1 -AppDir C:\path\to\unzipped\imagestudio -OutDir C:\temp\speed -Photo C:\path\to\photo.jpg
+
+Without `-Photo` it generates the stand-in photo (needs `pip install numpy
+pillow`) or skips the photo steps.
 
 It enables the plugin in your ImageStudio profile; remove
 `enable_imagestudio_perftest=true` from `%LOCALAPPDATA%\imagestudiorc` (or the
@@ -65,7 +90,9 @@ nothing unless `IMAGESTUDIO_PERFTEST_OUT` is set.
 
 `photoshop/speed-test.jsx` builds the same document in Photoshop and times the
 same steps. Run it with File > Scripts > Browse…; it writes
-`photoshop-results.json` to Documents\ImageStudio speed test. Saved as
+`photoshop-results.json` to Documents\ImageStudio speed test. For the photo
+steps put the photo in that folder as `test-photo.jpg` (or
+`rudolphs-still-1.jpg`); otherwise it asks for one at the start. Saved as
 `photoshop/photoshop-targets.json` (Photoshop 27.2, Dk's PC, 2026-12-06),
 `compare.py` shows them as a "Photoshop ms" column; they never fail the build.
 Scripted timing has a floor: an empty `app.refresh()` costs about 1.3 s and is

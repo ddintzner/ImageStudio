@@ -48,6 +48,11 @@ def judge(results, baselines):
     limits = dict(DEFAULT_LIMITS)
     limits.update((baselines or {}).get("limits", {}))
     base_steps = (baselines or {}).get("steps", {})
+    # photo_* baselines only count for the same kind of photo (the real one
+    # or the generated stand-in): their times differ
+    photo_source = ((results or {}).get("photo") or {}).get("source")
+    base_photo_source = (baselines or {}).get("photo_source")
+    photo_comparable = photo_source is not None and photo_source == base_photo_source
     problems = []
     rows = []
 
@@ -64,6 +69,8 @@ def judge(results, baselines):
         row = {"step": name, "median": step.get("median_ms"), "freeze": step.get("max_freeze_ms"),
                "wait": step.get("max_wait_ms"), "baseline": None, "verdict": "ok"}
         base = base_steps.get(name, {}).get("median_ms")
+        if name.startswith("photo_") and not photo_comparable:
+            base = None
         row["baseline"] = base
         verdicts = []
         if step.get("error"):
@@ -91,12 +98,21 @@ def judge(results, baselines):
 
 def markdown(results, problems, rows, limits, photoshop=None):
     ps_steps = (photoshop or {}).get("steps", {})
+    ps_photo_source = ((photoshop or {}).get("photo") or {}).get("source")
+    our_photo_source = ((results or {}).get("photo") or {}).get("source")
     out = ["## Speed test", ""]
     if results:
         doc = results.get("document", {})
         out.append("Document: %sx%s, %d layers. App %s, %s. %s samples per step."
                    % (doc.get("width", "?"), doc.get("height", "?"), len(doc.get("layers", [])),
                       results.get("app_version", "?"), results.get("pyqt", "?"), results.get("repeat", "?")))
+        photo = results.get("photo") or {}
+        if photo.get("skipped"):
+            out.append("Photo steps skipped: %s." % photo["skipped"])
+        elif photo:
+            out.append("Photo steps (photo_*): %s photo, %sx%s, on a duplicated layer with Stroke and "
+                       "Drop Shadow." % (photo.get("source", "?"), photo.get("width", "?"),
+                                         photo.get("height", "?")))
         out.append("")
     out.append("**%s**" % ("PASSED" if not problems else "FAILED"))
     out.append("")
@@ -111,6 +127,8 @@ def markdown(results, problems, rows, limits, photoshop=None):
         return "" if v is None else "%d" % v
     for r in rows:
         ps = ps_steps.get(r["step"], {}).get("median_ms")
+        if r["step"].startswith("photo_") and ps_photo_source != our_photo_source:
+            ps = None  # Photoshop timed another photo (the real one vs the stand-in)
         ratio = ""
         if ps is not None and r["median"] is not None:
             ratio = "%.1fx" % (r["median"] / max(ps, 1))
@@ -131,6 +149,9 @@ def markdown(results, problems, rows, limits, photoshop=None):
 
 def new_baselines(results, baselines):
     out = {"limits": (baselines or {}).get("limits", DEFAULT_LIMITS), "steps": {}}
+    photo_source = ((results or {}).get("photo") or {}).get("source")
+    if photo_source:
+        out["photo_source"] = photo_source
     for name, step in (results or {}).get("steps", {}).items():
         if step.get("median_ms") is not None and not step.get("error"):
             out["steps"][name] = {"median_ms": step["median_ms"]}

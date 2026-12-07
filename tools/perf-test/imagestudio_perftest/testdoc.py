@@ -46,10 +46,10 @@ def _effect(key, body):
         key, key, _bool("enab", True), _bool("present", True), "".join(body))
 
 
-def drop_shadow(distance=20, size=30):
+def drop_shadow(distance=20, size=30, opacity=75):
     return _effect("DrSh", [
         _enum("Md  ", "BlnM", "Mltp"), _color("Clr ", (0, 0, 0)),
-        _unit("Opct", "#Prc", 75), _bool("uglg", False), _unit("lagl", "#Ang", 120),
+        _unit("Opct", "#Prc", opacity), _bool("uglg", False), _unit("lagl", "#Ang", 120),
         _unit("Dstn", "#Pxl", distance), _unit("Ckmt", "#Pxl", 0),
         _unit("blur", "#Pxl", size), _unit("Nose", "#Prc", 0), _bool("AntA", False),
         _bool("layerConceals", True)])

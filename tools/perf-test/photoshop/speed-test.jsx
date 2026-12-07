@@ -8,6 +8,13 @@
 // saves it as PSD, and times the same steps the ImageStudio test times. Each
 // step is timed until Photoshop has finished redrawing.
 //
+// Then it times the photo steps on a real photo (like Dk's hand tests): open
+// the JPG, duplicate the layer, add Stroke + Drop Shadow to the copy, change
+// the Drop Shadow's opacity, distance and size, zoom in and out, run common
+// filters on the copy. The photo is test-photo.jpg (or rudolphs-still-1.jpg)
+// in the folder below; when neither is there the script asks for a JPG at
+// the start (Cancel skips the photo steps).
+//
 // Run it in Photoshop with File > Scripts > Browse... It writes
 //   Documents\ImageStudio speed test\photoshop-results.json
 // (same layout as the ImageStudio results.json) and a log next to it.
@@ -116,9 +123,9 @@ function effect(fields) {
     }
     return d;
 }
-function dropShadow(distance, size) {
+function dropShadow(distance, size, opacity) {
     return ["DrSh", effect([["enum", "Md  ", "BlnM", "Mltp"], ["color", "Clr ", 0, 0, 0],
-        ["unit", "Opct", "#Prc", 75], ["bool", "uglg", false], ["unit", "lagl", "#Ang", 120],
+        ["unit", "Opct", "#Prc", opacity || 75], ["bool", "uglg", false], ["unit", "lagl", "#Ang", 120],
         ["unit", "Dstn", "#Pxl", distance || 20], ["unit", "Ckmt", "#Pxl", 0],
         ["unit", "blur", "#Pxl", size || 30], ["unit", "Nose", "#Prc", 0], ["bool", "AntA", false],
         ["bool", "layerConceals", true]])];
@@ -347,8 +354,92 @@ function hueSaturation(sat) {
     executeAction(cTID("HStr"), d, DialogModes.NO);
 }
 
+function findPhoto() {
+    var names = ["test-photo.jpg", "rudolphs-still-1.jpg"];
+    for (var i = 0; i < names.length; i++) {
+        var f = new File(OUT_DIR.fsName + "/" + names[i]);
+        if (f.exists) return f;
+    }
+    var picked = File.openDialog("Pick the photo for the speed test's photo steps (Cancel skips them)",
+                                 "JPEG:*.jpg;*.jpeg");
+    return picked || null;
+}
+
+// same steps and values as run_photo() in imagestudio_perftest/perftest.py
+var PHOTO_STYLE = { distance: 20, size: 30, opacity: 75 };
+function photoStyle(changes) {
+    var v = { distance: PHOTO_STYLE.distance, size: PHOTO_STYLE.size, opacity: PHOTO_STYLE.opacity };
+    for (var k in changes) if (changes.hasOwnProperty(k)) v[k] = changes[k];
+    applyStyle([dropShadow(v.distance, v.size, v.opacity), strokeFx()]);
+}
+
+function runPhoto(photoFile) {
+    if (!photoFile) {
+        results.photo = { skipped: "no photo picked" };
+        log("photo steps skipped: no photo");
+        return;
+    }
+    results.photo = { file: photoFile.name, source: "real" };
+    var doc = null;
+    measure("photo_open", function () {
+        if (doc) { doc.close(SaveOptions.DONOTSAVECHANGES); doc = null; }
+        doc = app.open(photoFile);
+        runMenuItem(cTID("FtOn"));
+    }, null, 2);
+    if (!doc) throw new Error("the photo did not open");
+    results.photo.width = doc.width.as("px");
+    results.photo.height = doc.height.as("px");
+    var base = doc.layers[doc.layers.length - 1];
+    function activateBase() { doc.activeLayer = base; }
+
+    measure("photo_duplicate_layer", function () { doc.activeLayer.duplicate(); },
+            historyBack, 3, activateBase);
+    activateBase();
+    var copy = base.duplicate();
+    doc.activeLayer = copy;
+    results.photo.copy_layer = copy.name;
+    function activateCopy() { doc.activeLayer = copy; }
+    function backToCopy() { historyBack(); activateCopy(); }
+
+    measure("photo_add_stroke_drop_shadow", function () { photoStyle({}); }, backToCopy, 3, activateCopy);
+    activateCopy();
+    photoStyle({});
+
+    var edits = [["photo_edit_drop_shadow_opacity", "opacity", 40],
+                 ["photo_edit_drop_shadow_distance", "distance", 60],
+                 ["photo_edit_drop_shadow_size", "size", 80]];
+    for (var e = 0; e < edits.length; e++) {
+        (function (step, key, other) {
+            measure(step, function (i) {
+                var c = {};
+                c[key] = i % 2 === 0 ? other : PHOTO_STYLE[key];
+                photoStyle(c);
+            }, null, 0, activateCopy);
+        })(edits[e][0], edits[e][1], edits[e][2]);
+    }
+
+    // four steps in from Fit on Screen, four back out, then 100% / Fit
+    measure("photo_zoom_in", function () { runMenuItem(cTID("ZmIn")); });
+    measure("photo_zoom_out", function () { runMenuItem(cTID("ZmOt")); });
+    measure("photo_zoom_100_and_fit", function (i) { runMenuItem(cTID(i % 2 === 0 ? "ActP" : "FtOn")); });
+    runMenuItem(cTID("FtOn"));
+
+    measure("photo_filter_gaussian_blur", function () { doc.activeLayer.applyGaussianBlur(5); },
+            backToCopy, 3, activateCopy);
+    measure("photo_filter_unsharp_mask", function () { doc.activeLayer.applyUnSharpMask(50, 2, 0); },
+            backToCopy, 3, activateCopy);
+    measure("photo_filter_hue_saturation", function () { hueSaturation(20); },
+            backToCopy, 3, activateCopy);
+    measure("photo_filter_motion_blur", function () { doc.activeLayer.applyMotionBlur(0, 20); },
+            backToCopy, 3, activateCopy);
+
+    doc.close(SaveOptions.DONOTSAVECHANGES);
+}
+
 function run() {
     if (!OUT_DIR.exists) OUT_DIR.create();
+    // ask for the photo now, not halfway through the run
+    var photoFile = findPhoto();
     var oldUnits = app.preferences.rulerUnits;
     var oldDialogs = app.displayDialogs;
     app.preferences.rulerUnits = Units.PIXELS;
@@ -427,6 +518,8 @@ function run() {
         });
 
         if (doc) doc.close(SaveOptions.DONOTSAVECHANGES);
+        doc = null;
+        runPhoto(photoFile);
         results.finished = true;
     } catch (e) {
         results.fatal = String(e) + (e.line ? " (line " + e.line + ")" : "");
