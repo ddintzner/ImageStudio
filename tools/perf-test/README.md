@@ -94,7 +94,7 @@ same steps. Run it with File > Scripts > Browse…; it writes
 `photoshop-results.json` to Documents\ImageStudio speed test. For the photo
 steps put the photo in that folder as `test-photo.jpg` (or
 `rudolphs-still-1.jpg`); otherwise it asks for one at the start. Saved as
-`photoshop/photoshop-targets.json` (Photoshop 27.2, Dk's PC, 2026-12-07, real photo; most photo steps wait for a run with the larger sizes),
+`photoshop/photoshop-targets.json` (Photoshop 27.2, Dk's PC, 2026-12-07, real photo, large effect and filter sizes),
 `compare.py` shows them as a "Photoshop ms" column; they never fail the build.
 Scripted timing has a floor: an empty `app.refresh()` costs about 1.3 s and is
 subtracted, and every step still shows about 0.7 s, so treat the targets as an
