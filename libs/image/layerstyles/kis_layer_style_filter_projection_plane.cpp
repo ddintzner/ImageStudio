@@ -11,6 +11,9 @@
 #include <QReadWriteLock>
 #include <QMutex>
 #include <QRegion>
+#include <QThread>
+#include <QWaitCondition>
+#include <cmath>
 #include "filter/kis_filter.h"
 #include "filter/kis_filter_configuration.h"
 #include "filter/kis_filter_registry.h"
@@ -24,6 +27,9 @@
 #include "KisLayerStyleKnockoutBlower.h"
 #include "kis_effect_mask.h"
 #include "kis_transparency_mask.h"
+#include "kis_paint_layer.h"
+#include "kis_paint_device.h"
+#include "kis_indirect_painting_support.h"
 
 namespace {
 
@@ -136,6 +142,18 @@ struct KisLayerStyleFilterProjectionPlane::Private
     QVector<quint64> cacheContentSeq;
     QPoint cacheOffset;
     QRegion cacheRegion; // where the projection holds the current result
+
+    /**
+     * ImageStudio: big-block rendering. An update of the whole layer comes
+     * in 512 px patches, and every patch rendered all effects over itself
+     * plus the effect's reach (a Size 120 shadow reads ~250 px around), so
+     * the same pixels were blurred, grown and beveled three to four times
+     * over. Large requests render aligned blocks instead; jobs that find
+     * their block taken render another missing block meanwhile, so all
+     * cores stay busy. Guarded by cacheMutex.
+     */
+    QWaitCondition cacheCond;
+    QVector<QRect> cacheInFlight;
 };
 
 KisLayerStyleFilterProjectionPlane::
@@ -171,7 +189,7 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
 
     KisPaintDeviceSP src = m_d->sourceLayer->projection();
 
-    auto render = [this, src] (const QRect &rc) {
+    auto render = [this] (const QRect &rc, KisPaintDeviceSP source) {
         // ImageStudio: performance report (one layer style pass)
         QScopedPointer<KisPerfRecorder::Scope> perfScope;
         if (KisPerfRecorder::isEnabled()) {
@@ -181,7 +199,7 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
         }
 
         m_d->projection.clear(rc);
-        m_d->filter->processDirectly(src,
+        m_d->filter->processDirectly(source,
                                      &m_d->projection,
                                      &m_d->knockoutBlower,
                                      rc,
@@ -192,9 +210,142 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
     // Low-resolution passes (Instant Preview) use separate data: no caching
     if (!src || m_d->environment->currentLevelOfDetail() > 0) {
         QReadLocker readLocker(&m_d->cacheLock);
-        render(rect);
+        render(rect, src);
         return rect;
     }
+
+    /**
+     * ImageStudio: render large requests in aligned blocks (see
+     * Private::cacheInFlight). Only for paint layers whose effect input can
+     * be rebuilt for any area right here: the layer's own pixels, or its
+     * pixels with transparency masks applied. The layer projection itself
+     * can't be used, because in this update it is only current around the
+     * patches done so far.
+     */
+    auto renderInBlocks = [this, src, &render] (const QRect &todo, quint64 generation) -> bool {
+        KisLayer *layer = m_d->sourceLayer;
+        KisPaintDeviceSP original = layer->original();
+        if (!original || !dynamic_cast<KisPaintLayer*>(layer) || layer->isAnimated()) return false;
+
+        KisIndirectPaintingSupport *indirect = dynamic_cast<KisIndirectPaintingSupport*>(layer);
+        if (indirect && indirect->hasTemporaryTarget()) return false;
+
+        QList<KisEffectMaskSP> masks;
+        if (src != original) {
+            if (!layer->hasEffectMasks()) return false;
+            masks = layer->effectMasks();
+            Q_FOREACH (KisEffectMaskSP mask, masks) {
+                if (!dynamic_cast<KisTransparencyMask*>(mask.data()) || !mask->paintDevice()) return false;
+            }
+        }
+
+        const QRect limit = m_d->filter->changedRect(original->exactBounds(), m_d->style, m_d->environment.data());
+        if (limit.isEmpty()) return false;
+
+        // a patch of a big update (512 px, or cut by the layer's edges), not a brush dab
+        const QRect clipped = todo & limit;
+        const bool wide = todo.width() >= 400 || clipped.left() <= limit.left() || clipped.right() >= limit.right();
+        const bool tall = todo.height() >= 400 || clipped.top() <= limit.top() || clipped.bottom() >= limit.bottom();
+        if (clipped.isEmpty() || !wide || !tall || todo.width() * todo.height() < 128 * 128) return false;
+
+        const int B = QThread::idealThreadCount() <= 8 ? 2048 : 1024;
+        auto cellsOf = [B, &limit] (const QRect &area) {
+            QVector<QRect> cells;
+            const int x0 = int(std::floor(qreal(area.left()) / B)), x1 = int(std::floor(qreal(area.right()) / B));
+            const int y0 = int(std::floor(qreal(area.top()) / B)), y1 = int(std::floor(qreal(area.bottom()) / B));
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    const QRect cell = QRect(x * B, y * B, B, B) & limit;
+                    if (!cell.isEmpty()) cells << cell;
+                }
+            }
+            return cells;
+        };
+
+        auto blockSource = [&] (const QRect &block) -> KisPaintDeviceSP {
+            if (masks.isEmpty()) return original;
+            const QRect need = m_d->filter->neededRect(block, m_d->style, m_d->environment.data());
+            KisPaintDeviceSP dev = new KisPaintDevice(original->colorSpace());
+            dev->prepareClone(original);
+            KisPainter::copyAreaOptimized(need.topLeft(), original, dev, need);
+            Q_FOREACH (KisEffectMaskSP mask, masks) {
+                mask->apply(dev, need, need, KisNode::N_ABOVE_FILTHY, KisRenderPassFlag::None);
+            }
+            return dev;
+        };
+
+        // render one claimed block (only its missing parts) and publish it
+        auto renderBlock = [&] (const QRect &block) {
+            QRegion missing;
+            {
+                QMutexLocker l(&m_d->cacheMutex);
+                missing = QRegion(block) - m_d->cacheRegion;
+            }
+            if (!missing.isEmpty()) {
+                KisPaintDeviceSP source = blockSource(block);
+                if (missing.rectCount() == 1) {
+                    render(missing.boundingRect(), source);
+                } else {
+                    for (const QRect &rc : missing) render(rc, source);
+                }
+            }
+            QMutexLocker l(&m_d->cacheMutex);
+            if (m_d->cacheGeneration == generation) {
+                m_d->cacheRegion += block;
+            }
+            m_d->cacheInFlight.removeAll(block);
+            m_d->cacheCond.wakeAll();
+        };
+
+        // parts of todo the effect can't reach are drawn the usual way
+        const QRegion outside = QRegion(todo) - limit;
+        for (const QRect &rc : outside) {
+            render(rc, src);
+            QMutexLocker l(&m_d->cacheMutex);
+            if (m_d->cacheGeneration == generation) m_d->cacheRegion += rc;
+        }
+
+        const QVector<QRect> allCells = cellsOf(limit);
+
+        Q_FOREACH (const QRect &block, cellsOf(clipped)) {
+            while (true) {
+                QMutexLocker l(&m_d->cacheMutex);
+
+                if (m_d->cacheGeneration != generation) {
+                    // the pixels changed meanwhile: draw what was asked, keep nothing
+                    l.unlock();
+                    render(todo & block, src);
+                    break;
+                }
+                if ((QRegion(block) - m_d->cacheRegion).isEmpty()) break;
+
+                if (!m_d->cacheInFlight.contains(block)) {
+                    m_d->cacheInFlight << block;
+                    l.unlock();
+                    renderBlock(block);
+                    break;
+                }
+
+                // another job is on this block: help with a missing one, else wait
+                QRect other;
+                Q_FOREACH (const QRect &cell, allCells) {
+                    if (!m_d->cacheInFlight.contains(cell) &&
+                        !(QRegion(cell) - m_d->cacheRegion).isEmpty()) {
+                        other = cell;
+                        break;
+                    }
+                }
+                if (!other.isEmpty()) {
+                    m_d->cacheInFlight << other;
+                    l.unlock();
+                    renderBlock(other);
+                } else {
+                    m_d->cacheCond.wait(&m_d->cacheMutex);
+                }
+            }
+        }
+        return true;
+    };
 
     /**
      * Jobs of one update never touch overlapping rects of a layer at the
@@ -240,8 +391,10 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
         }
 
         if (!needsShift) {
-            if (!todo.isEmpty()) {
-                render(todo);
+            if (!todo.isEmpty() && renderInBlocks(todo, generation)) {
+                // done: every block of todo is rendered (or was by others)
+            } else if (!todo.isEmpty()) {
+                render(todo, src);
 
                 QMutexLocker l(&m_d->cacheMutex);
                 if (m_d->cacheGeneration == generation) {

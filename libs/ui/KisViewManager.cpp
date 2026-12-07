@@ -15,6 +15,7 @@
 
 
 #include "KisViewManager.h"
+#include <KisOpenTiming.h>
 #include <QPrinter>
 
 #include <QAction>
@@ -446,6 +447,8 @@ void KisViewManager::slotViewRemoved(KisView *view)
 
 void KisViewManager::setCurrentView(KisView *view)
 {
+    // ImageStudio: open timing (CI speed test log only)
+    KisOpenTiming::Scope timing("add-view: set current view (panels, tools)");
     if (d->currentImageView) {
         d->currentImageView->notifyCurrentStateChanged(false);
 
