@@ -85,6 +85,19 @@ QVector<QColor> rainbow()
 
 int wrap360(int d) { return ((d % 360) + 360) % 360; }
 
+// Built-in presets in the spirit of PS's list (our own values).
+struct HsPreset { const char *name; int range; int h, s, l; bool colorize; };
+const HsPreset kPresets[] = {
+    {"Cyanotype", 0, 205, 25, 0, true},
+    {"Increase Saturation", 0, 0, 25, 0, false},
+    {"Increase Saturation More", 0, 0, 50, 0, false},
+    {"Old Style", 0, 0, -40, 5, false},
+    {"Red Boost", 1, 0, 40, 0, false},
+    {"Sepia", 0, 35, 25, 0, true},
+    {"Strong Saturation", 0, 0, 65, 0, false},
+    {"Yellow Boost", 2, 0, 40, 0, false},
+};
+
 } // namespace
 
 // ================================================================ bars
@@ -281,6 +294,19 @@ IsHueSaturationWidget::IsHueSaturationWidget(QWidget *parent, KisPaintDeviceSP d
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(8);
 
+    QHBoxLayout *presetRow = new QHBoxLayout();
+    presetRow->setSpacing(6);
+    presetRow->addWidget(new QLabel(i18n("Preset:"), this));
+    m_preset = new QComboBox(this);
+    m_preset->addItem(i18n("Default"));
+    m_preset->addItem(i18n("Custom"));
+    m_preset->insertSeparator(2);
+    for (const HsPreset &pr : kPresets) m_preset->addItem(i18n(pr.name));
+    presetRow->addWidget(m_preset, 1);
+    // the PS-style filter dialog puts its gear menu beside this row
+    m_preset->setProperty("imagestudioPresetCombo", true);
+    v->addLayout(presetRow);
+
     QHBoxLayout *rangeRow = new QHBoxLayout();
     rangeRow->setSpacing(6);
     m_onImage = toolButton(kOnImage, i18n("Click and drag in image to modify saturation. Ctrl-click and drag to modify hue."));
@@ -328,6 +354,7 @@ IsHueSaturationWidget::IsHueSaturationWidget(QWidget *parent, KisPaintDeviceSP d
     v->addStretch(1);
 
     connect(m_range, SIGNAL(activated(int)), SLOT(slotRangeChanged(int)));
+    connect(m_preset, SIGNAL(activated(int)), SLOT(slotPresetChanged(int)));
     connect(m_colorizeBox, SIGNAL(toggled(bool)), SLOT(slotColorizeToggled(bool)));
     connect(m_bars, SIGNAL(pointsChanged(int,int,int,int)), SLOT(slotPointsChanged(int,int,int,int)));
     for (QToolButton *b : {m_onImage, m_drop, m_dropAdd, m_dropSub}) {
@@ -382,6 +409,39 @@ void IsHueSaturationWidget::syncControls()
     m_bars->setState(m_ranges, m_colorize ? 0 : m_current, m_colorize, m_cHue, m_cSat, m_cLight);
 }
 
+void IsHueSaturationWidget::markCustom()
+{
+    KisSignalsBlocker b(m_preset);
+    m_preset->setCurrentIndex(1);
+}
+
+void IsHueSaturationWidget::slotPresetChanged(int index)
+{
+    if (index == 1) return; // Custom: keep the current values
+    for (int i = 0; i < IsHueSat::RangeCount; ++i) {
+        m_ranges[i].hue = m_ranges[i].saturation = m_ranges[i].lightness = 0;
+        if (i > 0) IsHueSat::defaultPoints(i, m_ranges[i].pts);
+    }
+    m_colorize = false;
+    m_cHue = 0; m_cSat = 25; m_cLight = 0;
+    m_current = 0;
+    const int pi = index - 3;
+    if (pi >= 0 && pi < int(sizeof(kPresets) / sizeof(kPresets[0]))) {
+        const HsPreset &pr = kPresets[pi];
+        if (pr.colorize) {
+            m_colorize = true;
+            m_cHue = pr.h; m_cSat = pr.s; m_cLight = pr.l;
+        } else {
+            m_ranges[pr.range].hue = pr.h;
+            m_ranges[pr.range].saturation = pr.s;
+            m_ranges[pr.range].lightness = pr.l;
+            m_current = pr.range;
+        }
+    }
+    syncControls();
+    Q_EMIT sigConfigurationItemChanged();
+}
+
 void IsHueSaturationWidget::slotRangeChanged(int index)
 {
     m_current = qBound(0, index, IsHueSat::RangeCount - 1);
@@ -400,6 +460,7 @@ void IsHueSaturationWidget::slotSliderChanged()
         r.saturation = qRound(m_sat->value());
         r.lightness = qRound(m_light->value());
     }
+    markCustom();
     syncControls();
     Q_EMIT sigConfigurationItemChanged();
 }
@@ -418,6 +479,7 @@ void IsHueSaturationWidget::slotColorizeToggled(bool on)
             if (fg.hslSaturation() > 0 && fg.hslHue() >= 0) m_cHue = fg.hslHue();
         }
     }
+    markCustom();
     syncControls();
     Q_EMIT sigConfigurationItemChanged();
 }
@@ -427,6 +489,7 @@ void IsHueSaturationWidget::slotPointsChanged(int p0, int p1, int p2, int p3)
     if (m_current <= 0) return;
     int *p = m_ranges[m_current].pts;
     p[0] = p0; p[1] = p1; p[2] = p2; p[3] = p3;
+    markCustom();
     syncControls();
     Q_EMIT sigConfigurationItemChanged();
 }
@@ -459,6 +522,15 @@ void IsHueSaturationWidget::setConfiguration(const KisPropertiesConfigurationSP 
     m_cHue = config->getInt("colorize_hue", 0);
     m_cSat = config->getInt("colorize_saturation", 25);
     m_cLight = config->getInt("colorize_lightness", 0);
+    bool isDefault = !m_colorize;
+    for (int i = 0; i < IsHueSat::RangeCount && isDefault; ++i) {
+        isDefault = !m_ranges[i].hue && !m_ranges[i].saturation && !m_ranges[i].lightness;
+    }
+    {
+        KisSignalsBlocker b(m_preset);
+        if (isDefault) m_preset->setCurrentIndex(0);
+        else if (m_preset->currentIndex() == 0) m_preset->setCurrentIndex(1);
+    }
     syncControls();
 }
 
@@ -564,6 +636,7 @@ void IsHueSaturationWidget::pickRange(qreal hue, int mode)
     }
     const int shift = wrap360(p[0]) - p[0];
     for (int j = 0; j < 4; ++j) p[j] += shift;
+    markCustom();
     syncControls();
     Q_EMIT sigConfigurationItemChanged();
 }

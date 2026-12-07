@@ -90,9 +90,11 @@ private Q_SLOTS:
     void slotColorizeToggled(bool on);
     void slotPointsChanged(int p0, int p1, int p2, int p3);
     void slotPickToolToggled(bool on);
+    void slotPresetChanged(int index);
 
 private:
     void syncControls();
+    void markCustom();
     void setCanvasFilter(bool on);
     bool sampleHue(const QPointF &widgetPos, qreal *hueDeg, qreal *chroma) const;
     void pickRange(qreal hue, int mode); // 0 set, 1 add, 2 subtract
@@ -106,6 +108,7 @@ private:
     bool m_colorize = false;
     int m_cHue = 0, m_cSat = 25, m_cLight = 0;
 
+    QComboBox *m_preset = nullptr;
     QToolButton *m_onImage = nullptr;
     QComboBox *m_range = nullptr;
     IsPsSlider *m_hue = nullptr;
