@@ -31,6 +31,14 @@ public:
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
+    /// ImageStudio: while set, the title bar shows only this widget (the
+    /// Photoshop-style tab of a panel that stands alone in its group)
+    /// instead of Krita's lock button, title and float/close buttons.
+    /// Mouse presses the widget ignores still reach the dock, so the panel
+    /// can be dragged by it. Pass nullptr to go back to the normal title.
+    void setReplacementWidget(QWidget *widget);
+    QWidget *replacementWidget() const;
+
 public Q_SLOTS:
     void setLocked(bool locked);
 
