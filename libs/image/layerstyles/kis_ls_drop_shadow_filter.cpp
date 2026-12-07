@@ -312,3 +312,14 @@ bool KisLsDropShadowFilter::isTranslationInvariant(KisPSDLayerStyleSP style) con
     const psd_layer_effects_shadow_base *config = getShadowStruct(style);
     return config && config->noise() == 0 && config->jitter() == 0;
 }
+
+QString KisLsDropShadowFilter::styleKey() const
+{
+    switch (m_mode) {
+    case DropShadow: return QStringLiteral("DrSh");
+    case InnerShadow: return QStringLiteral("IrSh");
+    case OuterGlow: return QStringLiteral("OrGl");
+    case InnerGlow: return QStringLiteral("IrGl");
+    }
+    return QString();
+}

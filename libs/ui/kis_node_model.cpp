@@ -873,7 +873,7 @@ bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int 
                 return false;
             }
         }
-        KisProcessingApplicator::runSingleCommandStroke(image, new KisSetLayerStyleCommand(layer, oldStyle, newStyle));
+        KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(image, new KisSetLayerStyleCommand(layer, oldStyle, newStyle));
         Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
         return true;
     }

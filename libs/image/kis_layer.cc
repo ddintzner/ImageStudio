@@ -262,6 +262,11 @@ void KisLayer::setLayerStyle(KisPSDLayerStyleSP layerStyle)
             KisLayerStyleProjectionPlaneSP(new KisLayerStyleProjectionPlane(this)) :
             KisLayerStyleProjectionPlaneSP(0);
 
+        // ImageStudio: effects that didn't change keep what they rendered
+        if (plane && m_d->layerStyleProjectionPlane) {
+            plane->adoptUnchangedEffects(*m_d->layerStyleProjectionPlane);
+        }
+
         m_d->layerStyleProjectionPlane = plane;
     } else {
         m_d->layerStyleProjectionPlane.clear();

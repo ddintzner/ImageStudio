@@ -134,6 +134,28 @@ void KisMultipleProjection::clear(const QRect &rc)
     }
 }
 
+void KisMultipleProjection::assignCopyOf(const KisMultipleProjection &rhs)
+{
+    if (&rhs == this) return;
+
+    PlanesMap planes;
+    {
+        QReadLocker readLocker(&rhs.m_d->lock);
+        auto it = rhs.m_d->planes.constBegin();
+        for (; it != rhs.m_d->planes.constEnd(); ++it) {
+            ProjectionStruct proj;
+            proj.device = new KisPaintDevice(*it->device);
+            proj.compositeOpId = it->compositeOpId;
+            proj.opacity = it->opacity;
+            proj.channelFlags = it->channelFlags;
+            planes.insert(it.key(), proj);
+        }
+    }
+
+    QWriteLocker writeLocker(&m_d->lock);
+    m_d->planes = planes;
+}
+
 void KisMultipleProjection::translate(const QPoint &offset)
 {
     QWriteLocker writeLocker(&m_d->lock);

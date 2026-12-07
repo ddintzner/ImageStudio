@@ -41,3 +41,8 @@ bool KisLayerStyleFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
     Q_UNUSED(style);
     return false;
 }
+
+QString KisLayerStyleFilter::styleKey() const
+{
+    return QString();
+}

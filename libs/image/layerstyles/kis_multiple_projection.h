@@ -28,6 +28,9 @@ public:
 
     void clear(const QRect &rc);
 
+    /// ImageStudio: replace all planes by deep copies of \p rhs's planes
+    void assignCopyOf(const KisMultipleProjection &rhs);
+
     /// ImageStudio: move every plane by \p offset (the layer was moved)
     void translate(const QPoint &offset);
 

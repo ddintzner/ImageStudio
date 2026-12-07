@@ -127,3 +127,13 @@ bool KisLsOverlayFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
     // gradient and pattern overlays can be tied to the canvas
     return m_mode == Color;
 }
+
+QString KisLsOverlayFilter::styleKey() const
+{
+    switch (m_mode) {
+    case Color: return QStringLiteral("SoFi");
+    case Gradient: return QStringLiteral("GrFl");
+    case Pattern: return QStringLiteral("patternFill");
+    }
+    return QString();
+}

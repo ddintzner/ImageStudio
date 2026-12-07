@@ -53,6 +53,22 @@ void KisLayerStyleKnockoutBlower::resetKnockoutSelection()
     m_knockoutSelection = 0;
 }
 
+void KisLayerStyleKnockoutBlower::assignCopyOf(const KisLayerStyleKnockoutBlower &rhs)
+{
+    if (&rhs == this) return;
+
+    KisSelectionSP copy;
+    {
+        QReadLocker l(&rhs.m_lock);
+        if (rhs.m_knockoutSelection) {
+            copy = new KisSelection(*rhs.m_knockoutSelection);
+        }
+    }
+
+    QWriteLocker l(&m_lock);
+    m_knockoutSelection = copy;
+}
+
 void KisLayerStyleKnockoutBlower::translate(const QPoint &offset)
 {
     QWriteLocker l(&m_lock);

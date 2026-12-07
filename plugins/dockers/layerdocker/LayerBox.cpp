@@ -1312,7 +1312,7 @@ void LayerBox::clearLayerStyle()
     KisLayerSP layer = dynamic_cast<KisLayer*>(node.data());
     if (!layer || !layer->layerStyle() || !m_image) return;
     KisPSDLayerStyleSP empty(new KisPSDLayerStyle());
-    KisProcessingApplicator::runSingleCommandStroke(m_image,
+    KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(m_image,
         new KisSetLayerStyleCommand(layer, layer->layerStyle(), empty));
 }
 

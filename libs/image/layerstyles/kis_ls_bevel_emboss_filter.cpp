@@ -511,3 +511,8 @@ bool KisLsBevelEmbossFilter::isTranslationInvariant(KisPSDLayerStyleSP style) co
     const psd_layer_effects_bevel_emboss *config = style->bevelAndEmboss();
     return config && !config->textureEnabled();
 }
+
+QString KisLsBevelEmbossFilter::styleKey() const
+{
+    return QStringLiteral("ebbl");
+}

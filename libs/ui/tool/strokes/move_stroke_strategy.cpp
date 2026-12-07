@@ -410,9 +410,25 @@ void MoveStrokeStrategy::finishStrokeCallback()
     }
 
     if (!m_updatesEnabled) {
+        /**
+         * ImageStudio: this is the full-resolution pass after an Instant
+         * Preview drag. Hold the canvas until all of it is rendered and
+         * swap the low-res preview for it in one redraw. Without that the
+         * full-res tiles land one block at a time, and blocks of the layer
+         * at its old place could show next to the moved preview.
+         */
+        m_updatesFacade->notifyBatchUpdateStarted();
+
         Q_FOREACH (KisNodeSP node, m_nodes) {
             m_updatesFacade->refreshGraphAsync(node, m_dirtyRects[node]);
         }
+
+        KisUpdatesFacade *updatesFacade = m_updatesFacade;
+        QVector<KisRunnableStrokeJobDataBase*> jobs;
+        KritaUtils::addJobBarrier(jobs, [updatesFacade]() {
+            updatesFacade->notifyBatchUpdateEnded();
+        });
+        runnableJobsInterface()->addRunnableJobs(jobs);
     }
 
     KisStrokeStrategyUndoCommandBased::finishStrokeCallback();

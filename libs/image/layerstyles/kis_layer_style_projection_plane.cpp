@@ -23,6 +23,10 @@
 #include "kis_ls_utils.h"
 #include "KisLayerStyleKnockoutBlower.h"
 #include "krita_utils.h"
+#include "kis_asl_layer_style_serializer.h"
+#include <QDomDocument>
+#include <QHash>
+#include <QTextStream>
 
 struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
 {
@@ -443,4 +447,112 @@ QRect KisLayerStyleProjectionPlane::stylesNeedRect(const QRect &rect) const
     }
 
     return needRect;
+}
+
+namespace {
+
+/**
+ * ImageStudio: the style's XML split by effect ("DrSh", "FrFX", ...; the
+ * "...Multi" lists count as their effect). Everything that isn't an effect
+ * (patterns, scale, keep-original) goes under "". The master switch and the
+ * style's name/id are left out: they don't change how an effect renders.
+ */
+QHash<QString, QString> effectSignatures(KisPSDLayerStyleSP style)
+{
+    QHash<QString, QString> result;
+    if (!style) return result;
+
+    static const QHash<QString, QString> multiKeys = {
+        {"dropShadowMulti", "DrSh"}, {"innerShadowMulti", "IrSh"},
+        {"solidFillMulti", "SoFi"}, {"gradientFillMulti", "GrFl"},
+        {"frameFXMulti", "FrFX"}
+    };
+    static const QStringList effectKeys = {
+        "DrSh", "IrSh", "OrGl", "IrGl", "ebbl", "ChFX", "SoFi", "GrFl", "patternFill", "FrFX"
+    };
+
+    KisAslLayerStyleSerializer serializer;
+    serializer.setStyles(QVector<KisPSDLayerStyleSP>() << style);
+    QDomDocument doc = serializer.formXmlDocument(true);
+
+    QDomElement lefx;
+    QList<QDomElement> stack;
+    stack << doc.documentElement();
+    while (!stack.isEmpty()) {
+        QDomElement e = stack.takeLast();
+        if (e.attribute("key") == "Lefx") {
+            lefx = e;
+            break;
+        }
+        for (QDomElement c = e.firstChildElement(); !c.isNull(); c = c.nextSiblingElement()) {
+            stack << c;
+        }
+    }
+
+    if (!lefx.isNull()) {
+        for (QDomElement c = lefx.firstChildElement(); !c.isNull(); c = c.nextSiblingElement()) {
+            QString key = c.attribute("key");
+            if (key == "masterFXSwitch") continue;
+            if (multiKeys.contains(key)) key = multiKeys.value(key);
+            QString text;
+            QTextStream stream(&text);
+            c.save(stream, 0);
+            result[effectKeys.contains(key) ? key : QString()] += text;
+        }
+        lefx.parentNode().removeChild(lefx);
+    }
+
+    // the rest: patterns, document mode... without the name and id
+    stack.clear();
+    stack << doc.documentElement();
+    QList<QDomElement> drop;
+    while (!stack.isEmpty()) {
+        QDomElement e = stack.takeLast();
+        const QString key = e.attribute("key");
+        if (key == "Nm  " || key == "Idnt") {
+            drop << e;
+            continue;
+        }
+        for (QDomElement c = e.firstChildElement(); !c.isNull(); c = c.nextSiblingElement()) {
+            stack << c;
+        }
+    }
+    Q_FOREACH (QDomElement e, drop) {
+        e.parentNode().removeChild(e);
+    }
+
+    result[QString()] += doc.toString(0);
+    result[QString()] += style->context()->keep_original ? "|keep" : "|nokeep";
+    return result;
+}
+
+}
+
+void KisLayerStyleProjectionPlane::adoptUnchangedEffects(const KisLayerStyleProjectionPlane &oldPlane)
+{
+    if (&oldPlane == this || !oldPlane.m_d->style || !m_d->style) return;
+
+    const QHash<QString, QString> oldSigs = effectSignatures(oldPlane.m_d->style);
+    const QHash<QString, QString> newSigs = effectSignatures(m_d->style);
+
+    if (oldSigs.value(QString()) != newSigs.value(QString())) return;
+
+    // the n-th plane of an effect in the old style <-> the n-th in the new
+    QHash<QString, QList<KisLayerStyleFilterProjectionPlaneSP>> oldByKey;
+    Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, oldPlane.m_d->allStyles()) {
+        oldByKey[plane->styleKey()] << plane;
+    }
+
+    QHash<QString, int> used;
+    Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, m_d->allStyles()) {
+        const QString key = plane->styleKey();
+        const int index = used[key]++;
+        if (key.isEmpty()) continue;
+        if (oldSigs.value(key) != newSigs.value(key)) continue;
+
+        const QList<KisLayerStyleFilterProjectionPlaneSP> &candidates = oldByKey[key];
+        if (index < candidates.size()) {
+            plane->adoptRenderedResult(*candidates[index]);
+        }
+    }
 }

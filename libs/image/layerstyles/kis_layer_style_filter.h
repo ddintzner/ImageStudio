@@ -60,6 +60,13 @@ public:
      */
     virtual bool isTranslationInvariant(KisPSDLayerStyleSP style) const;
 
+    /**
+     * ImageStudio: the key of this effect in the layer style XML ("DrSh",
+     * "FrFX", ...). When a style changes, effects whose XML is unchanged
+     * keep their rendered result. Empty = never kept across style changes.
+     */
+    virtual QString styleKey() const;
+
 protected:
     KisLayerStyleFilter(const KisLayerStyleFilter &rhs);
 

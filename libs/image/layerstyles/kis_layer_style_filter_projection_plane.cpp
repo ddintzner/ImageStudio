@@ -22,6 +22,56 @@
 #include "kis_painter.h"
 #include "kis_multiple_projection.h"
 #include "KisLayerStyleKnockoutBlower.h"
+#include "kis_effect_mask.h"
+#include "kis_transparency_mask.h"
+
+namespace {
+
+/**
+ * ImageStudio: what the effect's input depends on. For a layer without
+ * masks it is just its pixels. With (visible) transparency masks the layer
+ * projection is rewritten on every update, so the key is made from the
+ * pixels of the layer and of each mask (and where the masks sit relative
+ * to the layer) instead. Other kinds of masks use the projection itself
+ * (it changes on every update, so nothing is kept).
+ *
+ * \p offset is the position that moves when the layer is moved.
+ */
+QVector<quint64> sourceContentKey(KisLayer *layer, KisPaintDeviceSP src, QPoint *offset)
+{
+    QVector<quint64> key;
+
+    KisPaintDeviceSP original = layer->original();
+
+    if (original && src != original && layer->hasEffectMasks()) {
+        const QList<KisEffectMaskSP> masks = layer->effectMasks();
+        bool onlyTransparencyMasks = true;
+        Q_FOREACH (KisEffectMaskSP mask, masks) {
+            if (!dynamic_cast<KisTransparencyMask*>(mask.data()) || !mask->paintDevice()) {
+                onlyTransparencyMasks = false;
+                break;
+            }
+        }
+
+        if (onlyTransparencyMasks) {
+            key << 1 << original->contentSequenceNumber();
+            Q_FOREACH (KisEffectMaskSP mask, masks) {
+                KisPaintDeviceSP dev = mask->paintDevice();
+                const QPoint rel = dev->offset() - original->offset();
+                key << dev->contentSequenceNumber()
+                    << quint64(quint32(rel.x())) << quint64(quint32(rel.y()));
+            }
+            *offset = original->offset();
+            return key;
+        }
+    }
+
+    key << 0 << src->contentSequenceNumber();
+    *offset = src->offset();
+    return key;
+}
+
+}
 
 
 struct KisLayerStyleFilterProjectionPlane::Private
@@ -83,7 +133,7 @@ struct KisLayerStyleFilterProjectionPlane::Private
     mutable QMutex cacheMutex;
     bool cacheValid = false;
     quint64 cacheGeneration = 0;
-    quint64 cacheContentSeq = 0;
+    QVector<quint64> cacheContentSeq;
     QPoint cacheOffset;
     QRegion cacheRegion; // where the projection holds the current result
 };
@@ -154,8 +204,8 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
      * under an older key does not mark its rect valid.
      */
     while (true) {
-        const quint64 contentSeq = src->contentSequenceNumber();
-        const QPoint offset = src->offset();
+        QPoint offset;
+        const QVector<quint64> contentSeq = sourceContentKey(m_d->sourceLayer, src, &offset);
 
         QReadLocker readLocker(&m_d->cacheLock);
 
@@ -226,6 +276,43 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
         }
         // and look again (the pixels may have changed meanwhile)
     }
+}
+
+void KisLayerStyleFilterProjectionPlane::adoptRenderedResult(const KisLayerStyleFilterProjectionPlane &rhs)
+{
+    if (&rhs == this) return;
+
+    // rhs may still be applied by a running update: copy, don't share
+    QReadLocker rhsLock(&rhs.m_d->cacheLock);
+
+    bool valid = false;
+    QVector<quint64> seq;
+    QPoint offset;
+    QRegion region;
+    {
+        QMutexLocker l(&rhs.m_d->cacheMutex);
+        valid = rhs.m_d->cacheValid;
+        seq = rhs.m_d->cacheContentSeq;
+        offset = rhs.m_d->cacheOffset;
+        region = rhs.m_d->cacheRegion;
+    }
+    if (!valid || region.isEmpty()) return;
+
+    QWriteLocker writeLocker(&m_d->cacheLock);
+    m_d->projection.assignCopyOf(rhs.m_d->projection);
+    m_d->knockoutBlower.assignCopyOf(rhs.m_d->knockoutBlower);
+
+    QMutexLocker l(&m_d->cacheMutex);
+    m_d->cacheValid = true;
+    m_d->cacheContentSeq = seq;
+    m_d->cacheOffset = offset;
+    m_d->cacheRegion = region;
+    m_d->cacheGeneration++;
+}
+
+QString KisLayerStyleFilterProjectionPlane::styleKey() const
+{
+    return m_d->filter ? m_d->filter->styleKey() : QString();
 }
 
 void KisLayerStyleFilterProjectionPlane::apply(KisPainter *painter, const QRect &rect)

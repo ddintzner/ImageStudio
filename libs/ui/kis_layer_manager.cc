@@ -511,7 +511,7 @@ void KisLayerManager::pasteLayerStyle()
         m_view->canvasBase()->resourceManager()->canvasResourcesInterface());
     KUndo2Command *cmd = new KisSetLayerStyleCommand(layer, layer->layerStyle(), newStyle);
 
-    KisProcessingApplicator::runSingleCommandStroke(image, cmd);
+    KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(image, cmd);
     image->waitForDone();
 }
 
@@ -1206,15 +1206,50 @@ struct LayerStylePreviewStroke : public KisSimpleStrokeStrategy
     {
         setClearsRedoOnStart(false);
         enableJob(JOB_INIT, true);
+        // ImageStudio: hold the canvas until every effect tile is
+        // rendered, then show the new look in one redraw (PS never shows
+        // effects being redrawn block by block). FINISH is a barrier, so
+        // it runs after all the projection updates of this change.
+        enableJob(JOB_FINISH, true, KisStrokeJobData::BARRIER);
+        enableJob(JOB_CANCEL, true, KisStrokeJobData::BARRIER);
     }
 
     void initStrokeCallback() override {
+        beginUiBatch();
         KisSetLayerStyleCommand::updateLayerStyle(m_layer, m_style);
+    }
+
+    void finishStrokeCallback() override {
+        endUiBatch();
+    }
+
+    void cancelStrokeCallback() override {
+        endUiBatch();
+    }
+
+private:
+    void beginUiBatch() {
+        KisImageSP image = m_layer->image().toStrongRef();
+        if (image && m_uiBatchOpen.testAndSetOrdered(0, 1)) {
+            m_batchImage = image;
+            image->notifyBatchUpdateStarted();
+        }
+    }
+
+    void endUiBatch() {
+        if (m_uiBatchOpen.testAndSetOrdered(1, 0)) {
+            KisImageSP image = m_batchImage.toStrongRef();
+            if (image) {
+                image->notifyBatchUpdateEnded();
+            }
+        }
     }
 
 private:
     KisLayerSP m_layer;
     KisPSDLayerStyleSP m_style;
+    KisImageWSP m_batchImage;
+    QAtomicInt m_uiBatchOpen {0};
 };
 }
 

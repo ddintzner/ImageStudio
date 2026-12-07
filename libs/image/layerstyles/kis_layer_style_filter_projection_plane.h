@@ -46,6 +46,15 @@ public:
 
     KisLayerStyleKnockoutBlower *knockoutBlower() const;
 
+    /**
+     * ImageStudio: take over the rendered result of \p rhs, an effect of
+     * the layer's previous style with exactly the same settings.
+     */
+    void adoptRenderedResult(const KisLayerStyleFilterProjectionPlane &rhs);
+
+    /// ImageStudio: see KisLayerStyleFilter::styleKey()
+    QString styleKey() const;
+
 protected:
 
     KisLayerStyleFilter* filter() const;

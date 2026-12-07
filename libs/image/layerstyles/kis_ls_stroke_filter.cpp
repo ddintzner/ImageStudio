@@ -181,3 +181,8 @@ bool KisLsStrokeFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
     const psd_layer_effects_stroke *config = style->stroke(m_instance);
     return config && config->fillType() == psd_fill_solid_color;
 }
+
+QString KisLsStrokeFilter::styleKey() const
+{
+    return QStringLiteral("FrFX");
+}

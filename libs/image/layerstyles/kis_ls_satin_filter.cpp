@@ -221,3 +221,8 @@ bool KisLsSatinFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
     Q_UNUSED(style);
     return true;
 }
+
+QString KisLsSatinFilter::styleKey() const
+{
+    return QStringLiteral("ChFX");
+}

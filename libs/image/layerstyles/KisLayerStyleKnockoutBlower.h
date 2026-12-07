@@ -23,6 +23,9 @@ public:
     void setKnockoutSelection(KisSelectionSP selection);
     void resetKnockoutSelection();
 
+    /// ImageStudio: take a copy of \p rhs's knockout selection
+    void assignCopyOf(const KisLayerStyleKnockoutBlower &rhs);
+
     /// ImageStudio: move the knockout selection by \p offset (the layer was moved)
     void translate(const QPoint &offset);
 
