@@ -29,6 +29,8 @@ public:
 
     double value() const { return m_value; }
     void setValue(double v);
+    void setRange(double min, double max);
+    void setTrack(const QVector<QColor> &track);
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 

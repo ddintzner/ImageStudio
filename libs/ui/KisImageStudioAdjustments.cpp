@@ -31,7 +31,7 @@ QList<Entry> entries()
         {"perchannel", "a-cur", i18n("Curves"), 0},
         {"is_exposure", "a-exp", i18n("Exposure"), 0},
         {"is_vibrance", "a-vib", i18n("Vibrance"), 1},
-        {"hsvadjustment", "a-hs", i18n("Hue/Saturation"), 1},
+        {"is_hue_saturation", "a-hs", i18n("Hue/Saturation"), 1},
         {"colorbalance", "a-cb", i18n("Color Balance"), 1},
         {"is_black_white", "a-bw", i18n("Black & White"), 1},
         {"is_photo_filter", "a-pf", i18n("Photo Filter"), 1},

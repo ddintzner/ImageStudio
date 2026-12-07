@@ -231,7 +231,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="krita_filter_is_exposure"/>
         <Separator/>
         <Action name="krita_filter_is_vibrance"/>
-        <Action name="krita_filter_hsvadjustment"/>
+        <Action name="krita_filter_is_hue_saturation"/>
         <Action name="krita_filter_colorbalance"/>
         <Action name="krita_filter_is_black_white"/>
         <Action name="krita_filter_is_photo_filter"/>
@@ -258,6 +258,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
           <Action name="krita_filter_asc-cdl"/>
           <Action name="krita_filter_dodge"/>
           <Action name="krita_filter_burn"/>
+          <Action name="krita_filter_hsvadjustment"/>
           <Separator/>
           <Action name="color_filters"/>
         </Menu>

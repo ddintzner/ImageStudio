@@ -45,6 +45,7 @@ struct IsParam {
     QColor defColor;    // Color default
     int page = -1;      // -1: always shown; otherwise index into IsAdjustmentFilter::pages()
     QString suffix;
+    bool hidden = false; // stored in the config but edited by a custom widget
 
     static IsParam intParam(const QString &key, const QString &label, int min, int max, int def, const QString &suffix = QString(), int page = -1);
     static IsParam doubleParam(const QString &key, const QString &label, double min, double max, double def, int decimals, int page = -1);
@@ -111,5 +112,31 @@ IS_DECLARE_FILTER(IsPhotoFilterFilter)
 IS_DECLARE_FILTER(IsChannelMixerFilter)
 IS_DECLARE_FILTER(IsColorLookupFilter)
 IS_DECLARE_FILTER(IsSelectiveColorFilter)
+class IsHueSaturationFilter : public IsAdjustmentFilter
+{
+public:
+    IsHueSaturationFilter();
+    static KoID id();
+    QVector<IsParam> params() const override;
+    PixelOp *createOp(const KisFilterConfigurationSP config) const override;
+    QStringList pages() const override;
+    QString pagesLabel() const override;
+    /// PS layout with colour ranges, range slider and eyedroppers.
+    KisConfigWidget *createConfigurationWidget(QWidget *parent, const KisPaintDeviceSP dev, bool useForMasks) const override;
+};
+
+/**
+ * Photoshop-style Hue/Saturation helpers shared by the filter and its
+ * settings widget. Range 0 is Master; ranges 1..6 are Reds, Yellows,
+ * Greens, Cyans, Blues, Magentas. Each colour range has four hue points
+ * in degrees: fall-off start, range start, range end, fall-off end.
+ */
+namespace IsHueSat {
+    const int RangeCount = 7;
+    QString rangeKey(int range);                 // "master", "reds", ...
+    void defaultPoints(int range, int pts[4]);   // degrees, may wrap past 360
+    /// Weight (0..1) of hue h (degrees) inside a range's points.
+    float rangeWeight(float h, const int pts[4]);
+}
 
 #endif

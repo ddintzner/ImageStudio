@@ -1,6 +1,7 @@
 set(kritaimagestudioadjustments_SOURCES
     IsAdjustmentFilters.cpp
     IsAdjustmentConfigWidget.cpp
+    IsHueSaturationWidget.cpp
     IsColorMath.cpp
 )
 kis_add_library(kritaimagestudioadjustments MODULE ${kritaimagestudioadjustments_SOURCES})

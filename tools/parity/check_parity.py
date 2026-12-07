@@ -34,7 +34,7 @@ import menus_spec  # noqa: E402
 # listed here so the check passes on branches without that plugin.
 IS_ADJUSTMENTS = {"krita_filter_is_" + n for n in (
     "brightness_contrast", "exposure", "vibrance", "black_white",
-    "photo_filter", "channel_mixer", "color_lookup", "selective_color")}
+    "photo_filter", "channel_mixer", "color_lookup", "selective_color", "hue_saturation")}
 
 CODE_ACTIONS = set("""
 adjust_filters artistic_filters blur_filters buginfo canvassize change_interface_scale

@@ -1555,13 +1555,13 @@
     </Action>
     <Action name="krita_filter_hsvadjustment">
       <icon/>
-      <text>&amp;HSV Adjustment...</text>
+      <text>HSV/HSL Adjustment...</text>
       <whatsThis/>
       <toolTip>HSV Adjustment</toolTip>
       <iconText>HSV Adjustment</iconText>
       <activationFlags>10000</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+U</shortcut>
+      <shortcut></shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

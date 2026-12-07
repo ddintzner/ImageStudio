@@ -39,7 +39,7 @@
  ["Edit","Preferences","Ctrl+K","options_configure"],
  ["Image","Levels","Ctrl+L","krita_filter_levels"],
  ["Image","Curves","Ctrl+M","krita_filter_perchannel"],
- ["Image","Hue/Saturation","Ctrl+U","krita_filter_hsvadjustment"],
+ ["Image","Hue/Saturation","Ctrl+U","krita_filter_is_hue_saturation"],
  ["Image","Color Balance","Ctrl+B","krita_filter_colorbalance"],
  ["Image","Black & White","Ctrl+Alt+Shift+B","krita_filter_is_black_white"],
  ["Image","Invert","Ctrl+I","krita_filter_invert"],

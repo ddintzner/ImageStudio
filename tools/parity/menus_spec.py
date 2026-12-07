@@ -195,7 +195,7 @@ ADJUSTMENTS = M("image_adjustments", "&Adjustments", [
     A("krita_filter_is_exposure"),
     SEP,
     A("krita_filter_is_vibrance"),
-    A("krita_filter_hsvadjustment"), A("krita_filter_colorbalance"),
+    A("krita_filter_is_hue_saturation"), A("krita_filter_colorbalance"),
     A("krita_filter_is_black_white"),
     A("krita_filter_is_photo_filter"),
     A("krita_filter_is_channel_mixer"),
@@ -216,6 +216,7 @@ ADJUSTMENTS = M("image_adjustments", "&Adjustments", [
     M("adjustments_more", "&More", [
         A("krita_filter_crosschannel"), A("krita_filter_asc-cdl"),
         A("krita_filter_dodge"), A("krita_filter_burn"),
+        A("krita_filter_hsvadjustment"),
         SEP,
         A("color_filters"),
     ]),
