@@ -196,8 +196,10 @@ qreal KisImageConfig::memoryHardLimitPercent(bool requestDefault) const
 {
     // ImageStudio: 70% of RAM, the classic editor's default (Krita: 50%).
     // Big layered documents then stay in memory instead of the swap file.
+    // Machines with less than 8 GB keep 50%, to leave room for the system.
+    const qreal defaultValue = totalRAM() >= 8000 ? 70. : 50.;
     return !requestDefault ?
-        m_config.readEntry("memoryHardLimitPercent", 70.) : 70.;
+        m_config.readEntry("memoryHardLimitPercent", defaultValue) : defaultValue;
 }
 
 void KisImageConfig::setMemoryHardLimitPercent(qreal value)
