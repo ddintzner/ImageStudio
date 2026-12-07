@@ -142,6 +142,37 @@ def markdown(results, problems, rows, limits, photoshop=None):
                        photoshop.get("app", "?"), photoshop.get("machine", photoshop.get("os", "?")),
                        photoshop.get("started", "?")))
         out.append("")
+    # where the time went (performance recorder, slowest sample of each step)
+    perf_rows = []
+    for name, step in (results or {}).get("steps", {}).items():
+        perf = step.get("perf")
+        if not perf or "error" in perf:
+            continue
+        fx = perf.get("fx", {})
+        full = [f for k, f in fx.items() if " lod0" in k and not k.endswith(" kept")]
+        low = [f for k, f in fx.items() if " lod0" not in k and not k.endswith(" kept")]
+        top = sorted(fx.items(), key=lambda kv: -kv[1]["ms"])[:3]
+        g = perf.get("groups", {})
+        rc = g.get("recomposite", {})
+        fp = perf.get("first_paint_ms")
+        perf_rows.append("| %s | %s | %d | %.0f | %.1f | %.0f | %d | %.0f | %.1f of %d | %s |" % (
+            name, "" if fp is None else "%d" % fp,
+            sum(f["jobs"] for f in full), sum(f["ms"] for f in full), sum(f["mpix"] for f in full),
+            sum(f["ms"] for f in low),
+            rc.get("jobs", 0), rc.get("ms", 0.0),
+            perf.get("busy_cores", 0.0), perf.get("cores", 0),
+            ", ".join("%s %.0f ms" % (k, f["ms"]) for k, f in top)))
+    if perf_rows:
+        out.append("### Where the time went (slowest sample)")
+        out.append("")
+        out.append("Effect time is inside recomposite time. MP = megapixels rendered; compare with the layer's size "
+                   "to see how much work was repeated.")
+        out.append("")
+        out.append("| Step | First repaint ms | Full-res effect renders | Full-res effect ms | Full-res effect MP | "
+                   "Low-res effect ms | Recomposite jobs | Recomposite ms | Cores busy | Slowest effects |")
+        out.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+        out.extend(perf_rows)
+        out.append("")
     out.append("Limits: blocking wait %(blocking_wait_ms)d ms, UI freeze %(freeze_ms)d ms, "
                "slower than baseline by x%(slower_ratio)g and %(slower_min_ms)d ms." % limits)
     return "\n".join(out) + "\n"

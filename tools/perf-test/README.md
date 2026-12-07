@@ -51,6 +51,16 @@ whatever it finds. It takes about 10 to 15 minutes.
      ticking);
    * a step is more than 1.5x and 150 ms slower than `baselines.json`.
 
+The test also switches on the app's performance recorder
+(`Krita.setPerformanceRecording`, the same recorder as Help > Save Performance
+Report) and logs, per step, where the slowest sample spent its time
+(`perf fx:` and `perf:` lines; "Where the time went" table in the report):
+time and megapixels per layer effect, split by full resolution (lod0) and
+Instant Preview (lod1+), recomposite jobs, how many cores were busy, and
+"first repaint", the time until the first canvas repaint after the first
+recomposite finished (when the change first shows on screen). Recording adds
+a little overhead to every step.
+
 `edit_layer_style` goes through `Node.setLayerStyleFromAsl`, which waits for
 the image itself, so only its time is judged, not its waits.
 

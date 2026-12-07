@@ -135,6 +135,107 @@ class PerfTest:
         except OSError:
             return 0
 
+    # --- where the time went (performance recorder) ----------------------
+
+    def perf_start(self):
+        """Clock mark for perf_breakdown(); None when the app has no recorder."""
+        try:
+            if not getattr(self, "_perf_on", False):
+                self.app.setPerformanceRecording(True)
+                self._perf_on = True
+            return self.app.performanceClockUs()
+        except AttributeError:
+            return None
+
+    def perf_breakdown(self, since_us, wall_ms):
+        """Sum the recorder's events since since_us: effect renders per effect
+        (time, megapixels, low-res or full), recomposite jobs, stroke jobs,
+        how many cores were busy, and when the canvas first showed a result."""
+        if since_us is None:
+            return None
+        try:
+            events = json.loads(self.app.performanceEvents(since_us))
+        except Exception as e:
+            return {"error": str(e)}
+        cores = os.cpu_count() or 1
+        fx = {}
+        groups = {}
+        busy_us = 0
+        first_merge_end = None
+        paints = []
+        for start, dur, cat, thread, name, detail in events:
+            start = max(start, since_us)
+            if cat == "layer-style":
+                parts = detail.split()
+                size = parts[-1] if parts else ""
+                lod = parts[-2] if len(parts) >= 2 and parts[-2].startswith("lod") else "lod0"
+                try:
+                    w, h = (int(v) for v in size.split("x"))
+                except ValueError:
+                    w = h = 0
+                key = "%s %s" % (name.replace(" (kept)", ""), lod)
+                if name.endswith("(kept)"):
+                    key += " kept"
+                f = fx.setdefault(key, {"jobs": 0, "ms": 0.0, "mpix": 0.0})
+                f["jobs"] += 1
+                f["ms"] += dur / 1000.0
+                f["mpix"] += w * h / 1e6
+            elif cat in ("recomposite", "stroke-job"):
+                busy_us += dur
+                g = groups.setdefault(cat, {"jobs": 0, "ms": 0.0, "mpix": 0.0})
+                g["jobs"] += 1
+                g["ms"] += dur / 1000.0
+                if cat == "recomposite":
+                    try:
+                        w, h = (int(v) for v in detail.split("x"))
+                        g["mpix"] += w * h / 1e6
+                    except ValueError:
+                        pass
+                    end = start + dur
+                    if first_merge_end is None or end < first_merge_end:
+                        first_merge_end = end
+            elif cat in ("gui-wait", "busy-dialog", "ui-stall", "undo-redo"):
+                g = groups.setdefault(cat, {"jobs": 0, "ms": 0.0})
+                g["jobs"] += 1
+                g["ms"] += dur / 1000.0
+            elif cat == "canvas-paint":
+                paints.append(start + dur)
+        first_paint_ms = None
+        if first_merge_end is not None:
+            later = [p for p in paints if p >= first_merge_end]
+            if later:
+                first_paint_ms = (min(later) - since_us) / 1000.0
+        wall_us = max(1.0, wall_ms * 1000.0)
+        return {
+            "fx": fx,
+            "groups": groups,
+            "cores": cores,
+            "busy_cores": busy_us / wall_us,
+            "first_paint_ms": first_paint_ms,
+            "events": len(events),
+        }
+
+    def perf_log(self, perf):
+        if not perf or "error" in perf:
+            if perf:
+                self.log("  perf: " + perf["error"])
+            return
+        parts = []
+        for key, f in sorted(perf["fx"].items(), key=lambda kv: -kv[1]["ms"]):
+            parts.append("%s %dx %.0f ms %.1f MP" % (key, f["jobs"], f["ms"], f["mpix"]))
+        if parts:
+            self.log("  perf fx: " + "; ".join(parts))
+        g = perf["groups"]
+        line = []
+        for cat in ("recomposite", "stroke-job", "gui-wait", "busy-dialog", "ui-stall", "undo-redo"):
+            if cat in g:
+                extra = " %.1f MP" % g[cat]["mpix"] if g[cat].get("mpix") else ""
+                line.append("%s %dx %.0f ms%s" % (cat, g[cat]["jobs"], g[cat]["ms"], extra))
+        fp = perf["first_paint_ms"]
+        line.append("cores busy %.1f of %d" % (perf["busy_cores"], perf["cores"]))
+        line.append("first repaint %s" % ("%.0f ms" % fp if fp is not None else "n/a"))
+        self.log("  perf: " + "; ".join(line))
+
     def read_waits(self, offset):
         if not WAIT_LOG:
             return []
@@ -226,6 +327,7 @@ class PerfTest:
                 self.pump(SETTLE_MS)
                 offset = self.wait_log_offset()
                 self.reset_freeze()
+                perf0 = self.perf_start()
                 t0 = self.clock.elapsed()
                 epoch0 = now_epoch_ms()
                 do(i)
@@ -240,6 +342,9 @@ class PerfTest:
                 self._tick()
                 freeze_ms = self.max_gap
                 waits = self.read_waits(offset)
+                perf = self.perf_breakdown(perf0, total_ms)
+                if i == 0 or (perf and total_ms >= max(sm["total_ms"] for sm in step["samples"])):
+                    step["perf"] = perf  # the slowest sample's breakdown
                 step["samples"].append({
                     "total_ms": total_ms,
                     "call_ms": call_ms,
@@ -255,6 +360,8 @@ class PerfTest:
             step["max_wait_ms"] = max([w["wait_ms"] for s in step["samples"] for w in s["waits"]] or [0])
             self.log("  median %d ms, worst freeze %d ms, worst blocking wait %d ms"
                      % (step["median_ms"], step["max_freeze_ms"], step["max_wait_ms"]))
+            step["first_paint_ms"] = (step.get("perf") or {}).get("first_paint_ms")
+            self.perf_log(step.get("perf"))
         except Exception as e:  # a broken step must not stop the others
             step["error"] = "%s: %s" % (type(e).__name__, e)
             step["traceback"] = traceback.format_exc()

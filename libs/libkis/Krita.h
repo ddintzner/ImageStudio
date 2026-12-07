@@ -169,6 +169,24 @@ public Q_SLOTS:
     QString version() const;
 
     /**
+     * @brief setPerformanceRecording switches the performance recorder
+     * (Preferences > Performance > Performance Report) on or off for this
+     * session, without changing the saved setting. ImageStudio speed test.
+     */
+    void setPerformanceRecording(bool enabled);
+
+    /**
+     * @return the performance recorder's clock in microseconds
+     */
+    qint64 performanceClockUs() const;
+
+    /**
+     * @brief performanceEvents recorded events that ended at or after sinceUs,
+     * as a JSON array of [start_us, duration_us, category, thread, name, detail]
+     */
+    QString performanceEvents(qint64 sinceUs) const;
+
+    /**
      * @return a list of all views. A Document can be shown in more than one view.
      */
     QList<View*> views() const;

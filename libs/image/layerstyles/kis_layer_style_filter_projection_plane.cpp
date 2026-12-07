@@ -241,7 +241,9 @@ QRect KisLayerStyleFilterProjectionPlane::recalculate(const QRect& rect, KisNode
         if (KisPerfRecorder::isEnabled()) {
             perfScope.reset(new KisPerfRecorder::Scope(
                 KisPerfRecorder::LayerStyle, m_d->filter->id(),
-                QString("%1 %2x%3").arg(m_d->sourceLayer->name()).arg(rc.width()).arg(rc.height())));
+                QString("%1 lod%2 %3x%4").arg(m_d->sourceLayer->name())
+                    .arg(m_d->environment->currentLevelOfDetail())
+                    .arg(rc.width()).arg(rc.height())));
         }
 
         QElapsedTimer timer;

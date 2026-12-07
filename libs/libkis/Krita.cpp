@@ -4,6 +4,9 @@
  *  SPDX-License-Identifier: LGPL-2.0-or-later
  */
 #include <KisOpenTiming.h>
+#include <KisPerfRecorder.h>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include "Krita.h"
 
 #include <QPointer>
@@ -220,6 +223,33 @@ Notifier* Krita::notifier() const
 QString Krita::version() const
 {
     return KritaVersionWrapper::versionString(true);
+}
+
+void Krita::setPerformanceRecording(bool enabled)
+{
+    KisPerfRecorder::setEnabled(enabled);
+}
+
+qint64 Krita::performanceClockUs() const
+{
+    return KisPerfRecorder::nowUs();
+}
+
+QString Krita::performanceEvents(qint64 sinceUs) const
+{
+    QJsonArray events;
+    Q_FOREACH (const KisPerfRecorder::Event &e, KisPerfRecorder::snapshot()) {
+        if (e.startUs + e.durationUs < sinceUs) continue;
+        QJsonArray row;
+        row.append(double(e.startUs));
+        row.append(double(e.durationUs));
+        row.append(KisPerfRecorder::categoryName(e.category));
+        row.append(int(e.thread));
+        row.append(e.name);
+        row.append(e.detail);
+        events.append(row);
+    }
+    return QString::fromUtf8(QJsonDocument(events).toJson(QJsonDocument::Compact));
 }
 
 QList<View *> Krita::views() const
