@@ -814,6 +814,10 @@ QList<OptionalProperty> NodeDelegate::Private::rightmostProperties(const KisBase
     KisBaseNode::PropertyList::const_iterator it = props.constBegin();
     KisBaseNode::PropertyList::const_iterator end = props.constEnd();
     for (; it != end; ++it) {
+        // ImageStudio: layer effects show only as the fx badge at the row's
+        // end (drawFxBadge), like Photoshop; never as a second boxed icon
+        if (it->id == KisLayerPropertiesIcons::layerStyle.id()) continue;
+
         // ImageStudio: a row only shows the states that are on (a lock when
         // locked), as in the classic editor; they are toggled from the Lock row
         if (it->isMutable && !it->state.toBool() &&
