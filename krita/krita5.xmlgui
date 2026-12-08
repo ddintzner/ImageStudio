@@ -615,7 +615,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="krita_filter_gaussianhighpass"/>
         <Action name="krita_filter_maximize"/>
         <Action name="krita_filter_minimize"/>
-        <Action name="offsetlayer"/>
+        <Action name="krita_filter_is_offset"/>
       </Menu>
       <Separator/>
       <Menu name="filter_more">

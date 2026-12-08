@@ -191,6 +191,9 @@ IsFilterPreviewBox::~IsFilterPreviewBox()
 bool IsFilterPreviewBox::wantsPreviewBox(KisFilterSP filter)
 {
     if (!filter) return false;
+    // PS shows no preview box on these (Preview checkbox only, or their own view)
+    static const QStringList noBox = {"is_offset", "halftone", "lens blur", "phongbumpmap"};
+    if (noBox.contains(filter->id())) return false;
     const QString cat = filter->menuCategory().id();
     return cat != FiltersCategoryAdjustId.id() && cat != FiltersCategoryColorId.id();
 }
@@ -250,7 +253,9 @@ void IsFilterPreviewBox::render()
 
     if (m_filter && m_config) {
         KisPaintDeviceSP dst = new KisPaintDevice(*m_source);
-        m_filter->process(m_source, dst, KisSelectionSP(), rc, m_config);
+        KisFilterConfigurationSP cfg = m_config->hasLocalResourcesSnapshot()
+            ? m_config : m_config->cloneWithResourcesSnapshot();
+        m_filter->process(m_source, dst, KisSelectionSP(), rc, cfg);
         m_filtered = readImage(m_view, dst, rc);
     } else {
         m_filtered = m_original;

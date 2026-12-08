@@ -474,7 +474,7 @@ FILTER = M("Filter", "Filte&r", [
     ]),
     M("filter_other", "&Other", [
         A("krita_filter_gaussianhighpass"), A("krita_filter_maximize"),
-        A("krita_filter_minimize"), A("offsetlayer"),
+        A("krita_filter_minimize"), A("krita_filter_is_offset"),
     ]),
     SEP,
     M("filter_more", "&More Filters", [
