@@ -574,7 +574,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="filter_3d">
         <text>&amp;3D</text>
-        <Action name="is_planned_generate_bump_map"/>
+        <Action name="krita_filter_is_bump_map"/>
         <Action name="krita_filter_height to normal"/>
       </Menu>
       <Menu name="filter_blur">
@@ -617,18 +617,20 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="krita_filter_is_despeckle"/>
         <Action name="krita_filter_is_dust_scratches"/>
         <Action name="krita_filter_is_median"/>
+        <Action name="krita_filter_is_reduce_noise"/>
+        <Separator/>
         <Action name="krita_filter_gaussiannoisereducer"/>
         <Action name="krita_filter_waveletnoisereducer"/>
       </Menu>
       <Menu name="filter_pixelate">
         <text>&amp;Pixelate</text>
         <Action name="krita_filter_is_color_halftone"/>
-        <Action name="is_planned_pixelate_crystallize"/>
+        <Action name="krita_filter_is_crystallize"/>
         <Action name="krita_filter_is_facet"/>
         <Action name="krita_filter_is_fragment"/>
         <Action name="krita_filter_is_mezzotint"/>
         <Action name="krita_filter_pixelize"/>
-        <Action name="is_planned_pixelate_pointillize"/>
+        <Action name="krita_filter_is_pointillize"/>
       </Menu>
       <Menu name="filter_render">
         <text>&amp;Render</text>
@@ -639,9 +641,10 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="krita_filter_is_clouds"/>
         <Action name="krita_filter_is_difference_clouds"/>
         <Action name="krita_filter_is_fibers"/>
-        <Action name="is_planned_render_lens_flare"/>
-        <Action name="krita_filter_phongbumpmap"/>
+        <Action name="krita_filter_is_lens_flare"/>
+        <Action name="krita_filter_is_lighting_effects"/>
         <Separator/>
+        <Action name="krita_filter_phongbumpmap"/>
         <Action name="krita_filter_raindrops"/>
       </Menu>
       <Menu name="filter_sharpen">
@@ -650,14 +653,14 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="krita_filter_sharpen"/>
         <Action name="krita_filter_is_sharpen_edges"/>
         <Action name="krita_filter_is_sharpen_more"/>
-        <Action name="is_planned_sharpen_smart"/>
+        <Action name="krita_filter_is_smart_sharpen"/>
         <Action name="krita_filter_unsharp"/>
       </Menu>
       <Menu name="filter_stylize">
         <text>St&amp;ylize</text>
         <Action name="krita_filter_is_diffuse"/>
         <Action name="krita_filter_is_emboss"/>
-        <Action name="is_planned_stylize_extrude"/>
+        <Action name="krita_filter_is_extrude"/>
         <Action name="krita_filter_is_find_edges"/>
         <Action name="krita_filter_oilpaint"/>
         <Action name="krita_filter_is_solarize"/>

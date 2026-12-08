@@ -665,18 +665,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_generate_bump_map">
-      <icon/>
-      <text>Generate &amp;Bump Map...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Generate Bump Map...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_grow">
       <icon/>
       <text>&amp;Grow</text>
@@ -1073,30 +1061,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_pixelate_crystallize">
-      <icon/>
-      <text>C&amp;rystallize...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Crystallize...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_pixelate_pointillize">
-      <icon/>
-      <text>&amp;Pointillize...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Pointillize...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_place_linked">
       <icon/>
       <text>Place &amp;Linked...</text>
@@ -1199,18 +1163,6 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Flame...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_render_lens_flare">
-      <icon/>
-      <text>&amp;Lens Flare...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Lens Flare...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -1325,18 +1277,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_sharpen_smart">
-      <icon/>
-      <text>S&amp;mart Sharpen...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Smart Sharpen...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_show_layer_edges">
       <icon/>
       <text>&amp;Layer Edges</text>
@@ -1367,18 +1307,6 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Statistics...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_stylize_extrude">
-      <icon/>
-      <text>E&amp;xtrude...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Extrude...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>

@@ -8,6 +8,7 @@ set(kritaimagestudioadjustments_SOURCES
     IsBlurFilters.cpp
     IsSmallFilters.cpp
     IsDistortFilters.cpp
+    IsMediumFilters.cpp
 )
 kis_add_library(kritaimagestudioadjustments MODULE ${kritaimagestudioadjustments_SOURCES})
 target_link_libraries(kritaimagestudioadjustments kritaui)

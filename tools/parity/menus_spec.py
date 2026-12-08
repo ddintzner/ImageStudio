@@ -459,7 +459,7 @@ FILTER = M("Filter", "Filte&r", [
     P("perspective_plane", "Perspective P&lane...", "Ctrl+Alt+V"),
     SEP,
     M("filter_3d", "&3D", [
-        P("generate_bump_map", "Generate &Bump Map..."), A("krita_filter_height to normal"),
+        A("krita_filter_is_bump_map"), A("krita_filter_height to normal"),
     ]),
     M("filter_blur", "&Blur", [
         A("krita_filter_is_average"), A("krita_filter_blur"), A("krita_filter_is_blur_more"),
@@ -480,29 +480,30 @@ FILTER = M("Filter", "Filte&r", [
     ]),
     M("filter_noise", "&Noise", [
         A("krita_filter_is_add_noise"), A("krita_filter_is_despeckle"), A("krita_filter_is_dust_scratches"),
-        A("krita_filter_is_median"), A("krita_filter_gaussiannoisereducer"),
-        A("krita_filter_waveletnoisereducer"),
+        A("krita_filter_is_median"), A("krita_filter_is_reduce_noise"),
+        SEP,
+        A("krita_filter_gaussiannoisereducer"), A("krita_filter_waveletnoisereducer"),
     ]),
     M("filter_pixelate", "&Pixelate", [
-        A("krita_filter_is_color_halftone"), P("pixelate_crystallize", "C&rystallize..."),
+        A("krita_filter_is_color_halftone"), A("krita_filter_is_crystallize"),
         A("krita_filter_is_facet"), A("krita_filter_is_fragment"), A("krita_filter_is_mezzotint"),
-        A("krita_filter_pixelize"), P("pixelate_pointillize", "&Pointillize..."),
+        A("krita_filter_pixelize"), A("krita_filter_is_pointillize"),
     ]),
     M("filter_render", "&Render", [
         P("render_flame", "Fla&me..."), P("render_picture_frame", "Picture &Frame..."), P("render_tree", "&Tree..."),
         SEP,
         A("krita_filter_is_clouds"), A("krita_filter_is_difference_clouds"), A("krita_filter_is_fibers"),
-        P("render_lens_flare", "&Lens Flare..."), A("krita_filter_phongbumpmap"),
+        A("krita_filter_is_lens_flare"), A("krita_filter_is_lighting_effects"),
         SEP,
-        A("krita_filter_raindrops"),
+        A("krita_filter_phongbumpmap"), A("krita_filter_raindrops"),
     ]),
     M("filter_sharpen", "&Sharpen", [
         P("sharpen_shake_reduction", "Shake &Reduction..."),
         A("krita_filter_sharpen"), A("krita_filter_is_sharpen_edges"),
-        A("krita_filter_is_sharpen_more"), P("sharpen_smart", "S&mart Sharpen..."), A("krita_filter_unsharp"),
+        A("krita_filter_is_sharpen_more"), A("krita_filter_is_smart_sharpen"), A("krita_filter_unsharp"),
     ]),
     M("filter_stylize", "St&ylize", [
-        A("krita_filter_is_diffuse"), A("krita_filter_is_emboss"), P("stylize_extrude", "E&xtrude..."),
+        A("krita_filter_is_diffuse"), A("krita_filter_is_emboss"), A("krita_filter_is_extrude"),
         A("krita_filter_is_find_edges"), A("krita_filter_oilpaint"), A("krita_filter_is_solarize"),
         A("krita_filter_is_tiles"), A("krita_filter_is_trace_contour"), A("krita_filter_is_wind"),
     ]),
