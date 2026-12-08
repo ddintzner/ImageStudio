@@ -86,6 +86,7 @@ void deleteMask(KisViewManager *view, KisNodeSP layer)
     if (!view->blockUntilOperationsFinished(image)) return;
 
     // the layer stays the target, as in the classic editor
+    KisLayerMaskLink::setMaskTargeted(layer, false);
     if (view->activeNode() == mask && view->nodeManager()) {
         view->nodeManager()->slotNonUiActivatedNode(layer);
     }
@@ -111,6 +112,7 @@ void applyMask(KisViewManager *view, KisNodeSP layer)
     KisSelectionSP selection = mask->selection();
     if (!dev || !selection) return;
 
+    KisLayerMaskLink::setMaskTargeted(layer, false);
     if (view->activeNode() == maskNode && view->nodeManager()) {
         view->nodeManager()->slotNonUiActivatedNode(layer);
     }

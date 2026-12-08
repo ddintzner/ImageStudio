@@ -67,6 +67,8 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include "kis_painting_tweaks.h"
+#include "KisLayerMaskEditing.h"
+#include <KisLayerMaskLink.h>
 
 
 struct Q_DECL_HIDDEN KisTool::Private {
@@ -537,6 +539,19 @@ void KisTool::mouseMoveEvent(KoPointerEvent *event)
 
 void KisTool::deleteSelection()
 {
+    // ImageStudio: with a layer mask targeted, Delete fills the selection in
+    // the mask with the background colour (as a grey), as in the classic
+    // editor. The mask has no Layers-panel row, so the selected rows would
+    // otherwise send the clear to its layer.
+    if (KisLayerMaskLink::isLayerMask(currentNode())) {
+        if (!blockUntilOperationsFinished()) return;
+        KisCanvas2 *kiscanvas = static_cast<KisCanvas2*>(canvas());
+        KisLayerMaskEditing::fillMask(image(), currentNode(), kiscanvas->viewManager()->selection(),
+                                      canvas()->resourceManager()->backgroundColor(),
+                                      kundo2_i18n("Clear"));
+        return;
+    }
+
     KisResourcesSnapshotSP resources =
         new KisResourcesSnapshot(image(), currentNode(), this->canvas()->resourceManager(), 0, selectedNodes());
 

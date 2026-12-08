@@ -7,6 +7,7 @@
 #include "kis_node_model.h"
 
 #include <KisLayerMaskLink.h>
+#include "KisLayerMaskEditing.h"
 #include "KisTypeLayerUtils.h"
 #include "KisShapeLayerUtils.h"
 
@@ -899,9 +900,16 @@ bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int 
             layer->setProperty("imagestudioMaskActive", value.toBool());
             // a click on either thumbnail shows that one in Properties
             layer->setProperty("imagestudioShowSettings", false);
+            // the swatches turn grey (or back) with the framed thumbnail
+            Q_EMIT KisLayerMaskEditing::Notifier::instance()->sigEditTargetChanged();
         }
         KisNodeSP mask = inlineMaskOf(layer);
         KisNodeSP target = (value.toBool() && mask) ? mask : layer;
+        // the layer remembers which thumbnail was clicked last, so clicking
+        // its row later keeps editing the same part (KisNodeManager)
+        if (mask) {
+            KisLayerMaskLink::setMaskTargeted(layer, value.toBool());
+        }
 
         m_d->activeNodeIndex = indexFromNode(layer);
         if (m_d->nodeSelectionAdapter && m_d->nodeSelectionAdapter->activeNode() != target) {

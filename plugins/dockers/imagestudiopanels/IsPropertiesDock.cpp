@@ -63,6 +63,7 @@
 #include <filter/kis_filter.h>
 #include <filter/kis_filter_configuration.h>
 #include <filter/kis_filter_registry.h>
+#include <KisLayerMaskEditing.h>
 
 namespace {
 
@@ -355,6 +356,7 @@ void IsPropertiesDock::setAdjustmentMaskActive(bool on)
     // same flag the Layers panel sets when its mask thumbnail is clicked;
     // nodeChanged() repaints the row's frame. The event filter rebuilds.
     m_node->setProperty("imagestudioMaskActive", on);
+    Q_EMIT KisLayerMaskEditing::Notifier::instance()->sigEditTargetChanged();
     if (KisImageSP image = m_node->image().toStrongRef()) {
         image->nodeChanged(m_node.data());
     }

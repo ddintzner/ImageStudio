@@ -73,6 +73,7 @@
 #include "kis_clipboard.h"
 #include "kis_node_dummies_graph.h"
 #include "kis_mimedata.h"
+#include "KisLayerMaskLink.h"
 #include "kis_layer_utils.h"
 #include "krita_utils.h"
 #include "kis_shape_layer.h"
@@ -924,6 +925,13 @@ void KisNodeManager::slotSomethingActivatedNodeImpl(KisNodeSP node)
     }
 
     KIS_ASSERT_RECOVER_RETURN(node != activeNode());
+
+    // ImageStudio: activating a layer mask targets it until the layer's image
+    // thumbnail is clicked
+    if (KisLayerMaskLink::isLayerMask(node)) {
+        KisLayerMaskLink::setMaskTargeted(node->parent(), true);
+    }
+
     if (m_d->activateNodeImpl(node)) {
         if (node) {
             /**
@@ -953,6 +961,9 @@ void KisNodeManager::slotNonUiActivatedNode(KisNodeSP node)
         node = 0;
     }
 
+    // ImageStudio: a layer whose mask is targeted is edited through its mask
+    node = KisLayerMaskLink::editTargetFor(node);
+
     if (node == activeNode()) return;
 
     slotSomethingActivatedNodeImpl(node);
@@ -965,6 +976,10 @@ void KisNodeManager::slotUiActivatedNode(KisNodeSP node)
     if (node && !node->graphListener()) {
         node = 0;
     }
+
+    // ImageStudio: clicking a layer's row keeps editing its mask when the
+    // mask thumbnail was clicked last (the image thumbnail switches back)
+    node = KisLayerMaskLink::editTargetFor(node);
 
     if (node) {
         QStringList vectorTools = QStringList()

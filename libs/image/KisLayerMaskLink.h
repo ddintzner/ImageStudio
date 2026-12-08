@@ -60,6 +60,21 @@ KRITAIMAGE_EXPORT KisNodeList mapRootsForTransform(const KisNodeList &roots);
  * \p roots, so a move or transform of its layer leaves it in place
  */
 KRITAIMAGE_EXPORT bool isUnlinkedMaskToSkip(KisNodeSP node, const KisNodeList &roots);
+
+/**
+ * Which part of a layer is edited, as in the classic editor: each layer
+ * remembers whether its mask thumbnail or its image thumbnail was clicked
+ * last. While the mask is targeted, activating the layer (clicking its row,
+ * picking it again) activates the mask instead. Kept for the session only.
+ */
+KRITAIMAGE_EXPORT bool isMaskTargeted(KisNodeSP layer);
+KRITAIMAGE_EXPORT void setMaskTargeted(KisNodeSP layer, bool targeted);
+
+/**
+ * The node to activate for \p node: the layer's mask when the layer has a
+ * mask and the mask is targeted, else \p node itself
+ */
+KRITAIMAGE_EXPORT KisNodeSP editTargetFor(KisNodeSP node);
 }
 
 #endif

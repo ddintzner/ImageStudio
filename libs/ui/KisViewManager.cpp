@@ -15,6 +15,7 @@
 
 
 #include "KisViewManager.h"
+#include "KisLayerMaskEditing.h"
 #include <KisOpenTiming.h>
 #include <QElapsedTimer>
 #include <QPrinter>
@@ -236,6 +237,7 @@ public:
     KisInputManager inputManager;
     KisIdleTasksManager idleTasksManager;
     KisTextPropertiesManager textPropertyManager;
+    KisLayerMaskEditing::GreySwatches *greySwatches {nullptr};
 
     KisSignalAutoConnectionsStore viewConnections;
     KSelectAction *actionAuthor {nullptr}; // Select action for author profile.
@@ -331,6 +333,12 @@ KisViewManager::KisViewManager(QWidget *parent, KisKActionCollection *_actionCol
 
     connect(&d->nodeManager, SIGNAL(sigNodeActivated(KisNodeSP)),
             canvasResourceProvider(), SLOT(slotNodeActivated(KisNodeSP)));
+
+    // ImageStudio: grey swatches while a layer mask is targeted
+    d->greySwatches = new KisLayerMaskEditing::GreySwatches(this, &d->canvasResourceManager, this);
+    connect(&d->nodeManager, SIGNAL(sigNodeActivated(KisNodeSP)),
+            d->greySwatches, SLOT(update()));
+    connect(this, SIGNAL(viewChanged()), d->greySwatches, SLOT(update()));
 
     connect(KisPart::instance(), SIGNAL(sigViewAdded(KisView*)), SLOT(slotViewAdded(KisView*)));
     connect(KisPart::instance(), SIGNAL(sigViewRemoved(KisView*)), SLOT(slotViewRemoved(KisView*)));
@@ -874,6 +882,11 @@ void KisViewManager::updateGUI()
 KisNodeManager * KisViewManager::nodeManager() const
 {
     return &d->nodeManager;
+}
+
+KisLayerMaskEditing::GreySwatches *KisViewManager::greySwatches() const
+{
+    return d->greySwatches;
 }
 
 KisActionManager* KisViewManager::actionManager() const
@@ -1756,6 +1769,11 @@ void KisViewManager::slotToggleFgBg()
 
 void KisViewManager::slotResetFgBg()
 {
+    // ImageStudio: D on a layer mask gives white over black
+    if (d->greySwatches && d->greySwatches->resetForMask()) {
+        return;
+    }
+
     // see a comment in slotToggleFgBg()
     d->canvasResourceManager.setBackgroundColor(KoColor(Qt::white, KoColorSpaceRegistry::instance()->rgb8()));
     d->canvasResourceManager.setForegroundColor(KoColor(Qt::black, KoColorSpaceRegistry::instance()->rgb8()));

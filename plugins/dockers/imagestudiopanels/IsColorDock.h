@@ -35,6 +35,7 @@ private Q_SLOTS:
     void slotBgFromPanel(const QColor &c);
     void slotOpenPicker(bool background);
     void slotSaveSettings();
+    void slotMaskTargeted(bool on);
 
 private:
     QColor toQColor(const KoColor &c) const;
@@ -44,6 +45,10 @@ private:
     QPointer<KisCanvas2> m_canvas;
     KisViewManager *m_view = nullptr;
     bool m_updating = false;
+    // ImageStudio: the grey slider while a layer mask is targeted; the
+    // user's own view comes back afterwards and is what gets saved
+    bool m_maskView = false;
+    int m_viewBeforeMask = 0;
 };
 
 #endif

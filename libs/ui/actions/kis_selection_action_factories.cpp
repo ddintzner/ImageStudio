@@ -5,6 +5,7 @@
  */
 
 #include "kis_selection_action_factories.h"
+#include "KisLayerMaskEditing.h"
 
 #include <QMimeData>
 
@@ -332,6 +333,9 @@ void KisCutCopyActionFactory::run(Flags flags, KisViewManager *view)
         } else {
             view->canvasBase()->toolProxy()->copy();
         }
+    } else if (selection && KisLayerMaskEditing::copyFromMask(view, flags & CutClip)) {
+        // ImageStudio: a targeted layer mask is cut/copied as greys (the mask
+        // has no Layers-panel row, so the selected rows are its layer)
     } else if (selection) {
         KisNodeList selectedNodes = view->nodeManager()->selectedNodes();
 

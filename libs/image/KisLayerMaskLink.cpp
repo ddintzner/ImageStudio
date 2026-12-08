@@ -8,6 +8,7 @@
 #include <kundo2command.h>
 #include <kundo2magicstring.h>
 #include <KoProperties.h>
+#include <QVariant>
 
 #include "kis_node.h"
 #include "kis_image.h"
@@ -118,6 +119,26 @@ KisNodeList mapRootsForTransform(const KisNodeList &roots)
 bool isUnlinkedMaskToSkip(KisNodeSP node, const KisNodeList &roots)
 {
     return isLayerMask(node) && !isLinked(node->parent()) && !roots.contains(node);
+}
+
+static const char *const maskTargetedProperty = "imagestudioMaskTargeted";
+
+bool isMaskTargeted(KisNodeSP layer)
+{
+    return layer && layer->property(maskTargetedProperty).toBool();
+}
+
+void setMaskTargeted(KisNodeSP layer, bool targeted)
+{
+    if (!layer || isMaskTargeted(layer) == targeted) return;
+    layer->setProperty(maskTargetedProperty, targeted);
+}
+
+KisNodeSP editTargetFor(KisNodeSP node)
+{
+    if (!node || !isMaskTargeted(node)) return node;
+    KisNodeSP mask = maskOf(node);
+    return mask ? mask : node;
 }
 
 }

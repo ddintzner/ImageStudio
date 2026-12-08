@@ -89,6 +89,7 @@ set(kritaui_LIB_SRCS
     dialogs/KisDlgLoadSaveSelection.cpp
     dialogs/KisDlgFill.cpp
     KisLayerMaskActions.cpp
+    KisLayerMaskEditing.cpp
     selectandmask/KisSelectAndMask.cpp
     selectandmask/KisSelectAndMaskDialog.cpp
     selectandmask/KisSelectAndMaskRefiner.cpp

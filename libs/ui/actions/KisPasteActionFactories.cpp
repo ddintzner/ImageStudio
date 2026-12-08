@@ -5,6 +5,8 @@
  */
 
 #include "KisPasteActionFactories.h"
+#include "KisLayerMaskEditing.h"
+#include <KisLayerMaskLink.h>
 
 #include "kis_config.h"
 #include "kis_image.h"
@@ -263,6 +265,29 @@ void centerClipOn(KisPaintDeviceSP clip, const QPointF &target)
 bool pasteIntoActiveLayer(KisViewManager *view, bool inPlace)
 {
     KisImageSP image = view->image();
+
+    // ImageStudio: with a layer mask targeted the pasted pixels go into the
+    // mask as greys, as in the classic editor
+    KisNodeSP activeNode = view->activeNode();
+    if (image && KisLayerMaskLink::isLayerMask(activeNode)) {
+        KisPaintDeviceSP clip = clipboardPixels(image);
+        if (!clip) return false;
+        if (!inPlace) {
+            centerClipOn(clip, pasteTarget(view));
+        } else if (!clip->exactBounds().intersects(image->bounds())) {
+            centerClipOn(clip, QRectF(image->bounds()).center());
+        }
+        KisSelectionSP selection = view->selection();
+        if (!KisLayerMaskEditing::pasteIntoMask(image, activeNode, clip)) return false;
+        if (selection) {
+            KisProcessingApplicator ap(image, 0, KisProcessingApplicator::NONE,
+                                       KisImageSignalVector(), kundo2_i18n("Deselect"));
+            ap.applyCommand(new KisDeselectActiveSelectionCommand(selection, image),
+                            KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
+            ap.end();
+        }
+        return true;
+    }
     KisPaintLayerSP layer = dynamic_cast<KisPaintLayer*>(view->activeNode().data());
     if (!image || !layer || !layer->isEditable() || !view->activeDevice()) return false;
 

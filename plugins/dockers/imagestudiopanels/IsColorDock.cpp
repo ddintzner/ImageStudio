@@ -16,6 +16,7 @@
 #include <KoColor.h>
 #include <kis_canvas_resource_provider.h>
 #include <kis_display_color_converter.h>
+#include <KisLayerMaskEditing.h>
 
 #include "IsColorPanel.h"
 #include "IsPanelCommon.h"
@@ -44,6 +45,7 @@ IsColorDock::IsColorDock()
 
 void IsColorDock::slotSaveSettings()
 {
+    if (m_maskView) return;
     KConfigGroup cfg = KSharedConfig::openConfig()->group("ImageStudioColorPanel");
     cfg.writeEntry("view", int(m_panel->view()));
     cfg.writeEntry("ramp", int(m_panel->ramp()));
@@ -58,6 +60,23 @@ void IsColorDock::setViewManager(KisViewManager *kisview)
     connect(res, &KisCanvasResourceProvider::sigBGColorChanged, this, &IsColorDock::slotBgFromCanvas);
     slotFgFromCanvas(res->fgColor());
     slotBgFromCanvas(res->bgColor());
+    if (KisLayerMaskEditing::GreySwatches *grey = m_view->greySwatches()) {
+        connect(grey, &KisLayerMaskEditing::GreySwatches::sigActiveChanged, this, &IsColorDock::slotMaskTargeted);
+        slotMaskTargeted(grey->active());
+    }
+}
+
+void IsColorDock::slotMaskTargeted(bool on)
+{
+    if (on == m_maskView) return;
+    if (on) {
+        m_viewBeforeMask = int(m_panel->view());
+        m_maskView = true;
+        m_panel->setView(IsColorPanel::GraySlider);
+    } else {
+        m_panel->setView(m_viewBeforeMask);
+        m_maskView = false;
+    }
 }
 
 void IsColorDock::setCanvas(KoCanvasBase *canvas)
