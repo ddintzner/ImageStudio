@@ -194,5 +194,53 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_blur_more">
+      <icon/>
+      <text>Blur &amp;More</text>
+      <whatsThis></whatsThis>
+      <toolTip>Blur More</toolTip>
+      <iconText>Blur More</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_sharpen_more">
+      <icon/>
+      <text>Sharpen &amp;More</text>
+      <whatsThis></whatsThis>
+      <toolTip>Sharpen More</toolTip>
+      <iconText>Sharpen More</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_sharpen_edges">
+      <icon/>
+      <text>Sharpen &amp;Edges</text>
+      <whatsThis></whatsThis>
+      <toolTip>Sharpen Edges</toolTip>
+      <iconText>Sharpen Edges</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_color_halftone">
+      <icon/>
+      <text>Color &amp;Halftone...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Color Halftone</toolTip>
+      <iconText>Color Halftone</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
   </Actions>
 </ActionCollection>

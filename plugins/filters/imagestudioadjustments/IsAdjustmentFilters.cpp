@@ -51,6 +51,10 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     r->add(KisFilterSP(new IsMedianFilter(true)));
     r->add(KisFilterSP(new IsEmbossFilter()));
     r->add(KisFilterSP(new IsFindEdgesFilter()));
+    r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::BlurMore)));
+    r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::SharpenMore)));
+    r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::SharpenEdges)));
+    r->add(KisFilterSP(new IsColorHalftoneFilter()));
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()

@@ -143,7 +143,7 @@ set(KRITA5_XMLGUI_VERSION 561)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "627dda32ebe4b35fcfe7dc2c6a8a698c")
+set(krita5_xmlgui_hash_expected "51e92e7a277139514e3ca49e7802763e")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================

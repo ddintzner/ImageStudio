@@ -456,7 +456,7 @@ FILTER = M("Filter", "Filte&r", [
     P("perspective_plane", "Perspective P&lane...", "Ctrl+Alt+V"),
     SEP,
     M("filter_blur", "&Blur", [
-        A("krita_filter_blur"), A("krita_filter_gaussian blur"),
+        A("krita_filter_blur"), A("krita_filter_is_blur_more"), A("krita_filter_gaussian blur"),
         A("krita_filter_lens blur"), A("krita_filter_motion blur"),
     ]),
     M("filter_distort", "&Distort", [A("krita_filter_wave")]),
@@ -465,9 +465,12 @@ FILTER = M("Filter", "Filte&r", [
         A("krita_filter_is_median"), A("krita_filter_gaussiannoisereducer"),
         A("krita_filter_waveletnoisereducer"),
     ]),
-    M("filter_pixelate", "&Pixelate", [A("krita_filter_halftone"), A("krita_filter_pixelize")]),
+    M("filter_pixelate", "&Pixelate", [A("krita_filter_is_color_halftone"), A("krita_filter_pixelize")]),
     M("filter_render", "&Render", [A("krita_filter_phongbumpmap"), A("krita_filter_raindrops")]),
-    M("filter_sharpen", "&Sharpen", [A("krita_filter_sharpen"), A("krita_filter_unsharp")]),
+    M("filter_sharpen", "&Sharpen", [
+        A("krita_filter_sharpen"), A("krita_filter_is_sharpen_edges"),
+        A("krita_filter_is_sharpen_more"), A("krita_filter_unsharp"),
+    ]),
     M("filter_stylize", "St&ylize", [
         A("krita_filter_is_emboss"), A("krita_filter_is_find_edges"),
         A("krita_filter_oilpaint"),

@@ -29,6 +29,8 @@ public:
     struct Planes {
         int w = 0;
         int h = 0;
+        int ox = 0;   // image position of the top-left pixel
+        int oy = 0;
         std::vector<quint16> c[4];   // B, G, R, A (16-bit integer RGBA order)
         void resize(int width, int height);
         inline quint16 &at(int ch, int x, int y) { return c[ch][size_t(y) * w + x]; }
@@ -110,6 +112,37 @@ public:
 
 protected:
     int border(const KisFilterConfigurationSP) const override { return 1; }
+    void run(const Planes &in, Planes &out, int border, const KisFilterConfigurationSP config) const override;
+};
+
+/// PS one-step filters with no dialog: Blur More, Sharpen More, Sharpen Edges.
+class IsQuickFilter : public IsPlaneFilter
+{
+public:
+    enum Kind { BlurMore, SharpenMore, SharpenEdges };
+    explicit IsQuickFilter(Kind kind);
+    static KoID idFor(Kind kind);
+
+protected:
+    int border(const KisFilterConfigurationSP) const override { return m_kind == BlurMore ? 2 : 1; }
+    void run(const Planes &in, Planes &out, int border, const KisFilterConfigurationSP config) const override;
+
+private:
+    Kind m_kind;
+};
+
+/// PS Color Halftone: one dot screen per channel, Max. Radius and four screen angles.
+class IsColorHalftoneFilter : public IsPlaneFilter
+{
+public:
+    IsColorHalftoneFilter();
+    static KoID id() { return KoID("is_color_halftone", i18n("Color Halftone")); }
+
+    KisFilterConfigurationSP defaultConfiguration(KisResourcesInterfaceSP resourcesInterface) const override;
+    KisConfigWidget *createConfigurationWidget(QWidget *parent, const KisPaintDeviceSP dev, bool useForMasks) const override;
+
+protected:
+    int border(const KisFilterConfigurationSP config) const override;
     void run(const Planes &in, Planes &out, int border, const KisFilterConfigurationSP config) const override;
 };
 

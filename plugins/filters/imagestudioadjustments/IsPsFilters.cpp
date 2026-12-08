@@ -224,6 +224,8 @@ void IsPlaneFilter::processImpl(KisPaintDeviceSP device,
 
     Planes in;
     in.resize(need.width(), need.height());
+    in.ox = need.x();
+    in.oy = need.y();
     for (int y = 0; y < need.height(); ++y) {
         const int sy = qBound(src.top(), need.top() + y, src.bottom()) - src.top();
         for (int x = 0; x < need.width(); ++x) {
@@ -236,6 +238,8 @@ void IsPlaneFilter::processImpl(KisPaintDeviceSP device,
 
     Planes out;
     out.resize(applyRect.width(), applyRect.height());
+    out.ox = applyRect.x();
+    out.oy = applyRect.y();
     run(in, out, b, config);
     if (progressUpdater) progressUpdater->setProgress(90);
 
@@ -482,4 +486,144 @@ void IsFindEdgesFilter::run(const Planes &in, Planes &out, int b, const KisFilte
             out.at(3, x, y) = in.at(3, cx, cy);
         }
     }
+}
+
+// ------------------------------------------------------------------ Blur More / Sharpen More / Sharpen Edges
+
+KoID IsQuickFilter::idFor(Kind kind)
+{
+    switch (kind) {
+    case BlurMore: return KoID("is_blur_more", i18n("Blur More"));
+    case SharpenMore: return KoID("is_sharpen_more", i18n("Sharpen More"));
+    default: return KoID("is_sharpen_edges", i18n("Sharpen Edges"));
+    }
+}
+
+IsQuickFilter::IsQuickFilter(Kind kind)
+    : IsPlaneFilter(idFor(kind), kind == BlurMore ? FiltersCategoryBlurId : FiltersCategoryEnhanceId,
+                    kind == BlurMore ? i18n("Blur &More") : kind == SharpenMore ? i18n("Sharpen &More")
+                                                                                : i18n("Sharpen &Edges"))
+    , m_kind(kind)
+{
+    setShowConfigurationWidget(false);
+}
+
+void IsQuickFilter::run(const Planes &in, Planes &out, int b, const KisFilterConfigurationSP) const
+{
+    // Blur More: 5x5 binomial; Sharpen More: strong 3x3 sharpen;
+    // Sharpen Edges: the plain sharpen only where there is an edge
+    static const double binom[5] = {1, 4, 6, 4, 1};
+    for (int y = 0; y < out.h; ++y) {
+        for (int x = 0; x < out.w; ++x) {
+            const int cx = x + b;
+            const int cy = y + b;
+            if (m_kind == BlurMore) {
+                for (int c = 0; c < 4; ++c) {
+                    double sum = 0;
+                    for (int j = -2; j <= 2; ++j)
+                        for (int i = -2; i <= 2; ++i)
+                            sum += binom[i + 2] * binom[j + 2] * in.at(c, cx + i, cy + j);
+                    out.at(c, x, y) = quint16(qBound(0.0, sum / 256.0 + 0.5, 65535.0));
+                }
+                continue;
+            }
+            double edge = 0;
+            if (m_kind == SharpenEdges) {
+                for (int c = 0; c < 3; ++c) {
+                    auto p = [&](int dx, int dy) { return double(in.at(c, cx + dx, cy + dy)); };
+                    const double gx = (p(1, -1) + 2 * p(1, 0) + p(1, 1)) - (p(-1, -1) + 2 * p(-1, 0) + p(-1, 1));
+                    const double gy = (p(-1, 1) + 2 * p(0, 1) + p(1, 1)) - (p(-1, -1) + 2 * p(0, -1) + p(1, -1));
+                    edge = qMax(edge, qSqrt(gx * gx + gy * gy) * 0.25);
+                }
+            }
+            for (int c = 0; c < 3; ++c) {
+                const double v = in.at(c, cx, cy);
+                const double n4 = double(in.at(c, cx - 1, cy)) + in.at(c, cx + 1, cy) + in.at(c, cx, cy - 1) + in.at(c, cx, cy + 1);
+                double r;
+                if (m_kind == SharpenMore) {
+                    const double n8 = n4 + in.at(c, cx - 1, cy - 1) + in.at(c, cx + 1, cy - 1)
+                                         + in.at(c, cx - 1, cy + 1) + in.at(c, cx + 1, cy + 1);
+                    r = v + (8 * v - n8) * 0.5;
+                } else {
+                    // about 10% of full range counts as an edge
+                    const double t = qBound(0.0, (edge - 4000.0) / 4000.0, 1.0);
+                    r = v + (4 * v - n4) * 0.5 * t;
+                }
+                out.at(c, x, y) = quint16(qBound(0.0, r, 65535.0));
+            }
+            out.at(3, x, y) = in.at(3, cx, cy);
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Color Halftone
+
+IsColorHalftoneFilter::IsColorHalftoneFilter()
+    : IsPlaneFilter(id(), FiltersCategoryArtisticId, i18n("Color &Halftone..."))
+{
+}
+
+KisFilterConfigurationSP IsColorHalftoneFilter::defaultConfiguration(KisResourcesInterfaceSP resourcesInterface) const
+{
+    KisFilterConfigurationSP config = factoryConfiguration(resourcesInterface);
+    config->setProperty("radius", 8);
+    config->setProperty("angle1", 108);
+    config->setProperty("angle2", 162);
+    config->setProperty("angle3", 90);
+    config->setProperty("angle4", 45);
+    return config;
+}
+
+KisConfigWidget *IsColorHalftoneFilter::createConfigurationWidget(QWidget *parent, const KisPaintDeviceSP, bool) const
+{
+    return new IsFieldsWidget(parent, id().id(),
+        {{"radius", i18n("Max. Radius:"), i18n("Pixels"), 4, 127, 0, 1.0, 8, false},
+         {"angle1", i18n("Channel 1:"), QStringLiteral("\u00b0"), -360, 360, 0, 1.0, 108, false},
+         {"angle2", i18n("Channel 2:"), QStringLiteral("\u00b0"), -360, 360, 0, 1.0, 162, false},
+         {"angle3", i18n("Channel 3:"), QStringLiteral("\u00b0"), -360, 360, 0, 1.0, 90, false},
+         {"angle4", i18n("Channel 4:"), QStringLiteral("\u00b0"), -360, 360, 0, 1.0, 45, false}});
+}
+
+int IsColorHalftoneFilter::border(const KisFilterConfigurationSP config) const
+{
+    // a dot's cell can reach this far
+    return 2 * qBound(4, config ? config->getInt("radius", 8) : 8, 127) + 2;
+}
+
+void IsColorHalftoneFilter::run(const Planes &in, Planes &out, int b, const KisFilterConfigurationSP config) const
+{
+    const double maxR = qBound(4, config ? config->getInt("radius", 8) : 8, 127);
+    const double cell = maxR * 2.0 / M_SQRT2 * 1.0;   // dots just touch at full value
+    // RGB images use channels 1-3: red, green, blue (planes 2, 1, 0)
+    const int plane[3] = {2, 1, 0};
+    const QString key[3] = {"angle1", "angle2", "angle3"};
+    const double def[3] = {108, 162, 90};
+
+    for (int k = 0; k < 3; ++k) {
+        const int c = plane[k];
+        const double a = qDegreesToRadians(config ? config->getDouble(key[k], def[k]) : def[k]);
+        const double ca = qCos(a), sa = qSin(a);
+        for (int y = 0; y < out.h; ++y) {
+            for (int x = 0; x < out.w; ++x) {
+                // position in the rotated screen (absolute coordinates keep
+                // the screen continuous across tiles)
+                const double px = x + out.ox, py = y + out.oy;
+                const double u = px * ca + py * sa;
+                const double v = -px * sa + py * ca;
+                const double cu = (qFloor(u / cell) + 0.5) * cell;
+                const double cv = (qFloor(v / cell) + 0.5) * cell;
+                // the cell centre back in image space, for the sample
+                const int sx = qBound(0, qRound(cu * ca - cv * sa) - in.ox, in.w - 1);
+                const int sy = qBound(0, qRound(cu * sa + cv * ca) - in.oy, in.h - 1);
+                const double value = in.at(c, sx, sy) / 65535.0;
+                // brighter channel = bigger dot of that colour (dot area ~ value)
+                const double r = maxR * qSqrt(value);
+                const double d = qSqrt((u - cu) * (u - cu) + (v - cv) * (v - cv));
+                const double cover = qBound(0.0, r - d + 0.5, 1.0);
+                out.at(c, x, y) = quint16(cover * 65535.0 + 0.5);
+            }
+        }
+    }
+    for (int y = 0; y < out.h; ++y)
+        for (int x = 0; x < out.w; ++x) out.at(3, x, y) = in.at(3, x + b, y + b);
 }

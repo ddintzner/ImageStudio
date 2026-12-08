@@ -572,6 +572,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Menu name="filter_blur">
         <text>&amp;Blur</text>
         <Action name="krita_filter_blur"/>
+        <Action name="krita_filter_is_blur_more"/>
         <Action name="krita_filter_gaussian blur"/>
         <Action name="krita_filter_lens blur"/>
         <Action name="krita_filter_motion blur"/>
@@ -590,7 +591,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="filter_pixelate">
         <text>&amp;Pixelate</text>
-        <Action name="krita_filter_halftone"/>
+        <Action name="krita_filter_is_color_halftone"/>
         <Action name="krita_filter_pixelize"/>
       </Menu>
       <Menu name="filter_render">
@@ -601,6 +602,8 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Menu name="filter_sharpen">
         <text>&amp;Sharpen</text>
         <Action name="krita_filter_sharpen"/>
+        <Action name="krita_filter_is_sharpen_edges"/>
+        <Action name="krita_filter_is_sharpen_more"/>
         <Action name="krita_filter_unsharp"/>
       </Menu>
       <Menu name="filter_stylize">
