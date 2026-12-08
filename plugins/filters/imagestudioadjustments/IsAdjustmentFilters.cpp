@@ -9,6 +9,7 @@
 #include "IsOffsetFilter.h"
 #include "IsPsFilters.h"
 #include "IsBlurFilters.h"
+#include "IsSmallFilters.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -62,6 +63,9 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     r->add(KisFilterSP(new IsShapeBlurFilter()));
     r->add(KisFilterSP(new IsSmartBlurFilter()));
     r->add(KisFilterSP(new IsSurfaceBlurFilter()));
+    Q_FOREACH (IsSmallFilter::Kind k, IsSmallFilter::all()) {
+        r->add(KisFilterSP(new IsSmallFilter(k)));
+    }
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()

@@ -278,6 +278,198 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_despeckle">
+      <icon/>
+      <text>D&amp;especkle</text>
+      <whatsThis></whatsThis>
+      <toolTip>Despeckle</toolTip>
+      <iconText>Despeckle</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_facet">
+      <icon/>
+      <text>&amp;Facet</text>
+      <whatsThis></whatsThis>
+      <toolTip>Facet</toolTip>
+      <iconText>Facet</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_fragment">
+      <icon/>
+      <text>F&amp;ragment</text>
+      <whatsThis></whatsThis>
+      <toolTip>Fragment</toolTip>
+      <iconText>Fragment</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_mezzotint">
+      <icon/>
+      <text>M&amp;ezzotint...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Mezzotint</toolTip>
+      <iconText>Mezzotint</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_clouds">
+      <icon/>
+      <text>&amp;Clouds</text>
+      <whatsThis></whatsThis>
+      <toolTip>Clouds</toolTip>
+      <iconText>Clouds</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_difference_clouds">
+      <icon/>
+      <text>&amp;Difference Clouds</text>
+      <whatsThis></whatsThis>
+      <toolTip>Difference Clouds</toolTip>
+      <iconText>Difference Clouds</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_fibers">
+      <icon/>
+      <text>F&amp;ibers...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Fibers</toolTip>
+      <iconText>Fibers</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_diffuse">
+      <icon/>
+      <text>&amp;Diffuse...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Diffuse</toolTip>
+      <iconText>Diffuse</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_solarize">
+      <icon/>
+      <text>&amp;Solarize</text>
+      <whatsThis></whatsThis>
+      <toolTip>Solarize</toolTip>
+      <iconText>Solarize</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_tiles">
+      <icon/>
+      <text>&amp;Tiles...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Tiles</toolTip>
+      <iconText>Tiles</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_trace_contour">
+      <icon/>
+      <text>T&amp;race Contour...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Trace Contour</toolTip>
+      <iconText>Trace Contour</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_wind">
+      <icon/>
+      <text>&amp;Wind...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Wind</toolTip>
+      <iconText>Wind</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_deinterlace">
+      <icon/>
+      <text>&amp;De-Interlace...</text>
+      <whatsThis></whatsThis>
+      <toolTip>De-Interlace</toolTip>
+      <iconText>De-Interlace</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_ntsc_colors">
+      <icon/>
+      <text>&amp;NTSC Colors</text>
+      <whatsThis></whatsThis>
+      <toolTip>NTSC Colors</toolTip>
+      <iconText>NTSC Colors</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_custom">
+      <icon/>
+      <text>&amp;Custom...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Custom</toolTip>
+      <iconText>Custom</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_hsb_hsl">
+      <icon/>
+      <text>&amp;HSB/HSL...</text>
+      <whatsThis></whatsThis>
+      <toolTip>HSB/HSL</toolTip>
+      <iconText>HSB/HSL</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="krita_filter_is_sharpen_more">
       <icon/>
       <text>Sharpen &amp;More</text>

@@ -140,11 +140,12 @@ endif()
 # 558: Help > Save Performance Report.
 # 559: File > Scripts items (Browse..., Export Layers to Files..., planned items).
 # 562: Filter > Blur: Average, Box, Radial, Shape, Smart, Surface Blur; Blur Gallery submenu.
-set(KRITA5_XMLGUI_VERSION 562)
+# 563: Filter menu in PS 2019 order: 3D, Video submenus, wave B filters, greyed planned items.
+set(KRITA5_XMLGUI_VERSION 563)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "69a43a0a009c8633b7209f7bcda5dbdb")
+set(krita5_xmlgui_hash_expected "6864c2d5c9dda5b6a4cf13d2cd126687")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================

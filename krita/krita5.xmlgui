@@ -563,12 +563,20 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <text>Filte&amp;r</text>
       <Action name="filter_apply_again"/>
       <Action name="filter_apply_reprompt"/>
+      <Action name="is_planned_convert_smart_filters"/>
       <Separator/>
-      <Action name="filter_gallery"/>
+      <Action name="is_planned_filter_gallery"/>
+      <Action name="is_planned_adaptive_wide_angle"/>
+      <Action name="is_planned_camera_raw_filter"/>
       <Action name="is_planned_lens_correction"/>
       <Action name="KisToolTransformLiquify"/>
       <Action name="is_planned_perspective_plane"/>
       <Separator/>
+      <Menu name="filter_3d">
+        <text>&amp;3D</text>
+        <Action name="is_planned_generate_bump_map"/>
+        <Action name="krita_filter_height to normal"/>
+      </Menu>
       <Menu name="filter_blur">
         <text>&amp;Blur</text>
         <Action name="krita_filter_is_average"/>
@@ -593,11 +601,20 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="filter_distort">
         <text>&amp;Distort</text>
+        <Action name="is_planned_distort_displace"/>
+        <Action name="is_planned_distort_pinch"/>
+        <Action name="is_planned_distort_polar"/>
+        <Action name="is_planned_distort_ripple"/>
+        <Action name="is_planned_distort_shear"/>
+        <Action name="is_planned_distort_spherize"/>
+        <Action name="is_planned_distort_twirl"/>
         <Action name="krita_filter_wave"/>
+        <Action name="is_planned_distort_zigzag"/>
       </Menu>
       <Menu name="filter_noise">
         <text>&amp;Noise</text>
         <Action name="krita_filter_is_add_noise"/>
+        <Action name="krita_filter_is_despeckle"/>
         <Action name="krita_filter_is_dust_scratches"/>
         <Action name="krita_filter_is_median"/>
         <Action name="krita_filter_gaussiannoisereducer"/>
@@ -606,30 +623,58 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Menu name="filter_pixelate">
         <text>&amp;Pixelate</text>
         <Action name="krita_filter_is_color_halftone"/>
+        <Action name="is_planned_pixelate_crystallize"/>
+        <Action name="krita_filter_is_facet"/>
+        <Action name="krita_filter_is_fragment"/>
+        <Action name="krita_filter_is_mezzotint"/>
         <Action name="krita_filter_pixelize"/>
+        <Action name="is_planned_pixelate_pointillize"/>
       </Menu>
       <Menu name="filter_render">
         <text>&amp;Render</text>
+        <Action name="is_planned_render_flame"/>
+        <Action name="is_planned_render_picture_frame"/>
+        <Action name="is_planned_render_tree"/>
+        <Separator/>
+        <Action name="krita_filter_is_clouds"/>
+        <Action name="krita_filter_is_difference_clouds"/>
+        <Action name="krita_filter_is_fibers"/>
+        <Action name="is_planned_render_lens_flare"/>
         <Action name="krita_filter_phongbumpmap"/>
+        <Separator/>
         <Action name="krita_filter_raindrops"/>
       </Menu>
       <Menu name="filter_sharpen">
         <text>&amp;Sharpen</text>
+        <Action name="is_planned_sharpen_shake_reduction"/>
         <Action name="krita_filter_sharpen"/>
         <Action name="krita_filter_is_sharpen_edges"/>
         <Action name="krita_filter_is_sharpen_more"/>
+        <Action name="is_planned_sharpen_smart"/>
         <Action name="krita_filter_unsharp"/>
       </Menu>
       <Menu name="filter_stylize">
         <text>St&amp;ylize</text>
+        <Action name="krita_filter_is_diffuse"/>
         <Action name="krita_filter_is_emboss"/>
+        <Action name="is_planned_stylize_extrude"/>
         <Action name="krita_filter_is_find_edges"/>
         <Action name="krita_filter_oilpaint"/>
-        <Action name="krita_filter_height to normal"/>
+        <Action name="krita_filter_is_solarize"/>
+        <Action name="krita_filter_is_tiles"/>
+        <Action name="krita_filter_is_trace_contour"/>
+        <Action name="krita_filter_is_wind"/>
+      </Menu>
+      <Menu name="filter_video">
+        <text>&amp;Video</text>
+        <Action name="krita_filter_is_deinterlace"/>
+        <Action name="krita_filter_is_ntsc_colors"/>
       </Menu>
       <Menu name="filter_other">
         <text>&amp;Other</text>
+        <Action name="krita_filter_is_custom"/>
         <Action name="krita_filter_gaussianhighpass"/>
+        <Action name="krita_filter_is_hsb_hsl"/>
         <Action name="krita_filter_is_maximum"/>
         <Action name="krita_filter_is_minimum"/>
         <Action name="krita_filter_is_offset"/>

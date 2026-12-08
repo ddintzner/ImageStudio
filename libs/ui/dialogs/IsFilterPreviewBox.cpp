@@ -192,7 +192,8 @@ bool IsFilterPreviewBox::wantsPreviewBox(KisFilterSP filter)
 {
     if (!filter) return false;
     // PS shows no preview box on these (Preview checkbox only, or their own view)
-    static const QStringList noBox = {"is_offset", "halftone", "lens blur", "phongbumpmap", "is_radial_blur"};
+    static const QStringList noBox = {"is_offset", "halftone", "lens blur", "phongbumpmap", "is_radial_blur",
+                                       "is_tiles", "is_deinterlace", "is_hsb_hsl"};
     if (noBox.contains(filter->id())) return false;
     const QString cat = filter->menuCategory().id();
     return cat != FiltersCategoryAdjustId.id() && cat != FiltersCategoryColorId.id();

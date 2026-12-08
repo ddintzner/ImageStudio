@@ -5,6 +5,18 @@
 <ActionCollection version="2" name="Krita">
   <Actions category="Planned">
     <text>Coming Later</text>
+    <Action name="is_planned_adaptive_wide_angle">
+      <icon/>
+      <text>&amp;Adaptive Wide Angle...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Adaptive Wide Angle...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_align_bottom">
       <icon/>
       <text>&amp;Bottom Edges</text>
@@ -245,6 +257,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_camera_raw_filter">
+      <icon/>
+      <text>Camera &amp;Raw Filter...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Camera Raw Filter...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_check_spelling">
       <icon/>
       <text>Check Spelling...</text>
@@ -302,6 +326,18 @@
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>Ctrl+Shift+K</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_convert_smart_filters">
+      <icon/>
+      <text>Con&amp;vert for Smart Filters</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Convert for Smart Filters</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -395,6 +431,102 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Deselect Layers</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_distort_displace">
+      <icon/>
+      <text>&amp;Displace...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Displace...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_distort_pinch">
+      <icon/>
+      <text>&amp;Pinch...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Pinch...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_distort_polar">
+      <icon/>
+      <text>P&amp;olar Coordinates...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Polar Coordinates...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_distort_ripple">
+      <icon/>
+      <text>&amp;Ripple...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Ripple...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_distort_shear">
+      <icon/>
+      <text>S&amp;hear...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Shear...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_distort_spherize">
+      <icon/>
+      <text>&amp;Spherize...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Spherize...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_distort_twirl">
+      <icon/>
+      <text>&amp;Twirl...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Twirl...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_distort_zigzag">
+      <icon/>
+      <text>&amp;ZigZag...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>ZigZag...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -545,6 +677,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_filter_gallery">
+      <icon/>
+      <text>Filter &amp;Gallery...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Filter Gallery...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_find_layers">
       <icon/>
       <text>Find Layers</text>
@@ -611,6 +755,18 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Focus Area...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_generate_bump_map">
+      <icon/>
+      <text>Generate &amp;Bump Map...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Generate Bump Map...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -1013,6 +1169,30 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_pixelate_crystallize">
+      <icon/>
+      <text>C&amp;rystallize...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Crystallize...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_pixelate_pointillize">
+      <icon/>
+      <text>&amp;Pointillize...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Pointillize...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_place_linked">
       <icon/>
       <text>Place &amp;Linked...</text>
@@ -1109,6 +1289,54 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_render_flame">
+      <icon/>
+      <text>Fla&amp;me...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Flame...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_render_lens_flare">
+      <icon/>
+      <text>&amp;Lens Flare...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Lens Flare...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_render_picture_frame">
+      <icon/>
+      <text>Picture &amp;Frame...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Picture Frame...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_render_tree">
+      <icon/>
+      <text>&amp;Tree...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Tree...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_replace_color">
       <icon/>
       <text>Replace Color...</text>
@@ -1181,6 +1409,30 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_sharpen_shake_reduction">
+      <icon/>
+      <text>Shake &amp;Reduction...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Shake Reduction...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_sharpen_smart">
+      <icon/>
+      <text>S&amp;mart Sharpen...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Smart Sharpen...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_show_layer_edges">
       <icon/>
       <text>&amp;Layer Edges</text>
@@ -1211,6 +1463,18 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Statistics...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_stylize_extrude">
+      <icon/>
+      <text>E&amp;xtrude...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Extrude...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>

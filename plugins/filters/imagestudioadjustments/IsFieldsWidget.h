@@ -7,7 +7,12 @@
 #ifndef IS_FIELDS_WIDGET_H
 #define IS_FIELDS_WIDGET_H
 
+#include <QButtonGroup>
 #include <QComboBox>
+#include <QGroupBox>
+#include <QRadioButton>
+
+#include <functional>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QVBoxLayout>
@@ -38,6 +43,7 @@ struct ChoiceSpec {
     QString label;
     QStringList items;
     int def;
+    bool radio = false;   //!< PS-style group box of radio buttons instead of a menu
 };
 
 /// A PS filter dialog body made of value rows and an optional menu row.
@@ -64,6 +70,23 @@ public:
             connect(w, &IsPsValueField::valueChanged, this, &KisConfigWidget::sigConfigurationItemChanged);
         }
         for (const ChoiceSpec &c : choices) {
+            if (c.radio) {
+                QGroupBox *box = new QGroupBox(c.label, this);
+                QVBoxLayout *bl = new QVBoxLayout(box);
+                bl->setSpacing(4);
+                QButtonGroup *group = new QButtonGroup(box);
+                for (int i = 0; i < c.items.size(); ++i) {
+                    QRadioButton *b = new QRadioButton(c.items[i], box);
+                    group->addButton(b, i);
+                    bl->addWidget(b);
+                }
+                if (group->button(c.def)) group->button(c.def)->setChecked(true);
+                l->addWidget(box);
+                m_get << [group]() { return group->checkedId(); };
+                m_set << [group](int v) { if (group->button(v)) group->button(v)->setChecked(true); };
+                connect(group, &QButtonGroup::idClicked, this, [this](int) { Q_EMIT sigConfigurationItemChanged(); });
+                continue;
+            }
             QHBoxLayout *row = new QHBoxLayout();
             QLabel *lab = new QLabel(c.label, this);
             lab->setMinimumWidth(70);
@@ -76,7 +99,8 @@ public:
             row->addWidget(combo);
             row->addStretch(1);
             l->addLayout(row);
-            m_choices << combo;
+            m_get << [combo]() { return combo->currentIndex(); };
+            m_set << [combo](int v) { combo->setCurrentIndex(v); };
             connect(combo, qOverload<int>(&QComboBox::currentIndexChanged), this,
                     [this](int) { Q_EMIT sigConfigurationItemChanged(); });
         }
@@ -89,7 +113,7 @@ public:
             m_fields[i]->setValue(config->getDouble(m_specs[i].key, m_specs[i].def));
         }
         for (int i = 0; i < m_choiceSpecs.size(); ++i) {
-            m_choices[i]->setCurrentIndex(config->getInt(m_choiceSpecs[i].key, m_choiceSpecs[i].def));
+            m_set[i](config->getInt(m_choiceSpecs[i].key, m_choiceSpecs[i].def));
         }
     }
 
@@ -102,17 +126,21 @@ public:
             else config->setProperty(m_specs[i].key, v);
         }
         for (int i = 0; i < m_choiceSpecs.size(); ++i) {
-            config->setProperty(m_choiceSpecs[i].key, m_choices[i]->currentIndex());
+            config->setProperty(m_choiceSpecs[i].key, m_get[i]());
         }
         return config;
     }
+
+protected:
+    QVBoxLayout *mainLayout() const { return static_cast<QVBoxLayout *>(layout()); }
 
 private:
     QString m_filterId;
     QList<FieldSpec> m_specs;
     QList<ChoiceSpec> m_choiceSpecs;
     QList<IsPsValueField *> m_fields;
-    QList<QComboBox *> m_choices;
+    QList<std::function<int()>> m_get;
+    QList<std::function<void(int)>> m_set;
 };
 
 } // namespace IsFields
