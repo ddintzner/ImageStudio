@@ -782,5 +782,41 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_oil_paint">
+      <icon/>
+      <text>&amp;Oil Paint...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Oil Paint</toolTip>
+      <iconText>Oil Paint</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_lens_blur">
+      <icon/>
+      <text>&amp;Lens Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Lens Blur</toolTip>
+      <iconText>Lens Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_lens_correction">
+      <icon/>
+      <text>Le&amp;ns Correction...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Lens Correction</toolTip>
+      <iconText>Lens Correction</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+R</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
   </Actions>
 </ActionCollection>

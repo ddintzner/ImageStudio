@@ -14,6 +14,7 @@
 #include "IsMediumFilters.h"
 #include "IsBlurGallery.h"
 #include "IsFilterGallery.h"
+#include "IsBigFilters.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -80,6 +81,9 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
         r->add(KisFilterSP(new IsBlurGalleryFilter(k)));
     }
     r->add(KisFilterSP(new IsFilterGalleryFilter()));
+    Q_FOREACH (IsBigFilter::Kind k, IsBigFilter::all()) {
+        r->add(KisFilterSP(new IsBigFilter(k)));
+    }
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()

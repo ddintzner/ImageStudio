@@ -454,7 +454,7 @@ FILTER = M("Filter", "Filte&r", [
     A("krita_filter_is_filter_gallery"),
     P("adaptive_wide_angle", "&Adaptive Wide Angle..."),
     P("camera_raw_filter", "Camera &Raw Filter..."),
-    P("lens_correction", "Le&ns Correction...", "Ctrl+Shift+R"),
+    A("krita_filter_is_lens_correction"),
     A("KisToolTransformLiquify"),
     P("perspective_plane", "Perspective P&lane...", "Ctrl+Alt+V"),
     SEP,
@@ -464,7 +464,7 @@ FILTER = M("Filter", "Filte&r", [
     M("filter_blur", "&Blur", [
         A("krita_filter_is_average"), A("krita_filter_blur"), A("krita_filter_is_blur_more"),
         A("krita_filter_is_box_blur"), A("krita_filter_gaussian blur"),
-        A("krita_filter_lens blur"), A("krita_filter_motion blur"), A("krita_filter_is_radial_blur"),
+        A("krita_filter_is_lens_blur"), A("krita_filter_motion blur"), A("krita_filter_is_radial_blur"),
         A("krita_filter_is_shape_blur"), A("krita_filter_is_smart_blur"), A("krita_filter_is_surface_blur"),
     ]),
     M("filter_blur_gallery", "Blur Gall&ery", [
@@ -504,7 +504,7 @@ FILTER = M("Filter", "Filte&r", [
     ]),
     M("filter_stylize", "St&ylize", [
         A("krita_filter_is_diffuse"), A("krita_filter_is_emboss"), A("krita_filter_is_extrude"),
-        A("krita_filter_is_find_edges"), A("krita_filter_oilpaint"), A("krita_filter_is_solarize"),
+        A("krita_filter_is_find_edges"), A("krita_filter_is_oil_paint"), A("krita_filter_is_solarize"),
         A("krita_filter_is_tiles"), A("krita_filter_is_trace_contour"), A("krita_filter_is_wind"),
     ]),
     M("filter_video", "&Video", [A("krita_filter_is_deinterlace"), A("krita_filter_is_ntsc_colors")]),

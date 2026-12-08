@@ -665,18 +665,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_lens_correction">
-      <icon/>
-      <text>Le&amp;ns Correction...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Lens Correction...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Shift+R</shortcut>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_link_layers">
       <icon/>
       <text>Lin&amp;k Layers</text>

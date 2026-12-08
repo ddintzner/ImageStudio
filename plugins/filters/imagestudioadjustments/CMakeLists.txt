@@ -12,6 +12,7 @@ set(kritaimagestudioadjustments_SOURCES
     IsBlurGallery.cpp
     IsGalleryEffects.cpp
     IsFilterGallery.cpp
+    IsBigFilters.cpp
 )
 kis_add_library(kritaimagestudioadjustments MODULE ${kritaimagestudioadjustments_SOURCES})
 target_link_libraries(kritaimagestudioadjustments kritaui)
