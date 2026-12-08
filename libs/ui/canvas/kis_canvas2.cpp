@@ -920,6 +920,16 @@ void KisCanvas2::startUpdateInPatches(const QRect &imageRect)
 
 void KisCanvas2::setDisplayFilter(QSharedPointer<KisDisplayFilter> displayFilter)
 {
+    /**
+     * ImageStudio: the LUT panel sets "no filter" on every newly opened
+     * view. Doing that when there is no filter already waited (GUI thread)
+     * for the background render of a freshly opened .kra: up to ~2 s of
+     * frozen UI on open in the speed test.
+     */
+    if (!displayFilter && !m_d->displayColorConverter.displayFilter()) {
+        return;
+    }
+
     m_d->displayColorConverter.setDisplayFilter(displayFilter);
     KisImageSP image = this->image();
 

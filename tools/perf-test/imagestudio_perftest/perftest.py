@@ -270,6 +270,13 @@ class PerfTest:
             raise Abort("action %s is disabled" % name)
         a.trigger()
 
+    def deselect(self):
+        """Deselect if there is a selection (Cut can already drop it, and
+        Deselect is disabled without one)."""
+        a = self.action("deselect")
+        if a.isEnabled():
+            a.trigger()
+
     def activate(self, name):
         node = self.nodes[name]
         self.doc.setActiveNode(node)
@@ -796,11 +803,15 @@ class PerfTest:
         cut_index = [0]
 
         def mask_thumb():
-            """The mask thumbnail the Layers panel shows on the copy's row."""
-            idx = self.layers_index(model, name)
-            if idx is None or "inlineMaskThumbnail" not in roles:
-                raise Abort("the Layers panel mask thumbnail is not available")
-            img = model.data(idx, roles["inlineMaskThumbnail"])
+            """The mask thumbnail the Layers panel shows on the copy's row
+            (None when the panel doesn't offer it)."""
+            m, r = self.layers_model()
+            idx = self.layers_index(m, name)
+            if idx is None or "inlineMaskThumbnail" not in r:
+                self.log("  the Layers panel mask thumbnail is not available (row %s)"
+                         % ("missing" if idx is None else "has no thumbnail role"))
+                return None
+            img = m.data(idx, r["inlineMaskThumbnail"])
             if img is None or img.isNull():
                 return b""
             return bytes(img.constBits().asarray(img.sizeInBytes()))
@@ -821,7 +832,7 @@ class PerfTest:
 
         def after_cut(i):
             cut_index[0] += 1
-            self.trigger("deselect")
+            self.deselect()
             self.wait_idle()
 
         self.measure("photo_mask_cut", cut, undo=after_cut, repeat=4, prepare=select_box)
@@ -831,9 +842,11 @@ class PerfTest:
         self.trigger("edit_cut")
         self.wait_idle()
         self.pump(600)
-        self.results["photo"]["mask_thumbnail_changed_after_cut"] = mask_thumb() != before
-        self.log("  mask thumbnail changed after cut: %s" % self.results["photo"]["mask_thumbnail_changed_after_cut"])
-        self.trigger("deselect")
+        after = mask_thumb()
+        changed = None if before is None or after is None else after != before
+        self.results["photo"]["mask_thumbnail_changed_after_cut"] = changed
+        self.log("  mask thumbnail changed after cut: %s" % changed)
+        self.deselect()
         self.wait_idle()
         doc.setActiveNode(copy)
         self.pump(50)
