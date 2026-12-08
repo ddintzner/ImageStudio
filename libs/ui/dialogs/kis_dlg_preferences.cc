@@ -899,7 +899,10 @@ void GeneralTab::showAdvancedCumulativeUndoSettings()
 
 void GeneralTab::colorSamplePreviewStyleChanged(int index)
 {
-    bool circleSettingsVisible = index == int(KisConfig::ColorSamplerPreviewStyle::Circle);
+    // ImageStudio: the ring has a fixed classic size and look, so the
+    // Krita diameter/thickness/outline settings are not offered.
+    Q_UNUSED(index);
+    const bool circleSettingsVisible = false;
     m_frmColorSamplerCircleSettings->setVisible(circleSettingsVisible);
 }
 
