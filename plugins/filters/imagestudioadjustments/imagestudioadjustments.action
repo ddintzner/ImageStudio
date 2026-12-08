@@ -818,5 +818,53 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_shake_reduction">
+      <icon/>
+      <text>Shake &amp;Reduction...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Shake Reduction</toolTip>
+      <iconText>Shake Reduction</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_flame">
+      <icon/>
+      <text>Fla&amp;me...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Flame</toolTip>
+      <iconText>Flame</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_picture_frame">
+      <icon/>
+      <text>Picture &amp;Frame...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Picture Frame</toolTip>
+      <iconText>Picture Frame</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_tree">
+      <icon/>
+      <text>&amp;Tree...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Tree</toolTip>
+      <iconText>Tree</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
   </Actions>
 </ActionCollection>

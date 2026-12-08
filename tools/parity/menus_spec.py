@@ -490,7 +490,7 @@ FILTER = M("Filter", "Filte&r", [
         A("krita_filter_pixelize"), A("krita_filter_is_pointillize"),
     ]),
     M("filter_render", "&Render", [
-        P("render_flame", "Fla&me..."), P("render_picture_frame", "Picture &Frame..."), P("render_tree", "&Tree..."),
+        A("krita_filter_is_flame"), A("krita_filter_is_picture_frame"), A("krita_filter_is_tree"),
         SEP,
         A("krita_filter_is_clouds"), A("krita_filter_is_difference_clouds"), A("krita_filter_is_fibers"),
         A("krita_filter_is_lens_flare"), A("krita_filter_is_lighting_effects"),
@@ -498,7 +498,7 @@ FILTER = M("Filter", "Filte&r", [
         A("krita_filter_phongbumpmap"), A("krita_filter_raindrops"),
     ]),
     M("filter_sharpen", "&Sharpen", [
-        P("sharpen_shake_reduction", "Shake &Reduction..."),
+        A("krita_filter_is_shake_reduction"),
         A("krita_filter_sharpen"), A("krita_filter_is_sharpen_edges"),
         A("krita_filter_is_sharpen_more"), A("krita_filter_is_smart_sharpen"), A("krita_filter_unsharp"),
     ]),

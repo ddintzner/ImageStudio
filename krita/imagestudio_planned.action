@@ -1073,42 +1073,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_render_flame">
-      <icon/>
-      <text>Fla&amp;me...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Flame...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_render_picture_frame">
-      <icon/>
-      <text>Picture &amp;Frame...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Picture Frame...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_render_tree">
-      <icon/>
-      <text>&amp;Tree...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Tree...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_replace_color">
       <icon/>
       <text>Replace Color...</text>
@@ -1175,18 +1139,6 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Shadows/Highlights...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_sharpen_shake_reduction">
-      <icon/>
-      <text>Shake &amp;Reduction...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Shake Reduction...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>

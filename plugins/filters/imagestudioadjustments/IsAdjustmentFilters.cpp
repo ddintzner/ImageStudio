@@ -15,6 +15,7 @@
 #include "IsBlurGallery.h"
 #include "IsFilterGallery.h"
 #include "IsBigFilters.h"
+#include "IsRenderFilters.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -83,6 +84,9 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     r->add(KisFilterSP(new IsFilterGalleryFilter()));
     Q_FOREACH (IsBigFilter::Kind k, IsBigFilter::all()) {
         r->add(KisFilterSP(new IsBigFilter(k)));
+    }
+    Q_FOREACH (IsRenderFilter::Kind k, IsRenderFilter::all()) {
+        r->add(KisFilterSP(new IsRenderFilter(k)));
     }
 }
 

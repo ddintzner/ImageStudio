@@ -138,11 +138,12 @@ KoID IsBigFilter::idFor(Kind kind)
     case OilPaint: return KoID("is_oil_paint", i18n("Oil Paint"));
     case LensBlur: return KoID("is_lens_blur", i18n("Lens Blur"));
     case LensCorrection: return KoID("is_lens_correction", i18n("Lens Correction"));
+    case ShakeReduction: return KoID("is_shake_reduction", i18n("Shake Reduction"));
     }
     return KoID();
 }
 
-QList<IsBigFilter::Kind> IsBigFilter::all() { return {OilPaint, LensBlur, LensCorrection}; }
+QList<IsBigFilter::Kind> IsBigFilter::all() { return {OilPaint, LensBlur, LensCorrection, ShakeReduction}; }
 
 namespace {
 QString bigEntry(IsBigFilter::Kind k)
@@ -151,6 +152,7 @@ QString bigEntry(IsBigFilter::Kind k)
     case IsBigFilter::OilPaint: return i18n("&Oil Paint...");
     case IsBigFilter::LensBlur: return i18n("&Lens Blur...");
     case IsBigFilter::LensCorrection: return i18n("Le&ns Correction...");
+    case IsBigFilter::ShakeReduction: return i18n("Shake &Reduction...");
     }
     return QString();
 }
@@ -170,6 +172,8 @@ IsBigFilter::IsBigFilter(Kind kind)
 {
     // Lens Correction warps relative to the canvas centre and reads anywhere
     if (kind == LensCorrection) setSupportsThreading(false);
+    // the shake direction is found once for the whole image
+    if (kind == ShakeReduction) setSupportsThreading(false);
 }
 
 KisFilterConfigurationSP IsBigFilter::defaultConfiguration(KisResourcesInterfaceSP resourcesInterface) const
@@ -190,6 +194,10 @@ KisFilterConfigurationSP IsBigFilter::defaultConfiguration(KisResourcesInterface
         c->setProperty("distortion", 0.0); c->setProperty("ca_rc", 0.0); c->setProperty("ca_gm", 0.0); c->setProperty("ca_by", 0.0);
         c->setProperty("vig_amount", 0); c->setProperty("vig_mid", 50); c->setProperty("vpersp", 0); c->setProperty("hpersp", 0);
         c->setProperty("angle", 0.0); c->setProperty("scale", 100); c->setProperty("edge", 1);
+        break;
+    case ShakeReduction:
+        c->setProperty("bounds", 15); c->setProperty("source_noise", 0); c->setProperty("smoothing", 30);
+        c->setProperty("suppression", 30); c->setProperty("direction", 0); c->setProperty("angle", 0);
         break;
     }
     return c;
@@ -235,6 +243,14 @@ KisConfigWidget *IsBigFilter::createConfigurationWidget(QWidget *parent, const K
              {"angle", i18n("Angle:"), QStringLiteral("°"), 0, 360, 2, 1.0, 0, false},
              {"scale", i18n("Scale:"), i18n("%"), 50, 150, 0, 1.0, 100, true}},
             {{"edge", i18n("Edge:"), {i18n("Edge Extension"), i18n("Transparency"), i18n("Black Color"), i18n("White Color")}, 1}});
+    case ShakeReduction:
+        return new IsFieldsWidget(parent, id,
+            {{"bounds", i18n("Blur Trace Bounds:"), i18n("px"), 1, 199, 0, 1.5, 15, true},
+             {"smoothing", i18n("Smoothing:"), i18n("%"), 0, 100, 0, 1.0, 30, true},
+             {"suppression", i18n("Artifact Suppression:"), i18n("%"), 0, 100, 0, 1.0, 30, true},
+             {"angle", i18n("Angle:"), QStringLiteral("°"), -90, 90, 0, 1.0, 0, false}},
+            {{"source_noise", i18n("Source Noise:"), {i18n("Auto"), i18n("Low"), i18n("Medium"), i18n("High")}, 0},
+             {"direction", i18n("Shake Direction:"), {i18n("Auto"), i18n("Angle")}, 0}});
     }
     return nullptr;
 }
@@ -253,14 +269,14 @@ int IsBigFilter::borderAt(const KisFilterConfigurationSP config, int lod) const
         const int r = int(std::ceil(t.scale(cfg(config, "radius", 15))));
         return r + 2 * IsBlurKernels::shapeStep(r) + 1;
     }
-    case LensCorrection: return 16384;
+    case LensCorrection: case ShakeReduction: return 16384;
     }
     return 0;
 }
 
 QRect IsBigFilter::inputRect(const QRect &applyRect, const QRect &canvas, const KisFilterConfigurationSP config, int lod) const
 {
-    if (m_kind == LensCorrection) return canvas.isEmpty() ? applyRect.adjusted(-256, -256, 256, 256) : (canvas | applyRect);
+    if (m_kind == LensCorrection || m_kind == ShakeReduction) return canvas.isEmpty() ? applyRect.adjusted(-256, -256, 256, 256) : (canvas | applyRect);
     return IsPlaneFilter::inputRect(applyRect, canvas, config, lod);
 }
 
@@ -270,6 +286,7 @@ void IsBigFilter::run(const Planes &in, Planes &out, int, const KisFilterConfigu
     case OilPaint: runOilPaint(in, out, config); break;
     case LensBlur: runLensBlur(in, out, config); break;
     case LensCorrection: runLensCorrection(in, out, config); break;
+    case ShakeReduction: runShakeReduction(in, out, config); break;
     }
 }
 
@@ -563,4 +580,142 @@ void IsBigFilter::runLensCorrection(const Planes &in, Planes &out, const KisFilt
             }
         }
     }, 8);
+}
+
+// ================================================================== Shake Reduction
+
+void IsBigFilter::runShakeReduction(const Planes &in, Planes &out, const KisFilterConfigurationSP config) const
+{
+    const int w = in.w, h = in.h;
+    const size_t N = size_t(w) * h;
+    const int len = std::max(1, int(std::lround(cfg(config, "bounds", 15) * lodScale()))) | 1;
+    const int noiseLevel = cfgi(config, "source_noise", 0);
+    const double smoothing = cfg(config, "smoothing", 30) / 100.0;
+    const double suppression = cfg(config, "suppression", 30) / 100.0;
+
+    auto copyThrough = [&]() {
+        for (int y = 0; y < out.h; ++y)
+            for (int c = 0; c < 4; ++c)
+                std::copy_n(&in.c[c][size_t(y + out.oy - in.oy) * w + (out.ox - in.ox)], out.w, &out.c[c][size_t(y) * out.w]);
+    };
+    if (len < 3 || w < 8 || h < 8) { copyThrough(); return; }
+
+    // 1. shake direction: motion blur flattens gradients along it, so it is the
+    //    direction with the least gradient energy (structure tensor of the image)
+    double angle;
+    if (cfgi(config, "direction", 0) == 1) {
+        angle = qDegreesToRadians(cfg(config, "angle", 0));
+    } else {
+        double sxx = 0, sxy = 0, syy = 0;
+        for (int y = 1; y < h - 1; y += 2) {
+            for (int x = 1; x < w - 1; x += 2) {
+                auto L = [&](int xx, int yy) { const size_t i = size_t(yy) * w + xx; return 0.299 * in.c[2][i] + 0.587 * in.c[1][i] + 0.114 * in.c[0][i]; };
+                const double gx = L(x + 1, y) - L(x - 1, y), gy = L(x, y + 1) - L(x, y - 1);
+                sxx += gx * gx; sxy += gx * gy; syy += gy * gy;
+            }
+        }
+        // eigenvector of the smaller eigenvalue
+        const double th = 0.5 * std::atan2(2 * sxy, sxx - syy);   // strongest gradient
+        angle = th + M_PI / 2;
+    }
+    const double ca = std::cos(angle), sa = std::sin(angle);
+
+    // 2. rotated frame where the shake runs along x: u = x cos + y sin, v = -x sin + y cos
+    const double cx = w / 2.0, cy = h / 2.0;
+    const int rw = int(std::ceil(std::abs(w * ca) + std::abs(h * sa))) + 2 + len;
+    const int rh = int(std::ceil(std::abs(w * sa) + std::abs(h * ca))) + 2;
+    const double rcx = rw / 2.0, rcy = rh / 2.0;
+    const int iters = noiseLevel == 1 ? 20 : noiseLevel == 2 ? 12 : noiseLevel == 3 ? 6 : 10;
+    const int half = len / 2;
+    const float invLen = 1.f / len;
+
+    auto boxH = [&](const std::vector<float> &src, std::vector<float> &dst) {
+        dst.resize(src.size());
+        IsPlaneFilter::parallelFor(rh, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                const float *row = &src[size_t(y) * rw];
+                float *o = &dst[size_t(y) * rw];
+                double s = 0;
+                for (int i = -half; i <= half; ++i) s += row[qBound(0, i, rw - 1)];
+                for (int x = 0; x < rw; ++x) {
+                    o[x] = float(s) * invLen;
+                    s += row[std::min(x + half + 1, rw - 1)] - row[std::max(x - half, 0)];
+                }
+            }
+        }, 16);
+    };
+
+    std::vector<float> obs(size_t(rw) * rh), est, tmp, ratio, lo, hi;
+    std::vector<float> result[4];
+    for (int ch = 0; ch < 4; ++ch) {
+        // premultiplied channel into the rotated frame (edges repeat)
+        std::vector<float> src(N);
+        for (size_t i = 0; i < N; ++i)
+            src[i] = ch == 3 ? in.c[3][i] / 65535.f : in.c[ch][i] / 65535.f * (in.c[3][i] / 65535.f);
+        IsPlaneFilter::parallelFor(rh, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                for (int x = 0; x < rw; ++x) {
+                    const double u = x + 0.5 - rcx, v = y + 0.5 - rcy;
+                    const double X = cx + u * ca - v * sa - 0.5, Y = cy + u * sa + v * ca - 0.5;
+                    obs[size_t(y) * rw + x] = bilin(src, w, h, X, Y);
+                }
+            }
+        }, 16);
+        if (ch == 3) {
+            result[3] = std::move(src);   // alpha is not deconvolved
+            continue;
+        }
+        // limits for ringing: the observed range along the trace, widened as suppression drops
+        lo.assign(obs.size(), 0.f); hi.assign(obs.size(), 0.f);
+        IsPlaneFilter::parallelFor(rh, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                for (int x = 0; x < rw; ++x) {
+                    float mn = 1e9f, mx = -1e9f;
+                    for (int i = -half; i <= half; i += std::max(1, half / 4)) {
+                        const float v = obs[size_t(y) * rw + qBound(0, x + i, rw - 1)];
+                        mn = std::min(mn, v); mx = std::max(mx, v);
+                    }
+                    const float m = float((1.0 - suppression) * 0.25 + 0.01);
+                    lo[size_t(y) * rw + x] = mn - m;
+                    hi[size_t(y) * rw + x] = mx + m;
+                }
+            }
+        }, 16);
+        // 3. Richardson-Lucy with a straight box trace (symmetric, so the
+        //    correlation step is the same box)
+        est = obs;
+        for (int it = 0; it < iters; ++it) {
+            boxH(est, tmp);
+            ratio.resize(obs.size());
+            for (size_t i = 0; i < obs.size(); ++i) ratio[i] = (obs[i] + 1e-4f) / (tmp[i] + 1e-4f);
+            boxH(ratio, tmp);
+            for (size_t i = 0; i < est.size(); ++i) est[i] = qBound(lo[i], est[i] * tmp[i], hi[i]);
+            if (smoothing > 0) {
+                tmp = est;
+                gaussPlane(tmp, rw, rh, 0.7);
+                const float s = float(smoothing * 0.5);
+                for (size_t i = 0; i < est.size(); ++i) est[i] += s * (tmp[i] - est[i]);
+            }
+        }
+        // back to the image frame (only the output area)
+        result[ch].assign(size_t(out.w) * out.h, 0.f);
+        IsPlaneFilter::parallelFor(out.h, [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                for (int x = 0; x < out.w; ++x) {
+                    const double X = out.ox - in.ox + x + 0.5 - cx, Y = out.oy - in.oy + y + 0.5 - cy;
+                    const double u = X * ca + Y * sa, v = -X * sa + Y * ca;
+                    result[ch][size_t(y) * out.w + x] = bilin(est, rw, rh, u + rcx - 0.5, v + rcy - 0.5);
+                }
+            }
+        }, 16);
+    }
+    for (int y = 0; y < out.h; ++y) {
+        for (int x = 0; x < out.w; ++x) {
+            const size_t i = size_t(y) * out.w + x;
+            const size_t si = size_t(y + out.oy - in.oy) * w + (x + out.ox - in.ox);
+            const float a = result[3][si];
+            out.c[3][i] = in.c[3][si];
+            for (int c = 0; c < 3; ++c) out.c[c][i] = a > 1e-5f ? clamp16(result[c][i] / a * 65535.0) : in.c[c][si];
+        }
+    }
 }

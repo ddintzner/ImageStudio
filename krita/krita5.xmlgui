@@ -634,9 +634,9 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="filter_render">
         <text>&amp;Render</text>
-        <Action name="is_planned_render_flame"/>
-        <Action name="is_planned_render_picture_frame"/>
-        <Action name="is_planned_render_tree"/>
+        <Action name="krita_filter_is_flame"/>
+        <Action name="krita_filter_is_picture_frame"/>
+        <Action name="krita_filter_is_tree"/>
         <Separator/>
         <Action name="krita_filter_is_clouds"/>
         <Action name="krita_filter_is_difference_clouds"/>
@@ -649,7 +649,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="filter_sharpen">
         <text>&amp;Sharpen</text>
-        <Action name="is_planned_sharpen_shake_reduction"/>
+        <Action name="krita_filter_is_shake_reduction"/>
         <Action name="krita_filter_sharpen"/>
         <Action name="krita_filter_is_sharpen_edges"/>
         <Action name="krita_filter_is_sharpen_more"/>

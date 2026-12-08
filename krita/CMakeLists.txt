@@ -146,11 +146,12 @@ endif()
 # 566: Filter > Blur Gallery: Field Blur, Iris Blur, Tilt-Shift, Path Blur, Spin Blur.
 # 567: Filter > Filter Gallery (47 effects, effect layers).
 # 568: Filter wave G1: Oil Paint, Lens Blur, Lens Correction (Ctrl+Shift+R).
-set(KRITA5_XMLGUI_VERSION 568)
+# 569: Filter wave G2: Shake Reduction, Render > Flame, Picture Frame, Tree.
+set(KRITA5_XMLGUI_VERSION 569)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "7b5fbf4256f892f13ede028704f31580")
+set(krita5_xmlgui_hash_expected "45f82a7f9b51001355a41c5325006578")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================
