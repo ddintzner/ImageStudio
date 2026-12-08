@@ -27,6 +27,7 @@
 #include "ui_wdgfilterdialog.h"
 #include "kis_canvas2.h"
 #include "kis_signal_compressor.h"
+#include "IsFilterPreviewBox.h"
 #include <kis_icon_utils.h>
 
 #include <kstandardguiitem.h>
@@ -80,6 +81,7 @@ struct KisDlgFilter::Private {
     QVBoxLayout *sideExtras = nullptr;   // Auto, Options... under OK/Cancel
     QVBoxLayout *sideBottom = nullptr;   // Colorize etc. above Preview
     QPointer<QToolButton> gear;
+    IsFilterPreviewBox *previewBox = nullptr;
     QList<QPointer<QWidget>> movedWidgets;
     bool altReset = false;
 };
@@ -209,7 +211,8 @@ void KisDlgFilter::setFilter(KisFilterSP f, KisFilterConfigurationSP overrideDef
 void KisDlgFilter::setDialogTitle(KisFilterSP filter)
 {
     // PS: the title is just the command's name ("Hue/Saturation", "Gaussian Blur")
-    QString name = filter.isNull() ? i18nc("@title:window", "Filter") : filter->name();
+    QString name = filter.isNull() ? i18nc("@title:window", "Filter")
+                 : (!filter->menuEntry().isEmpty() ? filter->menuEntry() : filter->name());
     name.remove(QLatin1Char('&'));
     if (name.endsWith(QLatin1String("..."))) name.chop(3);
     setWindowTitle(name);
@@ -257,6 +260,10 @@ void KisDlgFilter::updatePreview()
     bool maskCreationAllowed = !d->currentFilter || d->currentFilter->configurationAllowedForMask(config);
     const bool multiframeEnabled = d->uiFilterDialog.chkFilterSelectedFrames->isChecked();
     d->uiFilterDialog.pushButtonCreateMaskEffect->setEnabled(maskCreationAllowed && !multiframeEnabled);
+
+    if (d->previewBox && d->previewBox->isVisible()) {
+        d->previewBox->setConfiguration(config);
+    }
 
     if (d->uiFilterDialog.checkBoxPreview->isChecked()) {
         KisFilterConfigurationSP config(d->uiFilterDialog.filterSelection->configuration());
@@ -377,7 +384,14 @@ void KisDlgFilter::buildPsLayout()
     QHBoxLayout *root = new QHBoxLayout();
     root->setSpacing(18);
     outer->addLayout(root);
-    root->addWidget(ui.filterSelection, 1);
+    // left column: PS preview box (Filter menu only), then the settings
+    QVBoxLayout *left = new QVBoxLayout();
+    left->setSpacing(10);
+    d->previewBox = new IsFilterPreviewBox(d->view, d->node, this);
+    d->previewBox->hide();
+    left->addWidget(d->previewBox, 0, Qt::AlignHCenter);
+    left->addWidget(ui.filterSelection, 1);
+    root->addLayout(left, 1);
 
     QVBoxLayout *col = new QVBoxLayout();
     col->setSpacing(8);
@@ -426,6 +440,14 @@ void KisDlgFilter::arrangeForFilter()
             if (c->property("imagestudioPresetCombo").toBool()) { ownPreset = c; break; }
         }
     }
+    // Filter menu dialogs get the preview box, adjustments don't (PS)
+    if (d->previewBox) {
+        const bool box = IsFilterPreviewBox::wantsPreviewBox(sel->currentFilter());
+        d->previewBox->setVisible(box);
+        d->previewBox->setFilter(box ? sel->currentFilter() : KisFilterSP(),
+                                 box ? sel->configuration() : KisFilterConfigurationSP());
+    }
+
     const bool presetRow = psHasPresetRow(id);
     QHBoxLayout *row = sel->setImageStudioMode(presetRow && !ownPreset);
 

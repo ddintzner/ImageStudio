@@ -12,6 +12,7 @@
 #include <kis_config_widget.h>
 
 class Ui_WdgGaussianBlur;
+class IsPsValueField;
 
 class KisWdgGaussianBlur : public KisConfigWidget
 {
@@ -32,6 +33,7 @@ private Q_SLOTS:
 
 private:
     Ui_WdgGaussianBlur* m_widget;
+    IsPsValueField *m_radius = nullptr;
 };
 
 #endif

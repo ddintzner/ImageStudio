@@ -36,13 +36,53 @@
 #include <kis_processing_information.h>
 
 #include "widgets/kis_multi_integer_filter_widget.h"
+#include <widgets/IsPsValueField.h>
+#include <KisGlobalResourcesInterface.h>
+#include <QVBoxLayout>
+
+namespace {
+// ImageStudio: PS's Mosaic dialog, one "Cell Size: ___ square" field
+class IsMosaicWidget : public KisConfigWidget
+{
+public:
+    explicit IsMosaicWidget(QWidget *parent)
+        : KisConfigWidget(parent)
+    {
+        QVBoxLayout *l = new QVBoxLayout(this);
+        l->setContentsMargins(0, 0, 0, 0);
+        m_size = new IsPsValueField(i18n("Cell Size:"), i18n("square"), 2, 200, 0, 1.6, this);
+        m_size->setValue(10);
+        l->addWidget(m_size);
+        l->addStretch(1);
+        connect(m_size, &IsPsValueField::valueChanged, this, &KisConfigWidget::sigConfigurationItemChanged);
+    }
+
+    void setConfiguration(const KisPropertiesConfigurationSP config) override
+    {
+        m_size->setValue(config->getInt("pixelWidth", 10));
+    }
+
+    KisPropertiesConfigurationSP configuration() const override
+    {
+        KisFilterConfigurationSP config = new KisFilterConfiguration("pixelize", 1, KisGlobalResourcesInterface::instance());
+        const int size = qRound(m_size->value());
+        config->setProperty("pixelWidth", size);
+        config->setProperty("pixelHeight", size);
+        config->setProperty("keepAspect", true);
+        return config;
+    }
+
+private:
+    IsPsValueField *m_size;
+};
+}
 #include <KoMixColorsOp.h>
 #include <KisSequentialIteratorProgress.h>
 #include "kis_algebra_2d.h"
 #include "kis_lod_transform.h"
 
 
-KisPixelizeFilter::KisPixelizeFilter() : KisFilter(id(), FiltersCategoryArtisticId, i18n("&Pixelize..."))
+KisPixelizeFilter::KisPixelizeFilter() : KisFilter(id(), FiltersCategoryArtisticId, i18n("&Mosaic..."))
 {
     setSupportsPainting(true);
     setSupportsThreading(true);
@@ -134,10 +174,7 @@ QRect KisPixelizeFilter::changedRect(const QRect &rect, const KisFilterConfigura
 
 KisConfigWidget * KisPixelizeFilter::createConfigurationWidget(QWidget* parent, const KisPaintDeviceSP, bool) const
 {
-    vKisIntegerWidgetParam param;
-    param.push_back(KisIntegerWidgetParam(2, 512, 10, i18n("Pixel width"), "pixelWidth" /*"keepAspect"*/));
-    param.push_back(KisIntegerWidgetParam(2, 512, 10, i18n("Pixel height"), "pixelHeight", "keepAspect"));
-    return new KisMultiIntegerFilterWidget(id().id(),  parent,  id().id(),  param);
+    return new IsMosaicWidget(parent);
 }
 
 KisFilterConfigurationSP KisPixelizeFilter::defaultConfiguration(KisResourcesInterfaceSP resourcesInterface) const

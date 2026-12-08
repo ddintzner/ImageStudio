@@ -12,6 +12,7 @@
 #include <kis_config_widget.h>
 
 class Ui_WdgGaussianHighPass;
+class IsPsValueField;
 
 class KisWdgGaussianHighPass : public KisConfigWidget
 {
@@ -26,6 +27,7 @@ public:
     KisPropertiesConfigurationSP configuration() const override;
 private:
     Ui_WdgGaussianHighPass* m_widget;
+    IsPsValueField *m_radius = nullptr;
 };
 
 #endif

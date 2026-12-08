@@ -1243,9 +1243,9 @@
     </Action>
     <Action name="krita_filter_pixelize">
       <icon/>
-      <text>Pi&amp;xelize...</text>
+      <text>&amp;Mosaic...</text>
       <whatsThis/>
-      <toolTip>Pixelize</toolTip>
+      <toolTip>Mosaic</toolTip>
       <iconText>Pixelize</iconText>
       <activationFlags>10000</activationFlags>
       <activationConditions>0</activationConditions>
@@ -1279,7 +1279,7 @@
     </Action>
     <Action name="krita_filter_blur">
       <icon/>
-      <text>&amp;Blur...</text>
+      <text>&amp;Blur</text>
       <whatsThis/>
       <toolTip>Blur</toolTip>
       <iconText>Blur</iconText>
