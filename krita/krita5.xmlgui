@@ -593,11 +593,11 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="filter_blur_gallery">
         <text>Blur Gall&amp;ery</text>
-        <Action name="is_planned_blur_gallery_field"/>
-        <Action name="is_planned_blur_gallery_iris"/>
-        <Action name="is_planned_blur_gallery_tilt_shift"/>
-        <Action name="is_planned_blur_gallery_path"/>
-        <Action name="is_planned_blur_gallery_spin"/>
+        <Action name="krita_filter_is_field_blur"/>
+        <Action name="krita_filter_is_iris_blur"/>
+        <Action name="krita_filter_is_tilt_shift"/>
+        <Action name="krita_filter_is_path_blur"/>
+        <Action name="krita_filter_is_spin_blur"/>
       </Menu>
       <Menu name="filter_distort">
         <text>&amp;Distort</text>

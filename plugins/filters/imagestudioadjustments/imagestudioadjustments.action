@@ -710,5 +710,65 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_field_blur">
+      <icon/>
+      <text>&amp;Field Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Field Blur</toolTip>
+      <iconText>Field Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_iris_blur">
+      <icon/>
+      <text>&amp;Iris Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Iris Blur</toolTip>
+      <iconText>Iris Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_tilt_shift">
+      <icon/>
+      <text>&amp;Tilt-Shift...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Tilt-Shift</toolTip>
+      <iconText>Tilt-Shift</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_path_blur">
+      <icon/>
+      <text>&amp;Path Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Path Blur</toolTip>
+      <iconText>Path Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_spin_blur">
+      <icon/>
+      <text>&amp;Spin Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Spin Blur</toolTip>
+      <iconText>Spin Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
   </Actions>
 </ActionCollection>

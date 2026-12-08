@@ -35,3 +35,21 @@ Timing on 6000 x 4000, 4 threads:
 
 Smart and Surface Blur run as normal per-tile jobs in the app, so their line
 is one 512 px tile scaled to the whole photo. Times scale with cores.
+
+## Blur Gallery (IsGalleryKernels.h, wave E)
+
+`gallery_bench.cpp`: build like blur_bench (`clang++ -std=c++17 -O2 ... gallery_bench.cpp -lQt6Core`).
+It checks that a Field pin of R px spreads with sigma ~ R / 2 (3..200 px) and times a 24 MP image on 4 cores:
+
+| case | ms |
+|---|---|
+| Field 1 pin 15 px / 500 px | 940 / 980 |
+| Field 3 pins | 950 |
+| Iris 30 px (+ bokeh + noise) | 1190 (1210) |
+| Tilt-Shift 15 px | 1150 |
+| Spin 15° r 1200 px | 1790 |
+| Path speed 50% | 1200 |
+
+Field / Iris / Tilt-Shift cost the same at any blur size (mip pyramid + B-spline mix).
+Spin and Path smear ~24-48 taps on a coarser level, and long smears are worked out on a
+coarser grid and scaled up (Path went from 19 s to 1.2 s that way).

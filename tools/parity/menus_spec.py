@@ -468,9 +468,9 @@ FILTER = M("Filter", "Filte&r", [
         A("krita_filter_is_shape_blur"), A("krita_filter_is_smart_blur"), A("krita_filter_is_surface_blur"),
     ]),
     M("filter_blur_gallery", "Blur Gall&ery", [
-        P("blur_gallery_field", "&Field Blur..."), P("blur_gallery_iris", "&Iris Blur..."),
-        P("blur_gallery_tilt_shift", "&Tilt-Shift..."), P("blur_gallery_path", "&Path Blur..."),
-        P("blur_gallery_spin", "&Spin Blur..."),
+        A("krita_filter_is_field_blur"), A("krita_filter_is_iris_blur"),
+        A("krita_filter_is_tilt_shift"), A("krita_filter_is_path_blur"),
+        A("krita_filter_is_spin_blur"),
     ]),
     M("filter_distort", "&Distort", [
         A("krita_filter_is_displace"), A("krita_filter_is_pinch"),

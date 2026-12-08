@@ -143,11 +143,12 @@ endif()
 # 563: Filter menu in PS 2019 order: 3D, Video submenus, wave B filters, greyed planned items.
 # 564: Filter > Distort: Displace, Pinch, Polar Coordinates, Ripple, Shear, Spherize, Twirl, Wave, ZigZag.
 # 565: Filter wave D: Crystallize, Pointillize, Lens Flare, Lighting Effects, Extrude, Smart Sharpen, Reduce Noise, Generate Bump Map.
-set(KRITA5_XMLGUI_VERSION 565)
+# 566: Filter > Blur Gallery: Field Blur, Iris Blur, Tilt-Shift, Path Blur, Spin Blur.
+set(KRITA5_XMLGUI_VERSION 566)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "be23f8f6fdb596fc459e4e837947e6f7")
+set(krita5_xmlgui_hash_expected "7b66809d3be4ef1dcbdaded95e6c2e09")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================
