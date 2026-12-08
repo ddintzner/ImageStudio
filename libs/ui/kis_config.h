@@ -351,6 +351,18 @@ public:
     void setCheckersColor2(const QColor & v) const;
 
     QColor canvasBorderColor(bool defaultValue = false) const;
+
+    /**
+     * ImageStudio: the pasteboard (canvas area outside the image) colour is
+     * picked like in the classic editor: Default, Black, Dark Gray, Medium
+     * Gray, Light Gray or Custom. canvasBorderColor() returns the colour of
+     * the current choice; setCanvasBorderColor() stores the Custom colour.
+     */
+    QString pasteboardColorChoice(bool defaultValue = false) const;
+    void setPasteboardColorChoice(const QString &choice) const;
+    QColor pasteboardCustomColor(bool defaultValue = false) const;
+    static QStringList pasteboardColorChoices();
+    static QColor pasteboardPresetColor(const QString &choice);
     void setCanvasBorderColor(const QColor &color) const;
 
     bool hideScrollbars(bool defaultValue = false) const;
