@@ -213,7 +213,9 @@ void KisDlgFilter::setDialogTitle(KisFilterSP filter)
     // PS: the title is just the command's name ("Hue/Saturation", "Gaussian Blur")
     QString name = filter.isNull() ? i18nc("@title:window", "Filter")
                  : (!filter->menuEntry().isEmpty() ? filter->menuEntry() : filter->name());
+    name.replace(QLatin1String("&&"), QStringLiteral("\u0001"));
     name.remove(QLatin1Char('&'));
+    name.replace(QChar(0x0001), QLatin1Char('&'));
     if (name.endsWith(QLatin1String("..."))) name.chop(3);
     setWindowTitle(name);
 }

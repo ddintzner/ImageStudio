@@ -4,6 +4,7 @@ set(kritaimagestudioadjustments_SOURCES
     IsHueSaturationWidget.cpp
     IsColorMath.cpp
     IsOffsetFilter.cpp
+    IsPsFilters.cpp
 )
 kis_add_library(kritaimagestudioadjustments MODULE ${kritaimagestudioadjustments_SOURCES})
 target_link_libraries(kritaimagestudioadjustments kritaui)

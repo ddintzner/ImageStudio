@@ -7,6 +7,7 @@
 #include "IsColorMath.h"
 #include "IsHueSaturationWidget.h"
 #include "IsOffsetFilter.h"
+#include "IsPsFilters.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -44,6 +45,12 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     r->add(KisFilterSP(new IsSelectiveColorFilter()));
     r->add(KisFilterSP(new IsHueSaturationFilter()));
     r->add(KisFilterSP(new IsOffsetFilter()));
+    r->add(KisFilterSP(new IsMaxMinFilter(true)));
+    r->add(KisFilterSP(new IsMaxMinFilter(false)));
+    r->add(KisFilterSP(new IsMedianFilter(false)));
+    r->add(KisFilterSP(new IsMedianFilter(true)));
+    r->add(KisFilterSP(new IsEmbossFilter()));
+    r->add(KisFilterSP(new IsFindEdgesFilter()));
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()

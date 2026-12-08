@@ -583,9 +583,10 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Menu name="filter_noise">
         <text>&amp;Noise</text>
         <Action name="krita_filter_is_add_noise"/>
+        <Action name="krita_filter_is_dust_scratches"/>
+        <Action name="krita_filter_is_median"/>
         <Action name="krita_filter_gaussiannoisereducer"/>
         <Action name="krita_filter_waveletnoisereducer"/>
-        <Action name="krita_filter_randompick"/>
       </Menu>
       <Menu name="filter_pixelate">
         <text>&amp;Pixelate</text>
@@ -604,17 +605,16 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="filter_stylize">
         <text>St&amp;ylize</text>
-        <Action name="krita_filter_edge detection"/>
-        <Action name="krita_filter_emboss"/>
-        <Action name="krita_filter_emboss all directions"/>
+        <Action name="krita_filter_is_emboss"/>
+        <Action name="krita_filter_is_find_edges"/>
         <Action name="krita_filter_oilpaint"/>
         <Action name="krita_filter_height to normal"/>
       </Menu>
       <Menu name="filter_other">
         <text>&amp;Other</text>
         <Action name="krita_filter_gaussianhighpass"/>
-        <Action name="krita_filter_maximize"/>
-        <Action name="krita_filter_minimize"/>
+        <Action name="krita_filter_is_maximum"/>
+        <Action name="krita_filter_is_minimum"/>
         <Action name="krita_filter_is_offset"/>
       </Menu>
       <Separator/>

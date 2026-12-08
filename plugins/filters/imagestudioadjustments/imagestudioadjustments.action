@@ -122,5 +122,77 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_maximum">
+      <icon/>
+      <text>Ma&amp;ximum...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Maximum</toolTip>
+      <iconText>Maximum</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_minimum">
+      <icon/>
+      <text>Mi&amp;nimum...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Minimum</toolTip>
+      <iconText>Minimum</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_median">
+      <icon/>
+      <text>&amp;Median...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Median</toolTip>
+      <iconText>Median</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_dust_scratches">
+      <icon/>
+      <text>&amp;Dust &amp;&amp; Scratches...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Dust &amp; Scratches</toolTip>
+      <iconText>Dust &amp; Scratches</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_emboss">
+      <icon/>
+      <text>&amp;Emboss...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Emboss</toolTip>
+      <iconText>Emboss</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_find_edges">
+      <icon/>
+      <text>&amp;Find Edges</text>
+      <whatsThis></whatsThis>
+      <toolTip>Find Edges</toolTip>
+      <iconText>Find Edges</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
   </Actions>
 </ActionCollection>

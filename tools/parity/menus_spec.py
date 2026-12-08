@@ -461,20 +461,21 @@ FILTER = M("Filter", "Filte&r", [
     ]),
     M("filter_distort", "&Distort", [A("krita_filter_wave")]),
     M("filter_noise", "&Noise", [
-        A("krita_filter_is_add_noise"), A("krita_filter_gaussiannoisereducer"),
-        A("krita_filter_waveletnoisereducer"), A("krita_filter_randompick"),
+        A("krita_filter_is_add_noise"), A("krita_filter_is_dust_scratches"),
+        A("krita_filter_is_median"), A("krita_filter_gaussiannoisereducer"),
+        A("krita_filter_waveletnoisereducer"),
     ]),
     M("filter_pixelate", "&Pixelate", [A("krita_filter_halftone"), A("krita_filter_pixelize")]),
     M("filter_render", "&Render", [A("krita_filter_phongbumpmap"), A("krita_filter_raindrops")]),
     M("filter_sharpen", "&Sharpen", [A("krita_filter_sharpen"), A("krita_filter_unsharp")]),
     M("filter_stylize", "St&ylize", [
-        A("krita_filter_edge detection"), A("krita_filter_emboss"),
-        A("krita_filter_emboss all directions"), A("krita_filter_oilpaint"),
+        A("krita_filter_is_emboss"), A("krita_filter_is_find_edges"),
+        A("krita_filter_oilpaint"),
         A("krita_filter_height to normal"),
     ]),
     M("filter_other", "&Other", [
-        A("krita_filter_gaussianhighpass"), A("krita_filter_maximize"),
-        A("krita_filter_minimize"), A("krita_filter_is_offset"),
+        A("krita_filter_gaussianhighpass"), A("krita_filter_is_maximum"),
+        A("krita_filter_is_minimum"), A("krita_filter_is_offset"),
     ]),
     SEP,
     M("filter_more", "&More Filters", [
