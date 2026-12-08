@@ -94,6 +94,7 @@
 #include <KoDockWidgetTitleBar.h>
 #include <kis_utility_title_bar.h>
 #include <KoDocumentInfoDlg.h>
+#include "dialogs/IsFileInfoDialog.h"
 #include <KoDocumentInfo.h>
 #include <KoFileDialog.h>
 #include <kis_icon.h>
@@ -3202,25 +3203,11 @@ KisViewManager *KisMainWindow::viewManager() const
 
 void KisMainWindow::slotDocumentInfo()
 {
-    if (!d->activeView->document())
+    if (!d->activeView || !d->activeView->document())
         return;
 
-    KoDocumentInfo *docInfo = d->activeView->document()->documentInfo();
-
-    if (!docInfo)
-        return;
-
-    KoDocumentInfoDlg *dlg = d->activeView->document()->createDocumentInfoDialog(this, docInfo);
-
-    if (dlg->exec()) {
-        if (dlg->isDocumentSaved()) {
-            d->activeView->document()->setModified(false);
-        } else {
-            d->activeView->document()->setModified(true);
-        }
-    }
-
-    delete dlg;
+    // ImageStudio: Photoshop-style File Info dialog (replaces KoDocumentInfoDlg).
+    IsFileInfoDialog::showFor(d->activeView->document(), this);
 }
 
 bool KisMainWindow::slotFileCloseAll()

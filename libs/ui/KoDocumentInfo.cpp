@@ -29,6 +29,19 @@ KoDocumentInfo::KoDocumentInfo(QObject *parent) : QObject(parent)
     m_aboutTags << "title" << "description" << "subject" << "abstract"
     << "keyword" << "initial-creator" << "editing-cycles" << "editing-time"
     << "date" << "creation-date" << "language" << "license";
+    // ImageStudio File Info (PS-style) fields. Saved in the .kra "about"
+    // block only when they hold a value.
+    m_isAboutTags << "author" << "author-position" << "rating" << "description-writer"
+    << "copyright-status" << "copyright-url" << "headline" << "origin-date"
+    << "city" << "state" << "country" << "country-code" << "sublocation"
+    << "credit" << "source" << "instructions" << "transmission-reference" << "urgency"
+    << "creator-address" << "creator-city" << "creator-state" << "creator-postal"
+    << "creator-country" << "creator-phone" << "creator-email" << "creator-url"
+    << "subject-code" << "genre" << "scene-code" << "job-id" << "rights-usage"
+    << "person-shown" << "event" << "org-name" << "org-code" << "model-release"
+    << "property-release" << "additional-model-info" << "location-created"
+    << "location-shown" << "image-supplier" << "digital-source-type";
+    m_aboutTags << m_isAboutTags;
 
     m_authorTags << "creator" << "creator-first-name" << "creator-last-name" << "initial" << "author-title" << "position" << "company";
     m_contactTags << "email" << "telephone" << "telephone-work" << "fax" << "country" << "postal-code" << "city" << "street";
@@ -42,6 +55,7 @@ KoDocumentInfo::KoDocumentInfo(QObject *parent) : QObject(parent)
 KoDocumentInfo::KoDocumentInfo(const KoDocumentInfo &rhs, QObject *parent)
     : QObject(parent),
       m_aboutTags(rhs.m_aboutTags),
+      m_isAboutTags(rhs.m_isAboutTags),
       m_authorTags(rhs.m_authorTags),
       m_contact(rhs.m_contact),
       m_authorInfo(rhs.m_authorInfo),
@@ -213,6 +227,9 @@ QDomElement KoDocumentInfo::saveAboutInfo(QDomDocument &doc)
     QDomElement t;
 
     Q_FOREACH (const QString &tag, m_aboutTags) {
+        if (m_isAboutTags.contains(tag) && aboutInfo(tag).isEmpty()) {
+            continue;
+        }
         if (tag == "abstract") {
             t = doc.createElement("abstract");
             e.appendChild(t);
