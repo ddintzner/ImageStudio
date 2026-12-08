@@ -570,7 +570,11 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
         QRect borderRect = kisGrowRect(imageRectLowRes, 1).translated(offset);
         KritaUtils::renderExactRect(p, borderRect, scm.gridColor(option, d->view));
         if (framed) {
+            // the classic editor's frame: the thumbnail's dark edge, then a
+            // 2 px white line around it, so the targeted thumbnail (layer or
+            // mask) stands out on the highlighted row
             KritaUtils::renderExactRect(p, kisGrowRect(borderRect, 1), QColor(Qt::white));
+            KritaUtils::renderExactRect(p, kisGrowRect(borderRect, 2), QColor(Qt::white));
         }
     };
 
