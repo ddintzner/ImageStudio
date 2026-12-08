@@ -15,6 +15,16 @@
 
 
 #include "KisViewManager.h"
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include "kis_layer_utils.h"
 #include <KisOpenTiming.h>
 #include <QPrinter>
 
@@ -930,6 +940,47 @@ void KisViewManager::slotCreateCopy()
 
     if (!this->blockUntilOperationsFinished(srcDoc->image())) return;
 
+    // ImageStudio: PS's Duplicate Image dialog: "As: name copy" and
+    // Duplicate Merged Layers Only
+    QString base = srcDoc->documentInfo()->aboutInfo("title");
+    if (base.isEmpty()) base = QFileInfo(srcDoc->path()).completeBaseName();
+    if (base.isEmpty()) base = i18n("Untitled");
+    QString name = i18nc("Image > Duplicate default name", "%1 copy", base);
+    bool mergedOnly = false;
+    {
+        int layers = 0;
+        KisLayerUtils::recursiveApplyNodes(srcDoc->image()->root(), [&layers](KisNodeSP n) {
+            if (n->inherits("KisLayer") && n->parent()) layers++;
+        });
+        QDialog dlg(mainWindowAsQWidget());
+        dlg.setWindowTitle(i18n("Duplicate Image"));
+        QHBoxLayout *root = new QHBoxLayout(&dlg);
+        root->setContentsMargins(12, 12, 12, 12);
+        root->setSpacing(18);
+        QFormLayout *form = new QFormLayout();
+        form->setLabelAlignment(Qt::AlignRight);
+        form->addRow(i18n("Duplicate:"), new QLabel(base, &dlg));
+        QLineEdit *as = new QLineEdit(name, &dlg);
+        as->setMinimumWidth(260);
+        form->addRow(i18n("As:"), as);
+        QCheckBox *merged = new QCheckBox(i18n("Duplicate Merged Layers Only"), &dlg);
+        merged->setEnabled(layers > 1);   // greyed with a single layer, as in PS
+        form->addRow(QString(), merged);
+        root->addLayout(form, 1);
+        QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Vertical, &dlg);
+        for (QAbstractButton *b : buttons->buttons()) b->setMinimumWidth(80);
+        buttons->button(QDialogButtonBox::Ok)->setDefault(true);
+        connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        root->addWidget(buttons, 0, Qt::AlignTop);
+        dlg.layout()->setSizeConstraint(QLayout::SetFixedSize);
+        as->selectAll();
+        as->setFocus();
+        if (dlg.exec() != QDialog::Accepted) return;
+        if (!as->text().trimmed().isEmpty()) name = as->text().trimmed();
+        mergedOnly = merged->isEnabled() && merged->isChecked();
+    }
+
     KisDocument *doc = 0;
     {
         KisImageReadOnlyBarrierLock l(srcDoc->image());
@@ -937,11 +988,10 @@ void KisViewManager::slotCreateCopy()
     }
     KIS_SAFE_ASSERT_RECOVER_RETURN(doc);
 
-    QString name = srcDoc->documentInfo()->aboutInfo("name");
-    if (name.isEmpty()) {
-        name = document()->path();
+    if (mergedOnly) {
+        doc->image()->flatten(KisNodeSP());
+        doc->image()->waitForDone();
     }
-    name = i18n("%1 (Copy)", name);
     doc->documentInfo()->setAboutInfo("title", name);
     doc->resetPath();
 
