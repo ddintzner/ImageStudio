@@ -502,7 +502,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="select_all_layers"/>
       <Action name="is_planned_deselect_layers"/>
       <Action name="is_planned_find_layers"/>
-      <Action name="isolate_active_layer"/>
+      <Action name="is_isolate_layers"/>
       <Separator/>
       <Action name="colorrange"/>
       <Action name="is_planned_focus_area"/>

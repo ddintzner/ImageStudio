@@ -139,11 +139,11 @@ endif()
 # 557: Toggle Last State and Edit > Purge > Histories (History panel).
 # 558: Help > Save Performance Report.
 # 559: File > Scripts items (Browse..., Export Layers to Files..., planned items).
-set(KRITA5_XMLGUI_VERSION 561)
+set(KRITA5_XMLGUI_VERSION 562)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "2176f6fd3fee25b6bb03aa314eae5bb0")
+set(krita5_xmlgui_hash_expected "ada4e69ce0d0eeeeec4575746dd03f53")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================
