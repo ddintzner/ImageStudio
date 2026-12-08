@@ -26,6 +26,7 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMdiArea>
 #include <QMessageBox>
 #include <QPushButton>
@@ -2583,9 +2584,10 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     using namespace KisPsPrefs;
 
     // ImageStudio: Photoshop's Preferences dialog. Pages in Photoshop's
-    // order and with its names; Krita's settings widgets are kept as the
-    // source of truth for loading and saving and are moved onto these pages
-    // (or stay hidden and are driven by the Photoshop-style controls).
+    // order, with its names and only its options; Krita's settings widgets
+    // are kept as the source of truth for loading and saving. The parts
+    // Photoshop has no place for go on the ImageStudio pages at the end of
+    // the list.
     setWindowTitle(i18n("Preferences"));
     setStandardButtons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults);
     setFaceType(KPageDialog::List);
@@ -2618,6 +2620,10 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         return item;
     };
     auto addRow = [](QVBoxLayout *l, QLayout *r) { l->addLayout(r); };
+    auto flatten = [](QGroupBox *box) {
+        box->setTitle(QString());
+        box->setFlat(true);
+    };
 
     QVBoxLayout *l = nullptr;
     QVBoxLayout *gl = nullptr;
@@ -2631,50 +2637,31 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         if (QStandardItemModel *m = qobject_cast<QStandardItemModel *>(picker->model())) {
             m->item(1)->setEnabled(false);
         }
-        picker->setMinimumWidth(230);
-        addRow(l, row(i18n("Color Picker:"), picker, 190));
-        addRow(l, row(i18n("HUD Color Picker:"), plannedCombo({i18n("Hue Strip (Medium)"), i18n("Hue Wheel (Medium)")}), 190));
-        addRow(l, row(i18n("Image Interpolation:"), plannedCombo({i18n("Bicubic Automatic"), i18n("Nearest Neighbor"), i18n("Bilinear"), i18n("Bicubic")}), 190));
+        picker->setMinimumWidth(200);
+        addRow(l, row(i18n("Color Picker:"), picker, 150));
+        addRow(l, row(i18n("HUD Color Picker:"), plannedCombo({i18n("Hue Strip (Medium)"), i18n("Hue Wheel (Medium)")}), 150));
+        addRow(l, row(i18n("Image Interpolation:"), plannedCombo({i18n("Bicubic Automatic"), i18n("Nearest Neighbor"), i18n("Bilinear"), i18n("Bicubic")}), 150));
 
-        QGroupBox *options = new QGroupBox(i18n("Options"));
-        QGridLayout *og = new QGridLayout(options);
-        og->addWidget(plannedCheck(i18n("Auto-Update Open Documents")), 0, 0);
-        og->addWidget(plannedCheck(i18n("Beep When Done")), 1, 0);
-        og->addWidget(plannedCheck(i18n("Export Clipboard")), 2, 0);
-        og->addWidget(plannedCheck(i18n("Resize Image During Place")), 3, 0);
-        og->addWidget(plannedCheck(i18n("Skip Transform when Placing")), 4, 0);
-        og->addWidget(plannedCheck(i18n("Show Home Screen When Nothing Is Open")), 0, 1);
-#ifdef Q_OS_WIN
-        g->m_chkNativeFileDialog->setText(i18n("Use Native Windows File Dialogs"));
-#else
-        g->m_chkNativeFileDialog->setText(i18n("Use Native File Dialogs"));
-#endif
-        g->label_18->setVisible(false);
-        og->addWidget(g->m_chkNativeFileDialog, 1, 1);
-        og->addWidget(plannedCheck(i18n("Use Legacy Free Transform")), 2, 1);
+        QGroupBox *options = group(i18n("Options"), false, &gl);
+        QGridLayout *og = new QGridLayout();
+        og->setHorizontalSpacing(24);
+        og->setVerticalSpacing(4);
+        og->addWidget(plannedCheck(i18n("Auto-Update Open File-based Documents")), 0, 0);
+        og->addWidget(plannedCheck(i18n("Auto show the Home Screen")), 1, 0);
+        og->addWidget(plannedCheck(i18n("Use Legacy \"New Document\" Interface")), 2, 0);
+        og->addWidget(plannedCheck(i18n("Skip Transform when Placing")), 3, 0);
+        og->addWidget(plannedCheck(i18n("Use Legacy Free Transform")), 4, 0);
+        og->addWidget(plannedCheck(i18n("Beep When Done")), 0, 1);
+        og->addWidget(plannedCheck(i18n("Export Clipboard")), 1, 1);
+        og->addWidget(plannedCheck(i18n("Resize Image During Place")), 2, 1);
         og->addWidget(plannedCheck(i18n("Always Create Embedded Objects when Placing")), 3, 1);
+        og->addWidget(plannedCheck(i18n("Create new layer when brushing")), 4, 1);
+        og->setColumnStretch(2, 1);
+        gl->addLayout(og);
         l->addWidget(options);
 
-        QGroupBox *starts = group(i18n("When ImageStudio Starts"), true, &gl);
-        QHBoxLayout *sr = new QHBoxLayout();
-        g->label_12->setVisible(false);
-        adopt(g->cmbStartupSession, sr);
-        adopt(g->chkSaveSessionOnQuit, sr);
-        sr->addStretch(1);
-        gl->addLayout(sr);
-        l->addWidget(starts);
-
-        QGroupBox *naming = group(i18n("Layer Naming"), true, &gl);
-        adopt(g->groupBox_51, gl);
-        g->groupBox_51->setTitle(QString());
-        g->groupBox_51->setFlat(true);
-        l->addWidget(naming);
-
-        QGroupBox *presets = group(i18n("Presets Folder"), true, &gl);
-        adopt(g->Resources, gl);
-        l->addWidget(presets);
-
         QHBoxLayout *resets = new QHBoxLayout();
+        resets->addStretch(1);  // Photoshop centres these under Options
         QPushButton *resetWarnings = new QPushButton(i18n("Reset All Warning Dialogs"));
         QPushButton *resetPrefs = new QPushButton(i18n("Reset Preferences On Quit"));
         resets->addWidget(resetWarnings);
@@ -2698,37 +2685,83 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     body = createPage(&l);
     {
         QGroupBox *appearance = group(i18n("Appearance"), false, &gl);
-        addRow(gl, row(i18n("Color Theme:"), plannedCombo({i18n("Use Edit > Preferences > Themes")}), 190));
-        addRow(gl, row(i18n("Highlight Color:"), plannedCombo({i18n("Default"), i18n("Blue")}), 190));
-        QHBoxLayout *border = new QHBoxLayout();
-        QLabel *borderLbl = new QLabel(i18n("Canvas Border Color:"));
-        borderLbl->setMinimumWidth(190);
-        borderLbl->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        border->addWidget(borderLbl);
-        d->lblCanvasBorderColor->setVisible(false);
-        adopt(d->canvasBorder, border);
-        border->addStretch(1);
-        gl->addLayout(border);
+        addRow(gl, row(i18n("Color Theme:"), plannedCombo({i18n("Dark")}), 150));
+        addRow(gl, row(i18n("Highlight Color:"), plannedCombo({i18n("Default"), i18n("Blue")}), 150));
+
+        // Photoshop's Color / Border table for the screen modes. Only the
+        // Standard Screen Mode colour is a real setting today.
+        QGridLayout *modes = new QGridLayout();
+        modes->setHorizontalSpacing(12);
+        modes->setVerticalSpacing(4);
+        modes->addWidget(new QLabel(i18n("Color")), 0, 1);
+        modes->addWidget(new QLabel(i18n("Border")), 0, 2);
+        const QStringList modeNames = {i18n("Standard Screen Mode:"), i18n("Full Screen with Menus:"),
+                                       i18n("Full Screen:"), i18n("Artboards:")};
+        for (int i = 0; i < modeNames.size(); i++) {
+            QLabel *lbl = new QLabel(modeNames[i]);
+            lbl->setMinimumWidth(150);
+            lbl->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            modes->addWidget(lbl, i + 1, 0);
+            if (i == 0) {
+                d->lblCanvasBorderColor->setVisible(false);
+                modes->addWidget(d->canvasBorder, 1, 1);
+            } else {
+                QComboBox *c = plannedCombo({i18n("Default")});
+                c->setMinimumWidth(130);
+                modes->addWidget(c, i + 1, 1);
+                lbl->setEnabled(false);
+            }
+            QComboBox *b = plannedCombo({i18n("None"), i18n("Drop Shadow"), i18n("Line")});
+            b->setMinimumWidth(130);
+            modes->addWidget(b, i + 1, 2);
+        }
+        modes->setColumnStretch(3, 1);
+        gl->addLayout(modes);
         l->addWidget(appearance);
 
         QGroupBox *presentation = group(i18n("Presentation"), false, &gl);
-        addRow(gl, row(i18n("UI Language:"), plannedCombo({i18n("Use Edit > Preferences > Switch Application Language")}), 190));
-        g->chkUseCustomFont->setTitle(i18n("UI Font: use a custom font and size"));
-        adopt(g->chkUseCustomFont, gl);
-        g->m_chkHiDPI->setTitle(i18n("UI Scaling: follow the Windows display scale (needs restart)"));
-        adopt(g->m_chkHiDPI, gl);
-        adopt(g->chkForcedFontDPI, gl);
+        addRow(gl, row(i18n("UI Language:"), plannedCombo({i18n("English")}), 150));
+
+        // UI Font Size drives Krita's custom font size (same family)
+        QComboBox *fontSize = new QComboBox();
+        fontSize->addItems({i18n("Default"), i18n("Tiny"), i18n("Small"), i18n("Medium"), i18n("Large")});
+        fontSize->setMinimumWidth(200);
+        static const int sizes[] = {-1, 8, 9, 10, 12};
+        {
+            int index = 0;
+            if (g->chkUseCustomFont->isChecked()) {
+                const int pt = g->intFontSize->value();
+                index = pt <= 8 ? 1 : pt == 9 ? 2 : pt <= 11 ? 3 : 4;
+            }
+            fontSize->setCurrentIndex(index);
+        }
+        connect(fontSize, qOverload<int>(&QComboBox::currentIndexChanged), this, [g](int index) {
+            g->chkUseCustomFont->setChecked(index > 0);
+            if (index > 0) g->intFontSize->setValue(sizes[index]);
+        });
+        addRow(gl, row(i18n("UI Font Size:"), fontSize, 150));
+
+        // UI Scaling: Auto = follow the Windows display scale
+        QComboBox *scaling = new QComboBox();
+        scaling->addItems({i18n("Auto"), i18n("100%")});
+        scaling->setMinimumWidth(200);
+        scaling->setCurrentIndex(g->m_chkHiDPI->isChecked() ? 0 : 1);
+        connect(scaling, qOverload<int>(&QComboBox::currentIndexChanged), this, [g](int index) {
+            g->m_chkHiDPI->setChecked(index == 0);
+        });
+        addRow(gl, row(i18n("UI Scaling:"), scaling, 150));
+        QLabel *restart = new QLabel(i18n("Changes will take effect the next time you start ImageStudio."));
+        restart->setIndent(156);
+        restart->setEnabled(false);
+        gl->addWidget(restart);
         l->addWidget(presentation);
 
         QGroupBox *options = group(i18n("Options"), false, &gl);
         d->chkChannelsAsColor->setText(i18n("Show Channels in Color"));
         adopt(d->chkChannelsAsColor, gl);
         gl->addWidget(plannedCheck(i18n("Dynamic Color Sliders")));
-        addRow(gl, row(i18n("Show Transformation Values:"), plannedCombo({i18n("Top Right"), i18n("Top Left"), i18n("Bottom Right"), i18n("Bottom Left"), i18n("Never")}), 190));
-        d->hideScrollbars->setText(i18n("Hide Canvas Scrollbars"));
-        adopt(d->hideScrollbars, gl);
-        d->chkHidePopups->setText(i18n("Hide Layer Thumbnail Pop-up"));
-        adopt(d->chkHidePopups, gl);
+        gl->addWidget(plannedCheck(i18n("Show Menu Colors")));
+        addRow(gl, row(i18n("Show Transformation Values:"), plannedCombo({i18n("Top Right"), i18n("Top Left"), i18n("Bottom Right"), i18n("Bottom Left"), i18n("Never")}), 170));
         l->addWidget(options);
         l->addStretch(1);
     }
@@ -2755,25 +2788,6 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         gl->addWidget(plannedCheck(i18n("Large Tabs")));
         gl->addWidget(plannedCheck(i18n("Use Legacy Channel Shortcuts")));
         l->addWidget(options);
-
-        QGroupBox *window = group(i18n("Window"), true, &gl);
-        g->label_2->setVisible(false);
-        g->m_cmbMDIType->setVisible(false);
-        g->groupBox_3->setTitle(QString());
-        g->groupBox_3->setFlat(true);
-        adopt(g->groupBox_3, gl);
-        g->group_subWinMode->setTitle(i18n("When documents are not tabs"));
-        adopt(g->group_subWinMode, gl);
-        l->addWidget(window);
-
-        QGroupBox *screen = group(i18n("Screen Modes: hide in full screen"), true, &gl);
-        adopt(m_fullscreenSettings, gl);
-        l->addWidget(screen);
-
-        QGroupBox *touch = group(i18n("Touch"), true, &gl);
-        adopt(g->chkEnableLongPress, gl);
-        adopt(g->m_groupBoxKineticScrollingSettings, gl);
-        l->addWidget(touch);
         l->addStretch(1);
     }
     addPsPage(body, i18n("Workspace"), "workspace");
@@ -2783,46 +2797,28 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     {
         QGroupBox *options = group(i18n("Options"), false, &gl);
         QGridLayout *og = new QGridLayout();
+        og->setHorizontalSpacing(24);
+        og->setVerticalSpacing(4);
         og->addWidget(plannedCheck(i18n("Show Tooltips")), 0, 0);
-        og->addWidget(plannedCheck(i18n("Overscroll")), 1, 0);
-        og->addWidget(plannedCheck(i18n("Enable Flick Panning")), 2, 0);
-        og->addWidget(plannedCheck(i18n("Vary Round Brush Hardness based on HUD vertical movement")), 3, 0);
-        og->addWidget(plannedCheck(i18n("Use Shift Key for Tool Switch")), 4, 0);
-        og->addWidget(plannedCheck(i18n("Zoom with Scroll Wheel")), 0, 1);
-        og->addWidget(plannedCheck(i18n("Animated Zoom")), 1, 1);
-        og->addWidget(plannedCheck(i18n("Zoom Clicked Point to Center")), 2, 1);
-        og->addWidget(plannedCheck(i18n("Snap Vector Tools and Transforms to Pixel Grid")), 3, 1);
-        og->addWidget(plannedCheck(i18n("Double Click Layer Mask Launches Select and Mask")), 4, 1);
+        og->addWidget(plannedCheck(i18n("Enable Gestures")), 1, 0);
+        og->addWidget(plannedCheck(i18n("Overscroll")), 2, 0);
+        og->addWidget(plannedCheck(i18n("Enable Flick Panning")), 3, 0);
+        og->addWidget(plannedCheck(i18n("Vary Round Brush Hardness based on HUD vertical movement")), 4, 0);
+        og->addWidget(plannedCheck(i18n("Use Shift Key for Tool Switch")), 5, 0);
+        og->addWidget(plannedCheck(i18n("Zoom Resizes Windows")), 0, 1);
+        og->addWidget(plannedCheck(i18n("Zoom with Scroll Wheel")), 1, 1);
+        og->addWidget(plannedCheck(i18n("Animated Zoom")), 2, 1);
+        og->addWidget(plannedCheck(i18n("Zoom Clicked Point to Center")), 3, 1);
+        og->addWidget(plannedCheck(i18n("Snap Vector Tools and Transforms to Pixel Grid")), 4, 1);
+        og->addWidget(plannedCheck(i18n("Double Click Layer Mask Launches Select and Mask")), 5, 1);
+        og->setColumnStretch(2, 1);
         gl->addLayout(og);
         l->addWidget(options);
-
-        QGroupBox *painting = group(i18n("Painting and Zoom"), true, &gl);
-        g->groupBox_4->setVisible(false);              // tool options always in the options bar
-        g->m_chkSwitchSelectionCtrlAlt->setVisible(false); // Photoshop's modifiers are fixed
-        adopt(g->Tools, gl);
-        QHBoxLayout *maxBrush = new QHBoxLayout();
-        adopt(g->label_9, maxBrush);
-        adopt(g->intMaxBrushSize, maxBrush);
-        adopt(g->label_10, maxBrush);
-        maxBrush->addStretch(1);
-        gl->addLayout(maxBrush);
-        adopt(g->chkIgnoreHighFunctionKeys, gl);
-        l->addWidget(painting);
-
-        QGroupBox *popup = group(i18n("Pop-up Palette (right-click on the canvas)"), true, &gl);
-        adopt(m_popupPaletteSettings, gl);
-        l->addWidget(popup);
-
-        QGroupBox *timeline = group(i18n("Timeline"), true, &gl);
-        g->grpAnimation->setTitle(QString());
-        g->grpAnimation->setFlat(true);
-        adopt(g->Animation, gl);
-        l->addWidget(timeline);
         l->addStretch(1);
     }
     addPsPage(body, i18n("Tools"), "tools");
 
-    // ---------------------------------------------------------- History & Author
+    // ---------------------------------------------------------- History Log
     body = createPage(&l);
     {
         QGroupBox *log = group(i18n("History Log"), false, &gl);
@@ -2830,31 +2826,16 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         addRow(gl, row(i18n("Save Log Items To:"), plannedCombo({i18n("Metadata"), i18n("Text File"), i18n("Both")}), 150));
         addRow(gl, row(i18n("Edit Log Items:"), plannedCombo({i18n("Sessions Only"), i18n("Concise"), i18n("Detailed")}), 150));
         l->addWidget(log);
-
-        QGroupBox *undo = group(i18n("Undo"), true, &gl);
-        QHBoxLayout *ur = new QHBoxLayout();
-        g->chkCumulativeUndo->setText(i18n("Merge quick brush strokes into one history step"));
-        adopt(g->chkCumulativeUndo, ur);
-        adopt(g->btnAdvancedCumulativeUndo, ur);
-        ur->addStretch(1);
-        gl->addLayout(ur);
-        gl->addWidget(new QLabel(i18n("The number of History States is set on the Performance page.")));
-        l->addWidget(undo);
-
-        QGroupBox *author = group(i18n("Author"), true, &gl);
-        gl->addWidget(new QLabel(i18n("Name and contact details saved with your documents.")));
-        adopt(m_authorPage, gl);
-        l->addWidget(author);
         l->addStretch(1);
     }
-    addPsPage(body, i18n("History & Author"), "history");
+    addPsPage(body, i18n("History Log"), "history");
 
     // ---------------------------------------------------------- File Handling
     body = createPage(&l);
     {
         QGroupBox *saving = group(i18n("File Saving Options"), false, &gl);
-        addRow(gl, row(i18n("Image Previews:"), plannedCombo({i18n("Always Save"), i18n("Never Save"), i18n("Ask When Saving")}), 170));
-        addRow(gl, row(i18n("File Extension:"), plannedCombo({i18n("Use Lower Case"), i18n("Use Upper Case")}), 170));
+        addRow(gl, row(i18n("Image Previews:"), plannedCombo({i18n("Always Save"), i18n("Never Save"), i18n("Ask When Saving")}), 150));
+        addRow(gl, row(i18n("File Extension:"), plannedCombo({i18n("Use Lower Case"), i18n("Use Upper Case")}), 150));
         gl->addWidget(plannedCheck(i18n("Save As to Original Folder")));
         gl->addWidget(plannedCheck(i18n("Save in Background")));
         g->m_autosaveCheckBox->setTitle(i18n("Automatically Save Recovery Information"));
@@ -2866,9 +2847,7 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         gl->addWidget(plannedCheck(i18n("Ignore Rotation Metadata")));
         gl->addWidget(plannedCheck(i18n("Ask Before Saving Layered TIFF Files")));
         gl->addWidget(plannedCheck(i18n("Disable Compression of PSD and PSB Files")));
-        addRow(gl, row(i18n("Maximize PSD and PSB File Compatibility:"), plannedCombo({i18n("Always"), i18n("Ask"), i18n("Never")}), 260));
-        g->m_chkConvertOnImport->setText(i18n("Convert placed and imported layers to the document's color space"));
-        adopt(g->m_chkConvertOnImport, gl);
+        addRow(gl, row(i18n("Maximize PSD and PSB File Compatibility:"), plannedCombo({i18n("Always"), i18n("Ask"), i18n("Never")}), 250));
         l->addWidget(compat);
 
         QSpinBox *recent = new QSpinBox();
@@ -2876,23 +2855,7 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         recent->setValue(20);
         recent->setSuffix(i18n(" files"));
         recent->setEnabled(false);
-        addRow(l, row(i18n("Recent File List Contains:"), recent, 170));
-
-        QGroupBox *backup = group(i18n("Backup Files"), true, &gl);
-        adopt(g->m_backupFileCheckBox, gl);
-        l->addWidget(backup);
-
-        QGroupBox *own = group(i18n("ImageStudio Files (.kra)"), true, &gl);
-        g->groupBox_2->setTitle(QString());
-        g->groupBox_2->setFlat(true);
-        adopt(g->groupBox_2, gl);
-        l->addWidget(own);
-
-        QGroupBox *clipboard = group(i18n("Pasting from Other Applications"), true, &gl);
-        g->grpPasteFrom->setTitle(QString());
-        g->grpPasteFrom->setFlat(true);
-        adopt(g->Pasting, gl);
-        l->addWidget(clipboard);
+        addRow(l, row(i18n("Recent File List Contains:"), recent, 150));
         l->addStretch(1);
     }
     addPsPage(body, i18n("File Handling"), "filehandling");
@@ -2901,17 +2864,12 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     body = createPage(&l);
     {
         QGroupBox *quick = group(i18n("Quick Export"), false, &gl);
-        addRow(gl, row(i18n("Quick Export Format:"), plannedCombo({QStringLiteral("PNG"), QStringLiteral("JPG"), QStringLiteral("GIF")}), 190));
+        addRow(gl, row(i18n("Quick Export Format:"), plannedCombo({QStringLiteral("PNG"), QStringLiteral("JPG"), QStringLiteral("GIF")}), 150));
         gl->addWidget(plannedCheck(i18n("Ask where to export each time")));
         gl->addWidget(plannedCheck(i18n("Export files to an assets folder next to the current document")));
-        addRow(gl, row(i18n("Metadata:"), plannedCombo({i18n("None"), i18n("Copyright and Contact Info")}), 190));
+        addRow(gl, row(i18n("Metadata:"), plannedCombo({i18n("None"), i18n("Copyright and Contact Info")}), 150));
         gl->addWidget(plannedCheck(i18n("Convert to sRGB")));
         l->addWidget(quick);
-
-        QGroupBox *dflt = group(i18n("Export As"), true, &gl);
-        g->m_defaultExportFileTypeBox->setFlat(true);
-        adopt(g->m_defaultExportFileTypeBox, gl);
-        l->addWidget(dflt);
         l->addStretch(1);
     }
     addPsPage(body, i18n("Export"), "export");
@@ -2930,15 +2888,8 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
 
     // ---------------------------------------------------------------- Cursors
     body = createPage(&l);
-    {
-        l->addWidget(m_cursorsSettings);
-        QGroupBox *outline = group(i18n("Brush Outline and Eyedropper Ring"), true, &gl);
-        g->textLabel1->setVisible(false);      // the brush cursor icon is chosen above
-        g->m_cmbCursorShape->setVisible(false);
-        adopt(g->Cursor, gl);
-        l->addWidget(outline);
-        l->addStretch(1);
-    }
+    l->addWidget(m_cursorsSettings);
+    l->addStretch(1);
     addPsPage(body, i18n("Cursors"), "cursors");
 
     // ----------------------------------------------------- Transparency & Gamut
@@ -2953,7 +2904,6 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         QGroupBox *units = group(i18n("Units"), false, &gl);
         addRow(gl, row(i18n("Rulers:"), plannedCombo({i18n("Pixels"), i18n("Inches"), i18n("Centimeters"), i18n("Millimeters"), i18n("Points"), i18n("Picas"), i18n("Percent")}), 150));
         addRow(gl, row(i18n("Type:"), plannedCombo({i18n("Points"), i18n("Pixels"), i18n("Millimeters")}), 150));
-        gl->addWidget(new QLabel(i18n("Right-click a ruler to change its units for the current document.")));
         l->addWidget(units);
 
         QGroupBox *columns = group(i18n("Column Size"), false, &gl);
@@ -2987,18 +2937,6 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         addRow(gl, row(i18n("Line Color:"), plannedCombo({i18n("Light Blue")}), 110));
         gl->addWidget(plannedCheck(i18n("Show Slice Numbers")));
         l->addWidget(slices);
-
-        QGroupBox *pixelGrid = group(i18n("Pixel Grid"), true, &gl);
-        d->groupBox_2->setTitle(QString());
-        d->groupBox_2->setFlat(true);
-        adopt(d->groupBox_2, gl);
-        l->addWidget(pixelGrid);
-
-        QGroupBox *selection = group(i18n("Selection Edges and Overlay"), true, &gl);
-        d->groupBox_3->setTitle(QString());
-        d->groupBox_3->setFlat(true);
-        adopt(d->groupBox_3, gl);
-        l->addWidget(selection);
         l->addStretch(1);
     }
     addPsPage(body, i18n("Guides, Grid & Slices"), "guidesgrid");
@@ -3025,8 +2963,6 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         addRow(gl, row(i18n("Font Preview Size:"), plannedCombo({i18n("Medium"), i18n("Small"), i18n("Large")}), 190));
         addRow(gl, row(i18n("Number of Recent Fonts to Display:"), plannedCombo({QStringLiteral("10")}), 190));
         l->addWidget(type);
-        l->addWidget(infoNote(i18n("Text is shaped for every script (Latin, East Asian, Middle Eastern and South Asian) automatically, "
-                                   "so there is no text engine to choose.")));
         l->addStretch(1);
     }
     addPsPage(body, i18n("Type"), "type");
@@ -3034,36 +2970,169 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     // ---------------------------------------------------- Technology Previews
     body = createPage(&l);
     {
-        QGroupBox *diag = group(i18n("Diagnostics"), true, &gl);
-        p->groupBox_7->setTitle(QString());
-        p->groupBox_7->setFlat(true);
+        l->addWidget(infoNote(i18n("There are no technology previews in this build.")));
+        l->addStretch(1);
+    }
+    addPsPage(body, i18n("Technology Previews"), "techpreviews");
+
+    // ===================== ImageStudio pages (no Photoshop equivalent) =====
+    m_firstOwnPage = m_pages.size();
+
+    // ---------------------------------------------------- Window & Startup
+    body = createPage(&l);
+    {
+        QGroupBox *starts = group(i18n("When ImageStudio Starts"), false, &gl);
+        QHBoxLayout *sr = new QHBoxLayout();
+        g->label_12->setVisible(false);
+        adopt(g->cmbStartupSession, sr);
+        adopt(g->chkSaveSessionOnQuit, sr);
+        sr->addStretch(1);
+        gl->addLayout(sr);
+#ifdef Q_OS_WIN
+        g->m_chkNativeFileDialog->setText(i18n("Use Native Windows File Dialogs"));
+#else
+        g->m_chkNativeFileDialog->setText(i18n("Use Native File Dialogs"));
+#endif
+        g->label_18->setVisible(false);
+        adopt(g->m_chkNativeFileDialog, gl);
+        l->addWidget(starts);
+
+        QGroupBox *window = group(i18n("Document Window"), false, &gl);
+        g->label_2->setVisible(false);
+        g->m_cmbMDIType->setVisible(false);
+        flatten(g->groupBox_3);
+        adopt(g->groupBox_3, gl);
+        g->group_subWinMode->setTitle(i18n("When documents are not tabs"));
+        adopt(g->group_subWinMode, gl);
+        l->addWidget(window);
+
+        QGroupBox *screen = group(i18n("Full Screen Mode: hide"), false, &gl);
+        adopt(m_fullscreenSettings, gl);
+        l->addWidget(screen);
+
+        QGroupBox *naming = group(i18n("Layer Naming"), false, &gl);
+        flatten(g->groupBox_51);
+        adopt(g->groupBox_51, gl);
+        l->addWidget(naming);
+
+        QGroupBox *presets = group(i18n("Presets Folder"), false, &gl);
+        adopt(g->Resources, gl);
+        l->addWidget(presets);
+
+        QGroupBox *timeline = group(i18n("Timeline"), false, &gl);
+        flatten(g->grpAnimation);
+        adopt(g->Animation, gl);
+        l->addWidget(timeline);
+        l->addStretch(1);
+    }
+    addPsPage(body, i18n("Window & Startup"), "window");
+
+    // ---------------------------------------------------- Canvas & Painting
+    body = createPage(&l);
+    {
+        QGroupBox *painting = group(i18n("Painting and Zoom"), false, &gl);
+        g->groupBox_4->setVisible(false);              // tool options always in the options bar
+        g->m_chkSwitchSelectionCtrlAlt->setVisible(false); // Photoshop's modifiers are fixed
+        adopt(g->Tools, gl);
+        QHBoxLayout *maxBrush = new QHBoxLayout();
+        adopt(g->label_9, maxBrush);
+        adopt(g->intMaxBrushSize, maxBrush);
+        adopt(g->label_10, maxBrush);
+        maxBrush->addStretch(1);
+        gl->addLayout(maxBrush);
+        adopt(g->chkIgnoreHighFunctionKeys, gl);
+        d->hideScrollbars->setText(i18n("Hide Canvas Scrollbars"));
+        adopt(d->hideScrollbars, gl);
+        d->chkHidePopups->setText(i18n("Hide Layer Thumbnail Pop-up"));
+        adopt(d->chkHidePopups, gl);
+        l->addWidget(painting);
+
+        QGroupBox *outline = group(i18n("Brush Outline and Eyedropper Ring"), false, &gl);
+        g->textLabel1->setVisible(false);      // the brush cursor icon is on the Cursors page
+        g->m_cmbCursorShape->setVisible(false);
+        adopt(g->Cursor, gl);
+        l->addWidget(outline);
+
+        QGroupBox *popup = group(i18n("Pop-up Palette (right-click on the canvas)"), false, &gl);
+        adopt(m_popupPaletteSettings, gl);
+        l->addWidget(popup);
+
+        QGroupBox *pixelGrid = group(i18n("Pixel Grid"), false, &gl);
+        flatten(d->groupBox_2);
+        adopt(d->groupBox_2, gl);
+        l->addWidget(pixelGrid);
+
+        QGroupBox *selection = group(i18n("Selection Edges and Overlay"), false, &gl);
+        flatten(d->groupBox_3);
+        adopt(d->groupBox_3, gl);
+        l->addWidget(selection);
+
+        QGroupBox *touch = group(i18n("Touch"), false, &gl);
+        adopt(g->chkEnableLongPress, gl);
+        adopt(g->m_groupBoxKineticScrollingSettings, gl);
+        l->addWidget(touch);
+        l->addStretch(1);
+    }
+    addPsPage(body, i18n("Canvas & Painting"), "canvas");
+
+    // ---------------------------------------------------- Files & Author
+    body = createPage(&l);
+    {
+        QGroupBox *undo = group(i18n("Undo"), false, &gl);
+        QHBoxLayout *ur = new QHBoxLayout();
+        g->chkCumulativeUndo->setText(i18n("Merge quick brush strokes into one history step"));
+        adopt(g->chkCumulativeUndo, ur);
+        adopt(g->btnAdvancedCumulativeUndo, ur);
+        ur->addStretch(1);
+        gl->addLayout(ur);
+        l->addWidget(undo);
+
+        QGroupBox *backup = group(i18n("Backup Files"), false, &gl);
+        adopt(g->m_backupFileCheckBox, gl);
+        l->addWidget(backup);
+
+        QGroupBox *own = group(i18n("ImageStudio Files (.kra)"), false, &gl);
+        flatten(g->groupBox_2);
+        adopt(g->groupBox_2, gl);
+        l->addWidget(own);
+
+        QGroupBox *clipboard = group(i18n("Pasting from Other Applications"), false, &gl);
+        flatten(g->grpPasteFrom);
+        adopt(g->Pasting, gl);
+        g->m_chkConvertOnImport->setText(i18n("Convert placed and imported layers to the document's color space"));
+        adopt(g->m_chkConvertOnImport, gl);
+        l->addWidget(clipboard);
+
+        QGroupBox *dflt = group(i18n("Export As"), false, &gl);
+        g->m_defaultExportFileTypeBox->setFlat(true);
+        adopt(g->m_defaultExportFileTypeBox, gl);
+        l->addWidget(dflt);
+
+        QGroupBox *author = group(i18n("Author"), false, &gl);
+        adopt(m_authorPage, gl);
+        l->addWidget(author);
+
+        QGroupBox *diag = group(i18n("Diagnostics"), false, &gl);
+        flatten(p->groupBox_7);
         adopt(p->groupBox_7, gl);
         adopt(g->chkUsageLogging, gl);
         adopt(g->chkShowRootLayer, gl);
         l->addWidget(diag);
         l->addStretch(1);
     }
-    addPsPage(body, i18n("Technology Previews"), "techpreviews");
+    addPsPage(body, i18n("Files & Author"), "files");
 
-    // --------------------------------------------- ImageStudio extra pages
-    {
-        KPageWidgetItem *header = new KPageWidgetItem(new QWidget(), i18nc("heading above the pages only ImageStudio has", "ImageStudio"));
-        header->setObjectName("imagestudioheader");
-        header->setHeaderVisible(false);
-        header->setEnabled(false);
-        addPage(header);
-    }
     body = createPage(&l);
     l->addWidget(m_tabletSettings);
+    l->addStretch(1);
     addPsPage(body, i18n("Pen & Tablet"), "tablet");
 
-    KPageWidgetItem *input = addPsPage(m_inputConfiguration, i18n("Mouse & Pen Shortcuts"), "canvasinput");
-    Q_UNUSED(input);
+    addPsPage(m_inputConfiguration, i18n("Mouse & Pen Shortcuts"), "canvasinput");
 
-    KGuiItem::assign(button(QDialogButtonBox::Ok), KStandardGuiItem::ok());
-    KGuiItem::assign(button(QDialogButtonBox::Cancel), KStandardGuiItem::cancel());
+    // Photoshop has no Restore Defaults in this dialog: the button stays
+    // hidden (with the rest of the button box) so the plug-in preference
+    // sets keep their connections.
     QPushButton *restoreDefaultsButton = button(QDialogButtonBox::RestoreDefaults);
-    restoreDefaultsButton->setText(i18nc("@action:button", "Restore Defaults"));
 
     connect(this, SIGNAL(accepted()), m_inputConfiguration, SLOT(saveChanges()));
     connect(this, SIGNAL(rejected()), m_inputConfiguration, SLOT(revertChanges()));
@@ -3075,7 +3144,7 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     Q_FOREACH(const QString &key, keys) {
         KisAbstractPreferenceSetFactory *preferenceSetFactory = preferenceSetRegistry->value(key);
         KisPreferenceSet* preferenceSet = preferenceSetFactory->createPreferenceSet();
-        QGroupBox *box = group(preferenceSet->name(), true, &gl);
+        QGroupBox *box = group(preferenceSet->name(), false, &gl);
         KoVBox *vbox = new KoVBox();
         gl->addWidget(vbox);
         pluginsLayout->addWidget(box);
@@ -3099,48 +3168,120 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
             break;
         }
     }
-    resize(qMax(width(), 1060), qMax(height(), 760));
+    syncPageList();
 }
 
 void KisDlgPreferences::setupPhotoshopLayout()
 {
-    // Photoshop: search field at the top right, OK / Cancel / Prev / Next
-    // stacked on the right of the page.
-    QPushButton *prev = new QPushButton(i18n("Prev"));
-    QPushButton *next = new QPushButton(i18n("Next"));
-    buttonBox()->addButton(prev, QDialogButtonBox::ActionRole);
-    buttonBox()->addButton(next, QDialogButtonBox::ActionRole);
+    using namespace KisPsPrefs;
+
+    // Photoshop: a compact list of pages on the left, the page in the
+    // middle, rounded OK / Cancel / Prev / Next stacked right next to it and
+    // one search field at the top right. No underlined accelerators.
+    m_pageList = createPageList();
+    for (int i = 0; i < m_pages.size(); i++) {
+        if (i == m_firstOwnPage) {
+            addPageListHeading(m_pageList, i18nc("heading above the pages only ImageStudio has", "ImageStudio"));
+        }
+        QListWidgetItem *item = new QListWidgetItem(m_pages[i]->name());
+        item->setData(Qt::UserRole, i);
+        m_pageList->addItem(item);
+    }
+    connect(m_pageList, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item) {
+        if (!item || !item->data(Qt::UserRole).isValid()) return;
+        const int index = item->data(Qt::UserRole).toInt();
+        if (index >= 0 && index < m_pages.size() && currentPage() != m_pages[index]) {
+            setCurrentPage(m_pages[index]);
+        }
+    });
+
+    QPushButton *ok = roundButton(i18n("OK"), true);
+    QPushButton *cancel = roundButton(i18n("Cancel"));
+    QPushButton *prev = roundButton(i18n("Prev"));
+    QPushButton *next = roundButton(i18n("Next"));
+    connect(ok, &QPushButton::clicked, this, &QDialog::accept);
+    connect(cancel, &QPushButton::clicked, this, [this]() {
+        m_cancelClicked = true;
+        reject();
+    });
     connect(prev, &QPushButton::clicked, this, [this]() { stepPage(-1); });
     connect(next, &QPushButton::clicked, this, [this]() { stepPage(1); });
 
     m_search = new QLineEdit(this);
     m_search->setPlaceholderText(i18n("Search Preferences"));
     m_search->setClearButtonEnabled(true);
-    m_search->setMinimumWidth(320);
+    m_search->setFixedWidth(220);
+    m_search->setFocusPolicy(Qt::ClickFocus); // the page list has focus when the dialog opens
     connect(m_search, &QLineEdit::textChanged, this, &KisDlgPreferences::slotSearch);
     connect(m_search, &QLineEdit::returnPressed, this, [this]() { slotSearch(m_search->text()); });
 
+    buttonBox()->setVisible(false);
+
     QBoxLayout *main = qobject_cast<QBoxLayout *>(layout());
-    if (!main || !pageWidget()) {
-        // Unknown KPageDialog layout: keep the buttons at the bottom
-        return;
+    KPageWidget *pages = pageWidget();
+    if (main && pages) {
+        // KPageView's own list and search field: ours replace them. Only
+        // hide the ones that are not inside a page.
+        auto insidePage = [this](QWidget *w) {
+            Q_FOREACH (KPageWidgetItem *item, m_pages) {
+                if (item->widget() && (item->widget() == w || item->widget()->isAncestorOf(w))) return true;
+            }
+            return false;
+        };
+        Q_FOREACH (QAbstractItemView *view, pages->findChildren<QAbstractItemView *>()) {
+            if (!insidePage(view)) view->setVisible(false);
+        }
+        Q_FOREACH (QLineEdit *edit, pages->findChildren<QLineEdit *>()) {
+            if (!insidePage(edit)) edit->setVisible(false);
+        }
+        connect(pages, &KPageWidget::currentPageChanged, this, [this]() { syncPageList(); });
+
+        main->removeWidget(pages);
+        main->removeWidget(buttonBox());
+        main->setContentsMargins(12, 10, 12, 12);
+        main->setSpacing(8);
+
+        QHBoxLayout *top = new QHBoxLayout();
+        top->addStretch(1);
+        top->addWidget(m_search);
+        main->addLayout(top);
+
+        QHBoxLayout *middle = new QHBoxLayout();
+        middle->setSpacing(12);
+        middle->addWidget(m_pageList, 0);
+        middle->addWidget(pages, 1);
+        QVBoxLayout *buttons = new QVBoxLayout();
+        buttons->setSpacing(6);
+        buttons->addWidget(ok);
+        buttons->addWidget(cancel);
+        buttons->addSpacing(14);
+        buttons->addWidget(prev);
+        buttons->addWidget(next);
+        buttons->addStretch(1);
+        middle->addLayout(buttons);
+        main->addLayout(middle, 1);
+        main->addWidget(buttonBox());
     }
-    main->removeWidget(pageWidget());
-    main->removeWidget(buttonBox());
 
-    QHBoxLayout *top = new QHBoxLayout();
-    top->addStretch(1);
-    top->addWidget(m_search);
-    main->addLayout(top);
+    stripMnemonics(this);
+    resize(900, 620);
+    m_pageList->setFocus();
+}
 
-    QHBoxLayout *middle = new QHBoxLayout();
-    middle->addWidget(pageWidget(), 1);
-    buttonBox()->setOrientation(Qt::Vertical);
-    QVBoxLayout *buttons = new QVBoxLayout();
-    buttons->addWidget(buttonBox());
-    buttons->addStretch(1);
-    middle->addLayout(buttons);
-    main->addLayout(middle, 1);
+void KisDlgPreferences::syncPageList()
+{
+    if (!m_pageList) return;
+    const int index = m_pages.indexOf(currentPage());
+    for (int row = 0; row < m_pageList->count(); row++) {
+        QListWidgetItem *item = m_pageList->item(row);
+        if (item->data(Qt::UserRole).isValid() && item->data(Qt::UserRole).toInt() == index) {
+            if (m_pageList->currentItem() != item) {
+                QSignalBlocker b(m_pageList);
+                m_pageList->setCurrentItem(item);
+            }
+            return;
+        }
+    }
 }
 
 void KisDlgPreferences::stepPage(int delta)
@@ -3271,13 +3412,13 @@ KPageWidgetItem *KisDlgPreferences::getPage(Page page_enum)
         name = "tablet";
         break;
     case Fullscreen:
-        name = "workspace";
+        name = "window";
         break;
     case Input:
         name = "canvasinput";
         break;
     case PopupPalette:
-        name = "tools";
+        name = "canvas";
         break;
     case ScratchDisks:
         name = "scratchdisks";
@@ -3300,12 +3441,12 @@ void KisDlgPreferences::switchTab(PageDesc page)
     if (page.page == General) {
         switch (page.tab) {
         case File: name = "filehandling"; break;
-        case Pasting: name = "filehandling"; break;
-        case Window: name = "workspace"; break;
+        case Pasting: name = "files"; break;
+        case Window: name = "window"; break;
         case Cursor: name = "cursors"; break;
-        case Tools: name = "tools"; break;
-        case Animation: name = "tools"; break;
-        case Resources: name = "general"; break;
+        case Tools: name = "canvas"; break;
+        case Animation: name = "window"; break;
+        case Resources: name = "window"; break;
         default: name = "general"; break;
         }
     } else if (page.page == Display) {
@@ -3332,8 +3473,11 @@ bool KisDlgPreferences::editPreferences(std::optional<PageDesc>page)
         switchTab(page_val);
     }
 
-    int retval = exec();
-    Q_UNUSED(retval);
+    const int retval = exec();
+    // Esc and the window's close button reject without a button click
+    if (retval != QDialog::Accepted) {
+        m_cancelClicked = true;
+    }
 
     if (!m_cancelClicked) {
         // General settings
