@@ -1373,10 +1373,56 @@ void KisConfig::setScrollingCheckers(bool sc) const
     m_cfg.writeEntry("isCheckersMoveWithImage", sc);
 }
 
-QColor KisConfig::canvasBorderColor(bool defaultValue) const
+QStringList KisConfig::pasteboardColorChoices()
+{
+    return {QStringLiteral("default"), QStringLiteral("black"), QStringLiteral("darkGray"),
+            QStringLiteral("mediumGray"), QStringLiteral("lightGray"), QStringLiteral("custom")};
+}
+
+QColor KisConfig::pasteboardPresetColor(const QString &choice)
+{
+    // "Default" follows the dark interface theme, as the classic editor's
+    // Default follows its colour theme
+    if (choice == QLatin1String("black")) return QColor(0, 0, 0);
+    if (choice == QLatin1String("darkGray")) return QColor(56, 56, 56);
+    if (choice == QLatin1String("mediumGray")) return QColor(128, 128, 128);
+    if (choice == QLatin1String("lightGray")) return QColor(192, 192, 192);
+    return QColor(40, 40, 40);
+}
+
+QString KisConfig::pasteboardColorChoice(bool defaultValue) const
+{
+    const QString fallback = QStringLiteral("default");
+    if (defaultValue) return fallback;
+    if (!m_cfg.hasKey("pasteboardColorChoice")) {
+        // older settings only had a colour: keep it if it was changed from
+        // the old mid-grey default
+        if (m_cfg.hasKey("canvasBorderColor")
+            && m_cfg.readEntry("canvasBorderColor", QColor(128, 128, 128)) != QColor(128, 128, 128)) {
+            return QStringLiteral("custom");
+        }
+        return fallback;
+    }
+    const QString choice = m_cfg.readEntry("pasteboardColorChoice", fallback);
+    return pasteboardColorChoices().contains(choice) ? choice : fallback;
+}
+
+void KisConfig::setPasteboardColorChoice(const QString &choice) const
+{
+    m_cfg.writeEntry("pasteboardColorChoice", choice);
+}
+
+QColor KisConfig::pasteboardCustomColor(bool defaultValue) const
 {
     QColor color(QColor(128,128,128));
     return (defaultValue ? color : m_cfg.readEntry("canvasBorderColor", color));
+}
+
+QColor KisConfig::canvasBorderColor(bool defaultValue) const
+{
+    const QString choice = pasteboardColorChoice(defaultValue);
+    if (choice == QLatin1String("custom")) return pasteboardCustomColor(defaultValue);
+    return pasteboardPresetColor(choice);
 }
 
 void KisConfig::setCanvasBorderColor(const QColor& color) const

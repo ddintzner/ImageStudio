@@ -79,6 +79,7 @@
 #include "KoColorSpaceRegistry.h"
 #include "kis_canvas_resource_provider.h"
 #include "kis_config.h"
+#include "canvas/KisPasteboardMenu.h"
 #include "kis_image_config.h"
 #include "kis_preference_set_registry.h"
 #include "KisMainWindow.h"
@@ -2137,6 +2138,12 @@ DisplaySettingsTab::DisplaySettingsTab(QWidget *parent, const char *name)
 {
     KisConfig cfg(true);
 
+    cmbPasteboardColor = new QComboBox(this);
+    cmbPasteboardColor->addItems(KisPasteboardMenu::choiceLabels());
+    connect(cmbPasteboardColor, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int index) {
+        canvasBorder->setEnabled(index == KisConfig::pasteboardColorChoices().size() - 1);
+    });
+
     const QString rendererOpenGLText = i18nc("canvas renderer", "OpenGL");
     const QString rendererSoftwareText = i18nc("canvas renderer", "Software Renderer (very slow)");
 #ifdef Q_OS_WIN
@@ -2367,9 +2374,7 @@ DisplaySettingsTab::DisplaySettingsTab(QWidget *parent, const char *name)
     KoColor ck2(KoColorSpaceRegistry::instance()->rgb8());
     ck2.fromQColor(cfg.checkersColor2());
     colorChecks2->setColor(ck2);
-    KoColor cb(KoColorSpaceRegistry::instance()->rgb8());
-    cb.fromQColor(cfg.canvasBorderColor());
-    canvasBorder->setColor(cb);
+    loadPasteboardColor(false);
     hideScrollbars->setChecked(cfg.hideScrollbars());
     chkCurveAntialiasing->setChecked(cfg.antialiasCurves());
     chkSelectionOutlineAntialiasing->setChecked(cfg.antialiasSelectionOutline());
@@ -2383,6 +2388,17 @@ DisplaySettingsTab::DisplaySettingsTab(QWidget *parent, const char *name)
     pixelGridColorButton->setColor(gridColor);
     pixelGridDrawingThresholdBox->setValue(cfg.getPixelGridDrawingThreshold() * 100);
     KisSpinBoxI18nHelper::setText(pixelGridDrawingThresholdBox, i18nc("{n} is the number value, % is the percent sign", "{n}%"));
+}
+
+void DisplaySettingsTab::loadPasteboardColor(bool defaultValue)
+{
+    KisConfig cfg(true);
+    KoColor cb(KoColorSpaceRegistry::instance()->rgb8());
+    cb.fromQColor(cfg.pasteboardCustomColor(defaultValue));
+    canvasBorder->setColor(cb);
+    const int index = qMax(0, KisConfig::pasteboardColorChoices().indexOf(cfg.pasteboardColorChoice(defaultValue)));
+    cmbPasteboardColor->setCurrentIndex(index);
+    canvasBorder->setEnabled(index == KisConfig::pasteboardColorChoices().size() - 1);
 }
 
 void DisplaySettingsTab::setDefault()
@@ -2427,9 +2443,7 @@ void DisplaySettingsTab::setDefault()
     KoColor ck2(KoColorSpaceRegistry::instance()->rgb8());
     ck2.fromQColor(cfg.checkersColor2(true));
     colorChecks2->setColor(ck2);
-    KoColor cvb(KoColorSpaceRegistry::instance()->rgb8());
-    cvb.fromQColor(cfg.canvasBorderColor(true));
-    canvasBorder->setColor(cvb);
+    loadPasteboardColor(true);
     hideScrollbars->setChecked(cfg.hideScrollbars(true));
     chkCurveAntialiasing->setChecked(cfg.antialiasCurves(true));
     chkSelectionOutlineAntialiasing->setChecked(cfg.antialiasSelectionOutline(true));
@@ -2701,11 +2715,14 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
         addRow(gl, row(i18n("Color Theme:"), plannedCombo({i18n("Use Edit > Preferences > Themes")}), 190));
         addRow(gl, row(i18n("Highlight Color:"), plannedCombo({i18n("Default"), i18n("Blue")}), 190));
         QHBoxLayout *border = new QHBoxLayout();
-        QLabel *borderLbl = new QLabel(i18n("Canvas Border Color:"));
+        QLabel *borderLbl = new QLabel(i18n("Canvas Color:"));
         borderLbl->setMinimumWidth(190);
         borderLbl->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         border->addWidget(borderLbl);
         d->lblCanvasBorderColor->setVisible(false);
+        d->cmbPasteboardColor->setToolTip(i18n("Color of the canvas area around the image. Also set by right-clicking it."));
+        adopt(d->cmbPasteboardColor, border);
+        d->canvasBorder->setToolTip(i18n("Custom color"));
         adopt(d->canvasBorder, border);
         border->addStretch(1);
         gl->addLayout(border);
@@ -3522,6 +3539,7 @@ bool KisDlgPreferences::editPreferences(std::optional<PageDesc>page)
         cfg.setCheckersColor1(m_displaySettings->colorChecks1->color().toQColor());
         cfg.setCheckersColor2(m_displaySettings->colorChecks2->color().toQColor());
         cfg.setCanvasBorderColor(m_displaySettings->canvasBorder->color().toQColor());
+        cfg.setPasteboardColorChoice(KisConfig::pasteboardColorChoices().value(m_displaySettings->cmbPasteboardColor->currentIndex(), QStringLiteral("default")));
         cfg.setHideScrollbars(m_displaySettings->hideScrollbars->isChecked());
         KoColor c = m_displaySettings->btnSelectionOverlayColor->color();
         c.setOpacity(m_displaySettings->sldSelectionOverlayOpacity->value());

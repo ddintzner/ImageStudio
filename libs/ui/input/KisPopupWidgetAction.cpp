@@ -20,6 +20,7 @@
 #include "kis_popup_palette.h"
 #include "kis_input_manager.h"
 #include <QTimer>
+#include <QPointer>
 #include <KoToolManager.h>
 #include <KoPointerEvent.h>
 #include "KisViewManager.h"
@@ -27,6 +28,8 @@
 #include "tool/kis_tool.h"
 #include "kis_coordinates_converter.h"
 #include "kis_canvas2.h"
+#include "kis_image.h"
+#include "canvas/KisPasteboardMenu.h"
 
 struct SinglePressEventEater : public QObject
 {
@@ -93,8 +96,33 @@ QMenu *KisPopupWidgetAction::ctrlPickerMenu(QEvent *event)
     return move->popupActionsMenu();
 }
 
+bool KisPopupWidgetAction::isOnPasteboard(QEvent *event)
+{
+    // ImageStudio: a right-click outside the image opens the pasteboard
+    // colour menu, with every tool, as in the classic editor
+    QInputEvent *input = dynamic_cast<QInputEvent *>(event);
+    if (input && (input->modifiers() & Qt::ControlModifier)) return false;
+    KisCanvas2 *canvas = inputManager()->canvas();
+    if (!canvas || !canvas->image()) return false;
+    QPointF widgetPos = eventPosF(event);
+    if (widgetPos.isNull()) widgetPos = canvas->canvasWidget()->mapFromGlobal(QCursor::pos());
+    const QPointF imagePos = canvas->coordinatesConverter()->widgetToImage(widgetPos);
+    return !QRectF(canvas->image()->bounds()).contains(imagePos);
+}
+
 void KisPopupWidgetAction::end(QEvent *event)
 {
+    if (isOnPasteboard(event)) {
+        std::optional<QPointF> globalPos = KoPointerEvent::fetchGlobalPositionFromPointerEvent(event);
+        const QPoint pos = globalPos ? globalPos->toPoint() : QCursor::pos();
+        QPointer<QWidget> owner(inputManager()->canvas()->canvasWidget());
+        QTimer::singleShot(0, this, [owner, pos]() {
+            if (!owner) return;
+            KisPasteboardMenu::create(owner.data())->popup(pos);
+        });
+        return;
+    }
+
     QMenu *popupMenu = ctrlPickerMenu(event);
     if (!popupMenu) popupMenu = inputManager()->toolProxy()->popupActionsMenu();
     if (popupMenu) { // Handle popup menus...

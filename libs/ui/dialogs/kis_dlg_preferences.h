@@ -333,6 +333,10 @@ protected Q_SLOTS:
     void slotPreferredSurfaceFormatChanged(int index);
 
 public:
+    /// ImageStudio: pasteboard colour choice (Default, Black, ... Custom);
+    /// the canvasBorder button holds the Custom colour
+    QComboBox *cmbPasteboardColor {nullptr};
+    void loadPasteboardColor(bool defaultValue);
 };
 
 //=======================
