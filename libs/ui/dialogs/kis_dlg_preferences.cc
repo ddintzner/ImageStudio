@@ -32,6 +32,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSettings>
+#include <QSizeGrip>
 #include <QSlider>
 #include <QStandardPaths>
 #include <QThread>
@@ -3207,10 +3208,8 @@ void KisDlgPreferences::setupPhotoshopLayout()
     connect(prev, &QPushButton::clicked, this, [this]() { stepPage(-1); });
     connect(next, &QPushButton::clicked, this, [this]() { stepPage(1); });
 
-    m_search = new QLineEdit(this);
-    m_search->setPlaceholderText(i18n("Search Preferences"));
-    m_search->setClearButtonEnabled(true);
-    m_search->setFixedWidth(220);
+    m_search = searchField(i18n("Search Preferences"));
+    m_search->setFixedSize(240, 22);
     m_search->setFocusPolicy(Qt::ClickFocus); // the page list has focus when the dialog opens
     connect(m_search, &QLineEdit::textChanged, this, &KisDlgPreferences::slotSearch);
     connect(m_search, &QLineEdit::returnPressed, this, [this]() { slotSearch(m_search->text()); });
@@ -3238,15 +3237,13 @@ void KisDlgPreferences::setupPhotoshopLayout()
 
         main->removeWidget(pages);
         main->removeWidget(buttonBox());
-        main->setContentsMargins(12, 10, 12, 12);
-        main->setSpacing(8);
-
-        QHBoxLayout *top = new QHBoxLayout();
-        top->addStretch(1);
-        top->addWidget(m_search);
-        main->addLayout(top);
+        // Photoshop: the search field sits in the window's own title bar
+        main->setContentsMargins(0, 0, 0, 0);
+        main->setSpacing(0);
+        main->addWidget(dialogTitleBar(this, windowTitle(), m_search));
 
         QHBoxLayout *middle = new QHBoxLayout();
+        middle->setContentsMargins(12, 12, 12, 4);
         middle->setSpacing(12);
         middle->addWidget(m_pageList, 0);
         middle->addWidget(pages, 1);
@@ -3261,10 +3258,17 @@ void KisDlgPreferences::setupPhotoshopLayout()
         middle->addLayout(buttons);
         main->addLayout(middle, 1);
         main->addWidget(buttonBox());
+        // Frameless: keep a resize grip and a thin outline
+        QHBoxLayout *grip = new QHBoxLayout();
+        grip->setContentsMargins(0, 0, 0, 0);
+        grip->addStretch(1);
+        grip->addWidget(new QSizeGrip(this), 0, Qt::AlignBottom | Qt::AlignRight);
+        main->addLayout(grip);
+        setStyleSheet(QStringLiteral("KisDlgPreferences { border: 1px solid rgb(30,30,30); }"));
     }
 
     stripMnemonics(this);
-    resize(900, 620);
+    resize(940, 640);
     m_pageList->setFocus();
 }
 

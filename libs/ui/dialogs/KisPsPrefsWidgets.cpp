@@ -9,6 +9,11 @@
 #include <QAbstractButton>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QToolButton>
+#include <QWindow>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -184,6 +189,91 @@ QPushButton *roundButton(const QString &text, bool isDefault)
         "QPushButton#imagestudioRoundButton:pressed { background: rgba(255,255,255,36); }"
         "QPushButton#imagestudioRoundButton:focus { border-color: palette(highlight); }"));
     return b;
+}
+
+QLineEdit *searchField(const QString &placeholder)
+{
+    QLineEdit *edit = new QLineEdit();
+    edit->setObjectName("imagestudioSearchField");
+    edit->setPlaceholderText(placeholder);
+    edit->setClearButtonEnabled(true);
+    QPalette pal = edit->palette();
+    pal.setColor(QPalette::PlaceholderText, QColor(185, 185, 185));
+    pal.setColor(QPalette::Text, QColor(240, 240, 240));
+    pal.setColor(QPalette::Base, QColor(40, 40, 40));
+    edit->setPalette(pal);
+    edit->setStyleSheet(QStringLiteral(
+        "QLineEdit#imagestudioSearchField { border: 1px solid rgb(90,90,90); border-radius: 3px;"
+        " padding: 1px 6px; background: rgb(40,40,40); color: rgb(240,240,240); }"
+        "QLineEdit#imagestudioSearchField:focus { border-color: palette(highlight); }"));
+    return edit;
+}
+
+namespace {
+// Moves the frameless dialog when its title bar is dragged
+class TitleBarDragFilter : public QObject
+{
+public:
+    TitleBarDragFilter(QWidget *bar, QDialog *dialog) : QObject(bar), m_dialog(dialog) {}
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::MouseButtonPress) {
+            QMouseEvent *me = static_cast<QMouseEvent *>(event);
+            if (me->button() == Qt::LeftButton) {
+                if (QWindow *w = m_dialog->windowHandle()) {
+                    if (w->startSystemMove()) return true;
+                }
+                m_dragOffset = me->globalPosition().toPoint() - m_dialog->frameGeometry().topLeft();
+                m_dragging = true;
+                return true;
+            }
+        } else if (event->type() == QEvent::MouseMove && m_dragging) {
+            QMouseEvent *me = static_cast<QMouseEvent *>(event);
+            m_dialog->move(me->globalPosition().toPoint() - m_dragOffset);
+            return true;
+        } else if (event->type() == QEvent::MouseButtonRelease) {
+            m_dragging = false;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+private:
+    QDialog *m_dialog;
+    QPoint m_dragOffset;
+    bool m_dragging {false};
+};
+}
+
+QWidget *dialogTitleBar(QDialog *dialog, const QString &title, QWidget *right)
+{
+    dialog->setWindowFlag(Qt::FramelessWindowHint, true);
+    dialog->setObjectName(dialog->objectName().isEmpty() ? QStringLiteral("imagestudioFramelessDialog") : dialog->objectName());
+
+    QWidget *bar = new QWidget();
+    bar->setObjectName("imagestudioDialogTitleBar");
+    bar->setAttribute(Qt::WA_StyledBackground, true);
+    bar->setFixedHeight(32);
+    bar->setStyleSheet(QStringLiteral("QWidget#imagestudioDialogTitleBar { background: rgb(50,50,50); }"));
+    QHBoxLayout *l = new QHBoxLayout(bar);
+    l->setContentsMargins(12, 0, 4, 0);
+    l->setSpacing(8);
+    QLabel *lbl = new QLabel(title);
+    lbl->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    l->addWidget(lbl);
+    l->addStretch(1);
+    if (right) l->addWidget(right);
+    QToolButton *close = new QToolButton();
+    close->setObjectName("imagestudioDialogClose");
+    close->setAutoRaise(true);
+    close->setFixedSize(28, 24);
+    close->setText(QStringLiteral("\u2715"));
+    close->setToolTip(i18n("Close"));
+    close->setStyleSheet(QStringLiteral(
+        "QToolButton#imagestudioDialogClose { border: none; color: rgb(210,210,210); font-size: 14px; }"
+        "QToolButton#imagestudioDialogClose:hover { background: rgb(196,43,28); color: white; }"));
+    QObject::connect(close, &QToolButton::clicked, dialog, &QDialog::reject);
+    l->addWidget(close);
+    bar->installEventFilter(new TitleBarDragFilter(bar, dialog));
+    return bar;
 }
 
 static QString withoutMnemonics(QString t)

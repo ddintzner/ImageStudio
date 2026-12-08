@@ -13,6 +13,8 @@
 class QBoxLayout;
 class QCheckBox;
 class QComboBox;
+class QDialog;
+class QLineEdit;
 class QGroupBox;
 class QLabel;
 class QLayout;
@@ -64,6 +66,15 @@ void addPageListHeading(QListWidget *list, const QString &text);
 
 /// Photoshop's rounded dialog buttons (OK, Cancel, Prev, Next).
 QPushButton *roundButton(const QString &text, bool isDefault = false);
+
+/// Photoshop's search field: placeholder and text light enough to read
+/// on the dark title bar.
+QLineEdit *searchField(const QString &placeholder);
+
+/// Makes the dialog frameless and returns Photoshop's own title bar for it:
+/// title on the left, `right` (the search field) next to the close button.
+/// Dragging the bar moves the window; the close button rejects the dialog.
+QWidget *dialogTitleBar(QDialog *dialog, const QString &title, QWidget *right);
 
 /// Remove '&' mnemonics from every label, button and group title below
 /// root: Photoshop's dialogs show no underlined letters.
