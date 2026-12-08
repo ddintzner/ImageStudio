@@ -461,7 +461,7 @@ FILTER = M("Filter", "Filte&r", [
     ]),
     M("filter_distort", "&Distort", [A("krita_filter_wave")]),
     M("filter_noise", "&Noise", [
-        A("krita_filter_noise"), A("krita_filter_gaussiannoisereducer"),
+        A("krita_filter_is_add_noise"), A("krita_filter_gaussiannoisereducer"),
         A("krita_filter_waveletnoisereducer"), A("krita_filter_randompick"),
     ]),
     M("filter_pixelate", "&Pixelate", [A("krita_filter_halftone"), A("krita_filter_pixelize")]),

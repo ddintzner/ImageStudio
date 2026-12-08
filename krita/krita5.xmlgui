@@ -582,7 +582,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="filter_noise">
         <text>&amp;Noise</text>
-        <Action name="krita_filter_noise"/>
+        <Action name="krita_filter_is_add_noise"/>
         <Action name="krita_filter_gaussiannoisereducer"/>
         <Action name="krita_filter_waveletnoisereducer"/>
         <Action name="krita_filter_randompick"/>
