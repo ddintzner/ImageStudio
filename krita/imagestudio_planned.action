@@ -1061,18 +1061,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_reveal_all">
-      <icon/>
-      <text>Reveal A&amp;ll</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Reveal All</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_reverse_layers">
       <icon/>
       <text>&amp;Reverse</text>
@@ -1190,18 +1178,6 @@
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>Ctrl+Shift+T</shortcut>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_trim">
-      <icon/>
-      <text>T&amp;rim...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Trim...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

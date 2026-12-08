@@ -281,8 +281,8 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="mirrorImageVertical"/>
       </Menu>
       <Action name="resizeimagetoselection"/>
-      <Action name="is_planned_trim"/>
-      <Action name="is_planned_reveal_all"/>
+      <Action name="is_trim"/>
+      <Action name="is_reveal_all"/>
       <Separator/>
       <Action name="create_copy"/>
       <Action name="is_planned_apply_image"/>
