@@ -61,6 +61,7 @@ set(kritaui_LIB_SRCS
     dialogs/kis_dlg_filter.cpp
     dialogs/IsFilterPreviewBox.cpp
     dialogs/IsDuplicateLayerDialog.cpp
+    dialogs/IsDlgStroke.cpp
     IsTrimRevealAll.cpp
     dialogs/kis_dlg_generator_layer.cpp
     dialogs/kis_dlg_file_layer.cpp
