@@ -115,9 +115,11 @@ bool fillMask(KisImageSP image, KisNodeSP mask, KisSelectionSP selection,
     const quint8 grey = greyOf(fillColor);
     KisProcessingApplicator ap(image, mask, KisProcessingApplicator::NONE,
                                KisImageSignalVector(), name);
-    ap.applyCommand(new KisCommandUtils::LambdaCommand([image, mask, selection, grey]() mutable -> KUndo2Command * {
+    // the rect is worked out here: the command lives in the image's undo
+    // stack, so it must not hold the image
+    const QRect rc = selection ? selection->selectedExactRect() : image->bounds();
+    ap.applyCommand(new KisCommandUtils::LambdaCommand([mask, selection, grey, rc]() mutable -> KUndo2Command * {
                         KisPaintDeviceSP device = mask->paintDevice();
-                        const QRect rc = selection ? selection->selectedExactRect() : image->bounds();
                         KisTransaction transaction(device);
                         fillDevice(device, selection, rc, grey);
                         mask->setDirty(rc);
@@ -126,8 +128,11 @@ bool fillMask(KisImageSP image, KisNodeSP mask, KisSelectionSP selection,
                     KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
     if (deselectAfter && selection) {
         // the classic editor drops the selection after a cut (same undo step)
+        // EXCLUSIVE, like Select > Deselect: dropping the selection changes
+        // the node graph, which must not overlap the recompositing that the
+        // mask change above starts
         ap.applyCommand(new KisDeselectActiveSelectionCommand(selection, image),
-                        KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
+                        KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
     }
     ap.end();
     return true;
