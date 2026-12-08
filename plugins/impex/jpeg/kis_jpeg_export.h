@@ -25,7 +25,17 @@ public:
     void setConfiguration(const KisPropertiesConfigurationSP  cfg) override;
     KisPropertiesConfigurationSP configuration() const override;
 private:
+    //! ImageStudio: PS's JPEG Options on top of the (hidden) Krita widgets
+    void buildPsOptions();
+    void syncPsOptions();
     KisMetaData::FilterRegistryModel m_filterRegistryModel;
+    class QComboBox *m_psMatte = nullptr;
+    class QSpinBox *m_psQuality = nullptr;
+    class QComboBox *m_psBand = nullptr;
+    class QSlider *m_psSlider = nullptr;
+    class QRadioButton *m_psBaseline = nullptr;
+    class QRadioButton *m_psOptimized = nullptr;
+    class QRadioButton *m_psProgressive = nullptr;
 };
 
 
