@@ -143,6 +143,11 @@ private Q_SLOTS:
     void fillLayerRowMenu(QMenu *menu, const QModelIndex &index);
     void fillThumbnailMenu(QMenu *menu);
     void fillMaskMenu(QMenu *menu);
+    // ImageStudio: right-click on "Effects" or an effect under a layer
+    void fillEffectsMenu(QMenu *menu, const QModelIndex &index);
+    void setAllEffectsShown(bool show);
+    void showGlobalLightDialog();
+    void showScaleEffectsDialog();
     QAction *addBlendingOptionsAction(QMenu *menu);
     void addColorLabelActions(QMenu *menu);
     bool isBackgroundLayer(KisNodeSP node) const;
@@ -179,6 +184,10 @@ private Q_SLOTS:
     // ImageStudio: the Kind filter row and the Lock row
     void slotKindFilterChanged();
     void slotLockButtonClicked();
+    /// ImageStudio: Select > Isolate Layers. Lists only the selected layers
+    /// (the "Selected" filter type) and turns the filter switch on; off puts
+    /// the previous filter back. The image and its thumbnails are untouched.
+    void setLayersIsolated(bool on);
 
 Q_SIGNALS:
     void imageChanged();
@@ -255,6 +264,16 @@ private:
     QComboBox *m_colorFilterCombo {nullptr};
     QList<QToolButton *> m_kindButtons;
     QToolButton *m_filterSwitch {nullptr};
+    // ImageStudio: Select > Isolate Layers
+    KisAction *m_isolateLayersAction {nullptr};
+    QList<KisNodeWSP> m_isolatedNodes;
+    int m_filterTypeBeforeIsolate {0};
+    bool m_filterSwitchBeforeIsolate {true};
+    int m_lastFilterType {0};
+    bool m_updatingIsolation {false};
+    KisNodeList isolatedNodes() const;
+    /// leave isolation without touching the filter row (the user changed it)
+    void dropIsolation();
     QToolButton *m_lockTransparent {nullptr};
     QToolButton *m_lockPixels {nullptr};
     QToolButton *m_lockPosition {nullptr};

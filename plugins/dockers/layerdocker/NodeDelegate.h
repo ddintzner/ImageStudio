@@ -49,6 +49,9 @@ public:
     bool isThumbnailAt(const QStyleOptionViewItem &option, const QModelIndex &index, const QPoint &pos) const;
     /// ImageStudio: whether \p pos is on the layer mask thumbnail of the row
     bool isMaskThumbnailAt(const QStyleOptionViewItem &option, const QModelIndex &index, const QPoint &pos) const;
+    /// ImageStudio: the effects-stack row under \p pos (0 = "Effects", 1.. = an
+    /// effect), or -1 when \p pos is not on the layer's effects stack
+    int effectsRowAt(const QStyleOptionViewItem &option, const QModelIndex &index, const QPoint &pos) const;
 
 Q_SIGNALS:
     void resetVisibilityStasis();

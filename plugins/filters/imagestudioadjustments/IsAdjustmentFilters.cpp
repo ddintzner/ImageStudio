@@ -8,6 +8,14 @@
 #include "IsHueSaturationWidget.h"
 #include "IsOffsetFilter.h"
 #include "IsPsFilters.h"
+#include "IsBlurFilters.h"
+#include "IsSmallFilters.h"
+#include "IsDistortFilters.h"
+#include "IsMediumFilters.h"
+#include "IsBlurGallery.h"
+#include "IsFilterGallery.h"
+#include "IsBigFilters.h"
+#include "IsRenderFilters.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -55,6 +63,31 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::SharpenMore)));
     r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::SharpenEdges)));
     r->add(KisFilterSP(new IsColorHalftoneFilter()));
+    r->add(KisFilterSP(new IsAverageFilter()));
+    r->add(KisFilterSP(new IsBoxBlurFilter()));
+    r->add(KisFilterSP(new IsRadialBlurFilter()));
+    r->add(KisFilterSP(new IsShapeBlurFilter()));
+    r->add(KisFilterSP(new IsSmartBlurFilter()));
+    r->add(KisFilterSP(new IsSurfaceBlurFilter()));
+    Q_FOREACH (IsSmallFilter::Kind k, IsSmallFilter::all()) {
+        r->add(KisFilterSP(new IsSmallFilter(k)));
+    }
+    Q_FOREACH (IsDistortFilter::Kind k, IsDistortFilter::all()) {
+        r->add(KisFilterSP(new IsDistortFilter(k)));
+    }
+    Q_FOREACH (IsMediumFilter::Kind k, IsMediumFilter::all()) {
+        r->add(KisFilterSP(new IsMediumFilter(k)));
+    }
+    Q_FOREACH (IsBlurGalleryFilter::Kind k, IsBlurGalleryFilter::all()) {
+        r->add(KisFilterSP(new IsBlurGalleryFilter(k)));
+    }
+    r->add(KisFilterSP(new IsFilterGalleryFilter()));
+    Q_FOREACH (IsBigFilter::Kind k, IsBigFilter::all()) {
+        r->add(KisFilterSP(new IsBigFilter(k)));
+    }
+    Q_FOREACH (IsRenderFilter::Kind k, IsRenderFilter::all()) {
+        r->add(KisFilterSP(new IsRenderFilter(k)));
+    }
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()

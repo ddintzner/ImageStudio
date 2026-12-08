@@ -270,6 +270,18 @@
   </Actions>
   <Actions category="Select">
     <text>Select</text>
+    <Action name="is_isolate_layers">
+      <icon/>
+      <text>&amp;Isolate Layers</text>
+      <whatsThis/>
+      <toolTip>List only the selected layers in the Layers panel</toolTip>
+      <iconText>Isolate Layers</iconText>
+      <activationFlags>1000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>true</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_load_selection">
       <icon/>
       <text>&amp;Load Selection...</text>
@@ -747,7 +759,7 @@
       <whatsThis/>
       <toolTip>Go back to the last saved version of the file</toolTip>
       <iconText>Revert</iconText>
-      <activationFlags>1</activationFlags>
+      <activationFlags>5</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>F12</shortcut>
       <isCheckable>false</isCheckable>

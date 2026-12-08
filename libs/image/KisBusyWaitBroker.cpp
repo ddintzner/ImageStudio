@@ -4,6 +4,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "KisBusyWaitBroker.h"
+#include "KisOpenTiming.h"
 
 #include <QGlobalStatic>
 #include <QMutex>
@@ -135,6 +136,8 @@ void KisBusyWaitBroker::notifyWaitOnImageEnded(KisImage* image)
         if (!perfLogPath().isEmpty()) {
             writePerfLogLine(perfWaitKind, perfWaitMs);
         }
+        // ImageStudio: which open phase waited (CI speed test log)
+        KisOpenTiming::reportGuiWait(perfWaitKind, perfWaitMs);
         KisPerfRecorder::record(KisPerfRecorder::GuiWait,
                                 QLatin1String(perfWaitKind) == QLatin1String("image")
                                     ? QStringLiteral("wait for image") : QStringLiteral("general wait"),
@@ -180,6 +183,8 @@ void KisBusyWaitBroker::notifyGeneralWaitEnded()
         if (!perfLogPath().isEmpty()) {
             writePerfLogLine(perfWaitKind, perfWaitMs);
         }
+        // ImageStudio: which open phase waited (CI speed test log)
+        KisOpenTiming::reportGuiWait(perfWaitKind, perfWaitMs);
         KisPerfRecorder::record(KisPerfRecorder::GuiWait,
                                 QLatin1String(perfWaitKind) == QLatin1String("image")
                                     ? QStringLiteral("wait for image") : QStringLiteral("general wait"),

@@ -1959,6 +1959,9 @@ bool KisMainWindow::openDocumentInternal(const QString &path, OpenFlags flags)
     if (flags & RecoveryFile) {
         openFlags |= KisDocument::RecoveryFile;
     }
+    if (flags & SkipAutosaveCheck) {
+        openFlags |= KisDocument::SkipAutosaveCheck;
+    }
 
     bool openRet = !(flags & Import) ? newdoc->openPath(path, openFlags) : newdoc->importDocument(path);
 
@@ -2894,31 +2897,27 @@ void KisMainWindow::slotPurgeHistories()
 
 void KisMainWindow::slotRevert()
 {
+    // Like Photoshop: Revert reloads the saved file at once, with no questions.
+    // The action is only enabled for a modified image; an image that was never
+    // saved has nothing to revert to, so it is a silent no-op.
     if (!d->activeView) return;
     KisDocument *document = d->activeView->document();
     if (!document) return;
 
     const QString path = document->path();
     if (path.isEmpty() || !QFileInfo::exists(path) || document->isRecovered()) {
-        QMessageBox::information(this, i18nc("@title:window", "ImageStudio"),
-                                 i18n("This document has not been saved yet, so there is no saved version to revert to."));
         return;
     }
     if (!document->isModified()) {
         return; // already the saved version
     }
 
-    if (QMessageBox::question(this, i18nc("@title:window", "Revert"),
-                              i18n("Revert to the last saved version of \"%1\"?\nChanges made since then will be lost.",
-                                   QFileInfo(path).fileName()),
-                              QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes) != QMessageBox::Yes) {
-        return;
-    }
-
-    KisDelayedSaveDialog busyDialog(document->image(), KisDelayedSaveDialog::GeneralDialog, 0, this);
-    busyDialog.blockIfImageIsBusy();
-    if (busyDialog.result() == KisDelayedSaveDialog::Rejected) {
-        return;
+    // The edits are being thrown away: stop any running stroke instead of
+    // waiting for it to finish.
+    KisImageSP image = document->image();
+    if (image) {
+        image->requestStrokeCancellation();
+        image->waitForDone();
     }
 
     // Open the saved file first, so a failed load leaves the current document alone.
@@ -2930,11 +2929,16 @@ void KisMainWindow::slotRevert()
         }
     }
 
-    if (!openDocument(path, OpenFlags())) {
+    // The autosave next to the file belongs to the edits being discarded, so
+    // never offer it (Krita's "An autosave for this file exists" prompt).
+    if (!openDocument(path, OpenFlags(SkipAutosaveCheck))) {
         return;
     }
 
-    // The reopened copy replaces this one: close the old views without asking to save.
+    // The reopened copy replaces this one: drop the discarded edits' autosave
+    // (otherwise the next File > Open of this file would ask about it) and
+    // close the old views without asking to save.
+    document->removeAutoSaveFiles(document->localFilePath(), document->isRecovered());
     document->setModified(false);
     Q_FOREACH (QMdiSubWindow *subwindow, oldWindows) {
         subwindow->close();

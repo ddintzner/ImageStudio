@@ -40,6 +40,8 @@
 #include <QToolTip>
 #include <QWidget>
 #include <QComboBox>
+#include <QStandardItemModel>
+#include <QSignalBlocker>
 #include <QCheckBox>
 #include <QVBoxLayout>
 #include <QPixmap>
@@ -104,6 +106,7 @@
 
 #include "kis_selection.h"
 #include "kis_processing_applicator.h"
+#include "KisLayerStyleChangeStroke.h"
 #include "commands/kis_set_global_selection_command.h"
 #include "KisSelectionActionsAdapter.h"
 #include "KisIdleTasksManager.h"
@@ -134,6 +137,15 @@
 #include "SyncButtonAndAction.h"
 #include "widgets/KisPopupSliderField.h"
 #include "KisMenuStyleDontCloseOnAlt.h"
+#include "kis_simple_stroke_strategy.h"
+#include <KisAngleSelector.h>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QSpinBox>
+#include <QUuid>
 
 // ImageStudio panel metrics. The bottom bar matches the Channels panel's
 // (20px icons on 32x30 buttons, margins 6/5/8/5). The header rows use the
@@ -152,6 +164,19 @@ static constexpr int HEADER_ROW_TOP = 6;
 static constexpr int HEADER_ROW_BOTTOM = 3;
 static constexpr int FILTER_ROW_TOP = 9;
 static constexpr int HEADER_SIDE = 8;
+// ImageStudio: the filter type list, in the classic editor's order
+enum LayerFilterType {
+    FILTER_KIND = 0,
+    FILTER_NAME,
+    FILTER_EFFECT,
+    FILTER_MODE,
+    FILTER_ATTRIBUTE,
+    FILTER_COLOR,
+    FILTER_EMBEDDED,
+    FILTER_SELECTED,
+    FILTER_ARTBOARD,
+    FILTER_GROUP
+};
 static constexpr int LOCK_ICON = 20;
 static constexpr int LOCK_BUTTON = 26;
 static constexpr int LOCK_STEP = 28;
@@ -717,6 +742,13 @@ void LayerBox::setViewManager(KisViewManager* kisview)
         connect(m_nodeManager, SIGNAL(sigNodeActivated(KisNodeSP)), SLOT(slotForgetAboutSavedNodeBeforeEditSelectionMode()));
     }
 
+    // ImageStudio: Select > Isolate Layers filters this panel to the
+    // selected layers; Krita's canvas isolation stays for Alt-click on a mask
+    m_isolateLayersAction = kisview->actionManager()->createAction("is_isolate_layers");
+    if (m_isolateLayersAction) {
+        connect(m_isolateLayersAction, SIGNAL(toggled(bool)), this, SLOT(setLayersIsolated(bool)));
+    }
+
     kisview->actionManager()->
             addAction(m_showGlobalSelectionMask->objectName(),
                       m_showGlobalSelectionMask);
@@ -879,6 +911,11 @@ void LayerBox::setCanvas(KoCanvasBase *canvas)
         disconnect(m_nodeManager, 0, this, 0);
         disconnect(m_nodeModel, 0, m_nodeManager, 0);
         m_nodeManager->slotSetSelectedNodes(KisNodeList());
+    }
+
+    // ImageStudio: isolation belongs to the document it was started in
+    if (m_isolateLayersAction && m_isolateLayersAction->isChecked()) {
+        m_isolateLayersAction->setChecked(false);
     }
 
     m_canvas = dynamic_cast<KisCanvas2*>(canvas);
@@ -1099,6 +1136,20 @@ void LayerBox::setCurrentNode(KisNodeSP node)
         return;
     }
 
+    // ImageStudio: a layer made while layers are isolated (new layer, paste,
+    // duplicate) joins them, so it stays listed
+    if (node && !m_isolatedNodes.isEmpty()) {
+        KisNodeSP layer = (node->inherits("KisMask") && node->parent()) ? node->parent() : node;
+        bool inside = false;
+        for (KisNodeSP n = layer; n && !inside; n = n->parent()) {
+            inside = m_isolatedNodes.contains(KisNodeWSP(n));
+        }
+        if (!inside) {
+            m_isolatedNodes << KisNodeWSP(layer);
+            updateLayerFiltering();
+        }
+    }
+
     m_filteringModel->setActiveNode(node);
 
     QModelIndex index = node ? m_filteringModel->indexFromNode(node) : QModelIndex();
@@ -1158,7 +1209,9 @@ void LayerBox::slotContextMenuRequested(const QPoint &pos, const QModelIndex &in
 
     if (m_canvas) {
         QMenu menu;
-        if (m_wdgLayerBox->listLayers->isMaskThumbnailAt(pos, index) &&
+        if (m_wdgLayerBox->listLayers->effectsRowAt(pos, index) >= 0) {
+            fillEffectsMenu(&menu, index);
+        } else if (m_wdgLayerBox->listLayers->isMaskThumbnailAt(pos, index) &&
             index.data(KisNodeModel::InlineMaskLinkedRole).isValid()) {
             fillMaskMenu(&menu);
         } else if (m_wdgLayerBox->listLayers->isThumbnailAt(pos, index)) {
@@ -1167,6 +1220,350 @@ void LayerBox::slotContextMenuRequested(const QPoint &pos, const QModelIndex &in
             fillPhotoshopLayerMenu(&menu, false, index);
         }
         menu.exec(pos);
+    }
+}
+
+namespace {
+// ImageStudio: layer style changes made by the Effects menu's commands
+typedef QVector<QPair<KisLayerSP, KisPSDLayerStyleSP>> LayerStyleChanges;
+
+// shows styles on the canvas without an undo step (dialog previews)
+struct EffectsPreviewStroke : public KisSimpleStrokeStrategy
+{
+    EffectsPreviewStroke(const LayerStyleChanges &changes)
+        : KisSimpleStrokeStrategy(QLatin1String("ImageStudioEffectsPreview")),
+          m_changes(changes)
+    {
+        setClearsRedoOnStart(false);
+        enableJob(JOB_INIT, true);
+    }
+
+    void initStrokeCallback() override {
+        for (const auto &c : m_changes) {
+            KisSetLayerStyleCommand::updateLayerStyle(c.first, c.second);
+        }
+    }
+
+private:
+    LayerStyleChanges m_changes;
+};
+
+void previewLayerStyles(KisImageSP image, const LayerStyleChanges &changes)
+{
+    if (!image || changes.isEmpty()) return;
+    KisStrokeId id = image->startStroke(new EffectsPreviewStroke(changes));
+    image->endStroke(id);
+}
+
+// one undo step; \p oldStyles and \p newStyles name the same layers
+void commitLayerStyles(KisImageSP image, const LayerStyleChanges &oldStyles,
+                       const LayerStyleChanges &newStyles, const KUndo2MagicString &text)
+{
+    if (!image || newStyles.isEmpty()) return;
+    KUndo2Command *parent = new KUndo2Command(text);
+    for (int i = 0; i < newStyles.size(); ++i) {
+        new KisSetLayerStyleCommand(newStyles[i].first, oldStyles[i].second, newStyles[i].second, parent);
+    }
+    KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(image, parent);
+}
+
+KisPSDLayerStyleSP cloneStyle(KisPSDLayerStyleSP style)
+{
+    KisPSDLayerStyleSP copy = style->clone().dynamicCast<KisPSDLayerStyle>();
+    // a new id, or a saved file may take it for the old style
+    if (copy) copy->setUuid(QUuid::createUuid());
+    return copy;
+}
+
+bool hasEffects(KisLayerSP layer)
+{
+    return layer && layer->layerStyle() && !KisLayerEffectsList::entries(layer->layerStyle()).isEmpty();
+}
+
+QVector<KisLayerSP> layersWithEffects(KisImageSP image)
+{
+    QVector<KisLayerSP> result;
+    if (!image) return result;
+    KisLayerUtils::recursiveApplyNodes(image->root(), [&result](KisNodeSP node) {
+        KisLayerSP layer = qobject_cast<KisLayer*>(node.data());
+        if (layer && !node->isFakeNode() && hasEffects(layer)) {
+            result << layer;
+        }
+    });
+    return result;
+}
+
+// the dialogs' OK / Cancel / Preview column, as in the classic editor
+QCheckBox *addDialogButtons(QDialog *dlg, QHBoxLayout *outer)
+{
+    QVBoxLayout *column = new QVBoxLayout();
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                                     Qt::Vertical, dlg);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dlg, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
+    QCheckBox *preview = new QCheckBox(i18n("Preview"), dlg);
+    preview->setChecked(true);
+    column->addWidget(buttons);
+    column->addWidget(preview);
+    column->addStretch(1);
+    outer->addLayout(column);
+    return preview;
+}
+} // namespace
+
+void LayerBox::fillEffectsMenu(QMenu *menu, const QModelIndex &index)
+{
+    // ImageStudio: the classic editor's menu for the effects under a layer.
+    // Items that don't apply are greyed out, never hidden.
+    KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    KisLayerSP layer = qobject_cast<KisLayer*>(activeNode.data());
+    const bool layerHasEffects = hasEffects(layer);
+    KisAction *styleAction = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName("layer_style") : nullptr;
+    const bool canEditStyle = styleAction && styleAction->isEnabled() && layer;
+
+    auto addCommand = [this, menu](const QString &text, std::function<void ()> f, bool enabled = true) {
+        QAction *a = menu->addAction(text);
+        a->setEnabled(enabled);
+        connect(a, &QAction::triggered, this, f);
+        return a;
+    };
+
+    {
+        const QPersistentModelIndex row(index.siblingAtColumn(0));
+        QAbstractItemModel *model = const_cast<QAbstractItemModel*>(index.model());
+        const bool on = index.data(KisNodeModel::LayerEffectsEnabledRole).toBool();
+        addCommand(on ? i18n("Disable Layer Effects") : i18n("Enable Layer Effects"), [model, row, on]() {
+            if (model && row.isValid()) {
+                model->setData(row, !on, KisNodeModel::LayerEffectsEnabledRole);
+            }
+        }, layerHasEffects && model);
+    }
+    menu->addSeparator();
+    addBlendingOptionsAction(menu);
+    menu->addSeparator();
+
+    // each one opens Layer Style on that effect and switches it on; the
+    // numbers are the rows of the Layer Style dialog's effect list
+    const QList<QPair<QString, int>> effects = {
+        {i18n("Bevel && Emboss..."), 6},
+        {i18n("Stroke..."), 13},
+        {i18n("Inner Shadow..."), 3},
+        {i18n("Inner Glow..."), 5},
+        {i18n("Satin..."), 9},
+        {i18n("Color Overlay..."), 10},
+        {i18n("Gradient Overlay..."), 11},
+        {i18n("Pattern Overlay..."), 12},
+        {i18n("Outer Glow..."), 4},
+        {i18n("Drop Shadow..."), 2},
+    };
+    for (const auto &e : effects) {
+        const int page = e.second;
+        addCommand(e.first, [styleAction, page]() {
+            if (!styleAction) return;
+            KisConfig cfg(false);
+            cfg.writeEntry("KisDlgLayerStyle::current", page);
+            cfg.writeEntry("KisDlgLayerStyle::enableOnOpen", true);
+            styleAction->trigger();
+        }, canEditStyle);
+    }
+    menu->addSeparator();
+
+    addProxyAction(menu, i18n("Copy Layer Style"), "copy_layer_style");
+    {
+        QAction *a = addProxyAction(menu, i18n("Paste Layer Style"), "paste_layer_style");
+        a->setEnabled(a->isEnabled() && KisClipboard::instance()->hasLayerStyles());
+    }
+    addCommand(i18n("Clear Layer Style"), [this]() { clearLayerStyle(); }, layerHasEffects);
+    menu->addSeparator();
+
+    addCommand(i18n("Global Light..."), [this]() { showGlobalLightDialog(); }, bool(m_image));
+    // effects as layers of their own: no engine for it yet
+    addPlannedAction(menu, i18n("Create Layer"));
+    {
+        const QVector<KisLayerSP> all = layersWithEffects(m_image);
+        bool anyShown = false;
+        Q_FOREACH (KisLayerSP l, all) {
+            anyShown |= l->layerStyle()->isEnabled();
+        }
+        addCommand(anyShown || all.isEmpty() ? i18n("Hide All Effects") : i18n("Show All Effects"),
+                   [this, anyShown]() { setAllEffectsShown(!anyShown); }, !all.isEmpty());
+    }
+    addCommand(i18n("Scale Effects..."), [this]() { showScaleEffectsDialog(); }, layerHasEffects);
+}
+
+void LayerBox::setAllEffectsShown(bool show)
+{
+    LayerStyleChanges oldStyles, newStyles;
+    Q_FOREACH (KisLayerSP layer, layersWithEffects(m_image)) {
+        if (layer->layerStyle()->isEnabled() == show) continue;
+        KisPSDLayerStyleSP style = cloneStyle(layer->layerStyle());
+        if (!style) continue;
+        style->setEnabled(show);
+        oldStyles << qMakePair(layer, layer->layerStyle());
+        newStyles << qMakePair(layer, style);
+    }
+    commitLayerStyles(m_image, oldStyles, newStyles,
+                      show ? kundo2_i18n("Show All Effects") : kundo2_i18n("Hide All Effects"));
+}
+
+void LayerBox::showGlobalLightDialog()
+{
+    KisImageSP image = m_image;
+    if (!image) return;
+
+    // the light the document's effects use now: the active layer's first,
+    // then any other layer's, else the classic defaults
+    int angle = 120;
+    int altitude = 30;
+    {
+        KisLayerSP active = qobject_cast<KisLayer*>(m_nodeManager ? m_nodeManager->activeNode().data() : nullptr);
+        bool found = active && KisLayerEffectsList::globalLight(active->layerStyle(), &angle, &altitude);
+        if (!found) {
+            Q_FOREACH (KisLayerSP layer, layersWithEffects(image)) {
+                if (KisLayerEffectsList::globalLight(layer->layerStyle(), &angle, &altitude)) break;
+            }
+        }
+    }
+
+    LayerStyleChanges originals;
+    KisLayerUtils::recursiveApplyNodes(image->root(), [&originals](KisNodeSP node) {
+        KisLayerSP layer = qobject_cast<KisLayer*>(node.data());
+        if (layer && !node->isFakeNode() && layer->layerStyle()) {
+            originals << qMakePair(layer, layer->layerStyle());
+        }
+    });
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(i18n("Global Light"));
+    QHBoxLayout *outer = new QHBoxLayout(&dlg);
+    QGroupBox *box = new QGroupBox(i18n("Global Light"), &dlg);
+    QGridLayout *grid = new QGridLayout(box);
+    KisAngleSelector *angleField = new KisAngleSelector(box);
+    angleField->setFlipOptionsMode(KisAngleSelector::FlipOptionsMode_NoFlipOptions);
+    angleField->setRange(-180, 180);
+    angleField->setDecimals(0);
+    angleField->setAngle(angle);
+    QSpinBox *altitudeField = new QSpinBox(box);
+    altitudeField->setRange(0, 90);
+    altitudeField->setSuffix(QStringLiteral("°"));
+    altitudeField->setValue(altitude);
+    grid->addWidget(new QLabel(i18n("Angle:"), box), 0, 0, Qt::AlignRight);
+    grid->addWidget(angleField, 0, 1);
+    grid->addWidget(new QLabel(i18n("Altitude:"), box), 1, 0, Qt::AlignRight);
+    grid->addWidget(altitudeField, 1, 1, Qt::AlignLeft);
+    outer->addWidget(box, 1);
+    QCheckBox *preview = addDialogButtons(&dlg, outer);
+
+    auto makeStyles = [&]() {
+        LayerStyleChanges result;
+        for (const auto &o : originals) {
+            KisPSDLayerStyleSP style = cloneStyle(o.second);
+            if (style && KisLayerEffectsList::setGlobalLight(style, qRound(angleField->angle()), altitudeField->value())) {
+                result << qMakePair(o.first, style);
+            }
+        }
+        return result;
+    };
+    auto originalsOf = [&](const LayerStyleChanges &changes) {
+        LayerStyleChanges result;
+        for (const auto &c : changes) {
+            KisPSDLayerStyleSP old;
+            for (const auto &o : originals) {
+                if (o.first == c.first) old = o.second;
+            }
+            result << qMakePair(c.first, old);
+        }
+        return result;
+    };
+
+    bool previewed = false;
+    QTimer compressor;
+    compressor.setSingleShot(true);
+    compressor.setInterval(60);
+    connect(&compressor, &QTimer::timeout, &dlg, [&]() {
+        if (preview->isChecked()) {
+            previewLayerStyles(image, makeStyles());
+            previewed = true;
+        } else if (previewed) {
+            previewLayerStyles(image, originals);
+            previewed = false;
+        }
+    });
+    auto schedule = [&compressor]() { compressor.start(); };
+    connect(angleField, &KisAngleSelector::angleChanged, &dlg, schedule);
+    connect(altitudeField, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, schedule);
+    connect(preview, &QCheckBox::toggled, &dlg, schedule);
+
+    const bool accepted = dlg.exec() == QDialog::Accepted;
+    compressor.stop();
+    if (accepted) {
+        const LayerStyleChanges newStyles = makeStyles();
+        commitLayerStyles(image, originalsOf(newStyles), newStyles, kundo2_i18n("Global Light"));
+    } else if (previewed) {
+        previewLayerStyles(image, originals);
+    }
+}
+
+void LayerBox::showScaleEffectsDialog()
+{
+    KisImageSP image = m_image;
+    KisLayerSP layer = qobject_cast<KisLayer*>(m_nodeManager ? m_nodeManager->activeNode().data() : nullptr);
+    if (!image || !hasEffects(layer)) return;
+    const KisPSDLayerStyleSP original = layer->layerStyle();
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(i18n("Scale Layer Effects"));
+    QHBoxLayout *outer = new QHBoxLayout(&dlg);
+    QHBoxLayout *row = new QHBoxLayout();
+    KisPopupSliderField *scale = new KisPopupSliderField(&dlg);
+    scale->setRange(1, 1000);
+    scale->setValue(100);
+    row->addWidget(new QLabel(i18n("Scale:"), &dlg));
+    row->addWidget(scale);
+    row->addWidget(new QLabel(i18n("%"), &dlg));
+    row->addStretch(1);
+    QVBoxLayout *left = new QVBoxLayout();
+    left->addLayout(row);
+    left->addStretch(1);
+    outer->addLayout(left, 1);
+    QCheckBox *preview = addDialogButtons(&dlg, outer);
+
+    auto scaled = [&]() {
+        KisPSDLayerStyleSP style = cloneStyle(original);
+        if (style) KisLayerEffectsList::scaleEffects(style, scale->value() / 100.0);
+        return style;
+    };
+
+    bool previewed = false;
+    QTimer compressor;
+    compressor.setSingleShot(true);
+    compressor.setInterval(60);
+    connect(&compressor, &QTimer::timeout, &dlg, [&]() {
+        if (preview->isChecked()) {
+            if (KisPSDLayerStyleSP style = scaled()) {
+                previewLayerStyles(image, {qMakePair(layer, style)});
+                previewed = true;
+            }
+        } else if (previewed) {
+            previewLayerStyles(image, {qMakePair(layer, original)});
+            previewed = false;
+        }
+    });
+    auto schedule = [&compressor]() { compressor.start(); };
+    connect(scale, &KisPopupSliderField::valueChanged, &dlg, schedule);
+    connect(preview, &QCheckBox::toggled, &dlg, schedule);
+
+    const bool accepted = dlg.exec() == QDialog::Accepted;
+    compressor.stop();
+    if (accepted && !qFuzzyCompare(scale->value(), 100.0)) {
+        if (KisPSDLayerStyleSP style = scaled()) {
+            commitLayerStyles(image, {qMakePair(layer, original)}, {qMakePair(layer, style)},
+                              kundo2_i18n("Scale Effects"));
+            return;
+        }
+    }
+    if (previewed) {
+        previewLayerStyles(image, {qMakePair(layer, original)});
     }
 }
 
@@ -1312,8 +1709,7 @@ void LayerBox::clearLayerStyle()
     KisLayerSP layer = dynamic_cast<KisLayer*>(node.data());
     if (!layer || !layer->layerStyle() || !m_image) return;
     KisPSDLayerStyleSP empty(new KisPSDLayerStyle());
-    KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(m_image,
-        new KisSetLayerStyleCommand(layer, layer->layerStyle(), empty));
+    KisLayerStyleChangeStroke::run(m_image, layer, layer->layerStyle(), empty);
 }
 
 void LayerBox::collapseAllGroups()
@@ -2212,7 +2608,7 @@ void LayerBox::updateLayerFiltering()
     if (!layerFilterWidget || !m_filteringModel) return;
     const bool filtering = !m_filterSwitch || m_filterSwitch->isChecked();
     QSet<int> labels;
-    if (filtering && m_filterTypeCombo && m_colorFilterCombo && m_filterTypeCombo->currentIndex() == 2) {
+    if (filtering && m_filterTypeCombo && m_colorFilterCombo && m_filterTypeCombo->currentIndex() == FILTER_COLOR) {
         labels.insert(m_colorFilterCombo->currentData().toInt());
     }
     m_filteringModel->setAcceptedLabels(labels);
@@ -2220,9 +2616,9 @@ void LayerBox::updateLayerFiltering()
     QString text;
     int kinds = 0;
     if (filtering && m_filterTypeCombo) {
-        if (m_filterTypeCombo->currentIndex() == 1 && m_nameFilterEdit && !m_nameFilterEdit->text().isEmpty()) {
+        if (m_filterTypeCombo->currentIndex() == FILTER_NAME && m_nameFilterEdit && !m_nameFilterEdit->text().isEmpty()) {
             text = m_nameFilterEdit->text();
-        } else if (m_filterTypeCombo->currentIndex() == 0) {
+        } else if (m_filterTypeCombo->currentIndex() == FILTER_KIND) {
             for (int i = 0; i < m_kindButtons.size(); ++i) {
                 if (m_kindButtons[i]->isChecked()) {
                     kinds |= m_kindButtons[i]->property("nodeKind").toInt();
@@ -2232,14 +2628,108 @@ void LayerBox::updateLayerFiltering()
     }
     m_filteringModel->setTextFilter(filtering ? text : QString());
     m_filteringModel->setAcceptedKinds(kinds);
+    const KisNodeList isolated = filtering && m_filterTypeCombo && m_filterTypeCombo->currentIndex() == FILTER_SELECTED
+            ? isolatedNodes() : KisNodeList();
+    m_filteringModel->setIsolatedNodes(isolated);
+
+    // the switch's dot turns red while a filter is narrowing the list
+    if (m_filterSwitch) {
+        const bool narrowing = !labels.isEmpty() || !text.isEmpty() || kinds || !isolated.isEmpty();
+        const QString icon = !m_filterSwitch->isChecked() ? QStringLiteral("layer_filter_switch_off")
+                : narrowing ? QStringLiteral("layer_filter_switch_active")
+                            : QStringLiteral("layer_filter_switch");
+        if (m_filterSwitch->property("imagestudioIcon").toString() != icon) {
+            m_filterSwitch->setProperty("imagestudioIcon", icon);
+            m_filterSwitch->setIcon(KisIconUtils::loadIcon(icon));
+        }
+    }
+}
+
+KisNodeList LayerBox::isolatedNodes() const
+{
+    KisNodeList nodes;
+    Q_FOREACH (const KisNodeWSP &node, m_isolatedNodes) {
+        if (node) nodes << KisNodeSP(node);
+    }
+    return nodes;
+}
+
+void LayerBox::dropIsolation()
+{
+    m_isolatedNodes.clear();
+    if (m_isolateLayersAction && m_isolateLayersAction->isChecked()) {
+        QSignalBlocker b(m_isolateLayersAction);
+        m_isolateLayersAction->setChecked(false);
+    }
+}
+
+void LayerBox::setLayersIsolated(bool on)
+{
+    if (!m_filterTypeCombo || !m_filterSwitch) return;
+
+    if (on) {
+        KisNodeList nodes = m_nodeManager ? m_nodeManager->selectedNodes() : KisNodeList();
+        if (nodes.isEmpty() && m_nodeManager && m_nodeManager->activeNode()) {
+            nodes << m_nodeManager->activeNode();
+        }
+        if (nodes.isEmpty() || !m_canvas) {
+            dropIsolation();
+            return;
+        }
+        m_isolatedNodes.clear();
+        Q_FOREACH (KisNodeSP node, nodes) {
+            // a layer mask stands for its layer
+            if (node->inherits("KisMask") && node->parent()) node = node->parent();
+            if (!m_isolatedNodes.contains(KisNodeWSP(node))) m_isolatedNodes << KisNodeWSP(node);
+        }
+        m_updatingIsolation = true;
+        if (m_filterTypeCombo->currentIndex() != FILTER_SELECTED) {
+            m_filterTypeBeforeIsolate = m_filterTypeCombo->currentIndex();
+            m_filterSwitchBeforeIsolate = m_filterSwitch->isChecked();
+        }
+        m_filterTypeCombo->setCurrentIndex(FILTER_SELECTED);
+        m_filterSwitch->setChecked(true);
+        m_updatingIsolation = false;
+    } else {
+        m_isolatedNodes.clear();
+        m_updatingIsolation = true;
+        if (m_filterTypeCombo->currentIndex() == FILTER_SELECTED) {
+            m_filterTypeCombo->setCurrentIndex(m_filterTypeBeforeIsolate);
+            m_filterSwitch->setChecked(m_filterSwitchBeforeIsolate);
+        }
+        m_updatingIsolation = false;
+    }
+    slotKindFilterChanged();
+
+    if (on && m_nodeManager && m_nodeManager->activeNode()) {
+        const QModelIndex index = m_filteringModel->indexFromNode(m_nodeManager->activeNode());
+        if (index.isValid()) m_wdgLayerBox->listLayers->scrollTo(index);
+    }
 }
 
 void LayerBox::slotKindFilterChanged()
 {
     const int type = m_filterTypeCombo->currentIndex();
-    m_kindButtonsBox->setVisible(type == 0);
-    m_nameFilterEdit->setVisible(type == 1);
-    m_colorFilterCombo->setVisible(type == 2);
+    if (!m_updatingIsolation) {
+        const bool selectedOn = type == FILTER_SELECTED && m_filterSwitch->isChecked();
+        const bool isolating = m_isolateLayersAction && m_isolateLayersAction->isChecked();
+        if (selectedOn && !isolating && m_isolateLayersAction) {
+            // picking "Selected" from the list is the same as Isolate Layers
+            m_filterTypeBeforeIsolate = m_lastFilterType;
+            m_filterSwitchBeforeIsolate = true;
+            m_isolateLayersAction->setChecked(true); // runs setLayersIsolated()
+            return;
+        }
+        if (!selectedOn && isolating) {
+            // another type, or the switch turned off: isolation ends and
+            // the filter row stays as the user set it
+            dropIsolation();
+        }
+    }
+    if (type != FILTER_SELECTED) m_lastFilterType = type;
+    m_kindButtonsBox->setVisible(type == FILTER_KIND);
+    m_nameFilterEdit->setVisible(type == FILTER_NAME);
+    m_colorFilterCombo->setVisible(type == FILTER_COLOR);
     // the switch greys out the type list and its controls, as in the classic editor
     const bool on = m_filterSwitch->isChecked();
     m_filterTypeCombo->setEnabled(on);
@@ -2270,11 +2760,34 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- Kind filter row -------------------------------------------------
     m_filterTypeCombo = new QComboBox(this);
-    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Kind"));
-    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Name"));
-    // ImageStudio: color labels are filtered from this list, like the classic
-    // editor's "Color" filter type (no separate funnel button)
-    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Color"));
+    {
+        // The classic editor's full list, in its order. Color labels are
+        // filtered from "Color" (no separate funnel button); Select > Isolate
+        // Layers shows itself as "Selected". Types without an engine yet are
+        // listed greyed out.
+        const QList<QPair<QString, bool>> types = {
+            {i18nc("layer filter type", "Kind"), true},
+            {i18nc("layer filter type", "Name"), true},
+            {i18nc("layer filter type", "Effect"), false},
+            {i18nc("layer filter type", "Mode"), false},
+            {i18nc("layer filter type", "Attribute"), false},
+            {i18nc("layer filter type", "Color"), true},
+            {i18nc("layer filter type", "Embedded Object"), false},
+            {i18nc("layer filter type", "Selected"), true},
+            {i18nc("layer filter type", "Artboard"), false},
+            {i18nc("layer filter type", "Group"), false},
+        };
+        for (const auto &t : types) {
+            m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), t.first);
+            if (!t.second) {
+                if (QStandardItemModel *model = qobject_cast<QStandardItemModel *>(m_filterTypeCombo->model())) {
+                    QStandardItem *item = model->item(m_filterTypeCombo->count() - 1);
+                    item->setEnabled(false);
+                    item->setToolTip(i18n("Not available yet"));
+                }
+            }
+        }
+    }
     m_filterTypeCombo->setToolTip(i18n("Filter layers by type"));
     m_filterTypeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
@@ -2340,9 +2853,7 @@ void LayerBox::setupPhotoshopLayout()
     m_filterSwitch->setFixedHeight(FIELD_HEIGHT);
     m_filterSwitch->setChecked(true);
     connect(m_filterSwitch, &QToolButton::toggled, this, [this](bool on) {
-        const QString icon = on ? QStringLiteral("layer_filter_switch") : QStringLiteral("layer_filter_switch_off");
-        m_filterSwitch->setProperty("imagestudioIcon", icon);
-        m_filterSwitch->setIcon(KisIconUtils::loadIcon(icon));
+        // the icon itself is set in updateLayerFiltering()
         m_filterSwitch->setToolTip(on ? i18n("Turn layer filtering off") : i18n("Turn layer filtering on"));
     });
     connect(m_filterSwitch, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
@@ -2656,8 +3167,7 @@ void LayerBox::updateLayerOpMenu(const QModelIndex &index, QMenu &menu) {
         if (singleNode) {
             KisNodeSP node = m_filteringModel->nodeFromIndex(index);
             if (node && !node->inherits("KisTransformMask")) {
-                addActionToMenu(&menu, "isolate_active_layer");
-                addActionToMenu(&menu, "isolate_active_group");
+                addActionToMenu(&menu, "is_isolate_layers");
             }
 
             addActionToMenu(&menu, "selectopaque");

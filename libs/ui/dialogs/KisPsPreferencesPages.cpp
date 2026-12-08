@@ -5,6 +5,7 @@
  */
 
 #include "KisPsPreferencesPages.h"
+#include "KisPsPrefsWidgets.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -51,125 +52,7 @@
 
 #include "kis_dlg_preferences.h"
 
-namespace KisPsPrefs
-{
 
-QWidget *createPage(QVBoxLayout **layout)
-{
-    QScrollArea *scroll = new QScrollArea();
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    QWidget *content = new QWidget(scroll);
-    QVBoxLayout *l = new QVBoxLayout(content);
-    l->setContentsMargins(4, 0, 8, 8);
-    l->setSpacing(10);
-    scroll->setWidget(content);
-    if (layout) *layout = l;
-    return scroll;
-}
-
-QLabel *ownTag()
-{
-    QLabel *tag = new QLabel(i18nc("small tag on settings that only ImageStudio has", "ImageStudio"));
-    tag->setObjectName("imagestudioOwnSettingTag");
-    QFont f = tag->font();
-    f.setPointSizeF(f.pointSizeF() * 0.85);
-    tag->setFont(f);
-    tag->setStyleSheet(QStringLiteral("color: #8ab4f8;"));
-    tag->setToolTip(i18n("A setting ImageStudio has and Photoshop does not."));
-    return tag;
-}
-
-QGroupBox *group(const QString &title, bool ownSetting, QVBoxLayout **layout)
-{
-    QGroupBox *box = new QGroupBox(title);
-    QVBoxLayout *l = new QVBoxLayout(box);
-    l->setSpacing(6);
-    if (ownSetting) {
-        QHBoxLayout *tagRow = new QHBoxLayout();
-        tagRow->setContentsMargins(0, 0, 0, 0);
-        tagRow->addStretch(1);
-        tagRow->addWidget(ownTag());
-        l->addLayout(tagRow);
-    }
-    if (layout) *layout = l;
-    return box;
-}
-
-static QString plannedTip()
-{
-    return i18n("Not available yet. This Photoshop setting is planned for a later ImageStudio build.");
-}
-
-QCheckBox *plannedCheck(const QString &text)
-{
-    QCheckBox *c = new QCheckBox(text);
-    c->setEnabled(false);
-    c->setToolTip(plannedTip());
-    return c;
-}
-
-QComboBox *plannedCombo(const QStringList &items)
-{
-    QComboBox *c = new QComboBox();
-    c->addItems(items);
-    c->setEnabled(false);
-    c->setToolTip(plannedTip());
-    c->setMinimumWidth(200);
-    return c;
-}
-
-QLayout *row(const QString &label, QWidget *field, int labelWidth, QWidget *extra)
-{
-    QHBoxLayout *l = new QHBoxLayout();
-    l->setContentsMargins(0, 0, 0, 0);
-    QLabel *lbl = new QLabel(label);
-    lbl->setMinimumWidth(labelWidth);
-    lbl->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    lbl->setBuddy(field);
-    if (!field->isEnabled()) {
-        lbl->setEnabled(false);
-    }
-    l->addWidget(lbl);
-    l->addWidget(field);
-    if (extra) {
-        l->addWidget(extra);
-    }
-    l->addStretch(1);
-    return l;
-}
-
-void adopt(QWidget *widget, QBoxLayout *into)
-{
-    if (!widget || !into) return;
-    const bool wasHidden = widget->isHidden();
-    into->addWidget(widget); // reparents; the old layout forgets the widget
-    widget->setHidden(wasHidden);
-}
-
-QWidget *infoNote(const QString &text)
-{
-    QWidget *w = new QWidget();
-    QHBoxLayout *l = new QHBoxLayout(w);
-    l->setContentsMargins(0, 0, 0, 0);
-    QLabel *icon = new QLabel();
-    icon->setPixmap(w->style()->standardIcon(QStyle::SP_MessageBoxInformation).pixmap(22, 22));
-    icon->setAlignment(Qt::AlignTop);
-    QLabel *lbl = new QLabel(text);
-    lbl->setWordWrap(true);
-    l->addWidget(icon);
-    l->addWidget(lbl, 1);
-    return w;
-}
-
-void setDescription(QWidget *widget, const QString &title, const QString &text)
-{
-    widget->setProperty("isDescriptionTitle", title);
-    widget->setProperty("isDescriptionText", text);
-}
-
-} // namespace KisPsPrefs
 
 using namespace KisPsPrefs;
 

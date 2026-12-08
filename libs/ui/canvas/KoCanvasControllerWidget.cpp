@@ -49,8 +49,15 @@ void KoCanvasControllerWidget::Private::activate()
         if (observer) {
             // ImageStudio: open timing, slow panels only (CI speed test log)
             QElapsedTimer timer;
-            if (KisOpenTiming::enabled()) timer.start();
+            QByteArray phase;
+            if (KisOpenTiming::enabled()) {
+                timer.start();
+                QWidget *widget = dynamic_cast<QWidget*>(docker);
+                phase = "panel " + (widget ? widget->objectName() : QString("(unnamed)")).toUtf8();
+                KisOpenTiming::pushPhase(phase.constData());
+            }
             observer->setObservedCanvas(canvas);
+            if (timer.isValid()) KisOpenTiming::popPhase();
             if (timer.isValid() && timer.elapsed() >= 30) {
                 QWidget *widget = dynamic_cast<QWidget*>(docker);
                 const QByteArray name = "add-view: panel " +

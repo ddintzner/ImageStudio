@@ -283,7 +283,7 @@ bool pasteIntoActiveLayer(KisViewManager *view, bool inPlace)
             KisProcessingApplicator ap(image, 0, KisProcessingApplicator::NONE,
                                        KisImageSignalVector(), kundo2_i18n("Deselect"));
             ap.applyCommand(new KisDeselectActiveSelectionCommand(selection, image),
-                            KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
+                            KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
             ap.end();
         }
         return true;

@@ -33,6 +33,7 @@
 
 class KoID;
 class KisInputConfigurationPage;
+class QListWidget;
 class KoConfigAuthorPage;
 class KisGuidesGridPrefsPage;
 class KisCursorsPrefsPage;
@@ -459,6 +460,7 @@ private:
     KPageWidgetItem* getPage(Page page_enum);
     void switchTab (PageDesc tab);
     void setupPhotoshopLayout();
+    void syncPageList();
     void stepPage(int delta);
 
     QWidget *m_hiddenHolder {nullptr};
@@ -476,6 +478,8 @@ private:
     KisPsScratchDisksPage *m_psScratch {nullptr};
     KisPsTransparencyPage *m_psTransparency {nullptr};
     QLineEdit *m_search {nullptr};
+    QListWidget *m_pageList {nullptr};
+    int m_firstOwnPage {0};
 
     QList<KPageWidgetItem*> m_pages;
 

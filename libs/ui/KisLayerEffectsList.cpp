@@ -83,3 +83,62 @@ bool KisLayerEffectsList::setEnabled(KisPSDLayerStyleSP style, const QString &ke
     }
     return false;
 }
+
+void KisLayerEffectsList::scaleEffects(KisPSDLayerStyleSP style, qreal scale)
+{
+    if (!style) return;
+    Q_FOREACH (const EffectType &type, effectTypes()) {
+        const int n = type.count(style.data());
+        for (int i = 0; i < n; ++i) {
+            psd_layer_effects_shadow_base *effect = type.at(style.data(), i);
+            if (effect && effect->effectPresent()) {
+                effect->scaleLinearSizes(scale);
+            }
+        }
+    }
+}
+
+namespace {
+// the effects that can follow the document's global light
+QVector<psd_layer_effects_shadow_base *> globalLightEffects(KisPSDLayerStyle *style)
+{
+    QVector<psd_layer_effects_shadow_base *> result;
+    for (int i = 0; i < style->dropShadowCount(); ++i) result << style->dropShadow(i);
+    for (int i = 0; i < style->innerShadowCount(); ++i) result << style->innerShadow(i);
+    result << style->bevelAndEmboss();
+    return result;
+}
+}
+
+bool KisLayerEffectsList::globalLight(KisPSDLayerStyleSP style, int *angle, int *altitude)
+{
+    if (!style) return false;
+    bool found = false;
+    Q_FOREACH (psd_layer_effects_shadow_base *effect, globalLightEffects(style.data())) {
+        if (!effect || !effect->effectPresent() || !effect->useGlobalLight()) continue;
+        if (!found) {
+            if (angle) *angle = effect->angle();
+            found = true;
+        }
+        if (effect == style->bevelAndEmboss()) {
+            if (altitude) *altitude = style->bevelAndEmboss()->altitude();
+            break;
+        }
+    }
+    return found;
+}
+
+bool KisLayerEffectsList::setGlobalLight(KisPSDLayerStyleSP style, int angle, int altitude)
+{
+    if (!style) return false;
+    bool changed = false;
+    Q_FOREACH (psd_layer_effects_shadow_base *effect, globalLightEffects(style.data())) {
+        if (!effect || !effect->effectPresent() || !effect->useGlobalLight()) continue;
+        effect->setAngle(angle);
+        if (effect == style->bevelAndEmboss()) {
+            style->bevelAndEmboss()->setAltitude(altitude);
+        }
+        changed = true;
+    }
+    return changed;
+}

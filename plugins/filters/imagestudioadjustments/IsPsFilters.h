@@ -7,9 +7,12 @@
 #ifndef IS_PS_FILTERS_H
 #define IS_PS_FILTERS_H
 
+#include <functional>
 #include <vector>
 
 #include <klocalizedstring.h>
+
+#include "IsPlanes.h"
 #include <filter/kis_filter.h>
 
 /**
@@ -26,26 +29,43 @@ class IsPlaneFilter : public KisFilter
 public:
     IsPlaneFilter(const KoID &id, const KoID &category, const QString &entry);
 
-    struct Planes {
-        int w = 0;
-        int h = 0;
-        int ox = 0;   // image position of the top-left pixel
-        int oy = 0;
-        std::vector<quint16> c[4];   // B, G, R, A (16-bit integer RGBA order)
-        void resize(int width, int height);
-        inline quint16 &at(int ch, int x, int y) { return c[ch][size_t(y) * w + x]; }
-        inline quint16 at(int ch, int x, int y) const { return c[ch][size_t(y) * w + x]; }
-    };
+    using Planes = IsPlanes;
 
     void processImpl(KisPaintDeviceSP device,
                      const QRect &applyRect,
                      const KisFilterConfigurationSP config,
                      KoUpdater *progressUpdater) const override;
 
+    void processWithSelection(KisPaintDeviceSP device,
+                              const QRect &applyRect,
+                              KisSelectionSP selection,
+                              const KisFilterConfigurationSP config,
+                              KoUpdater *progressUpdater) const override;
+
     QRect neededRect(const QRect &rect, const KisFilterConfigurationSP config, int lod) const override;
     QRect changedRect(const QRect &rect, const KisFilterConfigurationSP config, int lod) const override;
 
+    //! What run() can look up besides its planes (valid only inside run()).
+    struct RunContext {
+        int lod = 0;                     //!< level of detail of the device (0 = full size)
+        QRect canvas;                    //!< image bounds (empty if unknown)
+        QRect selectionRect;             //!< exact bounds of the selection, empty if none
+        QRect maskRect;                  //!< area covered by \c mask
+        std::vector<quint8> mask;        //!< selection values over maskRect (only if wantsSelectionMask())
+    };
+    static const RunContext &context();
+
+    //! Runs fn(begin, end) over [0, n) on all cores (plain loop when n is small).
+    static void parallelFor(int n, const std::function<void(int, int)> &fn, int grain = 8);
+
 protected:
+    //! border() for a device at \p lod; radius-based filters scale it
+    virtual int borderAt(const KisFilterConfigurationSP config, int lod) const { Q_UNUSED(lod); return border(config); }
+    //! the area read into \p in; default applyRect grown by borderAt()
+    virtual QRect inputRect(const QRect &applyRect, const QRect &canvas, const KisFilterConfigurationSP config, int lod) const;
+    //! read the selection values over applyRect into context().mask
+    virtual bool wantsSelectionMask() const { return false; }
+
     //! pixels needed around the area
     virtual int border(const KisFilterConfigurationSP config) const = 0;
     //! \p in is the area plus border() on every side; \p out is the area

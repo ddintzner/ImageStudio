@@ -33,6 +33,17 @@ KRITAUI_EXPORT QVector<KisLayerEffectEntry> entries(KisPSDLayerStyleSP style);
 
 /// switches the effect named by \p key on or off in \p style; false if there is none
 KRITAUI_EXPORT bool setEnabled(KisPSDLayerStyleSP style, const QString &key, bool enabled);
+
+/// scales the sizes, distances and spreads of every effect in \p style (Scale Effects)
+KRITAUI_EXPORT void scaleEffects(KisPSDLayerStyleSP style, qreal scale);
+
+/// the angle and altitude of the first effect in \p style that uses the
+/// global light (Drop Shadow, Inner Shadow, Bevel & Emboss); false if none
+KRITAUI_EXPORT bool globalLight(KisPSDLayerStyleSP style, int *angle, int *altitude);
+
+/// gives every effect in \p style that uses the global light this light;
+/// false if no effect uses it
+KRITAUI_EXPORT bool setGlobalLight(KisPSDLayerStyleSP style, int angle, int altitude);
 }
 
 #endif // KIS_LAYER_EFFECTS_LIST_H

@@ -44,6 +44,11 @@ public:
     void setAcceptedKinds(int kinds);
     static int kindOfNode(KisNodeSP node);
 
+    /// ImageStudio: Select > Isolate Layers (the "Selected" filter type).
+    /// Only these layers, their contents and the groups holding them are
+    /// listed; an empty list turns the filter off. The image is not changed.
+    void setIsolatedNodes(const KisNodeList &nodes);
+
     KisNodeSP nodeFromIndex(const QModelIndex &index) const;
     QModelIndex indexFromNode(KisNodeSP node) const;
 

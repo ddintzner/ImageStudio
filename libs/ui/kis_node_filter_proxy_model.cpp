@@ -34,6 +34,8 @@ struct KisNodeFilterProxyModel::Private
     QSet<int> acceptedColorLabels;
     boost::optional<QString> activeTextFilter;
     int acceptedKinds = 0;
+    // compared by address only, never dereferenced
+    QSet<const KisNode *> isolatedNodes;
     KisSignalCompressor activeNodeCompressor;
     bool isUpdatingFilter = false;
     KisSignalAutoConnectionsStore modelConnections;
@@ -87,8 +89,13 @@ bool KisNodeFilterProxyModel::Private::checkIndexAllowedRecursively(QModelIndex 
     // a mask is shown with the layer it belongs to
     KisNodeSP kindNode = (node->inherits("KisMask") && node->parent()) ? node->parent() : node;
     const bool nodeKindMatch = (!acceptedKinds || (KisNodeFilterProxyModel::kindOfNode(kindNode) & acceptedKinds));
+    // an isolated layer brings its contents (group children, masks) with it
+    bool nodeIsolationMatch = isolatedNodes.isEmpty();
+    for (KisNodeSP n = node; n && !nodeIsolationMatch; n = n->parent()) {
+        nodeIsolationMatch = isolatedNodes.contains(n.data());
+    }
     if ( node == activeNode ||
-         ( nodeColorMatch && nodeTextFilterMatch && nodeKindMatch )) {
+         ( nodeColorMatch && nodeTextFilterMatch && nodeKindMatch && nodeIsolationMatch )) {
         return true;
     }
 
@@ -119,7 +126,7 @@ bool KisNodeFilterProxyModel::filterAcceptsRow(int source_row, const QModelIndex
     if (KisNodeModel::isInlineMask(node)) return false;
 
     return !node ||
-        (m_d->acceptedColorLabels.isEmpty() && !m_d->activeTextFilter && !m_d->acceptedKinds) ||
+        (m_d->acceptedColorLabels.isEmpty() && !m_d->activeTextFilter && !m_d->acceptedKinds && m_d->isolatedNodes.isEmpty()) ||
         m_d->checkIndexAllowedRecursively(index);
 }
 
@@ -159,6 +166,17 @@ void KisNodeFilterProxyModel::setTextFilter(const QString &text)
 void KisNodeFilterProxyModel::setAcceptedKinds(int kinds)
 {
     m_d->acceptedKinds = kinds;
+    invalidateFilter();
+}
+
+void KisNodeFilterProxyModel::setIsolatedNodes(const KisNodeList &nodes)
+{
+    QSet<const KisNode *> set;
+    Q_FOREACH (KisNodeSP node, nodes) {
+        if (node) set.insert(node.data());
+    }
+    if (set == m_d->isolatedNodes) return;
+    m_d->isolatedNodes = set;
     invalidateFilter();
 }
 

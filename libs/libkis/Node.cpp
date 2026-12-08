@@ -39,6 +39,7 @@
 #include <commands/kis_image_layer_remove_command.h>
 #include <commands_new/kis_set_layer_style_command.h>
 #include <kis_processing_applicator.h>
+#include "KisLayerStyleChangeStroke.h"
 #include <kis_asl_layer_style_serializer.h>
 
 #include <kis_raster_keyframe_channel.h>
@@ -790,9 +791,8 @@ bool Node::setLayerStyleFromAsl(const QString &asl)
     if (serializer.styles().size() != 1) return false;
 
     KisPSDLayerStyleSP newStyle = serializer.styles().first();
-    KUndo2Command *cmd = new KisSetLayerStyleCommand(layer, layer->layerStyle(), newStyle);
-
-    KisProcessingApplicator::runSingleCommandStroke(d->image, cmd);
+    // ImageStudio: same path as the Layers panel (low-res result first)
+    KisLayerStyleChangeStroke::run(d->image, layer, layer->layerStyle(), newStyle);
     d->image->waitForDone();
 
     return true;
