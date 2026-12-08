@@ -106,6 +106,7 @@
 #include "kis_layer_utils.h"
 #include "lazybrush/kis_colorize_mask.h"
 #include "kis_processing_applicator.h"
+#include "KisLayerStyleChangeStroke.h"
 #include "kis_simple_stroke_strategy.h"
 #include "kis_projection_leaf.h"
 #include "KisGlobalResourcesInterface.h"
@@ -511,9 +512,7 @@ void KisLayerManager::pasteLayerStyle()
     KisPSDLayerStyleSP newStyle = serializer.styles().first()->cloneWithResourcesSnapshot(
         KisGlobalResourcesInterface::instance(),
         m_view->canvasBase()->resourceManager()->canvasResourcesInterface());
-    KUndo2Command *cmd = new KisSetLayerStyleCommand(layer, layer->layerStyle(), newStyle);
-
-    KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(image, cmd);
+    KisLayerStyleChangeStroke::run(image, layer, layer->layerStyle(), newStyle);
     image->waitForDone();
 }
 

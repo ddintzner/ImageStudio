@@ -55,6 +55,7 @@
 #include "kis_psd_layer_style.h"
 #include "commands_new/kis_set_layer_style_command.h"
 #include "kis_processing_applicator.h"
+#include "KisLayerStyleChangeStroke.h"
 #include <kis_adjustment_layer.h>
 #include <kis_pixel_selection.h>
 #include <filter/kis_filter_configuration.h>
@@ -874,7 +875,8 @@ bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int 
                 return false;
             }
         }
-        KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(image, new KisSetLayerStyleCommand(layer, oldStyle, newStyle));
+        // ImageStudio: low-res result first when Instant Preview applies
+        KisLayerStyleChangeStroke::run(image, layer, oldStyle, newStyle);
         Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
         return true;
     }

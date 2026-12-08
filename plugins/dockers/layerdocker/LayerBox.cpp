@@ -104,6 +104,7 @@
 
 #include "kis_selection.h"
 #include "kis_processing_applicator.h"
+#include "KisLayerStyleChangeStroke.h"
 #include "commands/kis_set_global_selection_command.h"
 #include "KisSelectionActionsAdapter.h"
 #include "KisIdleTasksManager.h"
@@ -1312,8 +1313,7 @@ void LayerBox::clearLayerStyle()
     KisLayerSP layer = dynamic_cast<KisLayer*>(node.data());
     if (!layer || !layer->layerStyle() || !m_image) return;
     KisPSDLayerStyleSP empty(new KisPSDLayerStyle());
-    KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(m_image,
-        new KisSetLayerStyleCommand(layer, layer->layerStyle(), empty));
+    KisLayerStyleChangeStroke::run(m_image, layer, layer->layerStyle(), empty);
 }
 
 void LayerBox::collapseAllGroups()

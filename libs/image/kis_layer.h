@@ -29,6 +29,7 @@ class QStack;
 class QBitArray;
 class KisCloneLayer;
 class KisPSDLayerStyle;
+class KisLayerStyleProjectionPlane;
 class KisAbstractProjectionPlane;
 class KisLayerProjectionPlane;
 typedef QSharedPointer<KisLayerProjectionPlane> KisLayerProjectionPlaneSP;
@@ -74,6 +75,22 @@ public:
 
     KisPSDLayerStyleSP layerStyle() const;
     void setLayerStyle(KisPSDLayerStyleSP layerStyle);
+
+    /**
+     * ImageStudio: the projection plane holding the current effect renders
+     * (the active one, or the one set aside while all effects are off).
+     * Opaque handle for setLayerStyleAdoptingFrom().
+     */
+    QSharedPointer<KisLayerStyleProjectionPlane> layerStyleRenders() const;
+
+    /**
+     * ImageStudio: like setLayerStyle(), but unchanged effects take their
+     * renders from \p renders (from layerStyleRenders() earlier) instead of
+     * the current plane. Used by the full-resolution pass of a style change
+     * whose low-res preview pass already replaced the plane.
+     */
+    void setLayerStyleAdoptingFrom(KisPSDLayerStyleSP layerStyle,
+                                   QSharedPointer<KisLayerStyleProjectionPlane> renders);
 
     /**
      * \see a comment in KisNode::projectionPlane()
