@@ -15,6 +15,7 @@
 #include "kis_layer_style_projection_plane.h"
 #include <QMutex>
 #include "kis_stroke_strategy_undo_command_based.h"
+#include "kis_processing_applicator.h"
 #include "commands_new/kis_set_layer_style_command.h"
 #include "commands_new/KisHoldUIUpdatesCommand.h"
 
@@ -173,6 +174,17 @@ private:
 void KisLayerStyleChangeStroke::run(KisImageSP image, KisLayerSP layer,
                                     KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle)
 {
+    /**
+     * Off by default until the batch 15 undo_redo crash is cleared: then
+     * it's the plain one-redraw command stroke from before (opt in with
+     * IMAGESTUDIO_FX_LOD_STYLE=1).
+     */
+    static const bool lodStyleEnabled = qEnvironmentVariableIntValue("IMAGESTUDIO_FX_LOD_STYLE") > 0;
+    if (!lodStyleEnabled) {
+        KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(image, new KisSetLayerStyleCommand(layer, oldStyle, newStyle));
+        return;
+    }
+
     QSharedPointer<PreviewState> previewApplied(new PreviewState());
 
     KisStrokeId id = image->startStroke(new Strategy(image, layer, oldStyle, newStyle, previewApplied));

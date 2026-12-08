@@ -51,6 +51,9 @@
 #include <KisLayerStyleChangeStroke.h>
 #include <KisLodPreferences.h>
 #include <kis_processing_applicator.h>
+#include <commands/kis_image_layer_add_command.h>
+#include <commands/kis_node_property_list_command.h>
+#include <kis_layer_properties_icons.h>
 #include <kundo2command.h>
 #include <atomic>
 #include <KisGlobalResourcesInterface.h>
@@ -255,6 +258,28 @@ int main(int argc, char **argv)
     });
 
     QVector<Step> steps;
+
+    // the speed test's order: many style edits, a duplicate of the layer
+    // with effects, then a visibility toggle and undo/redo of it
+    steps << Step{"speedtest_undo_sequence", [&] (int i) {
+        if (i == 0) {
+            const QStringList edits = {"ds_opacity", "ds_distance", "ds_size", "ds_spread", "stroke_size"};
+            for (int k = 0; k < 12; k++) {
+                setStyle(loadStyle(styles.filePath(edits[k % edits.size()] + ".xml")));
+                if (k % 3 == 2) { image->waitForDone(); undoStore->undo(); }
+            }
+            image->waitForDone();
+            KisNodeSP dup = copy->clone();
+            KisProcessingApplicator::runSingleCommandStroke(image,
+                new KisImageLayerAddCommand(image, dup, image->root(), copy, true, true));
+            image->waitForDone();
+            KisBaseNode::PropertyList props = dup->sectionModelProperties();
+            KisLayerPropertiesIcons::setNodeProperty(&props, KisLayerPropertiesIcons::visible, false);
+            KisProcessingApplicator::runSingleCommandStroke(image, new KisNodePropertyListCommand(dup, props));
+            image->waitForDone();
+        }
+        if (i % 2 == 0) undoStore->undo(); else undoStore->redo();
+    }};
 
     // undo/redo of style changes and other strokes, as in the speed test's
     // undo_redo step (checks the low-res style stroke against undo)
