@@ -6,6 +6,8 @@
 
 #include "kis_node_manager.h"
 
+#include <algorithm>
+
 #include "KisLayerMaskActions.h"
 #include "canvas/KisLayerMaskOverlayDecoration.h"
 #include <KisLayerMaskLink.h>
@@ -1779,14 +1781,13 @@ void KisNodeManager::cutLayersToClipboard()
     KisNodeList nodes = this->selectedNodes();
     if (nodes.isEmpty()) return;
 
-    KisNodeList::Iterator it = nodes.begin();
-    while (it != nodes.end()) {
-        // make sure the deleted nodes aren't referenced here again
-        if (!it->data()->parent()) {
-            nodes.erase(it);
-        }
-        it++;
-    }
+    // make sure the deleted nodes aren't referenced here again
+    // (ImageStudio: the old loop erased and then advanced the dead iterator,
+    // a crash when a removed node was still listed)
+    nodes.erase(std::remove_if(nodes.begin(), nodes.end(),
+                               [](const KisNodeSP &node) { return !node || !node->parent(); }),
+                nodes.end());
+    if (nodes.isEmpty()) return;
 
     KisClipboard::instance()->setLayers(nodes, m_d->view->image(), false);
 
@@ -1801,6 +1802,10 @@ void KisNodeManager::cutLayersToClipboard()
 void KisNodeManager::copyLayersToClipboard()
 {
     KisNodeList nodes = this->selectedNodes();
+    nodes.erase(std::remove_if(nodes.begin(), nodes.end(),
+                               [](const KisNodeSP &node) { return !node || !node->parent(); }),
+                nodes.end());
+    if (nodes.isEmpty()) return;
     KisClipboard::instance()->setLayers(nodes, m_d->view->image(), true);
 }
 

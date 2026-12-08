@@ -838,6 +838,10 @@ class PerfTest:
             cut_index[0] += 1
             self.deselect()
             self.wait_idle()
+            # Cut drops the selection, and measure() runs prepare only once:
+            # select the next box (and the mask) for the next sample, or the
+            # next Cut has no selection and cuts the whole layer
+            select_box()
 
         self.measure("photo_mask_cut", cut, undo=after_cut, repeat=4, prepare=select_box)
         # the Layers panel thumbnail of the mask after one more cut

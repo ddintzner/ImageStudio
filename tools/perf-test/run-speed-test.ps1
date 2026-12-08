@@ -88,6 +88,22 @@ if (-not $proc.WaitForExit($TimeoutMinutes * 60 * 1000)) {
 Write-Host "App ran for $([int]$sw.Elapsed.TotalSeconds) s, exit code $($proc.ExitCode)"
 Get-Content $stdout -ErrorAction SilentlyContinue | Select-String 'perftest' | ForEach-Object { Write-Host $_ }
 
+# On a crash, show the crash handler's report (stack of the crashing thread)
+# and the end of the app's error output, since the artifacts can't always be
+# fetched
+if ($proc.ExitCode -ne 0) {
+    $crashLog = Join-Path $env:LOCALAPPDATA 'imagestudiocrash.log'
+    if (Test-Path $crashLog) {
+        Copy-Item $crashLog (Join-Path $OutDir 'imagestudiocrash.log') -ErrorAction SilentlyContinue
+        Write-Host "---- crash report ($crashLog), last 150 lines ----"
+        Get-Content $crashLog -Tail 150 | ForEach-Object { Write-Host $_ }
+    } else {
+        Write-Host "No crash report at $crashLog"
+    }
+    Write-Host "---- app stderr, last 60 lines ----"
+    Get-Content $stderr -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+}
+
 # Keep the test document out of the uploaded results
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $OutDir 'speed-test-document.kra')
 
