@@ -470,6 +470,114 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_displace">
+      <icon/>
+      <text>&amp;Displace...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Displace</toolTip>
+      <iconText>Displace</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_pinch">
+      <icon/>
+      <text>&amp;Pinch...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Pinch</toolTip>
+      <iconText>Pinch</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_polar_coordinates">
+      <icon/>
+      <text>P&amp;olar Coordinates...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Polar Coordinates</toolTip>
+      <iconText>Polar Coordinates</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_ripple">
+      <icon/>
+      <text>&amp;Ripple...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Ripple</toolTip>
+      <iconText>Ripple</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_shear">
+      <icon/>
+      <text>S&amp;hear...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Shear</toolTip>
+      <iconText>Shear</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_spherize">
+      <icon/>
+      <text>&amp;Spherize...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Spherize</toolTip>
+      <iconText>Spherize</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_twirl">
+      <icon/>
+      <text>&amp;Twirl...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Twirl</toolTip>
+      <iconText>Twirl</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_wave">
+      <icon/>
+      <text>&amp;Wave...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Wave</toolTip>
+      <iconText>Wave</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_zigzag">
+      <icon/>
+      <text>&amp;ZigZag...</text>
+      <whatsThis></whatsThis>
+      <toolTip>ZigZag</toolTip>
+      <iconText>ZigZag</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="krita_filter_is_sharpen_more">
       <icon/>
       <text>Sharpen &amp;More</text>

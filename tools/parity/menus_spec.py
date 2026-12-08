@@ -473,10 +473,10 @@ FILTER = M("Filter", "Filte&r", [
         P("blur_gallery_spin", "&Spin Blur..."),
     ]),
     M("filter_distort", "&Distort", [
-        P("distort_displace", "&Displace..."), P("distort_pinch", "&Pinch..."),
-        P("distort_polar", "P&olar Coordinates..."), P("distort_ripple", "&Ripple..."),
-        P("distort_shear", "S&hear..."), P("distort_spherize", "&Spherize..."),
-        P("distort_twirl", "&Twirl..."), A("krita_filter_wave"), P("distort_zigzag", "&ZigZag..."),
+        A("krita_filter_is_displace"), A("krita_filter_is_pinch"),
+        A("krita_filter_is_polar_coordinates"), A("krita_filter_is_ripple"),
+        A("krita_filter_is_shear"), A("krita_filter_is_spherize"),
+        A("krita_filter_is_twirl"), A("krita_filter_is_wave"), A("krita_filter_is_zigzag"),
     ]),
     M("filter_noise", "&Noise", [
         A("krita_filter_is_add_noise"), A("krita_filter_is_despeckle"), A("krita_filter_is_dust_scratches"),

@@ -601,15 +601,15 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="filter_distort">
         <text>&amp;Distort</text>
-        <Action name="is_planned_distort_displace"/>
-        <Action name="is_planned_distort_pinch"/>
-        <Action name="is_planned_distort_polar"/>
-        <Action name="is_planned_distort_ripple"/>
-        <Action name="is_planned_distort_shear"/>
-        <Action name="is_planned_distort_spherize"/>
-        <Action name="is_planned_distort_twirl"/>
-        <Action name="krita_filter_wave"/>
-        <Action name="is_planned_distort_zigzag"/>
+        <Action name="krita_filter_is_displace"/>
+        <Action name="krita_filter_is_pinch"/>
+        <Action name="krita_filter_is_polar_coordinates"/>
+        <Action name="krita_filter_is_ripple"/>
+        <Action name="krita_filter_is_shear"/>
+        <Action name="krita_filter_is_spherize"/>
+        <Action name="krita_filter_is_twirl"/>
+        <Action name="krita_filter_is_wave"/>
+        <Action name="krita_filter_is_zigzag"/>
       </Menu>
       <Menu name="filter_noise">
         <text>&amp;Noise</text>

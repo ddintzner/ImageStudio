@@ -10,6 +10,7 @@
 #include "IsPsFilters.h"
 #include "IsBlurFilters.h"
 #include "IsSmallFilters.h"
+#include "IsDistortFilters.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -65,6 +66,9 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     r->add(KisFilterSP(new IsSurfaceBlurFilter()));
     Q_FOREACH (IsSmallFilter::Kind k, IsSmallFilter::all()) {
         r->add(KisFilterSP(new IsSmallFilter(k)));
+    }
+    Q_FOREACH (IsDistortFilter::Kind k, IsDistortFilter::all()) {
+        r->add(KisFilterSP(new IsDistortFilter(k)));
     }
 }
 
