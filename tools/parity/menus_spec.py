@@ -404,7 +404,7 @@ SELECT = M("Select", "&Select", [
     A("select_all_layers"),
     P("deselect_layers", "D&eselect Layers"),
     P("find_layers", "Find Layers", "Ctrl+Alt+Shift+F"),
-    A("isolate_active_layer"),
+    A("is_isolate_layers"),
     SEP,
     A("colorrange"),
     P("focus_area", "Focus Area..."),

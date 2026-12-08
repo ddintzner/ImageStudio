@@ -40,6 +40,8 @@
 #include <QToolTip>
 #include <QWidget>
 #include <QComboBox>
+#include <QStandardItemModel>
+#include <QSignalBlocker>
 #include <QCheckBox>
 #include <QVBoxLayout>
 #include <QPixmap>
@@ -162,6 +164,19 @@ static constexpr int HEADER_ROW_TOP = 6;
 static constexpr int HEADER_ROW_BOTTOM = 3;
 static constexpr int FILTER_ROW_TOP = 9;
 static constexpr int HEADER_SIDE = 8;
+// ImageStudio: the filter type list, in the classic editor's order
+enum LayerFilterType {
+    FILTER_KIND = 0,
+    FILTER_NAME,
+    FILTER_EFFECT,
+    FILTER_MODE,
+    FILTER_ATTRIBUTE,
+    FILTER_COLOR,
+    FILTER_EMBEDDED,
+    FILTER_SELECTED,
+    FILTER_ARTBOARD,
+    FILTER_GROUP
+};
 static constexpr int LOCK_ICON = 20;
 static constexpr int LOCK_BUTTON = 26;
 static constexpr int LOCK_STEP = 28;
@@ -727,6 +742,13 @@ void LayerBox::setViewManager(KisViewManager* kisview)
         connect(m_nodeManager, SIGNAL(sigNodeActivated(KisNodeSP)), SLOT(slotForgetAboutSavedNodeBeforeEditSelectionMode()));
     }
 
+    // ImageStudio: Select > Isolate Layers filters this panel to the
+    // selected layers; Krita's canvas isolation stays for Alt-click on a mask
+    m_isolateLayersAction = kisview->actionManager()->createAction("is_isolate_layers");
+    if (m_isolateLayersAction) {
+        connect(m_isolateLayersAction, SIGNAL(toggled(bool)), this, SLOT(setLayersIsolated(bool)));
+    }
+
     kisview->actionManager()->
             addAction(m_showGlobalSelectionMask->objectName(),
                       m_showGlobalSelectionMask);
@@ -889,6 +911,11 @@ void LayerBox::setCanvas(KoCanvasBase *canvas)
         disconnect(m_nodeManager, 0, this, 0);
         disconnect(m_nodeModel, 0, m_nodeManager, 0);
         m_nodeManager->slotSetSelectedNodes(KisNodeList());
+    }
+
+    // ImageStudio: isolation belongs to the document it was started in
+    if (m_isolateLayersAction && m_isolateLayersAction->isChecked()) {
+        m_isolateLayersAction->setChecked(false);
     }
 
     m_canvas = dynamic_cast<KisCanvas2*>(canvas);
@@ -1107,6 +1134,20 @@ void LayerBox::setCurrentNode(KisNodeSP node)
      */
     if (node && m_image && node->graphListener() != m_image.data()) {
         return;
+    }
+
+    // ImageStudio: a layer made while layers are isolated (new layer, paste,
+    // duplicate) joins them, so it stays listed
+    if (node && !m_isolatedNodes.isEmpty()) {
+        KisNodeSP layer = (node->inherits("KisMask") && node->parent()) ? node->parent() : node;
+        bool inside = false;
+        for (KisNodeSP n = layer; n && !inside; n = n->parent()) {
+            inside = m_isolatedNodes.contains(KisNodeWSP(n));
+        }
+        if (!inside) {
+            m_isolatedNodes << KisNodeWSP(layer);
+            updateLayerFiltering();
+        }
     }
 
     m_filteringModel->setActiveNode(node);
@@ -2567,7 +2608,7 @@ void LayerBox::updateLayerFiltering()
     if (!layerFilterWidget || !m_filteringModel) return;
     const bool filtering = !m_filterSwitch || m_filterSwitch->isChecked();
     QSet<int> labels;
-    if (filtering && m_filterTypeCombo && m_colorFilterCombo && m_filterTypeCombo->currentIndex() == 2) {
+    if (filtering && m_filterTypeCombo && m_colorFilterCombo && m_filterTypeCombo->currentIndex() == FILTER_COLOR) {
         labels.insert(m_colorFilterCombo->currentData().toInt());
     }
     m_filteringModel->setAcceptedLabels(labels);
@@ -2575,9 +2616,9 @@ void LayerBox::updateLayerFiltering()
     QString text;
     int kinds = 0;
     if (filtering && m_filterTypeCombo) {
-        if (m_filterTypeCombo->currentIndex() == 1 && m_nameFilterEdit && !m_nameFilterEdit->text().isEmpty()) {
+        if (m_filterTypeCombo->currentIndex() == FILTER_NAME && m_nameFilterEdit && !m_nameFilterEdit->text().isEmpty()) {
             text = m_nameFilterEdit->text();
-        } else if (m_filterTypeCombo->currentIndex() == 0) {
+        } else if (m_filterTypeCombo->currentIndex() == FILTER_KIND) {
             for (int i = 0; i < m_kindButtons.size(); ++i) {
                 if (m_kindButtons[i]->isChecked()) {
                     kinds |= m_kindButtons[i]->property("nodeKind").toInt();
@@ -2587,14 +2628,108 @@ void LayerBox::updateLayerFiltering()
     }
     m_filteringModel->setTextFilter(filtering ? text : QString());
     m_filteringModel->setAcceptedKinds(kinds);
+    const KisNodeList isolated = filtering && m_filterTypeCombo && m_filterTypeCombo->currentIndex() == FILTER_SELECTED
+            ? isolatedNodes() : KisNodeList();
+    m_filteringModel->setIsolatedNodes(isolated);
+
+    // the switch's dot turns red while a filter is narrowing the list
+    if (m_filterSwitch) {
+        const bool narrowing = !labels.isEmpty() || !text.isEmpty() || kinds || !isolated.isEmpty();
+        const QString icon = !m_filterSwitch->isChecked() ? QStringLiteral("layer_filter_switch_off")
+                : narrowing ? QStringLiteral("layer_filter_switch_active")
+                            : QStringLiteral("layer_filter_switch");
+        if (m_filterSwitch->property("imagestudioIcon").toString() != icon) {
+            m_filterSwitch->setProperty("imagestudioIcon", icon);
+            m_filterSwitch->setIcon(KisIconUtils::loadIcon(icon));
+        }
+    }
+}
+
+KisNodeList LayerBox::isolatedNodes() const
+{
+    KisNodeList nodes;
+    Q_FOREACH (const KisNodeWSP &node, m_isolatedNodes) {
+        if (node) nodes << KisNodeSP(node);
+    }
+    return nodes;
+}
+
+void LayerBox::dropIsolation()
+{
+    m_isolatedNodes.clear();
+    if (m_isolateLayersAction && m_isolateLayersAction->isChecked()) {
+        QSignalBlocker b(m_isolateLayersAction);
+        m_isolateLayersAction->setChecked(false);
+    }
+}
+
+void LayerBox::setLayersIsolated(bool on)
+{
+    if (!m_filterTypeCombo || !m_filterSwitch) return;
+
+    if (on) {
+        KisNodeList nodes = m_nodeManager ? m_nodeManager->selectedNodes() : KisNodeList();
+        if (nodes.isEmpty() && m_nodeManager && m_nodeManager->activeNode()) {
+            nodes << m_nodeManager->activeNode();
+        }
+        if (nodes.isEmpty() || !m_canvas) {
+            dropIsolation();
+            return;
+        }
+        m_isolatedNodes.clear();
+        Q_FOREACH (KisNodeSP node, nodes) {
+            // a layer mask stands for its layer
+            if (node->inherits("KisMask") && node->parent()) node = node->parent();
+            if (!m_isolatedNodes.contains(KisNodeWSP(node))) m_isolatedNodes << KisNodeWSP(node);
+        }
+        m_updatingIsolation = true;
+        if (m_filterTypeCombo->currentIndex() != FILTER_SELECTED) {
+            m_filterTypeBeforeIsolate = m_filterTypeCombo->currentIndex();
+            m_filterSwitchBeforeIsolate = m_filterSwitch->isChecked();
+        }
+        m_filterTypeCombo->setCurrentIndex(FILTER_SELECTED);
+        m_filterSwitch->setChecked(true);
+        m_updatingIsolation = false;
+    } else {
+        m_isolatedNodes.clear();
+        m_updatingIsolation = true;
+        if (m_filterTypeCombo->currentIndex() == FILTER_SELECTED) {
+            m_filterTypeCombo->setCurrentIndex(m_filterTypeBeforeIsolate);
+            m_filterSwitch->setChecked(m_filterSwitchBeforeIsolate);
+        }
+        m_updatingIsolation = false;
+    }
+    slotKindFilterChanged();
+
+    if (on && m_nodeManager && m_nodeManager->activeNode()) {
+        const QModelIndex index = m_filteringModel->indexFromNode(m_nodeManager->activeNode());
+        if (index.isValid()) m_wdgLayerBox->listLayers->scrollTo(index);
+    }
 }
 
 void LayerBox::slotKindFilterChanged()
 {
     const int type = m_filterTypeCombo->currentIndex();
-    m_kindButtonsBox->setVisible(type == 0);
-    m_nameFilterEdit->setVisible(type == 1);
-    m_colorFilterCombo->setVisible(type == 2);
+    if (!m_updatingIsolation) {
+        const bool selectedOn = type == FILTER_SELECTED && m_filterSwitch->isChecked();
+        const bool isolating = m_isolateLayersAction && m_isolateLayersAction->isChecked();
+        if (selectedOn && !isolating && m_isolateLayersAction) {
+            // picking "Selected" from the list is the same as Isolate Layers
+            m_filterTypeBeforeIsolate = m_lastFilterType;
+            m_filterSwitchBeforeIsolate = true;
+            m_isolateLayersAction->setChecked(true); // runs setLayersIsolated()
+            return;
+        }
+        if (!selectedOn && isolating) {
+            // another type, or the switch turned off: isolation ends and
+            // the filter row stays as the user set it
+            dropIsolation();
+        }
+    }
+    if (type != FILTER_SELECTED) m_lastFilterType = type;
+    m_kindButtonsBox->setVisible(type == FILTER_KIND);
+    m_nameFilterEdit->setVisible(type == FILTER_NAME);
+    m_colorFilterCombo->setVisible(type == FILTER_COLOR);
     // the switch greys out the type list and its controls, as in the classic editor
     const bool on = m_filterSwitch->isChecked();
     m_filterTypeCombo->setEnabled(on);
@@ -2625,11 +2760,34 @@ void LayerBox::setupPhotoshopLayout()
 
     // ---- Kind filter row -------------------------------------------------
     m_filterTypeCombo = new QComboBox(this);
-    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Kind"));
-    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Name"));
-    // ImageStudio: color labels are filtered from this list, like the classic
-    // editor's "Color" filter type (no separate funnel button)
-    m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), i18nc("layer filter type", "Color"));
+    {
+        // The classic editor's full list, in its order. Color labels are
+        // filtered from "Color" (no separate funnel button); Select > Isolate
+        // Layers shows itself as "Selected". Types without an engine yet are
+        // listed greyed out.
+        const QList<QPair<QString, bool>> types = {
+            {i18nc("layer filter type", "Kind"), true},
+            {i18nc("layer filter type", "Name"), true},
+            {i18nc("layer filter type", "Effect"), false},
+            {i18nc("layer filter type", "Mode"), false},
+            {i18nc("layer filter type", "Attribute"), false},
+            {i18nc("layer filter type", "Color"), true},
+            {i18nc("layer filter type", "Embedded Object"), false},
+            {i18nc("layer filter type", "Selected"), true},
+            {i18nc("layer filter type", "Artboard"), false},
+            {i18nc("layer filter type", "Group"), false},
+        };
+        for (const auto &t : types) {
+            m_filterTypeCombo->addItem(KisIconUtils::loadIcon("layer_filter_search"), t.first);
+            if (!t.second) {
+                if (QStandardItemModel *model = qobject_cast<QStandardItemModel *>(m_filterTypeCombo->model())) {
+                    QStandardItem *item = model->item(m_filterTypeCombo->count() - 1);
+                    item->setEnabled(false);
+                    item->setToolTip(i18n("Not available yet"));
+                }
+            }
+        }
+    }
     m_filterTypeCombo->setToolTip(i18n("Filter layers by type"));
     m_filterTypeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
@@ -2695,9 +2853,7 @@ void LayerBox::setupPhotoshopLayout()
     m_filterSwitch->setFixedHeight(FIELD_HEIGHT);
     m_filterSwitch->setChecked(true);
     connect(m_filterSwitch, &QToolButton::toggled, this, [this](bool on) {
-        const QString icon = on ? QStringLiteral("layer_filter_switch") : QStringLiteral("layer_filter_switch_off");
-        m_filterSwitch->setProperty("imagestudioIcon", icon);
-        m_filterSwitch->setIcon(KisIconUtils::loadIcon(icon));
+        // the icon itself is set in updateLayerFiltering()
         m_filterSwitch->setToolTip(on ? i18n("Turn layer filtering off") : i18n("Turn layer filtering on"));
     });
     connect(m_filterSwitch, SIGNAL(toggled(bool)), SLOT(slotKindFilterChanged()));
@@ -3011,8 +3167,7 @@ void LayerBox::updateLayerOpMenu(const QModelIndex &index, QMenu &menu) {
         if (singleNode) {
             KisNodeSP node = m_filteringModel->nodeFromIndex(index);
             if (node && !node->inherits("KisTransformMask")) {
-                addActionToMenu(&menu, "isolate_active_layer");
-                addActionToMenu(&menu, "isolate_active_group");
+                addActionToMenu(&menu, "is_isolate_layers");
             }
 
             addActionToMenu(&menu, "selectopaque");
