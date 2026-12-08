@@ -13,6 +13,7 @@
 #include "IsDistortFilters.h"
 #include "IsMediumFilters.h"
 #include "IsBlurGallery.h"
+#include "IsFilterGallery.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -78,6 +79,7 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     Q_FOREACH (IsBlurGalleryFilter::Kind k, IsBlurGalleryFilter::all()) {
         r->add(KisFilterSP(new IsBlurGalleryFilter(k)));
     }
+    r->add(KisFilterSP(new IsFilterGalleryFilter()));
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()

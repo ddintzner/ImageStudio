@@ -451,7 +451,7 @@ FILTER = M("Filter", "Filte&r", [
     A("filter_apply_reprompt"),
     P("convert_smart_filters", "Con&vert for Smart Filters"),
     SEP,
-    P("filter_gallery", "Filter &Gallery..."),
+    A("krita_filter_is_filter_gallery"),
     P("adaptive_wide_angle", "&Adaptive Wide Angle..."),
     P("camera_raw_filter", "Camera &Raw Filter..."),
     P("lens_correction", "Le&ns Correction...", "Ctrl+Shift+R"),

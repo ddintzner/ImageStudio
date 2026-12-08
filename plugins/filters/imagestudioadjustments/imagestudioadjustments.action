@@ -770,5 +770,17 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_filter_gallery">
+      <icon/>
+      <text>Filter &amp;Gallery...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Filter Gallery</toolTip>
+      <iconText>Filter Gallery</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
   </Actions>
 </ActionCollection>

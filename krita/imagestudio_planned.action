@@ -521,18 +521,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_filter_gallery">
-      <icon/>
-      <text>Filter &amp;Gallery...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Filter Gallery...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_find_layers">
       <icon/>
       <text>Find Layers</text>
