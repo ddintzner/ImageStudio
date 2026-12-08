@@ -231,7 +231,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="krita_filter_is_exposure"/>
         <Separator/>
         <Action name="krita_filter_is_vibrance"/>
-        <Action name="krita_filter_hsvadjustment"/>
+        <Action name="krita_filter_is_hue_saturation"/>
         <Action name="krita_filter_colorbalance"/>
         <Action name="krita_filter_is_black_white"/>
         <Action name="krita_filter_is_photo_filter"/>
@@ -258,6 +258,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
           <Action name="krita_filter_asc-cdl"/>
           <Action name="krita_filter_dodge"/>
           <Action name="krita_filter_burn"/>
+          <Action name="krita_filter_hsvadjustment"/>
           <Separator/>
           <Action name="color_filters"/>
         </Menu>
@@ -280,8 +281,8 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="mirrorImageVertical"/>
       </Menu>
       <Action name="resizeimagetoselection"/>
-      <Action name="is_planned_trim"/>
-      <Action name="is_planned_reveal_all"/>
+      <Action name="is_trim"/>
+      <Action name="is_reveal_all"/>
       <Separator/>
       <Action name="create_copy"/>
       <Action name="is_planned_apply_image"/>
@@ -319,7 +320,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="add_new_file_layer"/>
         <Action name="new_from_visible"/>
       </Menu>
-      <Action name="duplicatelayer"/>
+      <Action name="is_duplicate_layer"/>
       <Menu name="layer_delete">
         <text>De&amp;lete</text>
         <Action name="remove_layer"/>
@@ -571,6 +572,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Menu name="filter_blur">
         <text>&amp;Blur</text>
         <Action name="krita_filter_blur"/>
+        <Action name="krita_filter_is_blur_more"/>
         <Action name="krita_filter_gaussian blur"/>
         <Action name="krita_filter_lens blur"/>
         <Action name="krita_filter_motion blur"/>
@@ -581,14 +583,15 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       </Menu>
       <Menu name="filter_noise">
         <text>&amp;Noise</text>
-        <Action name="krita_filter_noise"/>
+        <Action name="krita_filter_is_add_noise"/>
+        <Action name="krita_filter_is_dust_scratches"/>
+        <Action name="krita_filter_is_median"/>
         <Action name="krita_filter_gaussiannoisereducer"/>
         <Action name="krita_filter_waveletnoisereducer"/>
-        <Action name="krita_filter_randompick"/>
       </Menu>
       <Menu name="filter_pixelate">
         <text>&amp;Pixelate</text>
-        <Action name="krita_filter_halftone"/>
+        <Action name="krita_filter_is_color_halftone"/>
         <Action name="krita_filter_pixelize"/>
       </Menu>
       <Menu name="filter_render">
@@ -599,22 +602,23 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Menu name="filter_sharpen">
         <text>&amp;Sharpen</text>
         <Action name="krita_filter_sharpen"/>
+        <Action name="krita_filter_is_sharpen_edges"/>
+        <Action name="krita_filter_is_sharpen_more"/>
         <Action name="krita_filter_unsharp"/>
       </Menu>
       <Menu name="filter_stylize">
         <text>St&amp;ylize</text>
-        <Action name="krita_filter_edge detection"/>
-        <Action name="krita_filter_emboss"/>
-        <Action name="krita_filter_emboss all directions"/>
+        <Action name="krita_filter_is_emboss"/>
+        <Action name="krita_filter_is_find_edges"/>
         <Action name="krita_filter_oilpaint"/>
         <Action name="krita_filter_height to normal"/>
       </Menu>
       <Menu name="filter_other">
         <text>&amp;Other</text>
         <Action name="krita_filter_gaussianhighpass"/>
-        <Action name="krita_filter_maximize"/>
-        <Action name="krita_filter_minimize"/>
-        <Action name="offsetlayer"/>
+        <Action name="krita_filter_is_maximum"/>
+        <Action name="krita_filter_is_minimum"/>
+        <Action name="krita_filter_is_offset"/>
       </Menu>
       <Separator/>
       <Menu name="filter_more">

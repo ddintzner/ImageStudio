@@ -9,6 +9,7 @@ set(kritacolorsfilters_SOURCES
     kis_color_balance_filter.cpp
     kis_desaturate_filter.cpp
     IsCurvesWidget.cpp
+    IsColorBalanceWidget.cpp
     )
 
 ki18n_wrap_ui(kritacolorsfilters_SOURCES

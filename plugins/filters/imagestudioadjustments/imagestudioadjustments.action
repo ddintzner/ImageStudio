@@ -98,5 +98,149 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_hue_saturation">
+      <icon/>
+      <text>Hue/Saturation...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Hue/Saturation</toolTip>
+      <iconText>Hue/Saturation</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+U</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_offset">
+      <icon/>
+      <text>&amp;Offset...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Offset</toolTip>
+      <iconText>Offset</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_maximum">
+      <icon/>
+      <text>Ma&amp;ximum...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Maximum</toolTip>
+      <iconText>Maximum</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_minimum">
+      <icon/>
+      <text>Mi&amp;nimum...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Minimum</toolTip>
+      <iconText>Minimum</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_median">
+      <icon/>
+      <text>&amp;Median...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Median</toolTip>
+      <iconText>Median</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_dust_scratches">
+      <icon/>
+      <text>&amp;Dust &amp;&amp; Scratches...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Dust &amp; Scratches</toolTip>
+      <iconText>Dust &amp; Scratches</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_emboss">
+      <icon/>
+      <text>&amp;Emboss...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Emboss</toolTip>
+      <iconText>Emboss</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_find_edges">
+      <icon/>
+      <text>&amp;Find Edges</text>
+      <whatsThis></whatsThis>
+      <toolTip>Find Edges</toolTip>
+      <iconText>Find Edges</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_blur_more">
+      <icon/>
+      <text>Blur &amp;More</text>
+      <whatsThis></whatsThis>
+      <toolTip>Blur More</toolTip>
+      <iconText>Blur More</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_sharpen_more">
+      <icon/>
+      <text>Sharpen &amp;More</text>
+      <whatsThis></whatsThis>
+      <toolTip>Sharpen More</toolTip>
+      <iconText>Sharpen More</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_sharpen_edges">
+      <icon/>
+      <text>Sharpen &amp;Edges</text>
+      <whatsThis></whatsThis>
+      <toolTip>Sharpen Edges</toolTip>
+      <iconText>Sharpen Edges</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_color_halftone">
+      <icon/>
+      <text>Color &amp;Halftone...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Color Halftone</toolTip>
+      <iconText>Color Halftone</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
   </Actions>
 </ActionCollection>

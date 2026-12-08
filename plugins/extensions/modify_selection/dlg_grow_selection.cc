@@ -10,6 +10,8 @@
 #include "dlg_grow_selection.h"
 
 #include <KoUnit.h>
+#include <QLabel>
+#include <QLayout>
 #include <kis_size_group.h>
 #include <KisViewManager.h>
 #include <kis_image.h>
@@ -17,7 +19,7 @@
 
 
 WdgGrowSelection::WdgGrowSelection(QWidget* parent, KisViewManager* view, KisOperationConfigurationSP config)
-    : KisOperationUIWidget(i18n("Grow Selection"), parent)
+    : KisOperationUIWidget(i18n("Expand Selection"), parent)
     , m_growValue(config->getInt("x-radius", 1))
 {
     Q_ASSERT(view);
@@ -43,6 +45,12 @@ WdgGrowSelection::WdgGrowSelection(QWidget* parent, KisViewManager* view, KisOpe
     connect(spbGrowValue, SIGNAL(valueChanged(int)), this, SLOT(slotGrowValueChanged(int)));
     connect(spbGrowValueDouble, SIGNAL(valueChanged(double)), this, SLOT(slotGrowValueChanged(double)));
     connect(cmbUnit, SIGNAL(currentIndexChanged(int)), this, SLOT(slotUnitChanged(int)));
+
+    textLabel1->setText(i18n("Expand By:"));
+    // ImageStudio: PS says "pixels" here (no unit menu)
+    cmbUnit->setCurrentIndex(KoUnit(KoUnit::Pixel).indexInListForUi());
+    cmbUnit->hide();
+    layout()->replaceWidget(cmbUnit, new QLabel(i18n("pixels"), this));
 }
 
 void WdgGrowSelection::slotGrowValueChanged(int value)

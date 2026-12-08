@@ -56,7 +56,7 @@ KisFilterConfigurationSP KisUnsharpFilter::defaultConfiguration(KisResourcesInte
     config->setProperty("halfSize", 1);
     config->setProperty("amount", 0.5);
     config->setProperty("threshold", 0);
-    config->setProperty("lightnessOnly", true);
+    config->setProperty("lightnessOnly", false);  // ImageStudio: PS sharpens every channel
     return config;
 }
 

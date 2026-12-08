@@ -80,6 +80,7 @@ private:
     QScopedPointer<KisHistogram> m_channelsHistogram;
     QScopedPointer<KisHistogram> m_lightnessHistogram;
     KisAutoLevelsWidget *m_autoLevelsWidget;
+    bool m_autoApplyNoDialog = false; // PS "Auto": apply the default auto levels at once
 
     bool event(QEvent *e) override;
 };

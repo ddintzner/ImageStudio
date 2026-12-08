@@ -75,6 +75,23 @@ void IsPsSlider::setValue(double v)
     update();
 }
 
+void IsPsSlider::setRange(double min, double max)
+{
+    m_min = min;
+    m_max = max;
+    {
+        QSignalBlocker b(m_box);
+        m_box->setRange(min, max);
+    }
+    setValue(m_value);
+}
+
+void IsPsSlider::setTrack(const QVector<QColor> &track)
+{
+    m_track = track;
+    update();
+}
+
 QRectF IsPsSlider::trackRect() const
 {
     return QRectF(5, kRowLabelH + 3, width() - 10, kTrackH);
@@ -181,6 +198,7 @@ IsAdjustmentConfigWidget::IsAdjustmentConfigWidget(QWidget *parent, const IsAdju
     }
 
     Q_FOREACH (const IsParam &p, m_params) {
+        if (p.hidden) continue; // edited by a filter's own widget
         Row r;
         r.param = p;
         switch (p.type) {

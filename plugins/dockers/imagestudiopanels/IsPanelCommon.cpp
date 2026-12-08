@@ -97,7 +97,7 @@ static const AdjustmentInfo kAdjustments[] = {
     {"perchannel", "a-cur", "Curves"},
     {"is_exposure", "a-exp", "Exposure"},
     {"is_vibrance", "a-vib", "Vibrance"},
-    {"hsvadjustment", "a-hs", "Hue/Saturation"},
+    {"is_hue_saturation", "a-hs", "Hue/Saturation"},
     {"colorbalance", "a-cb", "Color Balance"},
     {"is_black_white", "a-bw", "Black & White"},
     {"is_photo_filter", "a-pf", "Photo Filter"},

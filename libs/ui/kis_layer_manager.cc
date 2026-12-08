@@ -25,6 +25,15 @@
 #include <kactioncollection.h>
 #include <klocalizedstring.h>
 #include <QMessageBox>
+#include <QGuiApplication>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QPainter>
+#include <QPushButton>
+#include "kis_node_view_color_scheme.h"
 #include <QMutex>
 #include <QSharedPointer>
 #include <QUrl>
@@ -257,6 +266,70 @@ void KisLayerManager::purgeUnusedImageData()
     }
 }
 
+namespace {
+// ImageStudio: PS's Layer Properties is just Name and Color
+class IsColorLabelCommand : public KUndo2Command
+{
+public:
+    IsColorLabelCommand(KisNodeSP node, int from, int to)
+        : KUndo2Command(kundo2_i18n("Layer Color")), m_node(node), m_from(from), m_to(to) {}
+    void redo() override { m_node->setColorLabelIndex(m_to); }
+    void undo() override { m_node->setColorLabelIndex(m_from); }
+private:
+    KisNodeSP m_node;
+    int m_from;
+    int m_to;
+};
+
+bool askPsLayerProperties(QWidget *parent, QString *name, int *label)
+{
+    QDialog dlg(parent);
+    dlg.setWindowTitle(i18n("Layer Properties"));
+    QHBoxLayout *root = new QHBoxLayout(&dlg);
+    root->setContentsMargins(12, 12, 12, 12);
+    root->setSpacing(18);
+    QFormLayout *form = new QFormLayout();
+    form->setLabelAlignment(Qt::AlignRight);
+    QLineEdit *nameEdit = new QLineEdit(*name, &dlg);
+    nameEdit->setMinimumWidth(260);
+    form->addRow(i18n("Layer Name:"), nameEdit);
+    QComboBox *color = new QComboBox(&dlg);
+    const QVector<QColor> labelColors = KisNodeViewColorScheme::instance()->allColorLabels();
+    const QList<QPair<QString, int>> colors = {
+        {i18n("None"), 0}, {i18n("Red"), 6}, {i18n("Orange"), 4}, {i18n("Yellow"), 3},
+        {i18n("Green"), 2}, {i18n("Blue"), 1}, {i18n("Violet"), 7}, {i18n("Gray"), 8},
+    };
+    for (const auto &c : colors) {
+        QPixmap pm(16, 16);
+        pm.fill(Qt::transparent);
+        if (c.second > 0 && c.second < labelColors.size()) {
+            QPainter p(&pm);
+            p.setPen(QColor(0, 0, 0, 120));
+            p.setBrush(labelColors[c.second]);
+            p.drawRect(QRect(1, 1, 13, 13));
+        }
+        color->addItem(QIcon(pm), c.first, c.second);
+    }
+    const int idx = color->findData(*label);
+    color->setCurrentIndex(idx >= 0 ? idx : 0);
+    form->addRow(i18n("Color:"), color);
+    root->addLayout(form, 1);
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Vertical, &dlg);
+    for (QAbstractButton *b : buttons->buttons()) b->setMinimumWidth(80);
+    buttons->button(QDialogButtonBox::Ok)->setDefault(true);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    root->addWidget(buttons, 0, Qt::AlignTop);
+    dlg.layout()->setSizeConstraint(QLayout::SetFixedSize);
+    nameEdit->selectAll();
+    nameEdit->setFocus();
+    if (dlg.exec() != QDialog::Accepted) return false;
+    if (!nameEdit->text().trimmed().isEmpty()) *name = nameEdit->text();
+    *label = color->currentData().toInt();
+    return true;
+}
+}
+
 void KisLayerManager::layerProperties()
 {
     if (!m_view) return;
@@ -394,6 +467,23 @@ void KisLayerManager::layerProperties()
             genDlg->setConfiguration(configBefore.data());
 
             dlg = genDlg;
+        }
+
+        // ImageStudio: one ordinary layer gets PS's Name + Color dialog
+        if (!dlg && !multipleLayersSelected) {
+            QString name = layer->name();
+            int label = layer->colorLabelIndex();
+            if (askPsLayerProperties(m_view->mainWindow(), &name, &label)) {
+                KUndo2Command *cmd = nullptr;
+                if (name != layer->name()) {
+                    cmd = KisCommandUtils::composeCommands(cmd, new KisNodeRenameCommand(layer, layer->name(), name));
+                }
+                if (label != layer->colorLabelIndex()) {
+                    cmd = KisCommandUtils::composeCommands(cmd, new IsColorLabelCommand(layer, layer->colorLabelIndex(), label));
+                }
+                if (cmd) m_view->undoAdapter()->addCommand(cmd);
+            }
+            return;
         }
 
         // Handle these layer(s) as normal painting layer, vector layer, or group layer
@@ -896,13 +986,14 @@ void KisLayerManager::flattenImage()
         bool doIt = true;
 
         if (image->nHiddenLayers() > 0) {
+            // ImageStudio: PS asks just this, OK / Cancel
             int answer = QMessageBox::warning(m_view->mainWindow(),
-                                              i18nc("@title:window", "Flatten Image"),
-                                              i18n("The image contains hidden layers that will be lost. Do you want to flatten the image?"),
-                                              QMessageBox::Yes | QMessageBox::No,
-                                              QMessageBox::No);
+                                              QGuiApplication::applicationDisplayName(),
+                                              i18n("Discard hidden layers?"),
+                                              QMessageBox::Ok | QMessageBox::Cancel,
+                                              QMessageBox::Ok);
 
-            if (answer != QMessageBox::Yes) {
+            if (answer != QMessageBox::Ok) {
                 doIt = false;
             }
         }

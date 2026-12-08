@@ -12,6 +12,7 @@
 #include <kis_config_widget.h>
 
 class Ui_WdgUnsharp;
+class IsPsValueField;
 
 class KisWdgUnsharp : public KisConfigWidget
 {
@@ -26,6 +27,9 @@ public:
     KisPropertiesConfigurationSP configuration() const override;
 private:
     Ui_WdgUnsharp* m_widget;
+    IsPsValueField *m_amount = nullptr;
+    IsPsValueField *m_radius = nullptr;
+    IsPsValueField *m_threshold = nullptr;
 };
 
 #endif

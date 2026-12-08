@@ -5,6 +5,9 @@
 #include "IsAdjustmentFilters.h"
 #include "IsAdjustmentConfigWidget.h"
 #include "IsColorMath.h"
+#include "IsHueSaturationWidget.h"
+#include "IsOffsetFilter.h"
+#include "IsPsFilters.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -40,6 +43,18 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     r->add(KisFilterSP(new IsChannelMixerFilter()));
     r->add(KisFilterSP(new IsColorLookupFilter()));
     r->add(KisFilterSP(new IsSelectiveColorFilter()));
+    r->add(KisFilterSP(new IsHueSaturationFilter()));
+    r->add(KisFilterSP(new IsOffsetFilter()));
+    r->add(KisFilterSP(new IsMaxMinFilter(true)));
+    r->add(KisFilterSP(new IsMaxMinFilter(false)));
+    r->add(KisFilterSP(new IsMedianFilter(false)));
+    r->add(KisFilterSP(new IsMedianFilter(true)));
+    r->add(KisFilterSP(new IsEmbossFilter()));
+    r->add(KisFilterSP(new IsFindEdgesFilter()));
+    r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::BlurMore)));
+    r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::SharpenMore)));
+    r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::SharpenEdges)));
+    r->add(KisFilterSP(new IsColorHalftoneFilter()));
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()
@@ -707,6 +722,194 @@ IsAdjustmentFilter::PixelOp *IsSelectiveColorFilter::createOp(const KisFilterCon
         }
     }
     op->relative = c->getInt("method", 0) == 0;
+    return op;
+}
+
+// --------------------------------------------------------- Hue/Saturation
+//
+// Photoshop's Hue/Saturation: a Master setting plus six colour ranges,
+// each with its own Hue/Saturation/Lightness and its own hue range and
+// fall-off, and a Colorize mode. Config keys:
+//   <range>_hue, <range>_saturation, <range>_lightness   (range = master, reds...)
+//   <range>_p0..p3   hue points in degrees for the six colour ranges
+//   colorize, colorize_hue (0..360), colorize_saturation (0..100), colorize_lightness
+
+KoID IsHueSaturationFilter::id() { return KoID("is_hue_saturation", i18n("Hue/Saturation")); }
+IsHueSaturationFilter::IsHueSaturationFilter() : IsAdjustmentFilter(id(), i18n("&Hue/Saturation...")) {}
+
+static const char *const kHueSatRanges[IsHueSat::RangeCount] = {"master", "reds", "yellows", "greens", "cyans", "blues", "magentas"};
+
+QString IsHueSat::rangeKey(int range)
+{
+    return QString::fromLatin1(kHueSatRanges[qBound(0, range, RangeCount - 1)]);
+}
+
+void IsHueSat::defaultPoints(int range, int pts[4])
+{
+    // PS defaults: 30 degree range with 30 degrees of fall-off each side,
+    // centred on 0 (red), 60, 120, 180, 240, 300.
+    const int centre = (qBound(1, range, 6) - 1) * 60;
+    pts[0] = centre - 45;
+    pts[1] = centre - 15;
+    pts[2] = centre + 15;
+    pts[3] = centre + 45;
+    if (pts[0] < 0) { for (int i = 0; i < 4; i++) pts[i] += 360; }
+}
+
+float IsHueSat::rangeWeight(float h, const int pts[4])
+{
+    // Points run upwards from pts[0] and may pass 360; measure h from pts[0].
+    float d = std::fmod(h - pts[0] + 720.f, 360.f);
+    const float b = pts[1] - pts[0], c = pts[2] - pts[0], e = pts[3] - pts[0];
+    if (d >= e) return 0.f;
+    if (d < b) return b > 0.f ? d / b : 1.f;
+    if (d <= c) return 1.f;
+    return (e - c) > 0.f ? (e - d) / (e - c) : 0.f;
+}
+
+QStringList IsHueSaturationFilter::pages() const
+{
+    return QStringList() << i18n("Master") << i18n("Reds") << i18n("Yellows") << i18n("Greens")
+                         << i18n("Cyans") << i18n("Blues") << i18n("Magentas");
+}
+QString IsHueSaturationFilter::pagesLabel() const { return QString(); }
+
+KisConfigWidget *IsHueSaturationFilter::createConfigurationWidget(QWidget *parent, const KisPaintDeviceSP dev, bool) const
+{
+    return new IsHueSaturationWidget(parent, dev);
+}
+
+QVector<IsParam> IsHueSaturationFilter::params() const
+{
+    QVector<IsParam> p;
+    for (int i = 0; i < IsHueSat::RangeCount; i++) {
+        const QString k = IsHueSat::rangeKey(i);
+        p << IsParam::intParam(k + "_hue", i18n("Hue:"), -180, 180, 0, QString(), i);
+        p << IsParam::intParam(k + "_saturation", i18n("Saturation:"), -100, 100, 0, QString(), i);
+        p << IsParam::intParam(k + "_lightness", i18n("Lightness:"), -100, 100, 0, QString(), i);
+        if (i > 0) {
+            int pts[4];
+            IsHueSat::defaultPoints(i, pts);
+            for (int j = 0; j < 4; j++) {
+                IsParam rp = IsParam::intParam(k + QString("_p%1").arg(j), QString(), -360, 720, pts[j], QString(), i);
+                rp.hidden = true;
+                p << rp;
+            }
+        }
+    }
+    p << IsParam::boolParam("colorize", i18n("Colorize"), false);
+    IsParam ch = IsParam::intParam("colorize_hue", i18n("Hue:"), 0, 360, 0); ch.hidden = true; p << ch;
+    IsParam cs = IsParam::intParam("colorize_saturation", i18n("Saturation:"), 0, 100, 25); cs.hidden = true; p << cs;
+    IsParam cl = IsParam::intParam("colorize_lightness", i18n("Lightness:"), -100, 100, 0); cl.hidden = true; p << cl;
+    return p;
+}
+
+namespace {
+
+inline void rgbToHsl(float r, float g, float b, float &h, float &s, float &l)
+{
+    const float mx = qMax(r, qMax(g, b));
+    const float mn = qMin(r, qMin(g, b));
+    l = (mx + mn) * 0.5f;
+    const float d = mx - mn;
+    if (d <= 1e-6f) { h = 0.f; s = 0.f; return; }
+    s = l > 0.5f ? d / (2.f - mx - mn) : d / (mx + mn);
+    if (mx == r) h = (g - b) / d + (g < b ? 6.f : 0.f);
+    else if (mx == g) h = (b - r) / d + 2.f;
+    else h = (r - g) / d + 4.f;
+    h *= 60.f; // degrees
+}
+
+// PS saturation: towards/away from the pixel's HSL lightness.
+inline void applySaturation(float &r, float &g, float &b, float sat)
+{
+    if (sat == 0.f) return;
+    const float l = (qMax(r, qMax(g, b)) + qMin(r, qMin(g, b))) * 0.5f;
+    const float k = sat > 0.f ? (sat >= 1.f ? 255.f : 1.f / (1.f - sat) - 1.f) + 1.f : 1.f + sat;
+    r = clamp01(l + (r - l) * k);
+    g = clamp01(l + (g - l) * k);
+    b = clamp01(l + (b - l) * k);
+}
+
+// PS lightness: positive mixes towards white, negative towards black.
+inline void applyLightness(float &r, float &g, float &b, float light)
+{
+    if (light > 0.f) {
+        r += (1.f - r) * light; g += (1.f - g) * light; b += (1.f - b) * light;
+    } else if (light < 0.f) {
+        r *= 1.f + light; g *= 1.f + light; b *= 1.f + light;
+    }
+}
+
+class HueSaturationOp : public IsAdjustmentFilter::PixelOp
+{
+public:
+    float hue[IsHueSat::RangeCount], sat[IsHueSat::RangeCount], light[IsHueSat::RangeCount];
+    int pts[IsHueSat::RangeCount][4];
+    bool anyRange = false;
+    bool colorize = false;
+    float cHue = 0.f, cSat = 0.25f, cLight = 0.f;
+
+    void process(float &r, float &g, float &b, bool linear) const override
+    {
+        if (linear) { r = linearToSrgb(r); g = linearToSrgb(g); b = linearToSrgb(b); }
+        r = clamp01(r); g = clamp01(g); b = clamp01(b);
+
+        if (colorize) {
+            float h, s, l;
+            rgbToHsl(r, g, b, h, s, l);
+            float lr = l, lg = l, lb = l;
+            applyLightness(lr, lg, lb, cLight);
+            hslToRgb(cHue / 360.f, cSat, lr, r, g, b);
+        } else {
+            float h, s, l;
+            rgbToHsl(r, g, b, h, s, l);
+            float dh = hue[0], ds = sat[0], dl = light[0];
+            if (anyRange) {
+                // Colour ranges act on coloured pixels; greys are left to Master.
+                const float chroma = qMax(r, qMax(g, b)) - qMin(r, qMin(g, b));
+                const float strength = clamp01(chroma * 3.f);
+                for (int i = 1; i < IsHueSat::RangeCount; i++) {
+                    if (hue[i] == 0.f && sat[i] == 0.f && light[i] == 0.f) continue;
+                    const float w = IsHueSat::rangeWeight(h, pts[i]) * strength;
+                    if (w <= 0.f) continue;
+                    dh += w * hue[i];
+                    ds += w * sat[i];
+                    dl += w * light[i];
+                }
+            }
+            if (dh != 0.f && s > 0.f) {
+                float nh = std::fmod(h + dh + 720.f, 360.f);
+                hslToRgb(nh / 360.f, s, l, r, g, b);
+            }
+            applySaturation(r, g, b, qBound(-1.f, ds, 1.f));
+            applyLightness(r, g, b, qBound(-1.f, dl, 1.f));
+        }
+
+        if (linear) { r = srgbToLinear(r); g = srgbToLinear(g); b = srgbToLinear(b); }
+    }
+};
+}
+
+IsAdjustmentFilter::PixelOp *IsHueSaturationFilter::createOp(const KisFilterConfigurationSP c) const
+{
+    HueSaturationOp *op = new HueSaturationOp;
+    for (int i = 0; i < IsHueSat::RangeCount; i++) {
+        const QString k = IsHueSat::rangeKey(i);
+        op->hue[i] = c->getInt(k + "_hue", 0);
+        op->sat[i] = c->getInt(k + "_saturation", 0) / 100.f;
+        op->light[i] = c->getInt(k + "_lightness", 0) / 100.f;
+        if (i > 0) {
+            int def[4];
+            IsHueSat::defaultPoints(i, def);
+            for (int j = 0; j < 4; j++) op->pts[i][j] = c->getInt(k + QString("_p%1").arg(j), def[j]);
+            if (op->hue[i] != 0.f || op->sat[i] != 0.f || op->light[i] != 0.f) op->anyRange = true;
+        }
+    }
+    op->colorize = c->getBool("colorize", false);
+    op->cHue = c->getInt("colorize_hue", 0);
+    op->cSat = c->getInt("colorize_saturation", 25) / 100.f;
+    op->cLight = c->getInt("colorize_lightness", 0) / 100.f;
     return op;
 }
 

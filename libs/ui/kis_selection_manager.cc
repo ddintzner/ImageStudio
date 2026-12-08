@@ -10,6 +10,7 @@
  */
 
 #include "kis_selection_manager.h"
+#include "dialogs/IsDlgStroke.h"
 #include "dialogs/KisDlgFill.h"
 #include "selectandmask/KisSelectAndMask.h"
 #include <QApplication>
@@ -744,6 +745,11 @@ void KisSelectionManager::slotStrokeSelection()
     KisImageWSP image = m_view->image();
 
     if (!image ) {
+        return;
+    }
+
+    // ImageStudio: PS's Stroke dialog for pixel layers with a selection
+    if (IsDlgStroke::run(m_view)) {
         return;
     }
 

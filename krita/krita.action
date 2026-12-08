@@ -1243,9 +1243,9 @@
     </Action>
     <Action name="krita_filter_pixelize">
       <icon/>
-      <text>Pi&amp;xelize...</text>
+      <text>&amp;Mosaic...</text>
       <whatsThis/>
-      <toolTip>Pixelize</toolTip>
+      <toolTip>Mosaic</toolTip>
       <iconText>Pixelize</iconText>
       <activationFlags>10000</activationFlags>
       <activationConditions>0</activationConditions>
@@ -1279,7 +1279,7 @@
     </Action>
     <Action name="krita_filter_blur">
       <icon/>
-      <text>&amp;Blur...</text>
+      <text>&amp;Blur</text>
       <whatsThis/>
       <toolTip>Blur</toolTip>
       <iconText>Blur</iconText>
@@ -1319,6 +1319,18 @@
       <whatsThis/>
       <toolTip>Random Noise</toolTip>
       <iconText>Random Noise</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="krita_filter_is_add_noise">
+      <icon/>
+      <text>Add &amp;Noise...</text>
+      <whatsThis/>
+      <toolTip>Add Noise</toolTip>
+      <iconText>Add Noise</iconText>
       <activationFlags>10000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -1555,13 +1567,13 @@
     </Action>
     <Action name="krita_filter_hsvadjustment">
       <icon/>
-      <text>&amp;HSV Adjustment...</text>
+      <text>HSV/HSL Adjustment...</text>
       <whatsThis/>
       <toolTip>HSV Adjustment</toolTip>
       <iconText>HSV Adjustment</iconText>
       <activationFlags>10000</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+U</shortcut>
+      <shortcut></shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

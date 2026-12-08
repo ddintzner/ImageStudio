@@ -23,6 +23,7 @@
 #include <filter/kis_filter_configuration.h>
 
 #include "kis_wdg_noise.h"
+#include "IsAddNoiseFilter.h"
 #include "ui_wdgnoiseoptions.h"
 
 
@@ -32,6 +33,7 @@ KritaNoiseFilter::KritaNoiseFilter(QObject *parent, const QVariantList &)
         : QObject(parent)
 {
     KisFilterRegistry::instance()->add(new KisFilterNoise());
+    KisFilterRegistry::instance()->add(new IsAddNoiseFilter());   // ImageStudio: PS Add Noise
 
 }
 

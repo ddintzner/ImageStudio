@@ -59,6 +59,10 @@ set(kritaui_LIB_SRCS
     dialogs/kis_dlg_adj_layer_props.cc
     dialogs/kis_dlg_adjustment_layer.cc
     dialogs/kis_dlg_filter.cpp
+    dialogs/IsFilterPreviewBox.cpp
+    dialogs/IsDuplicateLayerDialog.cpp
+    dialogs/IsDlgStroke.cpp
+    IsTrimRevealAll.cpp
     dialogs/kis_dlg_generator_layer.cpp
     dialogs/kis_dlg_file_layer.cpp
     dialogs/kis_dlg_filter.cpp
@@ -269,6 +273,7 @@ set(kritaui_LIB_SRCS
     toolbox/KoToolBoxWidgets.cpp
 
     widgets/kis_canvas_drop.cpp
+    widgets/IsPsValueField.cpp
     widgets/kis_cmb_composite.cc
     widgets/KisCompositeOpListConnectionHelper.cpp
     widgets/kis_cmb_contour.cpp

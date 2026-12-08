@@ -4,7 +4,7 @@
     <text context="Filter as an effect">Filters</text>
     <Action name="krita_filter_gaussianhighpass">
       <icon/>
-      <text>Gaussian High Pass Filter</text>
+      <text>&amp;High Pass...</text>
       <whatsThis></whatsThis>
       <toolTip>Gaussian High Pass Filter</toolTip>
       <iconText>Gaussian High Pass Filter</iconText>
