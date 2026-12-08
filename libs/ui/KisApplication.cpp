@@ -6,6 +6,8 @@
  */
 
 #include "KisApplication.h"
+#include <KisOpenTiming.h>
+#include <QElapsedTimer>
 #include "kis_image_config.h"
 #include <KisPerfRecorder.h>
 #include "KisPerfUiMonitor.h"
@@ -975,6 +977,13 @@ bool KisApplication::notify(QObject *receiver, QEvent *event)
         AppRecursionInfo &info = s_recursionInfo->localData();
 
         // ImageStudio: performance report, finds UI freezes (GUI thread only)
+        QElapsedTimer openTimer;
+        QByteArray openPhases;
+        if (KisOpenTiming::enabled() && QThread::currentThread() == thread()) {
+            openPhases = KisOpenTiming::currentPhases();
+            if (!openPhases.isEmpty()) openTimer.start();
+        }
+
         KisPerfUiMonitor::EventToken perfToken;
         if (KisPerfRecorder::isEnabled() && QThread::currentThread() == thread()) {
             perfToken = KisPerfUiMonitor::begin(receiver, event);
@@ -1005,6 +1014,15 @@ bool KisApplication::notify(QObject *receiver, QEvent *event)
         }
 
         KisPerfUiMonitor::end(perfToken);
+
+        // ImageStudio: during the open phases (CI speed test log), name every
+        // event that took 100 ms or more, nested ones included
+        if (openTimer.isValid() && openTimer.elapsed() >= 100) {
+            QByteArray what = receiver->metaObject()->className();
+            if (!receiver->objectName().isEmpty()) what += " '" + receiver->objectName().toUtf8() + "'";
+            KisOpenTiming::printLine("open slow event " + what + " type " + QByteArray::number(int(event->type())) +
+                                     " " + QByteArray::number(openTimer.elapsed()) + " ms during " + openPhases);
+        }
 
         return result;
 
