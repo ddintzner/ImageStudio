@@ -1384,9 +1384,9 @@ QColor KisConfig::pasteboardPresetColor(const QString &choice)
     // "Default" follows the dark interface theme, as the classic editor's
     // Default follows its colour theme
     if (choice == QLatin1String("black")) return QColor(0, 0, 0);
-    if (choice == QLatin1String("darkGray")) return QColor(56, 56, 56);
-    if (choice == QLatin1String("mediumGray")) return QColor(128, 128, 128);
-    if (choice == QLatin1String("lightGray")) return QColor(192, 192, 192);
+    if (choice == QLatin1String("darkGray")) return QColor(0x33, 0x33, 0x33);
+    if (choice == QLatin1String("mediumGray")) return QColor(0x62, 0x62, 0x62);
+    if (choice == QLatin1String("lightGray")) return QColor(0xbf, 0xbf, 0xbf);
     return QColor(40, 40, 40);
 }
 
