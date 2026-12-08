@@ -7,6 +7,8 @@
 #ifndef KISOPENTIMING_H
 #define KISOPENTIMING_H
 
+#include "kritaglobal_export.h"
+
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QtGlobal>
@@ -43,13 +45,31 @@ inline void printLine(const QByteArray &text)
     std::fflush(stdout);
 }
 
+/// the open phases running on the GUI thread now, innermost last ("a > b")
+KRITAGLOBAL_EXPORT QByteArray currentPhases();
+KRITAGLOBAL_EXPORT void pushPhase(const char *phase);
+KRITAGLOBAL_EXPORT void popPhase();
+
+/**
+ * Prints "perftest-app: open gui-wait <what> <ms> ms during <phases>" for a
+ * GUI-thread wait of 30 ms or more, so a freeze can be traced to the phase
+ * (panel, view setup...) that waited.
+ */
+KRITAGLOBAL_EXPORT void reportGuiWait(const char *what, qint64 ms);
+
 struct Scope
 {
     explicit Scope(const char *phase) : m_phase(phase) {
-        if (enabled()) m_timer.start();
+        if (enabled()) {
+            m_timer.start();
+            pushPhase(phase);
+        }
     }
     ~Scope() {
-        if (m_timer.isValid()) print(m_phase, m_timer.elapsed());
+        if (m_timer.isValid()) {
+            popPhase();
+            print(m_phase, m_timer.elapsed());
+        }
     }
 private:
     const char *m_phase;

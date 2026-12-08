@@ -31,6 +31,7 @@ set(kritaglobal_LIB_SRCS
     KisUsageLogger.cpp
     KisStartupTimer.cpp
     KisPerfRecorder.cpp
+    KisOpenTiming.cpp
     KisFileUtils.cpp
     KisSignalMapper.cpp
     KisRegion.cpp

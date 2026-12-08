@@ -557,8 +557,12 @@ void KisViewManager::setCurrentView(KisView *view)
     // ImageStudio: open timing of the slow parts (CI speed test log only)
     auto timed = [] (const char *phase, auto &&fn) {
         QElapsedTimer t;
-        if (KisOpenTiming::enabled()) t.start();
+        if (KisOpenTiming::enabled()) {
+            t.start();
+            KisOpenTiming::pushPhase(phase);
+        }
         fn();
+        if (t.isValid()) KisOpenTiming::popPhase();
         if (t.isValid() && t.elapsed() >= 30) KisOpenTiming::print(phase, t.elapsed());
     };
 
@@ -912,7 +916,13 @@ bool KisViewManager::KisViewManagerPrivate::blockUntilOperationsFinishedImpl(Kis
 {
     const int busyWaitDelay = 1000;
     KisDelayedSaveDialog dialog(image, !force ? KisDelayedSaveDialog::GeneralDialog : KisDelayedSaveDialog::ForcedDialog, busyWaitDelay, mainWindow);
+    QElapsedTimer timer;
+    if (KisOpenTiming::enabled()) timer.start();
     dialog.blockIfImageIsBusy();
+    if (timer.isValid()) {
+        KisOpenTiming::reportGuiWait(force ? "blockUntilOperationsFinishedForced" : "blockUntilOperationsFinished",
+                                     timer.elapsed());
+    }
 
     return dialog.result() == QDialog::Accepted;
 }
