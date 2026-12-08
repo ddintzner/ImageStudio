@@ -48,6 +48,11 @@
 #include <kis_transparency_mask.h>
 #include <kis_image_config.h>
 #include <commands_new/kis_set_layer_style_command.h>
+#include <KisLayerStyleChangeStroke.h>
+#include <KisLodPreferences.h>
+#include <kis_processing_applicator.h>
+#include <kundo2command.h>
+#include <atomic>
 #include <KisGlobalResourcesInterface.h>
 
 #include <cstdio>
@@ -123,7 +128,8 @@ Breakdown breakdown(qint64 sinceUs)
         const QStringList wh = parts.isEmpty() ? QStringList() : parts.last().split('x');
         const qint64 px = wh.size() == 2 ? qint64(wh[0].toInt()) * wh[1].toInt() : 0;
         if (e.category == KisPerfRecorder::LayerStyle) {
-            KisPerfRecorder::Stat &s = b.fx[e.name];
+            const QString lodTag = parts.size() >= 2 && parts[parts.size() - 2].startsWith("lod") ? parts[parts.size() - 2] : QString();
+            KisPerfRecorder::Stat &s = b.fx[lodTag.isEmpty() || lodTag == "lod0" ? e.name : e.name + " " + lodTag];
             s.count++;
             s.totalUs += e.durationUs;
             s.maxUs += px; // (pixels, abused)
@@ -223,9 +229,29 @@ int main(int argc, char **argv)
         std::function<void(int)> doIt;
     };
 
+    // FXBENCH_STROKE=1: style changes go through KisLayerStyleChangeStroke
+    // (the app's path); FXBENCH_LOD=N turns on Instant Preview at level N
+    const bool useStroke = qEnvironmentVariableIntValue("FXBENCH_STROKE") > 0;
+    const int lod = qEnvironmentVariableIntValue("FXBENCH_LOD");
+    if (lod > 0) {
+        image->setLodPreferences(KisLodPreferences(lod));
+    }
     auto setStyle = [&] (KisPSDLayerStyleSP style) {
-        KisSetLayerStyleCommand::updateLayerStyle(copy, style->cloneWithResourcesSnapshot(KisGlobalResourcesInterface::instance(), nullptr));
+        KisPSDLayerStyleSP clone = style->cloneWithResourcesSnapshot(KisGlobalResourcesInterface::instance(), nullptr);
+        if (useStroke) {
+            KisLayerStyleChangeStroke::run(image, copy, copy->layerStyle(), clone);
+        } else {
+            KisSetLayerStyleCommand::updateLayerStyle(copy, clone);
+        }
     };
+
+    // time of the first projection update that reaches the "canvas"
+    std::atomic<qint64> firstUpdateUs{-1};
+    std::atomic<qint64> stepStartUs{0};
+    QObject::connect(image.data(), &KisImage::sigImageUpdated, [&] (const QRect &) {
+        qint64 expected = -1;
+        firstUpdateUs.compare_exchange_strong(expected, KisPerfRecorder::nowUs() - stepStartUs.load());
+    });
 
     QVector<Step> steps;
 
@@ -294,11 +320,19 @@ int main(int argc, char **argv)
     for (const Step &step : steps) {
         if (!only.isEmpty() && !only.contains(step.name)) continue;
         QVector<qint64> times;
+        QVector<qint64> firstTimes;
         Breakdown worst;
         qint64 worstMs = -1;
         for (int i = 0; i < repeat; i++) {
+            if (qEnvironmentVariableIsSet("FXBENCH_SYNC_EACH")) {
+                // a stroke without a low-res twin: the next low-res stroke
+                // has to sync the low-res copies first (like after painting)
+                KisProcessingApplicator::runSingleCommandStroke(image, new KUndo2Command());
+            }
             image->waitForDone();
             const qint64 since = KisPerfRecorder::nowUs();
+            stepStartUs = since;
+            firstUpdateUs = -1;
             t.restart();
 #ifdef FXBENCH_CALLGRIND
             CALLGRIND_START_INSTRUMENTATION;
@@ -310,13 +344,14 @@ int main(int argc, char **argv)
 #endif
             const qint64 ms = t.elapsed();
             times << ms;
+            firstTimes << firstUpdateUs.load() / 1000;
             if (qEnvironmentVariableIsSet("FXBENCH_VERBOSE")) {
                 const Breakdown b = breakdown(since);
                 QStringList fx;
                 for (auto it = b.fx.constBegin(); it != b.fx.constEnd(); ++it) {
                     fx << QString("%1 %2x %3ms").arg(it.key()).arg(it.value().count).arg(it.value().totalUs / 1000);
                 }
-                out << QString("  %1 #%2 %3 ms | %4").arg(step.name).arg(i).arg(ms).arg(fx.join("; ")) << Qt::endl;
+                out << QString("  %1 #%2 %3 ms (first update %5 ms) | %4").arg(step.name).arg(i).arg(ms).arg(fx.join("; ")).arg(firstUpdateUs.load() / 1000) << Qt::endl;
             }
             if (ms > worstMs) { worstMs = ms; worst = breakdown(since); }
         }
@@ -339,7 +374,8 @@ int main(int argc, char **argv)
                .arg(fxUs / 1000)
                .arg(double(worst.busyUs) / 1000.0 / qMax<qint64>(1, worstMs), 0, 'f', 1)
                .arg(hash) << Qt::endl;
-        out << "    " << fx.join("; ") << Qt::endl;
+        std::sort(firstTimes.begin(), firstTimes.end());
+        out << "    first update median " << firstTimes[firstTimes.size() / 2] << " ms | " << fx.join("; ") << Qt::endl;
     }
     return 0;
 }

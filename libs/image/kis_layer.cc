@@ -254,7 +254,19 @@ KisPSDLayerStyleSP KisLayer::layerStyle() const
     return m_d->layerStyle;
 }
 
+QSharedPointer<KisLayerStyleProjectionPlane> KisLayer::layerStyleRenders() const
+{
+    return m_d->layerStyleProjectionPlane ?
+        m_d->layerStyleProjectionPlane : m_d->setAsideStyleProjectionPlane;
+}
+
 void KisLayer::setLayerStyle(KisPSDLayerStyleSP layerStyle)
+{
+    setLayerStyleAdoptingFrom(layerStyle, layerStyleRenders());
+}
+
+void KisLayer::setLayerStyleAdoptingFrom(KisPSDLayerStyleSP layerStyle,
+                                         QSharedPointer<KisLayerStyleProjectionPlane> renders)
 {
     if (layerStyle) {
         KIS_SAFE_ASSERT_RECOVER_NOOP(layerStyle->hasLocalResourcesSnapshot());
@@ -266,22 +278,21 @@ void KisLayer::setLayerStyle(KisPSDLayerStyleSP layerStyle)
             KisLayerStyleProjectionPlaneSP(0);
 
         // ImageStudio: effects that didn't change keep what they rendered
-        KisLayerStyleProjectionPlaneSP previous = m_d->layerStyleProjectionPlane ?
-            m_d->layerStyleProjectionPlane : m_d->setAsideStyleProjectionPlane;
+        KisLayerStyleProjectionPlaneSP previous = renders;
         if (plane && previous) {
             plane->adoptUnchangedEffects(*previous);
         }
 
         if (plane) {
             m_d->setAsideStyleProjectionPlane.clear();
-        } else if (m_d->layerStyleProjectionPlane) {
-            m_d->setAsideStyleProjectionPlane = m_d->layerStyleProjectionPlane;
+        } else if (renders) {
+            m_d->setAsideStyleProjectionPlane = renders;
         }
 
         m_d->layerStyleProjectionPlane = plane;
     } else {
-        if (m_d->layerStyleProjectionPlane) {
-            m_d->setAsideStyleProjectionPlane = m_d->layerStyleProjectionPlane;
+        if (renders) {
+            m_d->setAsideStyleProjectionPlane = renders;
         }
         m_d->layerStyleProjectionPlane.clear();
         m_d->layerStyle.clear();

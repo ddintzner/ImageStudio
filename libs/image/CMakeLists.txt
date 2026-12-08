@@ -311,6 +311,7 @@ set(kritaimage_LIB_SRCS
    kis_post_execution_undo_adapter.cpp
    kis_processing_visitor.cpp
    kis_processing_applicator.cpp
+   KisLayerStyleChangeStroke.cpp
    krita_utils.cpp
    kis_outline_generator.cpp
    kis_layer_composition.cpp
