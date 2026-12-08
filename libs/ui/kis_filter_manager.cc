@@ -8,7 +8,9 @@
 #include "kis_filter_manager.h"
 
 
+#include <QGuiApplication>
 #include <QHash>
+#include <QRandomGenerator>
 #include <KisSignalMapper.h>
 
 #include <QMessageBox>
@@ -274,6 +276,18 @@ void KisFilterManager::apply(KisFilterConfigurationSP _filterConfig, const QRect
     KisFilterSP filter = KisFilterRegistry::instance()->value(filterConfig->name());
     KisImageWSP image = d->view->image();
 
+    // ImageStudio: PS filters such as Clouds and Fibers paint with the
+    // foreground/background colours, Alt+Clouds is stronger, and each
+    // run of a dialog-less random filter (Clouds) gets a new pattern.
+    if (filterConfig->name().startsWith(QLatin1String("is_")) && d->view->canvasResourceProvider()) {
+        filterConfig->setProperty("is_fg", d->view->canvasResourceProvider()->fgColor().toQColor().name(QColor::HexRgb));
+        filterConfig->setProperty("is_bg", d->view->canvasResourceProvider()->bgColor().toQColor().name(QColor::HexRgb));
+        filterConfig->setProperty("is_alt", bool(QGuiApplication::queryKeyboardModifiers() & Qt::AltModifier));
+        if (!filterConfig->hasProperty("seed")) {
+            filterConfig->setProperty("is_seed", int(QRandomGenerator::global()->bounded(1, 1 << 30)));
+        }
+    }
+
     if (d->currentStrokeId) {
         image->cancelStroke(d->currentStrokeId);
 
@@ -306,9 +320,10 @@ void KisFilterManager::apply(KisFilterConfigurationSP _filterConfig, const QRect
         KConfigGroup group( KSharedConfig::openConfig(), "filterdialog");
         strategy->setForceLodModeIfPossible(group.readEntry("forceLodMode", true));
     }
-    // ImageStudio: visible-area preview only for filters that already
-    // work on arbitrary tiles (threaded ones); others assume whole layers.
-    const QRect effectivePreviewRect = filter->supportsThreading() ? previewRect : QRect();
+    // ImageStudio: visible-area preview only for filters that work on
+    // arbitrary tiles (threaded ones, or ones that say so); others assume
+    // whole layers.
+    const QRect effectivePreviewRect = filter->supportsPartialPreview() ? previewRect : QRect();
     strategy->setPreviewRect(effectivePreviewRect);
     d->currentStrokeIsPartial = !effectivePreviewRect.isEmpty();
 

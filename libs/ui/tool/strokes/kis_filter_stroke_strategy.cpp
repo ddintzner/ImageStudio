@@ -247,6 +247,12 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
                 }
             }
 
+            // ImageStudio: nothing outside the selection is copied back, so
+            // don't filter it (big win for small selections on big layers).
+            if (shared->selection()) {
+                shared->processRect &= shared->selection()->selectedRect();
+            }
+
             // Filter device needs a transaction to prevent grid-patch artifacts from multithreaded read/write.
             shared->filterDeviceTransaction.reset(new KisTransaction(shared->filterDevice));
 
@@ -272,9 +278,10 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
             } else {
                 if (!shared->processRect.isEmpty()) {
                     addJobSequential(processJobs, [shared, progress](){
-                        shared->filter()->processImpl(shared->filterDevice, shared->processRect,
-                                                      shared->filterConfig().data(),
-                                                      progress->updater());
+                        shared->filter()->processWithSelection(shared->filterDevice, shared->processRect,
+                                                               shared->selection(),
+                                                               shared->filterConfig().data(),
+                                                               progress->updater());
                     });
                 }
             }

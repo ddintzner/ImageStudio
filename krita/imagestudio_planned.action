@@ -5,6 +5,18 @@
 <ActionCollection version="2" name="Krita">
   <Actions category="Planned">
     <text>Coming Later</text>
+    <Action name="is_planned_adaptive_wide_angle">
+      <icon/>
+      <text>&amp;Adaptive Wide Angle...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Adaptive Wide Angle...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_align_bottom">
       <icon/>
       <text>&amp;Bottom Edges</text>
@@ -185,6 +197,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_camera_raw_filter">
+      <icon/>
+      <text>Camera &amp;Raw Filter...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Camera Raw Filter...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_check_spelling">
       <icon/>
       <text>Check Spelling...</text>
@@ -242,6 +266,18 @@
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>Ctrl+Shift+K</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_convert_smart_filters">
+      <icon/>
+      <text>Con&amp;vert for Smart Filters</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Convert for Smart Filters</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -626,18 +662,6 @@
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_lens_correction">
-      <icon/>
-      <text>Le&amp;ns Correction...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Lens Correction...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Shift+R</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

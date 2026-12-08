@@ -101,6 +101,26 @@ public:
     virtual bool needsTransparentPixels(const KisFilterConfigurationSP config, const KoColorSpace *cs) const;
 
     virtual bool configurationAllowedForMask(KisFilterConfigurationSP config) const;
+
+    /**
+     * ImageStudio: like processImpl(), but also told the active selection
+     * (may be null). Filters that work on the whole selected area at once
+     * (Average, Radial Blur's centre) override it; the default ignores the
+     * selection. Only the filter stroke calls it, for non-threaded filters.
+     */
+    virtual void processWithSelection(KisPaintDeviceSP device,
+                                      const QRect &applyRect,
+                                      KisSelectionSP selection,
+                                      const KisFilterConfigurationSP config,
+                                      KoUpdater *progressUpdater = 0) const;
+
+    /**
+     * ImageStudio: true when the dialog preview may filter only the visible
+     * part of the layer. Default: threaded filters (they already work on
+     * arbitrary tiles). Non-threaded filters that only look at a fixed
+     * neighbourhood can say yes too.
+     */
+    virtual bool supportsPartialPreview() const;
     virtual void fixLoadedFilterConfigurationForMasks(KisFilterConfigurationSP config) const;
 
 protected:
