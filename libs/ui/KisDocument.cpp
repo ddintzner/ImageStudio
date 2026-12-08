@@ -1982,7 +1982,21 @@ bool KisDocument::openPath(const QString &_path, OpenFlags flags)
     QString path = _path;
     QString original  = "";
     bool autosaveOpened = false;
-    if (!fileBatchMode()) {
+    // ImageStudio: only ask about an autosave when it is left over from a
+    // crash. File > Revert skips the check, and so does opening a file that
+    // is already open here, since the autosave is that open copy's own.
+    bool skipAutosaveCheck = fileBatchMode() || (flags & SkipAutosaveCheck);
+    if (!skipAutosaveCheck) {
+        const QString canonical = QFileInfo(path).canonicalFilePath();
+        Q_FOREACH (QPointer<KisDocument> doc, KisPart::instance()->documents()) {
+            if (doc && doc != this && !doc->localFilePath().isEmpty()
+                    && QFileInfo(doc->localFilePath()).canonicalFilePath() == canonical) {
+                skipAutosaveCheck = true;
+                break;
+            }
+        }
+    }
+    if (!skipAutosaveCheck) {
         QString file = path;
         QString asf = generateAutoSaveFileName(file);
         if (QFile::exists(asf)) {

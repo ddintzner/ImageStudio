@@ -79,7 +79,8 @@ public:
     enum OpenFlag {
         None = 0,
         DontAddToRecent = 0x1,
-        RecoveryFile = 0x2
+        RecoveryFile = 0x2,
+        SkipAutosaveCheck = 0x4 ///< ImageStudio: File > Revert, never ask about an autosave
     };
     Q_DECLARE_FLAGS(OpenFlags, OpenFlag)
 

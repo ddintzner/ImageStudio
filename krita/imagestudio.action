@@ -747,7 +747,7 @@
       <whatsThis/>
       <toolTip>Go back to the last saved version of the file</toolTip>
       <iconText>Revert</iconText>
-      <activationFlags>1</activationFlags>
+      <activationFlags>5</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>F12</shortcut>
       <isCheckable>false</isCheckable>

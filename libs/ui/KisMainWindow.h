@@ -52,7 +52,8 @@ public:
         None = 0,
         Import = 0x1,
         BatchMode = 0x2,
-        RecoveryFile = 0x4
+        RecoveryFile = 0x4,
+        SkipAutosaveCheck = 0x8 ///< ImageStudio: File > Revert reloads the saved file silently
     };
     Q_DECLARE_FLAGS(OpenFlags, OpenFlag)
 
