@@ -13,6 +13,7 @@
 #include <QWidget>
 
 #include "kritaui_export.h"
+#include "KisPsPrefsWidgets.h"
 
 class QBoxLayout;
 class QCheckBox;
@@ -40,35 +41,6 @@ class ColorSettingsTab;
  * and are driven by the new Photoshop-style controls. Settings that are not
  * built yet are shown greyed out, never hidden, so the page layout stays fixed.
  */
-namespace KisPsPrefs
-{
-/// A page body: a frameless scroll area whose content gets a vertical layout.
-QWidget *createPage(QVBoxLayout **layout);
-
-/// A group box with Photoshop's look. With ownSetting = true a small
-/// "ImageStudio" tag marks settings Photoshop does not have.
-QGroupBox *group(const QString &title, bool ownSetting = false, QVBoxLayout **layout = nullptr);
-
-/// A greyed-out control for a Photoshop setting that is not built yet.
-QCheckBox *plannedCheck(const QString &text);
-QComboBox *plannedCombo(const QStringList &items);
-
-/// "Label:  widget" row, label right-aligned to a fixed width like Photoshop.
-QLayout *row(const QString &label, QWidget *field, int labelWidth = 170, QWidget *extra = nullptr);
-
-/// Move an existing Krita settings widget into a new layout, keeping it
-/// hidden if Krita hid it.
-void adopt(QWidget *widget, QBoxLayout *into);
-
-/// The small blue "ImageStudio" tag.
-QLabel *ownTag();
-
-/// Info icon + text, like Photoshop's (i) notes.
-QWidget *infoNote(const QString &text);
-
-/// Text shown in the page's Description box when the pointer is over a widget.
-void setDescription(QWidget *widget, const QString &title, const QString &text);
-}
 
 /**
  * Preferences > Performance, laid out like Photoshop: Memory Usage, Graphics
