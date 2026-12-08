@@ -1477,7 +1477,10 @@ void KisMainWindow::addView(KisView *view, QMdiSubWindow *subWindow)
     viewManager()->inputManager()->addTrackedCanvas(view->canvasBase());
 
     showView(view, subWindow);
-    Q_EMIT restoringDone();
+    {
+        KisOpenTiming::Scope timing("add-view: show view: restoringDone");
+        Q_EMIT restoringDone();
+    }
 
 //    QTabBar *tabBar = d->findTabBarHACK();
 //    Q_FOREACH(QObject *c, tabBar->children()) {
@@ -1516,7 +1519,10 @@ void KisMainWindow::showView(KisView *imageView, QMdiSubWindow *subwin)
         if (!subwin) {
             QMdiSubWindow *currentSubWin = d->mdiArea->currentSubWindow();
             bool shouldMaximize = currentSubWin ? currentSubWin->isMaximized() : true;
-            subwin = d->mdiArea->addSubWindow(imageView);
+            {
+                KisOpenTiming::Scope timing("add-view: show view: add subwindow");
+                subwin = d->mdiArea->addSubWindow(imageView);
+            }
 
             /**
              * We set Qt::WA_DontCreateNativeAncestors in KisOpenGLCanvas2,
@@ -1538,6 +1544,7 @@ void KisMainWindow::showView(KisView *imageView, QMdiSubWindow *subwin)
             }
 
             if (shouldMaximize) {
+                KisOpenTiming::Scope timing("add-view: show view: maximize subwindow");
                 subwin->setWindowState(Qt::WindowMaximized);
             }
         } else {
@@ -1557,11 +1564,14 @@ void KisMainWindow::showView(KisView *imageView, QMdiSubWindow *subwin)
         updateSubwindowFlags();
 #endif
 
-        if (d->mdiArea->subWindowList().size() == 1) {
-            imageView->showMaximized();
-        }
-        else {
-            imageView->show();
+        {
+            KisOpenTiming::Scope timing("add-view: show view: show widget");
+            if (d->mdiArea->subWindowList().size() == 1) {
+                imageView->showMaximized();
+            }
+            else {
+                imageView->show();
+            }
         }
 
         /**
@@ -1584,16 +1594,24 @@ void KisMainWindow::showView(KisView *imageView, QMdiSubWindow *subwin)
          * So here we just explicitly call the tool activation stub.
          */
 
-        KoToolManager::instance()->initializeCurrentToolForCanvas();
+        {
+            KisOpenTiming::Scope timing("add-view: show view: init tool");
+            KoToolManager::instance()->initializeCurrentToolForCanvas();
+        }
 
         // No, no, no: do not try to call this _before_ the show() has
         // been called on the view; only when that has happened is the
         // opengl context active, and very bad things happen if we tell
         // the dockers to update themselves with a view if the opengl
         // context is not active.
-        setActiveView(imageView);
-
-        updateWindowMenu();
+        {
+            KisOpenTiming::Scope timing("add-view: show view: set active view");
+            setActiveView(imageView);
+        }
+        {
+            KisOpenTiming::Scope timing("add-view: show view: window menu");
+            updateWindowMenu();
+        }
     } else {
         unsetActiveView();
     }
