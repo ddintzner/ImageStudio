@@ -61,6 +61,8 @@
 #include "kis_layer_manager.h"
 #include "kis_selection_manager.h"
 #include "kis_node_commands_adapter.h"
+#include <QFileInfo>
+#include "dialogs/IsDuplicateLayerDialog.h"
 #include "kis_action.h"
 #include "kis_action_manager.h"
 #include "kis_processing_applicator.h"
@@ -326,6 +328,11 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
 
     action = actionManager->createAction("duplicatelayer");
     connect(action, SIGNAL(triggered()), this, SLOT(duplicateActiveNode()));
+
+    // ImageStudio: Layer > Duplicate Layer... asks for the name, as in PS
+    // (the panel's drag-to-New-Layer and Ctrl+J stay instant)
+    action = actionManager->createAction("is_duplicate_layer");
+    connect(action, &QAction::triggered, this, [this]() { duplicateActiveNodeWithDialog(); });
 
     action = actionManager->createAction("copy_layer_clipboard");
     connect(action, SIGNAL(triggered()), this, SLOT(copyLayersToClipboard()));
@@ -1192,6 +1199,42 @@ void KisNodeManager::duplicateActiveNode()
     KisNodeJugglerCompressed *juggler = m_d->lazyGetJuggler(actionName);
     juggler->duplicateNode(selectedNodes());
     m_d->endJugglerNow();
+}
+
+void KisNodeManager::duplicateActiveNodeWithDialog()
+{
+    KisNodeList nodes = selectedNodes();
+    KisNodeSP node = activeNode();
+    if (nodes.isEmpty() && node) nodes << node;
+    if (nodes.isEmpty() || !m_d->view->image()) return;
+
+    QString docName;
+    if (m_d->view->document()) {
+        docName = QFileInfo(m_d->view->document()->path()).fileName();
+    }
+    if (docName.isEmpty()) docName = i18n("Untitled");
+
+    if (nodes.size() > 1) {
+        QString unused;
+        if (!IsDuplicateLayerDialog::ask(m_d->view->mainWindowAsQWidget(), QString(), nodes.size(), docName, &unused)) return;
+        duplicateActiveNode();
+        return;
+    }
+
+    node = nodes.first();
+    KisNodeSP parent = node->parent();
+    if (!parent) return;
+    QStringList taken;
+    for (KisNodeSP n = parent->firstChild(); n; n = n->nextSibling()) taken << n->name();
+    QString name = IsDuplicateLayerDialog::copyName(node->name(), taken);
+    if (!IsDuplicateLayerDialog::ask(m_d->view->mainWindowAsQWidget(), node->name(), 1, docName, &name)) return;
+
+    KisNodeSP copy = node->clone();
+    if (!copy) return;
+    copy->setName(name);
+    KisNodeCommandsAdapter adapter(m_d->view);
+    adapter.addNode(copy, parent, node);
+    slotNonUiActivatedNode(copy);
 }
 
 KisNodeJugglerCompressed* KisNodeManager::Private::lazyGetJuggler(const KUndo2MagicString &actionName)

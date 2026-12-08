@@ -280,7 +280,7 @@ LAYER = M("Layer", "&Layer", [
         A("add_new_shape_layer"), A("add_new_clone_layer"), A("add_new_file_layer"),
         A("new_from_visible"),
     ]),
-    A("duplicatelayer"),
+    A("is_duplicate_layer"),
     M("layer_delete", "De&lete", [
         A("remove_layer"),
         P("delete_hidden_layers", "&Hidden Layers"),

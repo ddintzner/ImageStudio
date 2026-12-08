@@ -25,6 +25,7 @@
 #include <kactioncollection.h>
 #include <klocalizedstring.h>
 #include <QMessageBox>
+#include <QGuiApplication>
 #include <QMutex>
 #include <QSharedPointer>
 #include <QUrl>
@@ -896,13 +897,14 @@ void KisLayerManager::flattenImage()
         bool doIt = true;
 
         if (image->nHiddenLayers() > 0) {
+            // ImageStudio: PS asks just this, OK / Cancel
             int answer = QMessageBox::warning(m_view->mainWindow(),
-                                              i18nc("@title:window", "Flatten Image"),
-                                              i18n("The image contains hidden layers that will be lost. Do you want to flatten the image?"),
-                                              QMessageBox::Yes | QMessageBox::No,
-                                              QMessageBox::No);
+                                              QGuiApplication::applicationDisplayName(),
+                                              i18n("Discard hidden layers?"),
+                                              QMessageBox::Ok | QMessageBox::Cancel,
+                                              QMessageBox::Ok);
 
-            if (answer != QMessageBox::Yes) {
+            if (answer != QMessageBox::Ok) {
                 doIt = false;
             }
         }

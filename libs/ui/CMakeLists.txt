@@ -60,6 +60,7 @@ set(kritaui_LIB_SRCS
     dialogs/kis_dlg_adjustment_layer.cc
     dialogs/kis_dlg_filter.cpp
     dialogs/IsFilterPreviewBox.cpp
+    dialogs/IsDuplicateLayerDialog.cpp
     dialogs/kis_dlg_generator_layer.cpp
     dialogs/kis_dlg_file_layer.cpp
     dialogs/kis_dlg_filter.cpp

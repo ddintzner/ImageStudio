@@ -204,6 +204,8 @@ public Q_SLOTS:
     void nodeOpacityChanged(qreal opacity);
     void nodeCompositeOpChanged(const KoCompositeOp* op);
     void duplicateActiveNode();
+    //! ImageStudio: PS Duplicate Layer... dialog, then the copy
+    void duplicateActiveNodeWithDialog();
     void removeNode();
     void mirrorNodeX();
     void mirrorNodeY();

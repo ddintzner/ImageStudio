@@ -320,7 +320,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="add_new_file_layer"/>
         <Action name="new_from_visible"/>
       </Menu>
-      <Action name="duplicatelayer"/>
+      <Action name="is_duplicate_layer"/>
       <Menu name="layer_delete">
         <text>De&amp;lete</text>
         <Action name="remove_layer"/>
