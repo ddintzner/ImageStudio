@@ -5,6 +5,7 @@
  */
 
 #include "IsPsFilters.h"
+#include "IsFieldsWidget.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -13,6 +14,7 @@
 #include <QtMath>
 
 #include <algorithm>
+#include <thread>
 
 #include <KoColorConversionTransformation.h>
 #include <KoColorSpace.h>
@@ -25,105 +27,14 @@
 #include <kis_config_widget.h>
 #include <kis_default_bounds_base.h>
 #include <kis_paint_device.h>
+#include <kis_lod_transform.h>
+#include <kis_selection.h>
+#include <kis_pixel_selection.h>
 #include <widgets/IsPsValueField.h>
 
+using namespace IsFields;
+
 namespace {
-
-// ------------------------------------------------------------------ widget
-
-struct FieldSpec {
-    QString key;
-    QString label;
-    QString unit;
-    double min;
-    double max;
-    int decimals;
-    double exponent;
-    double def;
-    bool slider;
-};
-
-struct ChoiceSpec {
-    QString key;
-    QString label;
-    QStringList items;
-    int def;
-};
-
-/// A PS filter dialog body made of value rows and an optional menu row.
-class IsFieldsWidget : public KisConfigWidget
-{
-public:
-    IsFieldsWidget(QWidget *parent, const QString &filterId,
-                   const QList<FieldSpec> &fields, const QList<ChoiceSpec> &choices = {})
-        : KisConfigWidget(parent)
-        , m_filterId(filterId)
-        , m_specs(fields)
-        , m_choiceSpecs(choices)
-    {
-        QVBoxLayout *l = new QVBoxLayout(this);
-        l->setContentsMargins(0, 0, 0, 0);
-        l->setSpacing(10);
-        for (const FieldSpec &f : fields) {
-            IsPsValueField *w = new IsPsValueField(f.label, f.unit, f.min, f.max, f.decimals, f.exponent, this);
-            w->setValue(f.def);
-            w->setSliderVisible(f.slider);
-            w->setLabelWidth(70);
-            l->addWidget(w);
-            m_fields << w;
-            connect(w, &IsPsValueField::valueChanged, this, &KisConfigWidget::sigConfigurationItemChanged);
-        }
-        for (const ChoiceSpec &c : choices) {
-            QHBoxLayout *row = new QHBoxLayout();
-            QLabel *lab = new QLabel(c.label, this);
-            lab->setMinimumWidth(70);
-            lab->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            QComboBox *combo = new QComboBox(this);
-            combo->addItems(c.items);
-            combo->setCurrentIndex(c.def);
-            lab->setBuddy(combo);
-            row->addWidget(lab);
-            row->addWidget(combo);
-            row->addStretch(1);
-            l->addLayout(row);
-            m_choices << combo;
-            connect(combo, qOverload<int>(&QComboBox::currentIndexChanged), this,
-                    [this](int) { Q_EMIT sigConfigurationItemChanged(); });
-        }
-        l->addStretch(1);
-    }
-
-    void setConfiguration(const KisPropertiesConfigurationSP config) override
-    {
-        for (int i = 0; i < m_specs.size(); ++i) {
-            m_fields[i]->setValue(config->getDouble(m_specs[i].key, m_specs[i].def));
-        }
-        for (int i = 0; i < m_choiceSpecs.size(); ++i) {
-            m_choices[i]->setCurrentIndex(config->getInt(m_choiceSpecs[i].key, m_choiceSpecs[i].def));
-        }
-    }
-
-    KisPropertiesConfigurationSP configuration() const override
-    {
-        KisFilterConfigurationSP config = new KisFilterConfiguration(m_filterId, 1, KisGlobalResourcesInterface::instance());
-        for (int i = 0; i < m_specs.size(); ++i) {
-            const double v = m_fields[i]->value();
-            if (m_specs[i].decimals == 0) config->setProperty(m_specs[i].key, qRound(v));
-            else config->setProperty(m_specs[i].key, v);
-        }
-        for (int i = 0; i < m_choiceSpecs.size(); ++i) {
-            config->setProperty(m_choiceSpecs[i].key, m_choices[i]->currentIndex());
-        }
-        return config;
-    }
-
-private:
-    QString m_filterId;
-    QList<FieldSpec> m_specs;
-    QList<ChoiceSpec> m_choiceSpecs;
-    QList<IsPsValueField *> m_fields;
-    QList<QComboBox *> m_choices;
-};
 
 // ------------------------------------------------------------------ helpers
 
@@ -162,12 +73,6 @@ inline int radiusOf(const KisFilterConfigurationSP config, int def)
 
 // ------------------------------------------------------------------ frame
 
-void IsPlaneFilter::Planes::resize(int width, int height)
-{
-    w = width;
-    h = height;
-    for (auto &p : c) p.assign(size_t(width) * height, 0);
-}
 
 IsPlaneFilter::IsPlaneFilter(const KoID &id, const KoID &category, const QString &entry)
     : KisFilter(id, category, entry)
@@ -179,16 +84,48 @@ IsPlaneFilter::IsPlaneFilter(const KoID &id, const KoID &category, const QString
     setSupportsLevelOfDetail(false);
 }
 
-QRect IsPlaneFilter::neededRect(const QRect &rect, const KisFilterConfigurationSP config, int) const
+namespace {
+thread_local IsPlaneFilter::RunContext t_context;
+thread_local KisSelectionSP t_selection;
+}
+
+const IsPlaneFilter::RunContext &IsPlaneFilter::context()
 {
-    const int b = border(config);
+    return t_context;
+}
+
+void IsPlaneFilter::parallelFor(int n, const std::function<void(int, int)> &fn, int grain)
+{
+    isParallelFor(n, fn, grain);
+}
+
+QRect IsPlaneFilter::inputRect(const QRect &applyRect, const QRect &, const KisFilterConfigurationSP config, int lod) const
+{
+    const int b = borderAt(config, lod);
+    return applyRect.adjusted(-b, -b, b, b);
+}
+
+QRect IsPlaneFilter::neededRect(const QRect &rect, const KisFilterConfigurationSP config, int lod) const
+{
+    const int b = borderAt(config, lod);
     return rect.adjusted(-b, -b, b, b);
 }
 
-QRect IsPlaneFilter::changedRect(const QRect &rect, const KisFilterConfigurationSP config, int) const
+QRect IsPlaneFilter::changedRect(const QRect &rect, const KisFilterConfigurationSP config, int lod) const
 {
-    const int b = border(config);
+    const int b = borderAt(config, lod);
     return rect.adjusted(-b, -b, b, b);
+}
+
+void IsPlaneFilter::processWithSelection(KisPaintDeviceSP device,
+                                         const QRect &applyRect,
+                                         KisSelectionSP selection,
+                                         const KisFilterConfigurationSP config,
+                                         KoUpdater *progressUpdater) const
+{
+    t_selection = selection;
+    processImpl(device, applyRect, config, progressUpdater);
+    t_selection = nullptr;
 }
 
 void IsPlaneFilter::processImpl(KisPaintDeviceSP device,
@@ -205,35 +142,71 @@ void IsPlaneFilter::processImpl(KisPaintDeviceSP device,
     if (!work) work = KoColorSpaceRegistry::instance()->rgb16();
     const auto intent = KoColorConversionTransformation::internalRenderingIntent();
     const auto flags = KoColorConversionTransformation::internalConversionFlags();
-    QScopedPointer<KoColorConversionTransformation> toWork(cs->createColorConverter(work, intent, flags));
-    QScopedPointer<KoColorConversionTransformation> fromWork(work->createColorConverter(cs, intent, flags));
 
-    const int b = border(config);
-    const QRect need = applyRect.adjusted(-b, -b, b, b);
+    // filters that run as one job split their own work over the cores;
+    // threaded ones already run one tile per core
+    const bool ownThreads = !supportsThreading();
+    auto rows = [ownThreads](int n, const std::function<void(int, int)> &fn) {
+        if (ownThreads) parallelFor(n, fn, 32);
+        else fn(0, n);
+    };
+
+    RunContext &ctx = t_context;
+    ctx = RunContext();
+    ctx.lod = device->defaultBounds() ? device->defaultBounds()->currentLevelOfDetail() : 0;
+    ctx.canvas = device->defaultBounds() ? device->defaultBounds()->bounds() : QRect();
+    // devices without an image report an 'infinite' rect: treat as unknown
+    if (ctx.canvas.width() > (1 << 20) || ctx.canvas.height() > (1 << 20)) ctx.canvas = QRect();
+    if (t_selection) {
+        ctx.selectionRect = t_selection->selectedExactRect();
+        if (wantsSelectionMask()) {
+            ctx.maskRect = applyRect;
+            ctx.mask.assign(size_t(applyRect.width()) * applyRect.height(), 0);
+            t_selection->projection()->readBytes(ctx.mask.data(), applyRect);
+        }
+    }
+
+    const QRect need = inputRect(applyRect, ctx.canvas, config, ctx.lod) | applyRect;
+    const int bl = applyRect.left() - need.left();
+    const int bt = applyRect.top() - need.top();
+    const int br = need.right() - applyRect.right();
+    const int bb = need.bottom() - applyRect.bottom();
+    const int b = std::min(std::min(bl, bt), std::min(br, bb));
 
     // the canvas edge repeats outward, like PS (no dark/transparent rim)
-    QRect canvas = device->defaultBounds() ? device->defaultBounds()->bounds() : QRect();
-    QRect src = canvas.isEmpty() ? need : (need & canvas);
+    QRect src = ctx.canvas.isEmpty() ? need : (need & ctx.canvas);
     if (src.isEmpty()) src = need;
 
     const int ps = int(cs->pixelSize());
     std::vector<quint8> raw(size_t(src.width()) * src.height() * ps);
     device->readBytes(raw.data(), src);
     std::vector<quint16> px(size_t(src.width()) * src.height() * 4);
-    toWork->transform(raw.data(), reinterpret_cast<quint8 *>(px.data()), src.width() * src.height());
+    rows(src.height(), [&](int y0, int y1) {
+        QScopedPointer<KoColorConversionTransformation> toWork(cs->createColorConverter(work, intent, flags));
+        const size_t off = size_t(y0) * src.width();
+        toWork->transform(raw.data() + off * ps, reinterpret_cast<quint8 *>(px.data() + off * 4),
+                          src.width() * (y1 - y0));
+    });
 
     Planes in;
     in.resize(need.width(), need.height());
     in.ox = need.x();
     in.oy = need.y();
-    for (int y = 0; y < need.height(); ++y) {
-        const int sy = qBound(src.top(), need.top() + y, src.bottom()) - src.top();
-        for (int x = 0; x < need.width(); ++x) {
-            const int sx = qBound(src.left(), need.left() + x, src.right()) - src.left();
-            const quint16 *p = px.data() + (size_t(sy) * src.width() + sx) * 4;
-            for (int c = 0; c < 4; ++c) in.at(c, x, y) = p[c];
+    rows(need.height(), [&](int y0, int y1) {
+        for (int y = y0; y < y1; ++y) {
+            const int sy = qBound(src.top(), need.top() + y, src.bottom()) - src.top();
+            const size_t rowOff = size_t(y) * in.w;
+            for (int x = 0; x < need.width(); ++x) {
+                const int sx = qBound(src.left(), need.left() + x, src.right()) - src.left();
+                const quint16 *p = px.data() + (size_t(sy) * src.width() + sx) * 4;
+                in.c[0][rowOff + x] = p[0];
+                in.c[1][rowOff + x] = p[1];
+                in.c[2][rowOff + x] = p[2];
+                in.c[3][rowOff + x] = p[3];
+            }
         }
-    }
+    });
+    std::vector<quint16>().swap(px);
     if (progressUpdater) progressUpdater->setProgress(10);
 
     Planes out;
@@ -245,12 +218,18 @@ void IsPlaneFilter::processImpl(KisPaintDeviceSP device,
 
     const size_t n = size_t(applyRect.width()) * applyRect.height();
     px.assign(n * 4, 0);
-    for (size_t i = 0; i < n; ++i) {
-        for (int c = 0; c < 4; ++c) px[i * 4 + c] = out.c[c][i];
-    }
     raw.assign(n * ps, 0);
-    fromWork->transform(reinterpret_cast<const quint8 *>(px.data()), raw.data(), int(n));
+    rows(applyRect.height(), [&](int y0, int y1) {
+        const size_t i0 = size_t(y0) * applyRect.width();
+        const size_t i1 = size_t(y1) * applyRect.width();
+        for (size_t i = i0; i < i1; ++i) {
+            for (int c = 0; c < 4; ++c) px[i * 4 + c] = out.c[c][i];
+        }
+        QScopedPointer<KoColorConversionTransformation> fromWork(work->createColorConverter(cs, intent, flags));
+        fromWork->transform(reinterpret_cast<const quint8 *>(px.data() + i0 * 4), raw.data() + i0 * ps, int(i1 - i0));
+    });
     device->writeBytes(raw.data(), applyRect);
+    ctx = RunContext();
     if (progressUpdater) progressUpdater->setProgress(100);
 }
 

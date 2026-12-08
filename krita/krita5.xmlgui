@@ -571,11 +571,25 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="filter_blur">
         <text>&amp;Blur</text>
+        <Action name="krita_filter_is_average"/>
         <Action name="krita_filter_blur"/>
         <Action name="krita_filter_is_blur_more"/>
+        <Action name="krita_filter_is_box_blur"/>
         <Action name="krita_filter_gaussian blur"/>
         <Action name="krita_filter_lens blur"/>
         <Action name="krita_filter_motion blur"/>
+        <Action name="krita_filter_is_radial_blur"/>
+        <Action name="krita_filter_is_shape_blur"/>
+        <Action name="krita_filter_is_smart_blur"/>
+        <Action name="krita_filter_is_surface_blur"/>
+      </Menu>
+      <Menu name="filter_blur_gallery">
+        <text>Blur Gall&amp;ery</text>
+        <Action name="is_planned_blur_gallery_field"/>
+        <Action name="is_planned_blur_gallery_iris"/>
+        <Action name="is_planned_blur_gallery_tilt_shift"/>
+        <Action name="is_planned_blur_gallery_path"/>
+        <Action name="is_planned_blur_gallery_spin"/>
       </Menu>
       <Menu name="filter_distort">
         <text>&amp;Distort</text>

@@ -206,6 +206,78 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_average">
+      <icon/>
+      <text>&amp;Average</text>
+      <whatsThis></whatsThis>
+      <toolTip>Average</toolTip>
+      <iconText>Average</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_box_blur">
+      <icon/>
+      <text>Bo&amp;x Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Box Blur</toolTip>
+      <iconText>Box Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_radial_blur">
+      <icon/>
+      <text>&amp;Radial Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Radial Blur</toolTip>
+      <iconText>Radial Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_shape_blur">
+      <icon/>
+      <text>S&amp;hape Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Shape Blur</toolTip>
+      <iconText>Shape Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_smart_blur">
+      <icon/>
+      <text>&amp;Smart Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Smart Blur</toolTip>
+      <iconText>Smart Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="krita_filter_is_surface_blur">
+      <icon/>
+      <text>Sur&amp;face Blur...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Surface Blur</toolTip>
+      <iconText>Surface Blur</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="krita_filter_is_sharpen_more">
       <icon/>
       <text>Sharpen &amp;More</text>

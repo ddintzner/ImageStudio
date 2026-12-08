@@ -161,6 +161,66 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_blur_gallery_field">
+      <icon/>
+      <text>&amp;Field Blur...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Field Blur...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_blur_gallery_iris">
+      <icon/>
+      <text>&amp;Iris Blur...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Iris Blur...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_blur_gallery_path">
+      <icon/>
+      <text>&amp;Path Blur...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Path Blur...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_blur_gallery_spin">
+      <icon/>
+      <text>&amp;Spin Blur...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Spin Blur...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_blur_gallery_tilt_shift">
+      <icon/>
+      <text>&amp;Tilt-Shift...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Tilt-Shift...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_browse_files">
       <icon/>
       <text>&amp;Browse Files...</text>

@@ -306,9 +306,10 @@ void KisFilterManager::apply(KisFilterConfigurationSP _filterConfig, const QRect
         KConfigGroup group( KSharedConfig::openConfig(), "filterdialog");
         strategy->setForceLodModeIfPossible(group.readEntry("forceLodMode", true));
     }
-    // ImageStudio: visible-area preview only for filters that already
-    // work on arbitrary tiles (threaded ones); others assume whole layers.
-    const QRect effectivePreviewRect = filter->supportsThreading() ? previewRect : QRect();
+    // ImageStudio: visible-area preview only for filters that work on
+    // arbitrary tiles (threaded ones, or ones that say so); others assume
+    // whole layers.
+    const QRect effectivePreviewRect = filter->supportsPartialPreview() ? previewRect : QRect();
     strategy->setPreviewRect(effectivePreviewRect);
     d->currentStrokeIsPartial = !effectivePreviewRect.isEmpty();
 

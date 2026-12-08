@@ -8,6 +8,7 @@
 #include "IsHueSaturationWidget.h"
 #include "IsOffsetFilter.h"
 #include "IsPsFilters.h"
+#include "IsBlurFilters.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -55,6 +56,12 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::SharpenMore)));
     r->add(KisFilterSP(new IsQuickFilter(IsQuickFilter::SharpenEdges)));
     r->add(KisFilterSP(new IsColorHalftoneFilter()));
+    r->add(KisFilterSP(new IsAverageFilter()));
+    r->add(KisFilterSP(new IsBoxBlurFilter()));
+    r->add(KisFilterSP(new IsRadialBlurFilter()));
+    r->add(KisFilterSP(new IsShapeBlurFilter()));
+    r->add(KisFilterSP(new IsSmartBlurFilter()));
+    r->add(KisFilterSP(new IsSurfaceBlurFilter()));
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()

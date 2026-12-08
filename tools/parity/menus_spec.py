@@ -456,8 +456,15 @@ FILTER = M("Filter", "Filte&r", [
     P("perspective_plane", "Perspective P&lane...", "Ctrl+Alt+V"),
     SEP,
     M("filter_blur", "&Blur", [
-        A("krita_filter_blur"), A("krita_filter_is_blur_more"), A("krita_filter_gaussian blur"),
-        A("krita_filter_lens blur"), A("krita_filter_motion blur"),
+        A("krita_filter_is_average"), A("krita_filter_blur"), A("krita_filter_is_blur_more"),
+        A("krita_filter_is_box_blur"), A("krita_filter_gaussian blur"),
+        A("krita_filter_lens blur"), A("krita_filter_motion blur"), A("krita_filter_is_radial_blur"),
+        A("krita_filter_is_shape_blur"), A("krita_filter_is_smart_blur"), A("krita_filter_is_surface_blur"),
+    ]),
+    M("filter_blur_gallery", "Blur Gall&ery", [
+        P("blur_gallery_field", "&Field Blur..."), P("blur_gallery_iris", "&Iris Blur..."),
+        P("blur_gallery_tilt_shift", "&Tilt-Shift..."), P("blur_gallery_path", "&Path Blur..."),
+        P("blur_gallery_spin", "&Spin Blur..."),
     ]),
     M("filter_distort", "&Distort", [A("krita_filter_wave")]),
     M("filter_noise", "&Noise", [
