@@ -1462,7 +1462,7 @@
     </Action>
     <Action name="featherselection">
       <icon>feather_select</icon>
-      <text>&amp;Feather Selection...</text>
+      <text>&amp;Feather...</text>
       <whatsThis></whatsThis>
       <toolTip>Feather Selection</toolTip>
       <iconText>Feather Selection</iconText>
@@ -1558,7 +1558,7 @@
     </Action>
     <Action name="growselection">
       <icon>grow_selection</icon>
-      <text>&amp;Grow Selection...</text>
+      <text>&amp;Expand...</text>
       <whatsThis></whatsThis>
       <toolTip>Grow Selection</toolTip>
       <iconText>Grow Selection</iconText>
@@ -1570,7 +1570,7 @@
     </Action>
     <Action name="shrinkselection">
       <icon>shrink_selection</icon>
-      <text>S&amp;hrink Selection...</text>
+      <text>&amp;Contract...</text>
       <whatsThis></whatsThis>
       <toolTip>Shrink Selection</toolTip>
       <iconText>Shrink Selection</iconText>
@@ -1582,7 +1582,7 @@
     </Action>
     <Action name="borderselection">
       <icon>border_selection</icon>
-      <text>&amp;Border Selection...</text>
+      <text>&amp;Border...</text>
       <whatsThis></whatsThis>
       <toolTip>Border Selection</toolTip>
       <iconText>Border Selection</iconText>

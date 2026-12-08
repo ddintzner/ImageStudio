@@ -10,6 +10,8 @@
 #include "dlg_feather_selection.h"
 
 #include <KoUnit.h>
+#include <QLabel>
+#include <QLayout>
 #include <kis_size_group.h>
 #include <KisViewManager.h>
 #include <kis_image.h>
@@ -43,6 +45,12 @@ WdgFeatherSelection::WdgFeatherSelection(QWidget* parent, KisViewManager* view, 
     connect(spbRadius, SIGNAL(valueChanged(int)), this, SLOT(slotRadiusChanged(int)));
     connect(spbRadiusDouble, SIGNAL(valueChanged(double)), this, SLOT(slotRadiusChanged(double)));
     connect(cmbUnit, SIGNAL(currentIndexChanged(int)), this, SLOT(slotUnitChanged(int)));
+
+    textLabel1->setText(i18n("Feather Radius:"));
+    // ImageStudio: PS says "pixels" here (no unit menu)
+    cmbUnit->setCurrentIndex(KoUnit(KoUnit::Pixel).indexInListForUi());
+    cmbUnit->hide();
+    layout()->replaceWidget(cmbUnit, new QLabel(i18n("pixels"), this));
 }
 
 void WdgFeatherSelection::slotRadiusChanged(int radius)
