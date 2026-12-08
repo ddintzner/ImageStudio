@@ -328,8 +328,11 @@ class PerfTest:
         self.log("step %s" % name)
         try:
             if prepare:
+                self.log("  prepare")
                 prepare()
             for i in range(repeat):
+                # one line per action, so a crash log shows what it died in
+                self.log("  sample %d" % i)
                 self.wait_idle()
                 self.pump(SETTLE_MS)
                 offset = self.wait_log_offset()
@@ -359,6 +362,7 @@ class PerfTest:
                     "waits": [w for w in waits if w.get("epoch_ms", 0) >= epoch0],
                 })
                 if undo:
+                    self.log("  undo %d" % i)
                     undo(i)
                     self.wait_idle()
             totals = [s["total_ms"] for s in step["samples"]]

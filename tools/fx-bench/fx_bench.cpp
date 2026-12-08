@@ -195,7 +195,8 @@ int main(int argc, char **argv)
         w = photo.width(); h = photo.height();
     }
 
-    KisImageSP image = new KisImage(new KisSurrogateUndoStore(), w, h, cs, "fx-bench");
+    KisSurrogateUndoStore *undoStore = new KisSurrogateUndoStore();
+    KisImageSP image = new KisImage(undoStore, w, h, cs, "fx-bench");
     KisPaintLayerSP base = new KisPaintLayer(image, "Background", OPACITY_OPAQUE_U8);
     if (!photo.isNull()) base->paintDevice()->convertFromQImage(photo, nullptr);
     else fillNoise(base->paintDevice(), QRect(0, 0, w, h));
@@ -254,6 +255,23 @@ int main(int argc, char **argv)
     });
 
     QVector<Step> steps;
+
+    // undo/redo of style changes and other strokes, as in the speed test's
+    // undo_redo step (checks the low-res style stroke against undo)
+    steps << Step{"undo_redo_after_styles", [&] (int i) {
+        if (i == 0) {
+            setStyle(loadStyle(styles.filePath("ds_size.xml")));
+            image->waitForDone();
+            KisProcessingApplicator::runSingleCommandStroke(image, new KUndo2Command());
+            image->waitForDone();
+        }
+        fprintf(stderr, "UNDO canUndo=%d canRedo=%d present=%s\n", undoStore->canUndo(), undoStore->canRedo(),
+                undoStore->presentCommand() ? qPrintable(undoStore->presentCommand()->text().toString()) : "-");
+        for (int k = 0; k < 2; k++) {
+            if (i % 2 == 0) undoStore->undo(); else undoStore->redo();
+            image->waitForDone();
+        }
+    }};
 
     // a per-pixel change of the whole layer (like Hue/Saturation): every
     // effect has to follow it
