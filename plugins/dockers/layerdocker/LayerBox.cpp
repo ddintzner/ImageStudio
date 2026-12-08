@@ -134,6 +134,15 @@
 #include "SyncButtonAndAction.h"
 #include "widgets/KisPopupSliderField.h"
 #include "KisMenuStyleDontCloseOnAlt.h"
+#include "kis_simple_stroke_strategy.h"
+#include <KisAngleSelector.h>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QSpinBox>
+#include <QUuid>
 
 // ImageStudio panel metrics. The bottom bar matches the Channels panel's
 // (20px icons on 32x30 buttons, margins 6/5/8/5). The header rows use the
@@ -1158,7 +1167,9 @@ void LayerBox::slotContextMenuRequested(const QPoint &pos, const QModelIndex &in
 
     if (m_canvas) {
         QMenu menu;
-        if (m_wdgLayerBox->listLayers->isMaskThumbnailAt(pos, index) &&
+        if (m_wdgLayerBox->listLayers->effectsRowAt(pos, index) >= 0) {
+            fillEffectsMenu(&menu, index);
+        } else if (m_wdgLayerBox->listLayers->isMaskThumbnailAt(pos, index) &&
             index.data(KisNodeModel::InlineMaskLinkedRole).isValid()) {
             fillMaskMenu(&menu);
         } else if (m_wdgLayerBox->listLayers->isThumbnailAt(pos, index)) {
@@ -1167,6 +1178,350 @@ void LayerBox::slotContextMenuRequested(const QPoint &pos, const QModelIndex &in
             fillPhotoshopLayerMenu(&menu, false, index);
         }
         menu.exec(pos);
+    }
+}
+
+namespace {
+// ImageStudio: layer style changes made by the Effects menu's commands
+typedef QVector<QPair<KisLayerSP, KisPSDLayerStyleSP>> LayerStyleChanges;
+
+// shows styles on the canvas without an undo step (dialog previews)
+struct EffectsPreviewStroke : public KisSimpleStrokeStrategy
+{
+    EffectsPreviewStroke(const LayerStyleChanges &changes)
+        : KisSimpleStrokeStrategy(QLatin1String("ImageStudioEffectsPreview")),
+          m_changes(changes)
+    {
+        setClearsRedoOnStart(false);
+        enableJob(JOB_INIT, true);
+    }
+
+    void initStrokeCallback() override {
+        for (const auto &c : m_changes) {
+            KisSetLayerStyleCommand::updateLayerStyle(c.first, c.second);
+        }
+    }
+
+private:
+    LayerStyleChanges m_changes;
+};
+
+void previewLayerStyles(KisImageSP image, const LayerStyleChanges &changes)
+{
+    if (!image || changes.isEmpty()) return;
+    KisStrokeId id = image->startStroke(new EffectsPreviewStroke(changes));
+    image->endStroke(id);
+}
+
+// one undo step; \p oldStyles and \p newStyles name the same layers
+void commitLayerStyles(KisImageSP image, const LayerStyleChanges &oldStyles,
+                       const LayerStyleChanges &newStyles, const KUndo2MagicString &text)
+{
+    if (!image || newStyles.isEmpty()) return;
+    KUndo2Command *parent = new KUndo2Command(text);
+    for (int i = 0; i < newStyles.size(); ++i) {
+        new KisSetLayerStyleCommand(newStyles[i].first, oldStyles[i].second, newStyles[i].second, parent);
+    }
+    KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(image, parent);
+}
+
+KisPSDLayerStyleSP cloneStyle(KisPSDLayerStyleSP style)
+{
+    KisPSDLayerStyleSP copy = style->clone().dynamicCast<KisPSDLayerStyle>();
+    // a new id, or a saved file may take it for the old style
+    if (copy) copy->setUuid(QUuid::createUuid());
+    return copy;
+}
+
+bool hasEffects(KisLayerSP layer)
+{
+    return layer && layer->layerStyle() && !KisLayerEffectsList::entries(layer->layerStyle()).isEmpty();
+}
+
+QVector<KisLayerSP> layersWithEffects(KisImageSP image)
+{
+    QVector<KisLayerSP> result;
+    if (!image) return result;
+    KisLayerUtils::recursiveApplyNodes(image->root(), [&result](KisNodeSP node) {
+        KisLayerSP layer = qobject_cast<KisLayer*>(node.data());
+        if (layer && !node->isFakeNode() && hasEffects(layer)) {
+            result << layer;
+        }
+    });
+    return result;
+}
+
+// the dialogs' OK / Cancel / Preview column, as in the classic editor
+QCheckBox *addDialogButtons(QDialog *dlg, QHBoxLayout *outer)
+{
+    QVBoxLayout *column = new QVBoxLayout();
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                                     Qt::Vertical, dlg);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dlg, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
+    QCheckBox *preview = new QCheckBox(i18n("Preview"), dlg);
+    preview->setChecked(true);
+    column->addWidget(buttons);
+    column->addWidget(preview);
+    column->addStretch(1);
+    outer->addLayout(column);
+    return preview;
+}
+} // namespace
+
+void LayerBox::fillEffectsMenu(QMenu *menu, const QModelIndex &index)
+{
+    // ImageStudio: the classic editor's menu for the effects under a layer.
+    // Items that don't apply are greyed out, never hidden.
+    KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+    KisLayerSP layer = qobject_cast<KisLayer*>(activeNode.data());
+    const bool layerHasEffects = hasEffects(layer);
+    KisAction *styleAction = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName("layer_style") : nullptr;
+    const bool canEditStyle = styleAction && styleAction->isEnabled() && layer;
+
+    auto addCommand = [this, menu](const QString &text, std::function<void ()> f, bool enabled = true) {
+        QAction *a = menu->addAction(text);
+        a->setEnabled(enabled);
+        connect(a, &QAction::triggered, this, f);
+        return a;
+    };
+
+    {
+        const QPersistentModelIndex row(index.siblingAtColumn(0));
+        QAbstractItemModel *model = const_cast<QAbstractItemModel*>(index.model());
+        const bool on = index.data(KisNodeModel::LayerEffectsEnabledRole).toBool();
+        addCommand(on ? i18n("Disable Layer Effects") : i18n("Enable Layer Effects"), [model, row, on]() {
+            if (model && row.isValid()) {
+                model->setData(row, !on, KisNodeModel::LayerEffectsEnabledRole);
+            }
+        }, layerHasEffects && model);
+    }
+    menu->addSeparator();
+    addBlendingOptionsAction(menu);
+    menu->addSeparator();
+
+    // each one opens Layer Style on that effect and switches it on; the
+    // numbers are the rows of the Layer Style dialog's effect list
+    const QList<QPair<QString, int>> effects = {
+        {i18n("Bevel && Emboss..."), 6},
+        {i18n("Stroke..."), 13},
+        {i18n("Inner Shadow..."), 3},
+        {i18n("Inner Glow..."), 5},
+        {i18n("Satin..."), 9},
+        {i18n("Color Overlay..."), 10},
+        {i18n("Gradient Overlay..."), 11},
+        {i18n("Pattern Overlay..."), 12},
+        {i18n("Outer Glow..."), 4},
+        {i18n("Drop Shadow..."), 2},
+    };
+    for (const auto &e : effects) {
+        const int page = e.second;
+        addCommand(e.first, [styleAction, page]() {
+            if (!styleAction) return;
+            KisConfig cfg(false);
+            cfg.writeEntry("KisDlgLayerStyle::current", page);
+            cfg.writeEntry("KisDlgLayerStyle::enableOnOpen", true);
+            styleAction->trigger();
+        }, canEditStyle);
+    }
+    menu->addSeparator();
+
+    addProxyAction(menu, i18n("Copy Layer Style"), "copy_layer_style");
+    {
+        QAction *a = addProxyAction(menu, i18n("Paste Layer Style"), "paste_layer_style");
+        a->setEnabled(a->isEnabled() && KisClipboard::instance()->hasLayerStyles());
+    }
+    addCommand(i18n("Clear Layer Style"), [this]() { clearLayerStyle(); }, layerHasEffects);
+    menu->addSeparator();
+
+    addCommand(i18n("Global Light..."), [this]() { showGlobalLightDialog(); }, bool(m_image));
+    // effects as layers of their own: no engine for it yet
+    addPlannedAction(menu, i18n("Create Layer"));
+    {
+        const QVector<KisLayerSP> all = layersWithEffects(m_image);
+        bool anyShown = false;
+        Q_FOREACH (KisLayerSP l, all) {
+            anyShown |= l->layerStyle()->isEnabled();
+        }
+        addCommand(anyShown || all.isEmpty() ? i18n("Hide All Effects") : i18n("Show All Effects"),
+                   [this, anyShown]() { setAllEffectsShown(!anyShown); }, !all.isEmpty());
+    }
+    addCommand(i18n("Scale Effects..."), [this]() { showScaleEffectsDialog(); }, layerHasEffects);
+}
+
+void LayerBox::setAllEffectsShown(bool show)
+{
+    LayerStyleChanges oldStyles, newStyles;
+    Q_FOREACH (KisLayerSP layer, layersWithEffects(m_image)) {
+        if (layer->layerStyle()->isEnabled() == show) continue;
+        KisPSDLayerStyleSP style = cloneStyle(layer->layerStyle());
+        if (!style) continue;
+        style->setEnabled(show);
+        oldStyles << qMakePair(layer, layer->layerStyle());
+        newStyles << qMakePair(layer, style);
+    }
+    commitLayerStyles(m_image, oldStyles, newStyles,
+                      show ? kundo2_i18n("Show All Effects") : kundo2_i18n("Hide All Effects"));
+}
+
+void LayerBox::showGlobalLightDialog()
+{
+    KisImageSP image = m_image;
+    if (!image) return;
+
+    // the light the document's effects use now: the active layer's first,
+    // then any other layer's, else the classic defaults
+    int angle = 120;
+    int altitude = 30;
+    {
+        KisLayerSP active = qobject_cast<KisLayer*>(m_nodeManager ? m_nodeManager->activeNode().data() : nullptr);
+        bool found = active && KisLayerEffectsList::globalLight(active->layerStyle(), &angle, &altitude);
+        if (!found) {
+            Q_FOREACH (KisLayerSP layer, layersWithEffects(image)) {
+                if (KisLayerEffectsList::globalLight(layer->layerStyle(), &angle, &altitude)) break;
+            }
+        }
+    }
+
+    LayerStyleChanges originals;
+    KisLayerUtils::recursiveApplyNodes(image->root(), [&originals](KisNodeSP node) {
+        KisLayerSP layer = qobject_cast<KisLayer*>(node.data());
+        if (layer && !node->isFakeNode() && layer->layerStyle()) {
+            originals << qMakePair(layer, layer->layerStyle());
+        }
+    });
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(i18n("Global Light"));
+    QHBoxLayout *outer = new QHBoxLayout(&dlg);
+    QGroupBox *box = new QGroupBox(i18n("Global Light"), &dlg);
+    QGridLayout *grid = new QGridLayout(box);
+    KisAngleSelector *angleField = new KisAngleSelector(box);
+    angleField->setFlipOptionsMode(KisAngleSelector::FlipOptionsMode_NoFlipOptions);
+    angleField->setRange(-180, 180);
+    angleField->setDecimals(0);
+    angleField->setAngle(angle);
+    QSpinBox *altitudeField = new QSpinBox(box);
+    altitudeField->setRange(0, 90);
+    altitudeField->setSuffix(QStringLiteral("°"));
+    altitudeField->setValue(altitude);
+    grid->addWidget(new QLabel(i18n("Angle:"), box), 0, 0, Qt::AlignRight);
+    grid->addWidget(angleField, 0, 1);
+    grid->addWidget(new QLabel(i18n("Altitude:"), box), 1, 0, Qt::AlignRight);
+    grid->addWidget(altitudeField, 1, 1, Qt::AlignLeft);
+    outer->addWidget(box, 1);
+    QCheckBox *preview = addDialogButtons(&dlg, outer);
+
+    auto makeStyles = [&]() {
+        LayerStyleChanges result;
+        for (const auto &o : originals) {
+            KisPSDLayerStyleSP style = cloneStyle(o.second);
+            if (style && KisLayerEffectsList::setGlobalLight(style, qRound(angleField->angle()), altitudeField->value())) {
+                result << qMakePair(o.first, style);
+            }
+        }
+        return result;
+    };
+    auto originalsOf = [&](const LayerStyleChanges &changes) {
+        LayerStyleChanges result;
+        for (const auto &c : changes) {
+            KisPSDLayerStyleSP old;
+            for (const auto &o : originals) {
+                if (o.first == c.first) old = o.second;
+            }
+            result << qMakePair(c.first, old);
+        }
+        return result;
+    };
+
+    bool previewed = false;
+    QTimer compressor;
+    compressor.setSingleShot(true);
+    compressor.setInterval(60);
+    connect(&compressor, &QTimer::timeout, &dlg, [&]() {
+        if (preview->isChecked()) {
+            previewLayerStyles(image, makeStyles());
+            previewed = true;
+        } else if (previewed) {
+            previewLayerStyles(image, originals);
+            previewed = false;
+        }
+    });
+    auto schedule = [&compressor]() { compressor.start(); };
+    connect(angleField, &KisAngleSelector::angleChanged, &dlg, schedule);
+    connect(altitudeField, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, schedule);
+    connect(preview, &QCheckBox::toggled, &dlg, schedule);
+
+    const bool accepted = dlg.exec() == QDialog::Accepted;
+    compressor.stop();
+    if (accepted) {
+        const LayerStyleChanges newStyles = makeStyles();
+        commitLayerStyles(image, originalsOf(newStyles), newStyles, kundo2_i18n("Global Light"));
+    } else if (previewed) {
+        previewLayerStyles(image, originals);
+    }
+}
+
+void LayerBox::showScaleEffectsDialog()
+{
+    KisImageSP image = m_image;
+    KisLayerSP layer = qobject_cast<KisLayer*>(m_nodeManager ? m_nodeManager->activeNode().data() : nullptr);
+    if (!image || !hasEffects(layer)) return;
+    const KisPSDLayerStyleSP original = layer->layerStyle();
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(i18n("Scale Layer Effects"));
+    QHBoxLayout *outer = new QHBoxLayout(&dlg);
+    QHBoxLayout *row = new QHBoxLayout();
+    KisPopupSliderField *scale = new KisPopupSliderField(&dlg);
+    scale->setRange(1, 1000);
+    scale->setValue(100);
+    row->addWidget(new QLabel(i18n("Scale:"), &dlg));
+    row->addWidget(scale);
+    row->addWidget(new QLabel(i18n("%"), &dlg));
+    row->addStretch(1);
+    QVBoxLayout *left = new QVBoxLayout();
+    left->addLayout(row);
+    left->addStretch(1);
+    outer->addLayout(left, 1);
+    QCheckBox *preview = addDialogButtons(&dlg, outer);
+
+    auto scaled = [&]() {
+        KisPSDLayerStyleSP style = cloneStyle(original);
+        if (style) KisLayerEffectsList::scaleEffects(style, scale->value() / 100.0);
+        return style;
+    };
+
+    bool previewed = false;
+    QTimer compressor;
+    compressor.setSingleShot(true);
+    compressor.setInterval(60);
+    connect(&compressor, &QTimer::timeout, &dlg, [&]() {
+        if (preview->isChecked()) {
+            if (KisPSDLayerStyleSP style = scaled()) {
+                previewLayerStyles(image, {qMakePair(layer, style)});
+                previewed = true;
+            }
+        } else if (previewed) {
+            previewLayerStyles(image, {qMakePair(layer, original)});
+            previewed = false;
+        }
+    });
+    auto schedule = [&compressor]() { compressor.start(); };
+    connect(scale, &KisPopupSliderField::valueChanged, &dlg, schedule);
+    connect(preview, &QCheckBox::toggled, &dlg, schedule);
+
+    const bool accepted = dlg.exec() == QDialog::Accepted;
+    compressor.stop();
+    if (accepted && !qFuzzyCompare(scale->value(), 100.0)) {
+        if (KisPSDLayerStyleSP style = scaled()) {
+            commitLayerStyles(image, {qMakePair(layer, original)}, {qMakePair(layer, style)},
+                              kundo2_i18n("Scale Effects"));
+            return;
+        }
+    }
+    if (previewed) {
+        previewLayerStyles(image, {qMakePair(layer, original)});
     }
 }
 

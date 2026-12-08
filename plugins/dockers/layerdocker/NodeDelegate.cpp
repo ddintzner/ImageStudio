@@ -235,6 +235,15 @@ int NodeDelegate::effectsRowCount(const QModelIndex &index) const
     return 1 + effects.size();
 }
 
+int NodeDelegate::effectsRowAt(const QStyleOptionViewItem &option, const QModelIndex &index, const QPoint &pos) const
+{
+    const int rows = effectsRowCount(index);
+    const int top = option.rect.top() + d->rowHeight;
+    if (!rows || pos.y() < top || pos.x() < option.rect.left() || pos.x() > option.rect.right()) return -1;
+    const int row = (pos.y() - top) / FX_ROW_H;
+    return row < rows ? row : -1;
+}
+
 QStyleOptionViewItem NodeDelegate::mainRowOption(const QStyleOptionViewItem &option) const
 {
     QStyleOptionViewItem main = option;

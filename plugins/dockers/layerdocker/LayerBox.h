@@ -143,6 +143,11 @@ private Q_SLOTS:
     void fillLayerRowMenu(QMenu *menu, const QModelIndex &index);
     void fillThumbnailMenu(QMenu *menu);
     void fillMaskMenu(QMenu *menu);
+    // ImageStudio: right-click on "Effects" or an effect under a layer
+    void fillEffectsMenu(QMenu *menu, const QModelIndex &index);
+    void setAllEffectsShown(bool show);
+    void showGlobalLightDialog();
+    void showScaleEffectsDialog();
     QAction *addBlendingOptionsAction(QMenu *menu);
     void addColorLabelActions(QMenu *menu);
     bool isBackgroundLayer(KisNodeSP node) const;
