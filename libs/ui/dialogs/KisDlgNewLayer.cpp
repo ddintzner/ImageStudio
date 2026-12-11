@@ -105,13 +105,9 @@ KisDlgNewLayer::KisDlgNewLayer(const QString &defaultName, bool canClip, QWidget
     m_color->setFixedSize(COLOR_WIDTH, FIELD_HEIGHT);
     m_color->setIconSize(QSize(SWATCH, SWATCH));
     {
-        // classic order; the numbers are the Layers panel's label slots
+        // the classic editor's twelve colors; the numbers are label ids
         const QVector<QColor> labelColors = KisNodeViewColorScheme::instance()->allColorLabels();
-        const QList<QPair<QString, int>> colors = {
-            {i18n("None"), 0}, {i18n("Red"), 6}, {i18n("Orange"), 4}, {i18n("Yellow"), 3},
-            {i18n("Green"), 2}, {i18n("Blue"), 1}, {i18n("Violet"), 7}, {i18n("Gray"), 8},
-        };
-        for (const auto &c : colors) {
+        for (const auto &c : KisNodeViewColorScheme::classicColorLabels(true)) {
             const QIcon icon = (c.second > 0 && c.second < labelColors.size())
                 ? swatchIcon(labelColors[c.second]) : noColorIcon(textColor);
             m_color->addItem(icon, c.first, c.second);

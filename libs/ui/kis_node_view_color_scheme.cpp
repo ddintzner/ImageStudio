@@ -16,33 +16,57 @@
 
 #include <QGlobalStatic>
 #include <kis_config.h>
+#include <klocalizedstring.h>
 Q_GLOBAL_STATIC(KisNodeViewColorScheme, s_instance)
 
 struct KisNodeViewColorScheme::Private
 {
     Private() {
         if (colorLabels.isEmpty()) {
-            colorLabels << Qt::transparent;
-            colorLabels << QColor(91,173,220);
-            colorLabels << QColor(151,202,63);
-            colorLabels << QColor(247,229,61);
-            colorLabels << QColor(255,170,63);
-            colorLabels << QColor(177,102,63);
-            colorLabels << QColor(238,50,51);
-            colorLabels << QColor(191,106,209);
-            colorLabels << QColor(118,119,114);
+            // ImageStudio: the classic editor's layer colors. The index is
+            // the label id stored in .kra files (Krita's ids 0-8 kept, the
+            // four newer colors appended); the values are the swatches the
+            // Color menus show. Brown (5) has no classic counterpart and is
+            // only kept so older files still show it.
+            colorLabels << Qt::transparent;          // 0  No Color
+            colorLabels << QColor(0x89, 0xbd, 0xf8); // 1  Blue
+            colorLabels << QColor(0x94, 0xdf, 0x7d); // 2  Green
+            colorLabels << QColor(0xe3, 0xdb, 0x5d); // 3  Yellow
+            colorLabels << QColor(0xfa, 0xa8, 0x55); // 4  Orange
+            colorLabels << QColor(0xb1, 0x66, 0x3f); // 5  Brown (legacy)
+            colorLabels << QColor(0xff, 0x75, 0x6e); // 6  Red
+            colorLabels << QColor(0xa3, 0x8d, 0xdd); // 7  Violet
+            colorLabels << QColor(0xac, 0xac, 0xac); // 8  Gray
+            colorLabels << QColor(0x1b, 0x95, 0x9a); // 9  Seafoam
+            colorLabels << QColor(0x67, 0x67, 0xec); // 10 Indigo
+            colorLabels << QColor(0xd8, 0x37, 0x90); // 11 Magenta
+            colorLabels << QColor(0xc0, 0x38, 0xcc); // 12 Fuchsia
 
-            const QColor noLabelSetColor = qApp->palette().color(QPalette::Highlight);
-            for (auto it = colorLabels.begin(); it != colorLabels.end(); ++it) {
-                KisPaintingTweaks::dragColor(&(*it), noLabelSetColor, 0.35);
-            }
+            // the muted shade the Layers panel paints behind a colored
+            // layer's eye (dark theme); Orange is measured from the classic
+            // editor, the rest follow the same rule
+            rowColors << Qt::transparent;
+            rowColors << QColor(0x3d, 0x72, 0xa5); // Blue
+            rowColors << QColor(0x4a, 0x93, 0x2c); // Green
+            rowColors << QColor(0x9c, 0x93, 0x0e); // Yellow
+            rowColors << QColor(0xa5, 0x62, 0x0a); // Orange (measured)
+            rowColors << QColor(0x7a, 0x45, 0x29); // Brown (legacy)
+            rowColors << QColor(0xa5, 0x2c, 0x25); // Red
+            rowColors << QColor(0x6a, 0x4e, 0xa5); // Violet
+            rowColors << QColor(0x6e, 0x6e, 0x6e); // Gray
+            rowColors << QColor(0x0b, 0x8a, 0x8f); // Seafoam
+            rowColors << QColor(0x3c, 0x3c, 0xb4); // Indigo
+            rowColors << QColor(0x9c, 0x1c, 0x63); // Magenta
+            rowColors << QColor(0x8d, 0x1f, 0x99); // Fuchsia
         }
     }
 
     static QVector<QColor> colorLabels;
+    static QVector<QColor> rowColors;
 };
 
 QVector<QColor> KisNodeViewColorScheme::Private::colorLabels;
+QVector<QColor> KisNodeViewColorScheme::Private::rowColors;
 
 
 KisNodeViewColorScheme::KisNodeViewColorScheme()
@@ -265,4 +289,29 @@ QColor KisNodeViewColorScheme::colorFromLabelIndex(int index) const
 QVector<QColor> KisNodeViewColorScheme::allColorLabels() const
 {
     return m_d->colorLabels;
+}
+
+QColor KisNodeViewColorScheme::rowColorFromLabelIndex(int index) const
+{
+    if (index <= 0 || index >= m_d->rowColors.size()) return Qt::transparent;
+    return m_d->rowColors[index];
+}
+
+QVector<QPair<QString, int>> KisNodeViewColorScheme::classicColorLabels(bool noneAsNone)
+{
+    // the classic editor's Color menu order; the numbers are label ids
+    return {
+        {noneAsNone ? i18nc("color label", "None") : i18nc("color label", "No Color"), NoColorLabel},
+        {i18nc("color label", "Red"), RedLabel},
+        {i18nc("color label", "Orange"), OrangeLabel},
+        {i18nc("color label", "Yellow"), YellowLabel},
+        {i18nc("color label", "Green"), GreenLabel},
+        {i18nc("color label", "Seafoam"), SeafoamLabel},
+        {i18nc("color label", "Blue"), BlueLabel},
+        {i18nc("color label", "Indigo"), IndigoLabel},
+        {i18nc("color label", "Magenta"), MagentaLabel},
+        {i18nc("color label", "Fuchsia"), FuchsiaLabel},
+        {i18nc("color label", "Violet"), VioletLabel},
+        {i18nc("color label", "Gray"), GrayLabel},
+    };
 }

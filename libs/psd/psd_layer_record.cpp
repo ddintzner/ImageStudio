@@ -777,6 +777,19 @@ quint16 PSDLayerRecord::psdLabelColor(int colorLabelIndex)
     case 8: // Grey
         color = 7;
         break;
+    // ImageStudio: the four newer classic colors
+    case 9: // Seafoam
+        color = 8;
+        break;
+    case 10: // Indigo
+        color = 9;
+        break;
+    case 11: // Magenta
+        color = 10;
+        break;
+    case 12: // Fuchsia
+        color = 11;
+        break;
     default:
         color = 0;
     }
@@ -810,6 +823,18 @@ int PSDLayerRecord::kritaColorLabelIndex(quint16 labelColor)
         break;
     case 7: // Grey
         color = 8;
+        break;
+    case 8: // Seafoam
+        color = 9;
+        break;
+    case 9: // Indigo
+        color = 10;
+        break;
+    case 10: // Magenta
+        color = 11;
+        break;
+    case 11: // Fuchsia
+        color = 12;
         break;
     default:
         color = 0;
