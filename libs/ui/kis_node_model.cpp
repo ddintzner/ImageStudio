@@ -745,13 +745,25 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
             KisSelectionSP sel = adj->internalSelection();
             KisImageSP image = m_d->image.toStrongRef();
             if (!sel || !image) return QVariant();
+            // a filter dialog previewing on the mask (Gaussian Blur...)
+            const QImage preview = m_d->thumbnalCache.filterPreviewMaskThumbnail(node);
+            if (!preview.isNull()) return preview;
+
             KisPixelSelectionSP pix = sel->pixelSelection();
             Private::AdjMaskThumb &t = m_d->adjMaskThumbs[node.data()];
-            if (t.sequence != pix->sequenceNumber() || t.image.isNull()) {
+            /**
+             * Always the full-resolution pixels: with Instant Preview a
+             * filter or brush works on a low-resolution copy, and reading
+             * while its jobs ran gave that copy's sequence number and its
+             * scaled-down pixels, so the thumbnail flickered and shrank
+             * into a corner.
+             */
+            const int sequence = pix->fullResSequenceNumber();
+            if (t.sequence != sequence || t.image.isNull()) {
                 // over the whole canvas, at its aspect ratio, like the
                 // other thumbnails; an empty selection is all white
-                t.image = pix->createThumbnailUncached(160, 96, image->bounds());
-                t.sequence = pix->sequenceNumber();
+                t.image = pix->createThumbnailUncachedFullRes(160, 96, image->bounds());
+                t.sequence = sequence;
             }
             return t.image;
         }
