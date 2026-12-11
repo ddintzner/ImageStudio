@@ -26,6 +26,12 @@
 #include <filter/kis_filter_registry.h>
 #include <filter/kis_filter_configuration.h>
 #include <kis_paint_device.h>
+#include <kis_annotation.h>
+#include <kis_image.h>
+#include <KisDocument.h>
+#include <kis_selection.h>
+#include "canvas/kis_guides_config.h"
+#include <QFileInfo>
 #include <kis_paint_device_frames_interface.h>
 #include <kis_image_animation_interface.h>
 #include <kis_raster_keyframe_channel.h>
@@ -251,6 +257,54 @@ void KisFilterManager::showFilterDialog(const QString &filterId, KisFilterConfig
                                      QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok)
                     != QMessageBox::Ok) return;
         }
+    }
+
+    if (filter->hasWorkspace()) {
+        // ImageStudio: Perspective Plane, Adaptive Wide Angle: their own
+        // window, no canvas preview; OK applies the result as one step
+        KisFilter::WorkspaceContext ctx;
+        ctx.parent = d->view->mainWindow();
+        ctx.device = dev;
+        ctx.imageBounds = d->view->image()->bounds();
+        if (d->view->document()) {
+            ctx.documentName = QFileInfo(d->view->document()->path()).fileName();
+            if (ctx.documentName.isEmpty()) ctx.documentName = d->view->document()->caption();
+        }
+        ctx.foreground = d->view->canvasResourceProvider()->fgColor().toQColor();
+        const QString annotationType = QStringLiteral("imagestudio-") + filterId;
+        if (KisAnnotationSP note = d->view->image()->annotation(annotationType)) {
+            ctx.documentData = QString::fromUtf8(note->annotation());
+        }
+        ctx.lastConfiguration = overrideDefaultConfig;
+        if (!ctx.lastConfiguration && d->lastConfiguration && d->lastConfiguration->name() == filterId) {
+            ctx.lastConfiguration = d->lastConfiguration;
+        }
+
+        ctx.projection = d->view->image()->projection();
+        ctx.selection = d->view->selection();
+        if (d->view->document()) {
+            const KisGuidesConfig &guides = d->view->document()->guidesConfig();
+            if (guides.showGuides()) {
+                Q_FOREACH (qreal v, guides.horizontalGuideLines()) ctx.horizontalGuides << d->view->image()->documentToPixel(QPointF(0, v)).y();
+                Q_FOREACH (qreal v, guides.verticalGuideLines()) ctx.verticalGuides << d->view->image()->documentToPixel(QPointF(v, 0)).x();
+            }
+        }
+
+        KisFilterConfigurationSP config = filter->execWorkspace(ctx);
+
+        if (ctx.documentDataChanged && d->view->image()) {
+            if (ctx.documentData.isEmpty()) {
+                d->view->image()->removeAnnotation(annotationType);
+            } else {
+                d->view->image()->addAnnotation(KisAnnotationSP(
+                    new KisAnnotation(annotationType, filter->name(), ctx.documentData.toUtf8())));
+            }
+        }
+        if (config) {
+            apply(config);
+            finish();
+        }
+        return;
     }
 
     if (filter->showConfigurationWidget()) {

@@ -150,11 +150,13 @@ endif()
 # 570: Isolate Layers (Layers panel filter switch / Select > Isolate Layers) merged with 569.
 # 571: File > Export in PS 2019 order (Quick Export, Export As, Export Preferences), Layer > Copy CSS/SVG, Quick Export/Export As.
 # 572: Layer > Embedded Objects (convert, via copy, edit/replace/export contents, convert to layers, rasterize).
-set(KRITA5_XMLGUI_VERSION 572)
+# 573: Filter > Perspective Plane (Ctrl+Alt+V), Adaptive Wide Angle (Ctrl+Alt+Shift+A), Liquify (Shift+Ctrl+X) as its own window.
+# 574: 571-573 merged for batch 17.
+set(KRITA5_XMLGUI_VERSION 574)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "78add57b473675c1deeeb7dcfc2fd463")
+set(krita5_xmlgui_hash_expected "3c44bad0dcb1d13d303e1d75bc107db8")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================

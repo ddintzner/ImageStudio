@@ -53,3 +53,14 @@ It checks that a Field pin of R px spreads with sigma ~ R / 2 (3..200 px) and ti
 Field / Iris / Tilt-Shift cost the same at any blur size (mip pyramid + B-spline mix).
 Spin and Path smear ~24-48 taps on a coarser level, and long smears are worked out on a
 coarser grid and scaled up (Path went from 19 s to 1.2 s that way).
+
+## liquify_bench.cpp
+
+Filter > Liquify engine (IsLiquifyEngine.cpp): dab timings per tool, screen
+redraw timings and a mesh save/load round trip. Build and run:
+
+    QT="$(pkg-config --cflags Qt6Gui)"; clang++ -std=c++17 -O2 -fPIC $QT \
+      -I../../plugins/filters/imagestudioadjustments liquify_bench.cpp \
+      ../../plugins/filters/imagestudioadjustments/IsLiquifyEngine.cpp \
+      -o /tmp/liquify_bench -lpthread $(pkg-config --libs Qt6Gui)
+    /tmp/liquify_bench [photo.jpg] [out.png]

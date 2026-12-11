@@ -15,7 +15,10 @@
 #include "IsBlurGallery.h"
 #include "IsFilterGallery.h"
 #include "IsBigFilters.h"
+#include "IsLiquify.h"
 #include "IsRenderFilters.h"
+#include "IsPerspectivePlane.h"
+#include "IsAdaptiveWideAngle.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -88,6 +91,9 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     Q_FOREACH (IsRenderFilter::Kind k, IsRenderFilter::all()) {
         r->add(KisFilterSP(new IsRenderFilter(k)));
     }
+    r->add(KisFilterSP(new IsLiquifyFilter()));
+    r->add(KisFilterSP(new IsPerspectivePlaneFilter()));
+    r->add(KisFilterSP(new IsAdaptiveWideAngleFilter()));
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()
