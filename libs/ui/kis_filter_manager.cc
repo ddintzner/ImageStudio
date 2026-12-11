@@ -6,6 +6,7 @@
  */
 
 #include "kis_filter_manager.h"
+#include "KisLayerThumbnailCache.h"
 
 
 #include <QGuiApplication>
@@ -59,6 +60,7 @@ struct KisFilterManager::Private {
     KisFilterConfigurationSP lastConfiguration;
     KisFilterConfigurationSP currentlyAppliedConfiguration;
     KisStrokeId currentStrokeId;
+    KisNodeWSP thumbnailPreviewNode; // ImageStudio: see KisLayerThumbnailCache
     bool currentStrokeIsPartial = false;
     KisFilterStrokeStrategy::ExternalCancelUpdatesStorageSP externalCancelUpdatesStorage;
     KisFilterStrokeStrategy::IdleBarrierData::IdleBarrierCookie idleBarrierCookie;
@@ -327,6 +329,17 @@ void KisFilterManager::apply(KisFilterConfigurationSP _filterConfig, const QRect
     strategy->setPreviewRect(effectivePreviewRect);
     d->currentStrokeIsPartial = !effectivePreviewRect.isEmpty();
 
+    // ImageStudio: the Layers thumbnail of the filtered layer or mask
+    // follows the preview from now on (see KisLayerThumbnailCache)
+    {
+        KisNodeSP previous = d->thumbnailPreviewNode.toStrongRef();
+        if (previous && previous != resources->currentNode()) {
+            KisLayerThumbnailCache::notifyFilterPreviewEnded(previous, false);
+        }
+    }
+    d->thumbnailPreviewNode = resources->currentNode();
+    KisLayerThumbnailCache::notifyFilterPreviewStarted(resources->currentNode());
+
     d->currentStrokeId =
         image->startStroke(strategy);
 
@@ -369,6 +382,8 @@ void KisFilterManager::finish()
     }
 
     d->view->image()->endStroke(d->currentStrokeId);
+    KisLayerThumbnailCache::notifyFilterPreviewEnded(d->thumbnailPreviewNode.toStrongRef(), true);
+    d->thumbnailPreviewNode = KisNodeWSP();
 
     KisFilterSP filter = KisFilterRegistry::instance()->value(d->currentlyAppliedConfiguration->name());
     if (filter->bookmarkManager()) {
@@ -391,6 +406,8 @@ void KisFilterManager::cancelRunningStroke()
     // we should to notify the stroke that it should do the updates itself.
     d->externalCancelUpdatesStorage->shouldIssueCancellationUpdates.ref();
     d->view->image()->cancelStroke(d->currentStrokeId);
+    KisLayerThumbnailCache::notifyFilterPreviewEnded(d->thumbnailPreviewNode.toStrongRef(), false);
+    d->thumbnailPreviewNode = KisNodeWSP();
 
     d->currentStrokeId.clear();
     d->currentStrokeIsPartial = false;

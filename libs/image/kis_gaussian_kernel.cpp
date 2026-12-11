@@ -16,6 +16,8 @@
 #include "kis_paint_device.h"
 #include <QVector>
 #include <cmath>
+#include <cstring>
+#include "kis_iterator_ng.h"
 
 
 qreal KisGaussianKernel::sigmaFromRadius(qreal radius)
@@ -242,6 +244,124 @@ bool KisGaussianKernel::applyGaussianU8Fast(KisPaintDeviceSP device, const QRect
         quint8 *d = out.data() + y * rect.width();
         for (int x = 0; x < rect.width(); x++) {
             d[x] = quint8(qBound(0, int(s[x] + 0.5f), 255));
+        }
+    }
+    device->writeBytes(out.constData(), rect);
+    return true;
+}
+
+bool KisGaussianKernel::applyGaussianGray8Fast(KisPaintDeviceSP device, const QRect &rect,
+                                               qreal xRadius, qreal yRadius,
+                                               const QBitArray &channelFlags)
+{
+    if (!device || rect.isEmpty()) return false;
+    if (device->defaultBounds()->wrapAroundMode() && device->supportsWraproundMode()) return false;
+    if (xRadius <= 0.0 && yRadius <= 0.0) return false;
+
+    const KoColorSpace *cs = device->colorSpace();
+    const int pixelSize = cs->pixelSize();
+    const bool grayAlpha = pixelSize == 2 && cs->id() == QLatin1String("GRAYA");
+    if (pixelSize != 1 && !grayAlpha) return false;
+
+    for (int i = 0; i < channelFlags.size(); i++) {
+        if (!channelFlags.testBit(i)) return false;
+    }
+
+    // small kernels: the regular path is exact and already cheap
+    const int kx = xRadius > 0.0 ? kernelSizeFromRadius(xRadius) : 1;
+    const int ky = yRadius > 0.0 ? kernelSizeFromRadius(yRadius) : 1;
+    if (qMax(kx, ky) < 25) return false;
+
+    const QVector<int> boxesX = xRadius > 0.0 ? boxesForGauss(sigmaFromRadius(xRadius), 3) : QVector<int>();
+    const QVector<int> boxesY = yRadius > 0.0 ? boxesForGauss(sigmaFromRadius(yRadius), 3) : QVector<int>();
+    int marginX = 0;
+    int marginY = 0;
+    Q_FOREACH (int b, boxesX) marginX += b / 2;
+    Q_FOREACH (int b, boxesY) marginY += b / 2;
+
+    const QRect readRect = rect.adjusted(-marginX, -marginY, marginX, marginY);
+    const int w = readRect.width();
+    const int h = readRect.height();
+
+    // BORDER_REPEAT, like the convolution painter: pixels outside the
+    // image (or outside the device's content, for a free device) repeat
+    // the nearest edge pixel
+    QRect dataRect = rect | device->defaultBounds()->bounds();
+    if (device->defaultBounds()->bounds() == KisDefaultBounds().bounds()) {
+        dataRect = rect | device->exactBounds();
+    }
+    const QRect a = readRect & dataRect;
+    if (a.isEmpty()) return false;
+
+    QVector<float> bufA(qint64(w) * h);
+    {
+        /**
+         * Patches of one layer are blurred at the same time and write into
+         * the same device, so read the pixels as they were when the
+         * filter's transaction began (like the convolution workers do),
+         * not a neighbour's already blurred margin.
+         */
+        QVector<quint8> raw(qint64(a.width()) * a.height() * pixelSize);
+        {
+            KisHLineConstIteratorSP it = device->createHLineConstIteratorNG(a.x(), a.y(), a.width());
+            for (int y = 0; y < a.height(); y++) {
+                quint8 *dst = raw.data() + qint64(y) * a.width() * pixelSize;
+                int x = 0;
+                while (x < a.width()) {
+                    const int n = qMin(it->nConseqPixels(), a.width() - x);
+                    memcpy(dst + x * pixelSize, it->oldRawData(), size_t(n) * pixelSize);
+                    x += n;
+                    it->nextPixels(n);
+                }
+                it->nextRow();
+            }
+        }
+
+        if (grayAlpha) {
+            // only opaque Gray+Alpha (a converted mask) is a plain plane
+            for (qint64 i = 1; i < raw.size(); i += 2) {
+                if (raw[i] != 255) return false;
+            }
+        }
+
+        QVector<int> cols(w);
+        for (int x = 0; x < w; x++) {
+            cols[x] = qBound(a.left(), readRect.left() + x, a.right()) - a.left();
+        }
+        for (int y = 0; y < h; y++) {
+            const int sy = qBound(a.top(), readRect.top() + y, a.bottom()) - a.top();
+            const quint8 *src = raw.constData() + qint64(sy) * a.width() * pixelSize;
+            float *dst = bufA.data() + qint64(y) * w;
+            for (int x = 0; x < w; x++) {
+                dst[x] = src[cols[x] * pixelSize];
+            }
+        }
+    }
+
+    QVector<float> bufB(qint64(w) * h);
+    float *pa = bufA.data();
+    float *pb = bufB.data();
+    Q_FOREACH (int box, boxesX) {
+        boxBlurH(pa, pb, w, h, box / 2);
+        std::swap(pa, pb);
+    }
+    Q_FOREACH (int box, boxesY) {
+        boxBlurV(pa, pb, w, h, box / 2);
+        std::swap(pa, pb);
+    }
+
+    QVector<quint8> out(qint64(rect.width()) * rect.height() * pixelSize);
+    for (int y = 0; y < rect.height(); y++) {
+        const float *s = pa + qint64(y + marginY) * w + marginX;
+        quint8 *d = out.data() + qint64(y) * rect.width() * pixelSize;
+        for (int x = 0; x < rect.width(); x++) {
+            const quint8 v = quint8(qBound(0, int(s[x] + 0.5f), 255));
+            if (grayAlpha) {
+                d[2 * x] = v;
+                d[2 * x + 1] = 255;
+            } else {
+                d[x] = v;
+            }
         }
     }
     device->writeBytes(out.constData(), rect);

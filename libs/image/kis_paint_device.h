@@ -567,6 +567,24 @@ public:
                            KoColorConversionTransformation::ConversionFlags conversionFlags = KoColorConversionTransformation::internalConversionFlags());
 
     /**
+     * ImageStudio: like createThumbnailUncached() (nearest pixel, no
+     * oversampling), but always of the full-resolution pixels. While a
+     * stroke at a lower level of detail (Instant Preview) runs its jobs,
+     * the regular accessors switch to the low-resolution copy, whose
+     * coordinates are scaled down: a thumbnail made then from another
+     * thread showed the content shrunk into a corner (the Layers panel's
+     * mask thumbnail during a Gaussian Blur preview). \p rect is in
+     * full-resolution coordinates.
+     */
+    QImage createThumbnailUncachedFullRes(qint32 w, qint32 h, const QRect &rect) const;
+
+    /**
+     * ImageStudio: sequenceNumber() of the full-resolution pixels, whatever
+     * level of detail the strokes are working at right now.
+     */
+    int fullResSequenceNumber() const;
+
+    /**
      * Cached version of createThumbnail(qint32 maxw, qint32 maxh, const KisSelection *selection, QRect rect)
      */
     QImage createThumbnail(qint32 maxw, qint32 maxh,
