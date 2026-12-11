@@ -9,6 +9,8 @@
 #include <list>
 
 #include <QString>
+#include <QImage>
+#include <QList>
 
 #include <klocalizedstring.h>
 
@@ -121,6 +123,24 @@ public:
      * neighbourhood can say yes too.
      */
     virtual bool supportsPartialPreview() const;
+
+    /**
+     * ImageStudio: filters that open their own full window instead of the
+     * filter dialog (Liquify). The filter manager fills the context, calls
+     * runWorkspace() (modal) and applies the configuration it returns;
+     * a null result means Cancel.
+     */
+    struct WorkspaceContext {
+        QString title;              //!< document name, e.g. "santa.psd"
+        QImage layer;               //!< the active layer over the canvas, display colours
+        QImage backdrop;            //!< all visible layers merged, same size
+        QImage selection;           //!< Grayscale8 selection over the canvas, null if none
+        QList<qreal> horizontalGuides;
+        QList<qreal> verticalGuides;
+        KisFilterConfigurationSP lastConfiguration;   //!< last applied config of this filter, may be null
+    };
+    virtual bool hasWorkspace() const { return false; }
+    virtual KisFilterConfigurationSP runWorkspace(QWidget *parent, const WorkspaceContext &context) const;
     virtual void fixLoadedFilterConfigurationForMasks(KisFilterConfigurationSP config) const;
 
 protected:

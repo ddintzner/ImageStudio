@@ -806,6 +806,18 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_liquify">
+      <icon/>
+      <text>Li&amp;quify...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Liquify</toolTip>
+      <iconText>Liquify</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+X</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="krita_filter_is_lens_correction">
       <icon/>
       <text>Le&amp;ns Correction...</text>

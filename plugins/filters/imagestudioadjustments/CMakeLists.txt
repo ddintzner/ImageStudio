@@ -14,6 +14,9 @@ set(kritaimagestudioadjustments_SOURCES
     IsFilterGallery.cpp
     IsBigFilters.cpp
     IsRenderFilters.cpp
+    IsLiquifyEngine.cpp
+    IsLiquify.cpp
+    IsLiquifyDialog.cpp
 )
 kis_add_library(kritaimagestudioadjustments MODULE ${kritaimagestudioadjustments_SOURCES})
 target_link_libraries(kritaimagestudioadjustments kritaui)

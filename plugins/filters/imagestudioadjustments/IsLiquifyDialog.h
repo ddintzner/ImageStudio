@@ -1,0 +1,88 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 ImageStudio contributors
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef IS_LIQUIFY_DIALOG_H
+#define IS_LIQUIFY_DIALOG_H
+
+#include <QDialog>
+
+#include <filter/kis_filter.h>
+
+class IsLiquifyCanvas;
+class IsPsValueField;
+class QAbstractButton;
+class QButtonGroup;
+class QCheckBox;
+class QComboBox;
+class QPushButton;
+class QToolButton;
+class QVBoxLayout;
+
+/**
+ * PS 2019's Liquify window: tools on the left (Push Warp, Reconstruct,
+ * Smooth, Twirl Clockwise, Pucker, Bloat, Push Left, Freeze Mask, Thaw
+ * Mask, Face (later), Hand, Zoom), the layer in the middle, Properties on
+ * the right (Brush Tool Options, Face-Aware Liquify (later), Load Mesh
+ * Options, Mask Options, View Options, Brush Reconstruct Options) and
+ * Preview / Cancel / OK at the bottom. Keys as in PS.
+ */
+class IsLiquifyDialog : public QDialog
+{
+    Q_OBJECT
+public:
+    IsLiquifyDialog(const KisFilter::WorkspaceContext &context, QWidget *parent = nullptr);
+    ~IsLiquifyDialog() override;
+
+    //! the mesh to store in the filter configuration
+    QByteArray meshBytes() const;
+    bool pinEdges() const;
+
+protected:
+    void done(int r) override;
+
+private:
+    void buildTools(QVBoxLayout *column);
+    QWidget *buildPanel();
+    void setTool(int tool);
+    void syncBrush();
+    void updateTitle();
+    void updateAltState();
+    void loadMesh();
+    void saveMesh();
+    void loadLastMesh();
+    void maskOp(int op, int source);
+    void reconstructDialog();
+    void resetAll();
+    void saveSettings();
+
+    KisFilter::WorkspaceContext m_ctx;
+    IsLiquifyCanvas *m_canvas = nullptr;
+    QButtonGroup *m_tools = nullptr;
+    IsPsValueField *m_size = nullptr;
+    IsPsValueField *m_density = nullptr;
+    IsPsValueField *m_pressure = nullptr;
+    IsPsValueField *m_rate = nullptr;
+    QCheckBox *m_stylus = nullptr;
+    QCheckBox *m_pin = nullptr;
+    QPushButton *m_loadLast = nullptr;
+    QCheckBox *m_showGuides = nullptr;
+    QCheckBox *m_showImage = nullptr;
+    QCheckBox *m_showMesh = nullptr;
+    QComboBox *m_meshSize = nullptr;
+    QComboBox *m_meshColor = nullptr;
+    QCheckBox *m_showMask = nullptr;
+    QComboBox *m_maskColor = nullptr;
+    QCheckBox *m_showBackdrop = nullptr;
+    QComboBox *m_backdropUse = nullptr;
+    QComboBox *m_backdropMode = nullptr;
+    IsPsValueField *m_backdropOpacity = nullptr;
+    QCheckBox *m_preview = nullptr;
+    QPushButton *m_cancel = nullptr;
+    QComboBox *m_zoom = nullptr;
+    bool m_altShown = false;
+};
+
+#endif

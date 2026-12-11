@@ -455,7 +455,7 @@ FILTER = M("Filter", "Filte&r", [
     P("adaptive_wide_angle", "&Adaptive Wide Angle..."),
     P("camera_raw_filter", "Camera &Raw Filter..."),
     A("krita_filter_is_lens_correction"),
-    A("KisToolTransformLiquify"),
+    A("krita_filter_is_liquify"),
     P("perspective_plane", "Perspective P&lane...", "Ctrl+Alt+V"),
     SEP,
     M("filter_3d", "&3D", [

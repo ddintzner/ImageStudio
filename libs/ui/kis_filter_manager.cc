@@ -9,6 +9,7 @@
 
 
 #include <QGuiApplication>
+#include <QFileInfo>
 #include <QHash>
 #include <QRandomGenerator>
 #include <KisSignalMapper.h>
@@ -45,6 +46,10 @@
 #include "krita_utils.h"
 #include "kis_icon_utils.h"
 #include "kis_layer_utils.h"
+#include "KisDocument.h"
+#include "kis_selection.h"
+#include "canvas/kis_guides_config.h"
+#include <kis_image.h>
 #include <KisGlobalResourcesInterface.h>
 
 struct KisFilterManager::Private {
@@ -249,6 +254,43 @@ void KisFilterManager::showFilterDialog(const QString &filterId, KisFilterConfig
                                      QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok)
                     != QMessageBox::Ok) return;
         }
+    }
+
+    // ImageStudio: filters with their own window (Liquify) run it here and
+    // apply what it returns, as one undo step like any other filter.
+    if (filter->hasWorkspace()) {
+        KisImageSP image = d->view->image();
+        const QRect canvas = image->bounds();
+        KisFilter::WorkspaceContext ctx;
+        ctx.title = d->view->document() ? QFileInfo(d->view->document()->path()).fileName() : QString();
+        if (ctx.title.isEmpty()) ctx.title = image->objectName().isEmpty() ? i18n("Untitled") : image->objectName();
+        ctx.layer = dev->convertToQImage(nullptr, canvas.x(), canvas.y(), canvas.width(), canvas.height());
+        ctx.backdrop = image->projection()->convertToQImage(nullptr, canvas.x(), canvas.y(), canvas.width(), canvas.height());
+        if (KisSelectionSP sel = d->view->selection()) {
+            QImage mask(canvas.size(), QImage::Format_Grayscale8);
+            std::vector<quint8> bytes(size_t(canvas.width()) * canvas.height());
+            sel->projection()->readBytes(bytes.data(), canvas);
+            for (int y = 0; y < canvas.height(); ++y) {
+                memcpy(mask.scanLine(y), bytes.data() + size_t(y) * canvas.width(), size_t(canvas.width()));
+            }
+            ctx.selection = mask;
+        }
+        if (d->view->document()) {
+            const KisGuidesConfig &guides = d->view->document()->guidesConfig();
+            if (guides.showGuides()) {
+                Q_FOREACH (qreal v, guides.horizontalGuideLines()) ctx.horizontalGuides << image->documentToPixel(QPointF(0, v)).y();
+                Q_FOREACH (qreal v, guides.verticalGuideLines()) ctx.verticalGuides << image->documentToPixel(QPointF(v, 0)).x();
+            }
+        }
+        if (overrideDefaultConfig && overrideDefaultConfig->name() == filterId) ctx.lastConfiguration = overrideDefaultConfig;
+        else if (d->lastConfiguration && d->lastConfiguration->name() == filterId) ctx.lastConfiguration = d->lastConfiguration;
+
+        KisFilterConfigurationSP config = filter->runWorkspace(d->view->mainWindow(), ctx);
+        if (config) {
+            apply(config);
+            finish();
+        }
+        return;
     }
 
     if (filter->showConfigurationWidget()) {

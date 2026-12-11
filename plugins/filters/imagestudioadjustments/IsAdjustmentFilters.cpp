@@ -15,6 +15,7 @@
 #include "IsBlurGallery.h"
 #include "IsFilterGallery.h"
 #include "IsBigFilters.h"
+#include "IsLiquify.h"
 #include "IsRenderFilters.h"
 
 #include <kpluginfactory.h>
@@ -88,6 +89,7 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     Q_FOREACH (IsRenderFilter::Kind k, IsRenderFilter::all()) {
         r->add(KisFilterSP(new IsRenderFilter(k)));
     }
+    r->add(KisFilterSP(new IsLiquifyFilter()));
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()
