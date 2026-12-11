@@ -57,6 +57,7 @@
 #include <kis_transparency_mask.h>
 #include <kis_layer_composition.h>
 #include <kis_file_layer.h>
+#include <KisEmbeddedObjectLayer.h>
 #include <kis_psd_layer_style.h>
 #include <kis_asl_layer_style_serializer.h>
 #include "kis_keyframe_channel.h"
@@ -986,6 +987,12 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
         node = loadColorizeMask(image, element, colorSpace);
     else if (nodeType == FILE_LAYER)
         node = loadFileLayer(element, image, name, opacity, colorSpace);
+    else if (nodeType == EMBEDDED_OBJECT_LAYER) {
+        // ImageStudio: the contents bytes are read by KisKraLoadVisitor
+        KisEmbeddedObjectLayer *object = new KisEmbeddedObjectLayer(image, element.attribute("contentsid"), QString(), name, opacity, colorSpace);
+        object->setStoredContentsName(element.attribute("contentsname", QStringLiteral("Contents.kra")));
+        node = object;
+    }
     else if (nodeType == REFERENCE_IMAGES_LAYER)
         node = loadReferenceImagesLayer(element, image);
     else {

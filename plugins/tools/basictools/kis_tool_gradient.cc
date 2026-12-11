@@ -100,6 +100,12 @@ void KisToolGradient::paint(QPainter &painter, const KoViewConverter &converter)
 
 void KisToolGradient::beginPrimaryAction(KoPointerEvent *event)
 {
+    // ImageStudio: the classic alert on an Embedded Object
+    if (warnIfEmbeddedObject()) {
+        event->ignore();
+        return;
+    }
+
     if (!nodeEditable()) {
         event->ignore();
         return;

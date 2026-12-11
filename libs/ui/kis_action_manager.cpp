@@ -332,6 +332,19 @@ void KisActionManager::updateGUI()
                 }
             }
 
+            if (enable && !action->requiredNodeTypes().isEmpty()) {
+                bool found = false;
+                if (node) {
+                    Q_FOREACH (const QString &type, action->requiredNodeTypes()) {
+                        if (node->inherits(type.toLatin1())) {
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                enable = found;
+            }
+
             action->setActionEnabled(enable);
         }
     }

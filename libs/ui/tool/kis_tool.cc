@@ -4,6 +4,9 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "kis_tool.h"
+#include "KisEmbeddedObjectActions.h"
+#include <KoToolRegistry.h>
+#include <KoToolFactoryBase.h>
 #include "KisImageStudioCursors.h"
 #include <QCursor>
 #include <QLabel>
@@ -562,6 +565,21 @@ void KisTool::deleteSelection()
     if (!KisToolUtils::clearImage(image(), resources->selectedNodes(), resources->activeSelection())) {
         KoToolBase::deleteSelection();
     }
+}
+
+bool KisTool::warnIfEmbeddedObject()
+{
+    KisNodeSP node = currentNode();
+    if (!node || !node->inherits("KisEmbeddedObjectLayer")) return false;
+
+    QString name;
+    if (KoToolFactoryBase *factory = KoToolRegistry::instance()->value(toolId())) {
+        name = factory->toolTip();
+        const int bracket = name.indexOf(QLatin1String(" ("));
+        if (bracket > 0) name.truncate(bracket);
+        name = name.toLower();
+    }
+    return KisEmbeddedObjectActions::warnNotDirectlyEditable(node, name);
 }
 
 KisTool::NodePaintAbility KisTool::nodePaintAbility()

@@ -381,8 +381,24 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="layer_embedded_objects">
         <text>Embedded Ob&amp;jects</text>
-        <Action name="is_planned_convert_to_embedded_object"/>
-        <Action name="is_planned_edit_embedded_contents"/>
+        <Action name="is_convert_to_embedded_object"/>
+        <Action name="is_new_embedded_via_copy"/>
+        <Action name="is_edit_embedded_contents"/>
+        <Action name="is_planned_embedded_reset_transform"/>
+        <Action name="is_planned_embedded_relink"/>
+        <Action name="is_replace_embedded_contents"/>
+        <Action name="is_export_embedded_contents"/>
+        <Separator/>
+        <Action name="is_planned_embedded_embed_linked"/>
+        <Action name="is_planned_embedded_embed_all_linked"/>
+        <Action name="is_planned_embedded_convert_to_linked"/>
+        <Separator/>
+        <Action name="is_planned_embedded_update_modified"/>
+        <Action name="is_planned_embedded_update_all_modified"/>
+        <Action name="is_planned_embedded_resolve_broken"/>
+        <Separator/>
+        <Action name="is_embedded_convert_to_layers"/>
+        <Action name="is_embedded_rasterize"/>
       </Menu>
       <Menu name="layer_rasterize">
         <text>Rasteri&amp;ze</text>

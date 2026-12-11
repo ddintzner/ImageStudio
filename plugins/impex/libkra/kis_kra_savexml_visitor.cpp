@@ -39,6 +39,7 @@
 #include <kis_transparency_mask.h>
 #include <lazybrush/kis_colorize_mask.h>
 #include <kis_file_layer.h>
+#include <KisEmbeddedObjectLayer.h>
 #include <kis_psd_layer_style.h>
 #include <KisReferenceImage.h>
 #include <KisReferenceImagesLayer.h>
@@ -75,6 +76,17 @@ bool KisSaveXmlVisitor::visit(KisExternalLayer * layer)
     } else if (layer->inherits("KisShapeLayer")) {
         QDomElement layerElement = m_doc.createElement(LAYER);
         saveLayer(layerElement, SHAPE_LAYER, layer);
+        m_elem.appendChild(layerElement);
+        m_count++;
+        return saveMasks(layer, layerElement);
+    }
+    else if (KisEmbeddedObjectLayer *object = dynamic_cast<KisEmbeddedObjectLayer*>(layer)) {
+        // ImageStudio: the contents bytes are written by KisKraSaveVisitor
+        QDomElement layerElement = m_doc.createElement(LAYER);
+        saveLayer(layerElement, EMBEDDED_OBJECT_LAYER, layer);
+        layerElement.setAttribute("contentsid", object->contentsId());
+        layerElement.setAttribute("contentsname", object->contentsFileName());
+        layerElement.setAttribute(COLORSPACE_NAME, layer->original()->colorSpace()->id());
         m_elem.appendChild(layerElement);
         m_count++;
         return saveMasks(layer, layerElement);

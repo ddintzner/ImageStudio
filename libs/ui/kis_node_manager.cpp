@@ -10,6 +10,7 @@
 
 #include "KisLayerMaskActions.h"
 #include "export/IsExportActions.h"
+#include "KisEmbeddedObjectActions.h"
 #include "canvas/KisLayerMaskOverlayDecoration.h"
 #include <KisLayerMaskLink.h>
 
@@ -400,6 +401,45 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
     connect(action, &QAction::triggered, this, [this]() {
         KisLayerMaskActions::toggleLinked(m_d->view, KisLayerMaskActions::targetLayer(m_d->view));
     });
+
+    // ImageStudio: Layer > Embedded Objects (the classic Smart Objects menu)
+    {
+        const QStringList objectOnly = QStringList() << QStringLiteral("KisEmbeddedObjectLayer");
+        action = actionManager->createAction("is_convert_to_embedded_object");
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::convertToEmbeddedObject(m_d->view);
+        });
+        action = actionManager->createAction("is_new_embedded_via_copy");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::newObjectViaCopy(m_d->view);
+        });
+        action = actionManager->createAction("is_edit_embedded_contents");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::editContents(m_d->view);
+        });
+        action = actionManager->createAction("is_replace_embedded_contents");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::replaceContents(m_d->view);
+        });
+        action = actionManager->createAction("is_export_embedded_contents");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::exportContents(m_d->view);
+        });
+        action = actionManager->createAction("is_embedded_convert_to_layers");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::convertToLayers(m_d->view);
+        });
+        action = actionManager->createAction("is_embedded_rasterize");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::rasterize(m_d->view);
+        });
+    }
 
     // ImageStudio: \ shows the layer mask over the image
     action = actionManager->createAction("is_toggle_mask_overlay");

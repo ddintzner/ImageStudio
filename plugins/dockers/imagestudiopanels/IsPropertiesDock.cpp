@@ -8,6 +8,8 @@
 #include <KisTypeLayerUtils.h>
 #include <kis_canvas_resource_provider.h>
 #include "IsPropertiesDock.h"
+#include <kis_file_layer.h>
+#include <KisEmbeddedObjectLayer.h>
 #include "IsPanelCommon.h"
 
 #include <QAction>
@@ -438,6 +440,7 @@ void IsPropertiesDock::rebuild()
         if (dynamic_cast<KisGroupLayer *>(m_node.data())) title = i18n("Group");
         else if (m_node->inherits("KisShapeLayer")) title = i18n("Shape Layer");
         else if (m_node->inherits("KisGeneratorLayer")) title = i18n("Fill Layer");
+        else if (m_node->inherits("KisEmbeddedObjectLayer")) title = i18n("Embedded Object");
         else if (m_node->inherits("KisFileLayer")) title = i18n("Linked Embedded Object");
         setHeader("pix", title);
         v->addWidget(buildLayer(content));
@@ -746,6 +749,53 @@ QWidget *IsPropertiesDock::buildLayer(QWidget *parent)
         connect(m_angle, QOverload<int>::of(&QComboBox::activated), this, [this]() { slotAngleEdited(); });
 
         v->addWidget(section(box, "transform", i18n("Transform"), body));
+    }
+
+    if (KisFileLayer *fileLayer = dynamic_cast<KisFileLayer *>(m_node.data())) {
+        // ImageStudio: the classic editor's smart object rows: where the
+        // contents are, and Edit Contents / Convert / Embed buttons
+        KisEmbeddedObjectLayer *object = dynamic_cast<KisEmbeddedObjectLayer *>(fileLayer);
+        QWidget *body = new QWidget(box);
+        QVBoxLayout *bv = new QVBoxLayout(body);
+        bv->setContentsMargins(10, 10, 10, 12);
+        bv->setSpacing(8);
+        QLabel *where = new QLabel(body);
+        where->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        where->setFrameShape(QFrame::StyledPanel);
+        where->setContentsMargins(6, 3, 6, 3);
+        if (object) {
+            where->setText(i18nc("Properties panel, Embedded Object contents", "%1 (embedded)", object->contentsFileName()));
+        } else {
+            where->setText(fileLayer->path());
+        }
+        where->setToolTip(where->text());
+        bv->addWidget(where);
+
+        QGridLayout *buttons = new QGridLayout();
+        buttons->setHorizontalSpacing(6);
+        buttons->setVerticalSpacing(6);
+        auto addButton = [this, body, buttons](const QString &text, const QString &actionName, int row, int col) {
+            QPushButton *b = new QPushButton(text, body);
+            if (actionName.isEmpty()) {
+                b->setEnabled(false);
+                b->setToolTip(i18n("Not available yet"));
+            } else {
+                connect(b, &QPushButton::clicked, this, [this, actionName]() { triggerAction(actionName); });
+            }
+            buttons->addWidget(b, row, col);
+        };
+        if (object) {
+            addButton(i18n("Edit Contents"), QStringLiteral("is_edit_embedded_contents"), 0, 0);
+            addButton(i18n("Convert to Linked..."), QString(), 0, 1);
+            addButton(i18n("Convert to Layers"), QStringLiteral("is_embedded_convert_to_layers"), 1, 0);
+        } else {
+            addButton(i18n("Edit Contents"), QString(), 0, 0);
+            addButton(i18n("Embed"), QString(), 0, 1);
+            addButton(i18n("Convert to Layers"), QString(), 1, 0);
+        }
+        bv->addLayout(buttons);
+        v->addWidget(body);
+        v->addWidget(hline(box));
     }
 
     if (m_typeLayer) {

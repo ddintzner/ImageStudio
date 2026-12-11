@@ -163,6 +163,10 @@ public:
         // disabled mask is drawn with a red X
         InlineMaskEnabledRole,
 
+        // ImageStudio: 1 for an Embedded Object, 2 for a linked one (a file
+        // layer), 0 otherwise; the thumbnail gets a box or chain badge
+        EmbeddedObjectRole,
+
         /// This is to ensure that we can extend the data role in the future, since it's not possible to add a role after BeginThumbnailRole (due to "Hack")
         ReservedRole = Qt::UserRole + 99,
 

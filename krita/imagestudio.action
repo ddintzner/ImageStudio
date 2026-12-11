@@ -909,5 +909,89 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_convert_to_embedded_object">
+      <icon/>
+      <text>&amp;Convert to Embedded Object</text>
+      <whatsThis/>
+      <toolTip>Bundle the selected layers into one Embedded Object</toolTip>
+      <iconText>Convert to Embedded Object</iconText>
+      <activationFlags>100000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_new_embedded_via_copy">
+      <icon/>
+      <text>New Embedded Object &amp;via Copy</text>
+      <whatsThis/>
+      <toolTip>Copy the Embedded Object with its own, independent contents</toolTip>
+      <iconText>New Embedded Object via Copy</iconText>
+      <activationFlags>100000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_edit_embedded_contents">
+      <icon/>
+      <text>&amp;Edit Contents</text>
+      <whatsThis/>
+      <toolTip>Open the contents of the Embedded Object as their own document</toolTip>
+      <iconText>Edit Contents</iconText>
+      <activationFlags>100000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_replace_embedded_contents">
+      <icon/>
+      <text>Re&amp;place Contents...</text>
+      <whatsThis/>
+      <toolTip>Replace the contents of the Embedded Object and its copies with another file</toolTip>
+      <iconText>Replace Contents</iconText>
+      <activationFlags>100000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_export_embedded_contents">
+      <icon/>
+      <text>E&amp;xport Contents...</text>
+      <whatsThis/>
+      <toolTip>Save the contents of the Embedded Object as a file</toolTip>
+      <iconText>Export Contents</iconText>
+      <activationFlags>100000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_embedded_convert_to_layers">
+      <icon/>
+      <text>Convert to &amp;Layers</text>
+      <whatsThis/>
+      <toolTip>Unpack the Embedded Object into a group of its layers</toolTip>
+      <iconText>Convert to Layers</iconText>
+      <activationFlags>100000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_embedded_rasterize">
+      <icon/>
+      <text>&amp;Rasterize</text>
+      <whatsThis/>
+      <toolTip>Turn the Embedded Object into a normal pixel layer</toolTip>
+      <iconText>Rasterize</iconText>
+      <activationFlags>100000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
   </Actions>
 </ActionCollection>

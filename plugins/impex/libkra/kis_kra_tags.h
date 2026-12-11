@@ -88,6 +88,9 @@ const QString SELECTION_MASK = "selectionmask";
 const QString SHAPE_LAYER = "shapelayer";
 const QString REFERENCE_IMAGES_LAYER = "referenceimages";
 const QString FILE_LAYER = "filelayer";
+// ImageStudio: Embedded Object (contents stored in the .kra, see KisEmbeddedObjectLayer)
+const QString EMBEDDED_OBJECT_LAYER = "embeddedobjectlayer";
+const QString EMBEDDED_CONTENTS_PREFIX = "embedded-";
 const QString TRANSPARENCY_MASK = "transparencymask";
 const QString COLORIZE_MASK = "colorizemask";
 const QString COLORIZE_SHOW_COLORING = "show-coloring";
