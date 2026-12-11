@@ -1068,6 +1068,20 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
             KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
             group->setPassThroughMode(value);
         }
+        if (element.hasAttribute(ARTBOARD_RECT)) {
+            const QStringList parts = element.attribute(ARTBOARD_RECT).split(' ', Qt::SkipEmptyParts);
+            if (parts.size() == 4) {
+                KisArtboardInfo info;
+                info.rect = QRect(parts[0].toInt(), parts[1].toInt(), parts[2].toInt(), parts[3].toInt());
+                const int bg = element.attribute(ARTBOARD_BACKGROUND, "1").toInt();
+                info.backgroundType = (bg >= KisArtboardInfo::White && bg <= KisArtboardInfo::Other)
+                    ? KisArtboardInfo::BackgroundType(bg) : KisArtboardInfo::White;
+                info.color = QColor(element.attribute(ARTBOARD_COLOR, "#ffffffff"));
+                info.presetName = element.attribute(ARTBOARD_PRESET);
+                KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+                group->setArtboardInfo(info);
+            }
+        }
     }
 
     if (node->inherits("KisShapeLayer")) {

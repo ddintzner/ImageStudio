@@ -119,6 +119,11 @@ const QString Y_TRANSLATION = "y_translation";
 const QString ACTIVE = "active";
 const QString LAYER_STYLE_UUID = "layerstyle";
 const QString PASS_THROUGH_MODE = "passthrough";
+// ImageStudio artboards: a group layer with these attributes is an artboard.
+const QString ARTBOARD_RECT = "artboardrect";
+const QString ARTBOARD_BACKGROUND = "artboardbackground";
+const QString ARTBOARD_COLOR = "artboardcolor";
+const QString ARTBOARD_PRESET = "artboardpreset";
 const QString KEYFRAME_FILE = "keyframes";
 const QString PROOFINGPROFILENAME = "proofing-profile-name";
 const QString PROOFINGMODEL = "proofing-model";
