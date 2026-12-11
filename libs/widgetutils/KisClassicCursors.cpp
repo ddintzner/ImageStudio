@@ -33,12 +33,12 @@ QPixmap blankPixmap(qreal dpr)
 
 // draw a shape the classic way: 1 px white rim around a black body
 void paintRimmed(QPainter &p, const QPainterPath &body, const QPainterPath &strokes,
-                 const QColor &fill = Qt::black)
+                 const QColor &fill = Qt::black, qreal rimWidth = 3.0)
 {
     p.setRenderHint(QPainter::Antialiasing, true);
 
     // white rim
-    QPen rim(Qt::white, 3.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    QPen rim(Qt::white, rimWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
     p.setPen(rim);
     p.setBrush(Qt::white);
     p.drawPath(body);
@@ -191,16 +191,17 @@ QPixmap KisClassicCursors::movePixmap(qreal dpr)
     const QPointF c(19.0, 19.0);
     const qreal reach = 8.0;  // center to each arrow tip
     const qreal len = 3.6;    // arrowhead length
-    const qreal stem = 0.55;  // half the shaft width
+    const qreal stem = 0.45;  // half the shaft width
     QPainterPath badge;
     badge.setFillRule(Qt::WindingFill);
     const QPointF dirs[4] = {QPointF(1, 0), QPointF(-1, 0), QPointF(0, 1), QPointF(0, -1)};
     for (const QPointF &d : dirs) {
-        badge.addPath(arrowHead(c + d * reach, d, len, 2.7));
+        badge.addPath(arrowHead(c + d * reach, d, len, 2.4));
     }
     badge.addRect(QRectF(c.x() - reach + len - 0.3, c.y() - stem, 2 * (reach - len + 0.3), 2 * stem));
     badge.addRect(QRectF(c.x() - stem, c.y() - reach + len - 0.3, 2 * stem, 2 * (reach - len + 0.3)));
-    paintRimmed(p, badge.simplified(), QPainterPath());
+    // a thinner rim than the arrowhead's keeps the badge light at 150%+
+    paintRimmed(p, badge.simplified(), QPainterPath(), Qt::black, qMax(qreal(2.0), 3.0 / dpr));
     return pm;
 }
 
