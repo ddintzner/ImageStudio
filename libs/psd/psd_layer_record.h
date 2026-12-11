@@ -127,6 +127,7 @@ public:
 
     quint8 opacity {0};
     quint8 fillOpacity {255}; // ImageStudio: written as 'iOpa' when not 255
+    QDomDocument artboardXml; // ImageStudio: written as 'artb' on a group's header record
     quint8 clipping {0};
     bool transparencyProtected {false};
     bool visible {true};

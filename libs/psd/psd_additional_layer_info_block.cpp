@@ -222,6 +222,10 @@ void PsdAdditionalLayerInfoBlock::readImpl(QIODevice &io)
             psdread<byteOrder>(io, col4);
             dbgFile << "\t" << "layer color:" << col1 << col2 << col3 << col4;
             labelColor = col1;
+        } else if (key == "artb" || key == "artd" || key == "abdd") {
+            // ImageStudio: artboard rect, preset name and background.
+            // Same layout as the fill layer blocks: version 16 + descriptor.
+            artboardData = KisAslReader::readFillLayer(io, byteOrder);
         } else if (key == "fxrp") {
         } else if (key == "grdm") {
         } else if (key == "lsct") {
@@ -640,6 +644,34 @@ void PsdAdditionalLayerInfoBlock::writeLclrBlockExImpl(QIODevice &io, const quin
     SAFE_WRITE_EX(byteOrder, io, zero);
 
 
+}
+
+void PsdAdditionalLayerInfoBlock::writeArtbBlockEx(QIODevice &io, const QDomDocument &artboardXml)
+{
+    switch (m_header.byteOrder) {
+    case psd_byte_order::psdLittleEndian:
+        writeArtbBlockExImpl<psd_byte_order::psdLittleEndian>(io, artboardXml);
+        break;
+    default:
+        writeArtbBlockExImpl(io, artboardXml);
+        break;
+    }
+}
+
+template<psd_byte_order byteOrder>
+void PsdAdditionalLayerInfoBlock::writeArtbBlockExImpl(QIODevice &io, const QDomDocument &artboardXml)
+{
+    KisAslWriterUtils::writeFixedString<byteOrder>("8BIM", io);
+    KisAslWriterUtils::writeFixedString<byteOrder>("artb", io);
+    KisAslWriterUtils::OffsetStreamPusher<quint32, byteOrder> artbSizeTag(io, 2);
+
+    try {
+        KisAslWriter writer(byteOrder);
+        writer.writeFillLayerSectionEx(io, artboardXml);
+    } catch (KisAslWriterUtils::ASLWriteException &e) {
+        warnKrita << "WARNING: Couldn't save artboard block:" << PREPEND_METHOD(e.what());
+        throw e;
+    }
 }
 
 template<psd_byte_order byteOrder>
