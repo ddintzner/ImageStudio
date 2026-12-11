@@ -34,6 +34,8 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QShortcut>
+#include <QSlider>
+#include <QSpinBox>
 #include <QTabletEvent>
 #include <QTimer>
 #include <QToolButton>
@@ -804,6 +806,70 @@ private:
 
 // ====================================================================== dialog
 
+/// PS Properties row: "Size:  ----^-----  [ 200 ]" on one line.
+class IsLiquifyRow : public QWidget
+{
+public:
+    IsLiquifyRow(const QString &label, double min, double max, double exponent, QWidget *parent)
+        : QWidget(parent), m_min(min), m_max(max), m_exp(exponent)
+    {
+        QHBoxLayout *l = new QHBoxLayout(this);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(8);
+        m_label = new QLabel(label, this);
+        m_label->setFixedWidth(62);
+        m_slider = new QSlider(Qt::Horizontal, this);
+        m_slider->setRange(0, 1000);
+        m_spin = new QSpinBox(this);
+        m_spin->setRange(int(min), int(max));
+        m_spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
+        m_spin->setAlignment(Qt::AlignRight);
+        m_spin->setFixedWidth(52);
+        l->addWidget(m_label);
+        l->addWidget(m_slider, 1);
+        l->addWidget(m_spin);
+        connect(m_slider, &QSlider::valueChanged, this, [this](int v) {
+            if (m_sync) return;
+            const double t = std::pow(v / 1000.0, m_exp);
+            setValue(std::round(m_min + (m_max - m_min) * t));
+            if (onChanged) onChanged(value());
+        });
+        connect(m_spin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
+            if (m_sync) return;
+            syncSlider();
+            if (onChanged) onChanged(value());
+        });
+    }
+    double value() const { return m_spin->value(); }
+    void setValue(double v)
+    {
+        m_sync = true;
+        m_spin->setValue(int(std::round(qBound(m_min, v, m_max))));
+        m_sync = false;
+        syncSlider();
+    }
+    void changeEvent(QEvent *e) override
+    {
+        if (e->type() == QEvent::EnabledChange) m_label->setEnabled(isEnabled());
+        QWidget::changeEvent(e);
+    }
+    std::function<void(double)> onChanged;
+
+private:
+    void syncSlider()
+    {
+        m_sync = true;
+        const double t = (m_spin->value() - m_min) / std::max(1e-9, m_max - m_min);
+        m_slider->setValue(int(std::round(std::pow(qBound(0.0, t, 1.0), 1.0 / m_exp) * 1000)));
+        m_sync = false;
+    }
+    QLabel *m_label;
+    QSlider *m_slider;
+    QSpinBox *m_spin;
+    double m_min, m_max, m_exp;
+    bool m_sync = false;
+};
+
 namespace {
 
 // collapsible Properties section with PS's triangle header
@@ -966,6 +1032,7 @@ IsLiquifyDialog::IsLiquifyDialog(const IsLiquifyInput &context, QWidget *parent)
         const double v = m_size->value();
         const double step = std::max(1.0, std::round(v * 0.1)) * factor;
         m_size->setValue(qBound(1.0, v + sign * step, 15000.0));
+        syncBrush();
     };
     shortcut(QKeySequence(Qt::Key_BracketLeft), [bump]() { bump(-1, 1); });
     shortcut(QKeySequence(Qt::Key_BracketRight), [bump]() { bump(1, 1); });
@@ -1068,20 +1135,19 @@ QWidget *IsLiquifyDialog::buildPanel()
         QWidget *b = new QWidget();
         QVBoxLayout *l = new QVBoxLayout(b);
         l->setSpacing(6);
-        m_size = new IsPsValueField(i18n("Size:"), QString(), 1, 15000, 0, 3.0, b);
-        m_density = new IsPsValueField(i18n("Density:"), QString(), 0, 100, 0, 1.0, b);
-        m_pressure = new IsPsValueField(i18n("Pressure:"), QString(), 1, 100, 0, 1.0, b);
-        m_rate = new IsPsValueField(i18n("Rate:"), QString(), 0, 100, 0, 1.0, b);
+        m_size = new IsLiquifyRow(i18n("Size:"), 1, 15000, 3.0, b);
+        m_density = new IsLiquifyRow(i18n("Density:"), 0, 100, 1.0, b);
+        m_pressure = new IsLiquifyRow(i18n("Pressure:"), 1, 100, 1.0, b);
+        m_rate = new IsLiquifyRow(i18n("Rate:"), 0, 100, 1.0, b);
         const QSize img = m_canvas->imageSize();
         const double defSize = qBound(1.0, std::round(std::max(img.width(), img.height()) / 10.0), 15000.0);
         m_size->setValue(cfg.readEntry("size", defSize));
         m_density->setValue(cfg.readEntry("density", 50.0));
         m_pressure->setValue(cfg.readEntry("pressure", 100.0));
         m_rate->setValue(cfg.readEntry("rate", 80.0));
-        for (IsPsValueField *f : {m_size, m_density, m_pressure, m_rate}) {
-            f->setLabelWidth(64);
+        for (IsLiquifyRow *f : {m_size, m_density, m_pressure, m_rate}) {
             l->addWidget(f);
-            connect(f, &IsPsValueField::valueChanged, this, [this]() { syncBrush(); });
+            f->onChanged = [this](double) { syncBrush(); };
         }
         m_stylus = new QCheckBox(i18n("Stylus Pressure"), b);
         m_stylus->setChecked(cfg.readEntry("stylus", false));
@@ -1192,9 +1258,8 @@ QWidget *IsLiquifyDialog::buildPanel()
         m_backdropMode = new QComboBox(b);
         m_backdropMode->addItems({i18n("In Front"), i18n("Behind"), i18n("Blend")});
         m_backdropMode->setCurrentIndex(cfg.readEntry("backdropMode", 0));
-        m_backdropOpacity = new IsPsValueField(i18n("Opacity:"), QString(), 0, 100, 0, 1.0, b);
+        m_backdropOpacity = new IsLiquifyRow(i18n("Opacity:"), 0, 100, 1.0, b);
         m_backdropOpacity->setValue(cfg.readEntry("backdropOpacity", 50.0));
-        m_backdropOpacity->setLabelWidth(64);
 
         l->addWidget(m_showGuides);
         l->addWidget(face);
@@ -1235,7 +1300,7 @@ QWidget *IsLiquifyDialog::buildPanel()
         };
         for (QCheckBox *c : {m_showGuides, m_showImage, m_showMesh, m_showMask, m_showBackdrop}) connect(c, &QCheckBox::toggled, this, sync);
         for (QComboBox *c : {m_meshSize, m_meshColor, m_maskColor, m_backdropMode}) connect(c, QOverload<int>::of(&QComboBox::currentIndexChanged), this, sync);
-        connect(m_backdropOpacity, &IsPsValueField::valueChanged, this, sync);
+        m_backdropOpacity->onChanged = [sync](double) { sync(); };
         sync();
         section(cl, i18n("View Options"), b);
     }

@@ -26,6 +26,7 @@ struct IsLiquifyInput {
     KisFilterConfigurationSP lastConfiguration;
 };
 class IsPsValueField;
+class IsLiquifyRow;
 class QAbstractButton;
 class QButtonGroup;
 class QCheckBox;
@@ -74,10 +75,10 @@ private:
     IsLiquifyInput m_ctx;
     IsLiquifyCanvas *m_canvas = nullptr;
     QButtonGroup *m_tools = nullptr;
-    IsPsValueField *m_size = nullptr;
-    IsPsValueField *m_density = nullptr;
-    IsPsValueField *m_pressure = nullptr;
-    IsPsValueField *m_rate = nullptr;
+    IsLiquifyRow *m_size = nullptr;
+    IsLiquifyRow *m_density = nullptr;
+    IsLiquifyRow *m_pressure = nullptr;
+    IsLiquifyRow *m_rate = nullptr;
     QCheckBox *m_stylus = nullptr;
     QCheckBox *m_pin = nullptr;
     QPushButton *m_loadLast = nullptr;
@@ -91,7 +92,7 @@ private:
     QCheckBox *m_showBackdrop = nullptr;
     QComboBox *m_backdropUse = nullptr;
     QComboBox *m_backdropMode = nullptr;
-    IsPsValueField *m_backdropOpacity = nullptr;
+    IsLiquifyRow *m_backdropOpacity = nullptr;
     QCheckBox *m_preview = nullptr;
     QPushButton *m_cancel = nullptr;
     QComboBox *m_zoom = nullptr;
