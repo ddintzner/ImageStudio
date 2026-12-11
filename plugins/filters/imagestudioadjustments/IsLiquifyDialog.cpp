@@ -108,7 +108,16 @@ QIcon svgIcon(const QString &body, int px = 40)
         "stroke='#d8d8d8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'>%2</svg>").arg(px).arg(body);
     QPixmap pm;
     pm.loadFromData(svg.toUtf8(), "SVG");
-    return QIcon(pm);
+    QIcon icon(pm);
+    // greyed-out look for tools that are not available yet (Face)
+    QPixmap dim(pm.size());
+    dim.fill(Qt::transparent);
+    QPainter p(&dim);
+    p.setOpacity(0.35);
+    p.drawPixmap(0, 0, pm);
+    p.end();
+    icon.addPixmap(dim, QIcon::Disabled);
+    return icon;
 }
 
 QIcon maskOpIcon(int op)
