@@ -78,7 +78,7 @@
  ["Filter","Last Filter","Ctrl+Alt+F","filter_apply_again"],
  ["Filter","Lens Correction","Ctrl+Shift+R","krita_filter_is_lens_correction"],
  ["Filter","Push Warp","Ctrl+Shift+X","KisToolTransformLiquify"],
- ["Filter","Perspective Plane","Ctrl+Alt+V","is_planned_perspective_plane"],
+ ["Filter","Perspective Plane","Ctrl+Alt+V","krita_filter_is_perspective_plane"],
  ["View","Proof Colors","Ctrl+Y","softProof"],
  ["View","Gamut Warning","Ctrl+Shift+Y","gamutCheck"],
  ["View","Zoom In","Ctrl++","view_zoom_in"],

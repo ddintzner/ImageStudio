@@ -8,7 +8,11 @@
 
 #include <list>
 
+#include <QColor>
+#include <QRect>
 #include <QString>
+
+class QWidget;
 
 #include <klocalizedstring.h>
 
@@ -122,6 +126,33 @@ public:
      */
     virtual bool supportsPartialPreview() const;
     virtual void fixLoadedFilterConfigurationForMasks(KisFilterConfigurationSP config) const;
+
+    /**
+     * ImageStudio: what a filter with its own workspace window (Perspective
+     * Plane, Adaptive Wide Angle) is given when it opens.
+     */
+    struct WorkspaceContext {
+        QWidget *parent = nullptr;
+        KisPaintDeviceSP device;            //!< the active layer's pixels
+        QRect imageBounds;
+        QString documentName;               //!< for the window title
+        QColor foreground;
+        QString documentData;               //!< in/out: data the filter keeps with the document (.kra)
+        bool documentDataChanged = false;
+        KisFilterConfigurationSP lastConfiguration;
+    };
+
+    /**
+     * ImageStudio: true if the filter opens its own workspace window instead
+     * of the filter dialog (no canvas preview, like PS's Vanishing Point).
+     */
+    virtual bool hasWorkspace() const;
+
+    /**
+     * Shows the workspace (modal). Returns the configuration to apply, or a
+     * null one if the user cancelled.
+     */
+    virtual KisFilterConfigurationSP execWorkspace(WorkspaceContext &context) const;
 
 protected:
 

@@ -16,6 +16,7 @@
 #include "IsFilterGallery.h"
 #include "IsBigFilters.h"
 #include "IsRenderFilters.h"
+#include "IsPerspectivePlane.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -88,6 +89,7 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     Q_FOREACH (IsRenderFilter::Kind k, IsRenderFilter::all()) {
         r->add(KisFilterSP(new IsRenderFilter(k)));
     }
+    r->add(KisFilterSP(new IsPerspectivePlaneFilter()));
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()
