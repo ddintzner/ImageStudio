@@ -78,6 +78,7 @@
  ["Filter","Last Filter","Ctrl+Alt+F","filter_apply_again"],
  ["Filter","Lens Correction","Ctrl+Shift+R","krita_filter_is_lens_correction"],
  ["Filter","Liquify","Ctrl+Shift+X","krita_filter_is_liquify"],
+ ["Filter","Adaptive Wide Angle","Ctrl+Alt+Shift+A","krita_filter_is_adaptive_wide_angle"],
  ["Filter","Perspective Plane","Ctrl+Alt+V","krita_filter_is_perspective_plane"],
  ["View","Proof Colors","Ctrl+Y","softProof"],
  ["View","Gamut Warning","Ctrl+Shift+Y","gamutCheck"],

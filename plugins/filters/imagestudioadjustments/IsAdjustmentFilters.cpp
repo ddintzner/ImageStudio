@@ -18,6 +18,7 @@
 #include "IsLiquify.h"
 #include "IsRenderFilters.h"
 #include "IsPerspectivePlane.h"
+#include "IsAdaptiveWideAngle.h"
 
 #include <kpluginfactory.h>
 #include <klocalizedstring.h>
@@ -92,6 +93,7 @@ KritaImageStudioAdjustments::KritaImageStudioAdjustments(QObject *parent, const 
     }
     r->add(KisFilterSP(new IsLiquifyFilter()));
     r->add(KisFilterSP(new IsPerspectivePlaneFilter()));
+    r->add(KisFilterSP(new IsAdaptiveWideAngleFilter()));
 }
 
 KritaImageStudioAdjustments::~KritaImageStudioAdjustments()

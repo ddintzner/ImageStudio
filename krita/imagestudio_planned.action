@@ -5,18 +5,6 @@
 <ActionCollection version="2" name="Krita">
   <Actions category="Planned">
     <text>Coming Later</text>
-    <Action name="is_planned_adaptive_wide_angle">
-      <icon/>
-      <text>&amp;Adaptive Wide Angle...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Adaptive Wide Angle...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_align_bottom">
       <icon/>
       <text>&amp;Bottom Edges</text>
