@@ -409,9 +409,40 @@ KisConfigWidget *IsDistortFilter::createConfigurationWidget(QWidget *parent, con
     return nullptr;
 }
 
-QRect IsDistortFilter::inputRect(const QRect &applyRect, const QRect &canvas, const KisFilterConfigurationSP, int) const
+QRect IsDistortFilter::inputRect(const QRect &applyRect, const QRect &canvas, const KisFilterConfigurationSP config, int lod) const
 {
-    return canvas.isEmpty() ? applyRect.adjusted(-512, -512, 512, 512) : (canvas | applyRect);
+    const QRect whole = canvas.isEmpty() ? applyRect.adjusted(-512, -512, 512, 512) : (canvas | applyRect);
+    const RunContext &ctx = context();
+    const QRect ref = !ctx.selectionRect.isEmpty() ? ctx.selectionRect : canvas;
+    // bicubic reads two pixels either side of the sample point
+    const int tap = 3;
+
+    switch (m_kind) {
+    case Pinch:
+    case Spherize:
+    case Twirl:
+    case ZigZag: {
+        // these only move pixels inside the ellipse of the selection (or
+        // image), and every sample comes from inside it too (ZigZag's push
+        // can reach ~3% past it): read that, not the whole layer. This is
+        // what keeps the 100% preview box and partial updates cheap.
+        if (ref.isEmpty()) return whole;
+        const int gx = (m_kind == ZigZag ? ref.width() / 25 : 0) + tap;
+        const int gy = (m_kind == ZigZag ? ref.height() / 25 : 0) + tap;
+        return ref.adjusted(-gx, -gy, gx, gy) | applyRect;
+    }
+    case Ripple: {
+        // the farthest a ripple moves a pixel: amount * wavelength * 0.18
+        const int size = config ? config->getInt("size", 1) : 1;
+        const double wl = KisLodTransformScalar(lod).scale(size == 0 ? 9.0 : size == 1 ? 18.0 : 36.0);
+        const double amount = std::abs((config ? config->getInt("amount", 100) : 100) / 100.0);
+        const int reach = int(std::ceil(amount * wl * 0.18)) + tap;
+        return applyRect.adjusted(-reach, -reach, reach, reach);
+    }
+    default:
+        // Polar, Shear, Wave, Displace can fetch from anywhere (or wrap)
+        return whole;
+    }
 }
 
 // ================================================================== the warp
@@ -505,6 +536,11 @@ void IsDistortFilter::run(const Planes &in, Planes &out, int, const KisFilterCon
     if (m_kind == Displace) map = displacementMap(config ? config->getString("map", QString()) : QString());
     const bool tileMap = geti("fit", 0) == 1;
 
+    // read once, not per pixel (a config lookup per pixel cost seconds on big images)
+    const double twirlAngle = qDegreesToRadians(double(geti("angle", 50)));
+    const int zzRidges = qBound(1, geti("ridges", 5), 20);
+    const int zzStyle = geti("style", 2);
+
     const double rippleWl = px(geti("size", 1) == 0 ? 9.0 : geti("size", 1) == 1 ? 18.0 : 36.0);
 
     parallelFor(out.h, [&](int y0, int y1) {
@@ -544,7 +580,7 @@ void IsDistortFilter::run(const Planes &in, Planes &out, int, const KisFilterCon
                 }
                 case Twirl:
                     if (r < 1.0) {
-                        const double a = qDegreesToRadians(double(geti("angle", 50))) * (1 - r) * (1 - r);
+                        const double a = twirlAngle * (1 - r) * (1 - r);
                         const double cs = std::cos(a), sn = std::sin(a);
                         sx = cx + (u * cs - v * sn) * rx;
                         sy = cy + (u * sn + v * cs) * ry;
@@ -552,17 +588,15 @@ void IsDistortFilter::run(const Planes &in, Planes &out, int, const KisFilterCon
                     break;
                 case ZigZag:
                     if (r < 1.0) {
-                        const int ridges = qBound(1, geti("ridges", 5), 20);
-                        const int style = geti("style", 2);
-                        const double wave = std::sin(r * ridges * 2 * M_PI) * (1 - r);
+                        const double wave = std::sin(r * zzRidges * 2 * M_PI) * (1 - r);
                         double uu = u, vv = v;
-                        if (style == 0 || style == 2) {
+                        if (zzStyle == 0 || zzStyle == 2) {
                             const double a = amount * 1.2 * wave;   // turn
                             const double cs = std::cos(a), sn = std::sin(a);
                             uu = u * cs - v * sn;
                             vv = u * sn + v * cs;
                         }
-                        if (style == 1 || style == 2) {
+                        if (zzStyle == 1 || zzStyle == 2) {
                             const double k = 1 + amount * 0.3 * wave / std::max(r, 0.05) * 0.1;
                             uu *= k;
                             vv *= k;
