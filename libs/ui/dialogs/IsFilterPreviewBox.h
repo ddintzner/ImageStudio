@@ -62,6 +62,8 @@ public:
 
     void setFilter(KisFilterSP filter, KisFilterConfigurationSP config);
     void setConfiguration(KisFilterConfigurationSP config);
+    //! box-only filters get a wider box (Dk 2026-12-11); others stay PS-square
+    void setWide(bool wide);
 
 protected:
     bool eventFilter(QObject *o, QEvent *e) override;

@@ -51,7 +51,8 @@ const qreal kZooms[] = {0.0625, 0.125, 0.25, 0.3333, 0.5, 0.6667, 1.0,
                         2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0};
 const int kZoomCount = int(sizeof(kZooms) / sizeof(kZooms[0]));
 const int kZoom100 = 6;
-const int kBoxSize = 220;   // logical px, square
+const int kBoxSize = 220;   // logical px, square (PS)
+const int kWideBoxWidth = 380;   // box-only filters: the box fills the dialog's width
 const int kMaxLevel = 8;    // 1/256
 
 inline int floorShift(int v, int lod) { return v >> lod; }   // arithmetic shift = floor
@@ -479,6 +480,15 @@ void IsFilterPreviewBox::setFilter(KisFilterSP filter, KisFilterConfigurationSP 
     schedule();
 }
 
+void IsFilterPreviewBox::setWide(bool wide)
+{
+    const int w = wide ? kWideBoxWidth : kBoxSize;
+    if (m_box->width() == w) return;
+    m_box->setFixedSize(w, kBoxSize);
+    updateZoomLabel();
+    schedule();
+}
+
 void IsFilterPreviewBox::setConfiguration(KisFilterConfigurationSP config)
 {
     m_config = config;
@@ -488,8 +498,8 @@ void IsFilterPreviewBox::setConfiguration(KisFilterConfigurationSP config)
 qreal IsFilterPreviewBox::zoom() const
 {
     if (m_fit && !m_imageRect.isEmpty()) {
-        const qreal px = kBoxSize * m_box->devicePixelRatioF();
-        return std::min(px / m_imageRect.width(), px / m_imageRect.height());
+        const qreal dpr = m_box->devicePixelRatioF();
+        return std::min(m_box->width() * dpr / m_imageRect.width(), m_box->height() * dpr / m_imageRect.height());
     }
     return kZooms[m_zoomIndex];
 }
@@ -498,7 +508,7 @@ QRectF IsFilterPreviewBox::viewRect() const
 {
     const qreal dpr = m_box->devicePixelRatioF();
     const qreal z = zoom();
-    const QSizeF sz(kBoxSize * dpr / z, kBoxSize * dpr / z);
+    const QSizeF sz(m_box->width() * dpr / z, m_box->height() * dpr / z);
     return QRectF(m_center - QPointF(sz.width() / 2, sz.height() / 2), sz);
 }
 

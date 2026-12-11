@@ -462,6 +462,7 @@ void KisDlgFilter::arrangeForFilter()
                                  box ? sel->configuration() : KisFilterConfigurationSP());
     }
     d->dialogOnly = IsFilterPreviewBox::previewsInDialogOnly(sel->currentFilter());
+    if (d->previewBox) d->previewBox->setWide(d->dialogOnly);
     ui.checkBoxPreview->setVisible(!d->dialogOnly);
     if (d->dialogOnly && d->filterManager->isStrokeRunning()) {
         d->filterManager->cancelRunningStroke();
