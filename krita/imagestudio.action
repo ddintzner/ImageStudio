@@ -417,6 +417,54 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_layer_quick_export">
+      <icon/>
+      <text>Quick Export as PNG</text>
+      <whatsThis/>
+      <toolTip>Export each selected layer to its own file with the Quick Export settings</toolTip>
+      <iconText>Quick Export Layers</iconText>
+      <activationFlags>8</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_layer_export_as">
+      <icon/>
+      <text>Export As...</text>
+      <whatsThis/>
+      <toolTip>Export each selected layer to its own file, with size, canvas and quality options</toolTip>
+      <iconText>Export Layers As</iconText>
+      <activationFlags>8</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_copy_css">
+      <icon/>
+      <text>Copy CSS</text>
+      <whatsThis/>
+      <toolTip>Copy CSS for the selected shape, type or other layers (size, position, fill, stroke, text, drop shadow)</toolTip>
+      <iconText>Copy CSS</iconText>
+      <activationFlags>8</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_copy_svg">
+      <icon/>
+      <text>Copy SVG</text>
+      <whatsThis/>
+      <toolTip>Copy the selected layer as SVG (vectors for shape and type layers)</toolTip>
+      <iconText>Copy SVG</iconText>
+      <activationFlags>8</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
   </Actions>
   <Actions category="Channels">
     <text>Channels</text>
@@ -822,6 +870,42 @@
       <activationFlags>8</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut>\</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_quick_export">
+      <icon/>
+      <text>Quick Export as PNG</text>
+      <whatsThis/>
+      <toolTip>Export the document straight away with the Quick Export settings in Preferences &gt; Export</toolTip>
+      <iconText>Quick Export</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+'</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_export_as">
+      <icon/>
+      <text>Export As...</text>
+      <whatsThis/>
+      <toolTip>Export the document as PNG, JPG, GIF or SVG with size, canvas and quality options</toolTip>
+      <iconText>Export As</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+Shift+W</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_export_preferences">
+      <icon/>
+      <text>Export Preferences...</text>
+      <whatsThis/>
+      <toolTip>Choose the format and folder Quick Export uses</toolTip>
+      <iconText>Export Preferences</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>

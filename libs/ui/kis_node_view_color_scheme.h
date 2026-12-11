@@ -9,6 +9,8 @@
 
 #include <QScopedPointer>
 #include <QColor>
+#include <QPair>
+#include <QString>
 #include <QSize>
 
 #include "kritaui_export.h"
@@ -67,6 +69,17 @@ public:
 
     QColor colorFromLabelIndex(int index) const;
     QVector<QColor> allColorLabels() const;
+
+    // ImageStudio: label ids stored in .kra files (Krita's 0-8 + four more)
+    enum ColorLabel {
+        NoColorLabel = 0, BlueLabel = 1, GreenLabel = 2, YellowLabel = 3, OrangeLabel = 4,
+        BrownLabel = 5, RedLabel = 6, VioletLabel = 7, GrayLabel = 8,
+        SeafoamLabel = 9, IndigoLabel = 10, MagentaLabel = 11, FuchsiaLabel = 12
+    };
+    // the muted shade painted behind a colored layer's eye in the Layers panel
+    QColor rowColorFromLabelIndex(int index) const;
+    // the classic Color menu: names in menu order with their label ids
+    static QVector<QPair<QString, int>> classicColorLabels(bool noneAsNone = false);
 
 private:
     struct Private;

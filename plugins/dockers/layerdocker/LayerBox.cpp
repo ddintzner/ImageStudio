@@ -1603,7 +1603,8 @@ void LayerBox::fillMaskMenu(QMenu *menu)
 QAction *LayerBox::addProxyAction(QMenu *menu, const QString &text, const QString &actionId)
 {
     KisAction *source = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName(actionId) : nullptr;
-    QAction *a = menu->addAction(text);
+    // an empty text takes the command's own (e.g. "Quick Export as JPG")
+    QAction *a = menu->addAction(!text.isEmpty() || !source ? text : source->text().remove(QLatin1Char('&')));
     if (!source) {
         a->setEnabled(false);
         return a;
@@ -1644,26 +1645,43 @@ QAction *LayerBox::addBlendingOptionsAction(QMenu *menu)
 void LayerBox::addColorLabelActions(QMenu *menu)
 {
     KisNodeSP activeNode = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
-    // Color labels in the classic order; the numbers are Krita's label slots
+    // the classic editor's twelve entries and swatches; the numbers are label ids
     const QVector<QColor> labelColors = KisNodeViewColorScheme::instance()->allColorLabels();
-    const QList<QPair<QString, int>> colors = {
-        {i18n("No Color"), 0}, {i18n("Red"), 6}, {i18n("Orange"), 4}, {i18n("Yellow"), 3},
-        {i18n("Green"), 2}, {i18n("Blue"), 1}, {i18n("Violet"), 7}, {i18n("Gray"), 8},
-    };
     const int current = activeNode ? activeNode->colorLabelIndex() : -1;
-    for (const auto &c : colors) {
+    const QColor text = menu->palette().color(QPalette::Text);
+    for (const auto &c : KisNodeViewColorScheme::classicColorLabels()) {
         QAction *a = menu->addAction(c.first);
         a->setCheckable(true);
         a->setChecked(c.second == current);
-        if (c.second > 0 && c.second < labelColors.size()) {
-            QPixmap swatch(12, 12);
-            swatch.fill(labelColors[c.second]);
-            a->setIcon(QIcon(swatch));
-            a->setIconVisibleInMenu(true);
-        }
+        a->setIcon(colorLabelSwatch(c.second > 0 && c.second < labelColors.size()
+                                    ? labelColors[c.second] : QColor(), text));
+        a->setIconVisibleInMenu(true);
         const int label = c.second;
         connect(a, &QAction::triggered, this, [this, label]() { slotColorLabelChanged(label); });
+        if (c.second == 0) menu->addSeparator();
     }
+}
+
+QIcon LayerBox::colorLabelSwatch(const QColor &color, const QColor &textColor)
+{
+    // a 12px chip with a darker edge; No Color is a box with a cross
+    const qreal dpr = qApp->devicePixelRatio();
+    QPixmap chip(QSize(12, 12) * dpr);
+    chip.setDevicePixelRatio(dpr);
+    chip.fill(Qt::transparent);
+    QPainter p(&chip);
+    if (color.isValid() && color.alpha() > 0) {
+        p.fillRect(QRectF(0, 0, 12, 12), color);
+        p.setPen(QPen(color.darker(140), 0));
+        p.drawRect(QRectF(0.5, 0.5, 11, 11));
+    } else {
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(textColor, 1));
+        p.drawRect(QRectF(0.5, 0.5, 11, 11));
+        p.drawLine(QPointF(3, 3), QPointF(9, 9));
+        p.drawLine(QPointF(9, 3), QPointF(3, 9));
+    }
+    return QIcon(chip);
 }
 
 bool LayerBox::isBackgroundLayer(KisNodeSP node) const
@@ -1837,8 +1855,8 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
         addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
         addCommand(i18n("Delete Layer"), [this]() { slotRmClicked(); });
         menu->addSeparator();
-        addPlannedAction(menu, i18n("Quick Export as PNG"));
-        addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
+        addProxyAction(menu, QString(), "is_layer_quick_export");
+        addProxyAction(menu, i18n("Export As..."), "is_layer_export_as");
         menu->addSeparator();
         addCommand(i18n("Collapse All Groups"), [this]() { collapseAllGroups(); });
         menu->addSeparator();
@@ -1853,68 +1871,60 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
         return;
     }
 
-    addBlendingOptionsAction(menu);
-    {
-        QAction *a = addProxyAction(menu, i18n("Edit Adjustment..."), "layer_properties");
-        a->setEnabled(a->isEnabled() && activeNode &&
-                      (activeNode->inherits("KisAdjustmentLayer") || activeNode->inherits("KisGeneratorLayer")));
-    }
-    menu->addSeparator();
-    addPlannedAction(menu, i18n("Copy CSS"));
-    addPlannedAction(menu, i18n("Copy SVG"));
-    menu->addSeparator();
+    // ImageStudio: the classic editor's layer right-click menu, in its order
+    // (Dk, Dec 11 2026). Commands that do not exist yet stay greyed out.
+    addProxyAction(menu, i18n("New Layer..."), "is_new_layer");
+    addProxyAction(menu, i18n("New Group..."), "add_new_group_layer");
     addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
     addCommand(i18n("Delete Layer"), [this]() { slotRmClicked(); }, bool(activeNode));
     menu->addSeparator();
-    addPlannedAction(menu, i18n("Quick Export as PNG"));
-    addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
-    menu->addSeparator();
-    addPlannedAction(menu, i18n("Artboard from Layers..."));
-    addPlannedAction(menu, i18n("Frame from Layers..."));
-    menu->addSeparator();
-    addPlannedAction(menu, i18n("Convert to Embedded Object"));
-    menu->addSeparator();
-    addProxyAction(menu, i18n("Rasterize Layer"), "convert_to_paint_layer")
-        ->setEnabled(layer && !activeNode->inherits("KisPaintLayer") && !activeNode->inherits("KisGroupLayer"));
-    addPlannedAction(menu, i18n("Rasterize Layer Style"));
-    menu->addSeparator();
-    {
-        // the layer's mask, switched off and on like the classic editor
-        KisNodeSP mask = KisNodeModel::inlineMaskOf(activeNode);
-        const bool maskOn = mask && mask->visible();
-        QAction *a = addCommand(maskOn || !mask ? i18n("Disable Layer Mask") : i18n("Enable Layer Mask"),
-                                [this, mask]() {
-            if (mask && m_image) {
-                KisLayerPropertiesIcons::setNodePropertyAutoUndo(mask, KisLayerPropertiesIcons::visible, !mask->visible(), m_image);
-            }
-        }, bool(mask));
-        Q_UNUSED(a);
-    }
-    addPlannedAction(menu, i18n("Enable Vector Mask"));
-    // Krita's "inherit alpha" clips a layer to the one below it
-    addProxyAction(menu, i18n("Create Clipping Mask"), "toggle_layer_inherit_alpha");
-    menu->addSeparator();
-    addPlannedAction(menu, i18n("Link Layers"));
-    addPlannedAction(menu, i18n("Select Linked Layers"));
-    menu->addSeparator();
-    addProxyAction(menu, i18n("Copy Layer Style"), "copy_layer_style");
-    {
-        QAction *a = addProxyAction(menu, i18n("Paste Layer Style"), "paste_layer_style");
-        a->setEnabled(a->isEnabled() && KisClipboard::instance()->hasLayerStyles());
-    }
-    addCommand(i18n("Clear Layer Style"), [this]() { clearLayerStyle(); },
-               layer && layer->layerStyle() && !KisLayerEffectsList::entries(layer->layerStyle()).isEmpty());
+    addProxyAction(menu, QString(), "is_layer_quick_export");
+    addProxyAction(menu, i18n("Export As..."), "is_layer_export_as");
     menu->addSeparator();
     addProxyAction(menu, i18n("Merge Down"), "merge_layer");
     mergeVisibleAction();
     addProxyAction(menu, i18n("Flatten Image"), "flatten_image");
     menu->addSeparator();
-    addColorLabelActions(menu);
-
-    // everything else Krita offers on a layer stays one level down
+    addProxyAction(menu, i18n("Lock Layers..."), "toggle_layer_lock");
+    addProxyAction(menu, i18n("Rename Layer..."), "RenameCurrentLayer");
+    addProxyAction(menu, activeNode && !activeNode->visible() ? i18n("Show Layers") : i18n("Hide Layers"),
+                   "toggle_layer_visibility");
     menu->addSeparator();
-    QMenu *more = menu->addMenu(i18n("More"));
-    updateLayerOpMenu(index, *more);
+    addBlendingOptionsAction(menu);
+    addPlannedAction(menu, i18n("Harmonize"));
+    menu->addSeparator();
+    addProxyAction(menu, i18n("New Group from Layers..."), "create_quick_group");
+    addCommand(i18n("Collapse All Groups"), [this]() { collapseAllGroups(); });
+    addPlannedAction(menu, i18n("Frame from Layers..."));
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("New Artboard..."));
+    addPlannedAction(menu, i18n("Artboard from Layers..."));
+    menu->addSeparator();
+    addPlannedAction(menu, i18n("Convert to Embedded Object"));
+    addPlannedAction(menu, i18n("Mask All Objects"));
+    menu->addSeparator();
+    {
+        // the layer's mask, switched off and on like the classic editor
+        KisNodeSP mask = KisNodeModel::inlineMaskOf(activeNode);
+        const bool maskOn = mask && mask->visible();
+        addCommand(maskOn || !mask ? i18n("Disable Layer Mask") : i18n("Enable Layer Mask"),
+                   [this, mask]() {
+            if (mask && m_image) {
+                KisLayerPropertiesIcons::setNodePropertyAutoUndo(mask, KisLayerPropertiesIcons::visible, !mask->visible(), m_image);
+            }
+        }, bool(mask));
+    }
+    // Krita's "inherit alpha" clips a layer to the one below it
+    addProxyAction(menu, i18n("Create Clipping Mask"), "toggle_layer_inherit_alpha");
+    menu->addSeparator();
+    addCommand(i18n("Clear Layer Style"), [this]() { clearLayerStyle(); },
+               layer && layer->layerStyle() && !KisLayerEffectsList::entries(layer->layerStyle()).isEmpty());
+    menu->addSeparator();
+    addProxyAction(menu, i18n("Copy CSS"), "is_copy_css");
+    addProxyAction(menu, i18n("Copy SVG"), "is_copy_svg");
+    menu->addSeparator();
+    addColorLabelActions(menu->addMenu(i18n("Color")));
+    Q_UNUSED(index);
 }
 
 bool LayerBox::eventFilter(QObject *watched, QEvent *event)
@@ -1976,8 +1986,8 @@ void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelI
         connect(a, &QAction::triggered, this, &LayerBox::slotRmClicked);
     }
     menu->addSeparator();
-    addPlannedAction(menu, i18n("Quick Export as PNG"));
-    addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
+    addProxyAction(menu, QString(), "is_layer_quick_export");
+    addProxyAction(menu, i18n("Export As..."), "is_layer_export_as");
     menu->addSeparator();
     addProxyAction(menu, i18n("Merge Down"), "merge_layer");
     addPlannedAction(menu, i18n("Merge Visible"));
@@ -2007,8 +2017,8 @@ void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelI
     menu->addSeparator();
 
     if (panelMenu) {
-        addPlannedAction(menu, i18n("Copy CSS"));
-        addPlannedAction(menu, i18n("Copy SVG"));
+        addProxyAction(menu, i18n("Copy CSS"), "is_copy_css");
+        addProxyAction(menu, i18n("Copy SVG"), "is_copy_svg");
         menu->addSeparator();
         QMenu *filterOptions = menu->addMenu(i18n("Filter Options"));
         addPlannedAction(filterOptions, i18n("Not available yet"));
@@ -2048,27 +2058,7 @@ void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelI
         addPlannedAction(menu, i18n("Clear Layer Style"));
         menu->addSeparator();
 
-        // Color labels in the classic order; the numbers are Krita's label slots
-        QMenu *colorMenu = menu->addMenu(i18n("Color"));
-        const QVector<QColor> labelColors = KisNodeViewColorScheme::instance()->allColorLabels();
-        const QList<QPair<QString, int>> colors = {
-            {i18n("No Color"), 0}, {i18n("Red"), 6}, {i18n("Orange"), 4}, {i18n("Yellow"), 3},
-            {i18n("Green"), 2}, {i18n("Blue"), 1}, {i18n("Violet"), 7}, {i18n("Gray"), 8},
-        };
-        const int current = activeNode ? activeNode->colorLabelIndex() : -1;
-        for (const auto &c : colors) {
-            QAction *a = colorMenu->addAction(c.first);
-            a->setCheckable(true);
-            a->setChecked(c.second == current);
-            if (c.second > 0 && c.second < labelColors.size()) {
-                QPixmap swatch(12, 12);
-                swatch.fill(labelColors[c.second]);
-                a->setIcon(QIcon(swatch));
-                a->setIconVisibleInMenu(true);
-            }
-            const int label = c.second;
-            connect(a, &QAction::triggered, this, [this, label]() { slotColorLabelChanged(label); });
-        }
+        addColorLabelActions(menu->addMenu(i18n("Color")));
 
         // everything else Krita offers on a layer stays one level down
         menu->addSeparator();
@@ -2824,23 +2814,13 @@ void LayerBox::setupPhotoshopLayout()
     m_colorFilterCombo->setToolTip(i18n("Filter by color label"));
     m_colorFilterCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     {
-        // Krita's label order; index = color label id
-        const QStringList names = {i18nc("color label", "None"), i18nc("color label", "Blue"),
-                                   i18nc("color label", "Green"), i18nc("color label", "Yellow"),
-                                   i18nc("color label", "Orange"), i18nc("color label", "Brown"),
-                                   i18nc("color label", "Red"), i18nc("color label", "Violet"),
-                                   i18nc("color label", "Gray")};
+        // the classic editor's colors and order; item data = color label id
         const QVector<QColor> colors = KisNodeViewColorScheme::instance()->allColorLabels();
-        for (int i = 0; i < names.size() && i < colors.size(); ++i) {
-            QPixmap chip(12, 12);
-            chip.fill(i == 0 ? QColor(Qt::transparent) : colors[i]);
-            if (i == 0) {
-                QPainter cp(&chip);
-                cp.setPen(QColor(150, 150, 150));
-                cp.drawRect(0, 0, 11, 11);
-                cp.drawLine(0, 11, 11, 0);
-            }
-            m_colorFilterCombo->addItem(QIcon(chip), names[i], i);
+        const QColor text = m_colorFilterCombo->palette().color(QPalette::Text);
+        for (const auto &c : KisNodeViewColorScheme::classicColorLabels(true)) {
+            m_colorFilterCombo->addItem(colorLabelSwatch(c.second > 0 && c.second < colors.size()
+                                                         ? colors[c.second] : QColor(), text),
+                                        c.first, c.second);
         }
     }
     m_colorFilterCombo->hide();

@@ -150,6 +150,7 @@ private Q_SLOTS:
     void showScaleEffectsDialog();
     QAction *addBlendingOptionsAction(QMenu *menu);
     void addColorLabelActions(QMenu *menu);
+    static QIcon colorLabelSwatch(const QColor &color, const QColor &textColor);
     bool isBackgroundLayer(KisNodeSP node) const;
     void layerFromBackground();
     void mergeVisible();

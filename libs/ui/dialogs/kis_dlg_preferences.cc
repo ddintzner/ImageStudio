@@ -101,6 +101,7 @@
 #include "KisGuidesGridPrefsPage.h"
 #include "KisCursorsPrefsPage.h"
 #include "KisPsPreferencesPages.h"
+#include "export/IsExportPrefsPage.h"
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QStandardItemModel>
@@ -2890,13 +2891,8 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     // ----------------------------------------------------------------- Export
     body = createPage(&l);
     {
-        QGroupBox *quick = group(i18n("Quick Export"), false, &gl);
-        addRow(gl, row(i18n("Quick Export Format:"), plannedCombo({QStringLiteral("PNG"), QStringLiteral("JPG"), QStringLiteral("GIF")}), 150));
-        gl->addWidget(plannedCheck(i18n("Ask where to export each time")));
-        gl->addWidget(plannedCheck(i18n("Export files to an assets folder next to the current document")));
-        addRow(gl, row(i18n("Metadata:"), plannedCombo({i18n("None"), i18n("Copyright and Contact Info")}), 150));
-        gl->addWidget(plannedCheck(i18n("Convert to sRGB")));
-        l->addWidget(quick);
+        m_psExport = new IsExportPrefsPage();
+        l->addWidget(m_psExport);
         l->addStretch(1);
     }
     addPsPage(body, i18n("Export"), "export");
@@ -3389,6 +3385,7 @@ void KisDlgPreferences::slotDefault()
         m_general->setDefault();
         if (id == "workspace") m_fullscreenSettings->setDefault();
         if (id == "tools") m_popupPaletteSettings->setDefault();
+        if (id == "export") m_psExport->load(true);
     }
     else if (id == "interface") {
         m_general->setDefault();
@@ -3403,6 +3400,7 @@ void KisDlgPreferences::slotDefault()
     else if (id == "scratchdisks") {
         m_psScratch->load(true);
     }
+
     else if (id == "transparency") {
         m_displaySettings->setDefault();
         m_psTransparency->load(true);
@@ -3477,6 +3475,7 @@ void KisDlgPreferences::switchTab(PageDesc page)
         case Tools: name = "canvas"; break;
         case Animation: name = "window"; break;
         case Resources: name = "window"; break;
+        case ExportPage: name = "export"; break;
         default: name = "general"; break;
         }
     } else if (page.page == Display) {
@@ -3663,6 +3662,7 @@ bool KisDlgPreferences::editPreferences(std::optional<PageDesc>page)
         cfg.writeEntry<int>("tiltDirectionOffset", -m_tabletSettings->m_page->tiltDirectionOffsetAngle->angle());
 
         m_psScratch->save();
+        m_psExport->save();
         m_performanceSettings->save();
         m_psPerformance->save();
         m_psTransparency->save();

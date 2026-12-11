@@ -456,6 +456,10 @@ set(kritaui_LIB_SRCS
     canvas/KisLayerMaskOverlayDecoration.cpp
 
     imagesize/imagesize.cc
+    export/IsExportCore.cpp
+    export/IsExportAsDialog.cpp
+    export/IsExportActions.cpp
+    export/IsExportPrefsPage.cpp
     imagesize/dlg_canvassize.cc
     imagesize/dlg_imagesize.cc
     imagesize/wdg_imagesize.cc

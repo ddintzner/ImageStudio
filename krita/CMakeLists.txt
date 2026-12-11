@@ -148,11 +148,12 @@ endif()
 # 568: Filter wave G1: Oil Paint, Lens Blur, Lens Correction (Ctrl+Shift+R).
 # 569: Filter wave G2: Shake Reduction, Render > Flame, Picture Frame, Tree.
 # 570: Isolate Layers (Layers panel filter switch / Select > Isolate Layers) merged with 569.
-set(KRITA5_XMLGUI_VERSION 570)
+# 571: File > Export in PS 2019 order (Quick Export, Export As, Export Preferences), Layer > Copy CSS/SVG, Quick Export/Export As.
+set(KRITA5_XMLGUI_VERSION 571)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "b3b571878a1aa14972483148e7427cf7")
+set(krita5_xmlgui_hash_expected "408d4440c303d8230b39f9f53bb70e30")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================

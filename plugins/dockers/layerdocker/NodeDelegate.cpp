@@ -196,10 +196,12 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
         if (index.column() == NodeView::SELECTED_COL) {
             drawSelectedButton(p, option, index, style);
         } else if (index.column() == NodeView::VISIBILITY_COL) {
+            // ImageStudio: a layer color fills the eye cell, down through
+            // its effects stack, like the classic editor
+            drawColorLabel(p, fullOption, index);
             drawVisibilityIcon(p, option, index); // TODO hide when dragging
         } else {
             p->setFont(option.font);
-            drawColorLabel(p, option, index);
             drawThumbnail(p, option, index);
             drawText(p, option, index); // BUG: Creating group moves things around (RTL-layout alignment)
             drawIcons(p, option, index);
@@ -420,17 +422,14 @@ void NodeDelegate::drawBranches(QPainter *p, const QStyleOptionViewItem &option,
 
 void NodeDelegate::drawColorLabel(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
+    // \p option is the whole item (row + open effects stack) of the eye column
     KisNodeViewColorScheme scm;
     const int label = index.data(KisNodeModel::ColorLabelIndexRole).toInt();
-    QColor color = scm.colorFromLabelIndex(label);
+    const QColor color = scm.rowColorFromLabelIndex(label);
     if (color.alpha() <= 0) return;
 
-    QColor bgColor = qApp->palette().color(QPalette::Base);
-    color = KisPaintingTweaks::blendColors(color, bgColor, 0.3);
-
-    QRect optionRect = (option.state & QStyle::State_Selected) ? iconsRect(option, index) : option.rect;
-
-    p->fillRect(optionRect, color);
+    // the same muted shade on selected rows; the row gap stays dark
+    p->fillRect(option.rect.adjusted(0, 0, 0, -ROW_GAP), color);
 }
 
 void NodeDelegate::drawFrame(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
