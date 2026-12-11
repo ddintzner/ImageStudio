@@ -43,21 +43,20 @@ struct KisNodeViewColorScheme::Private
             colorLabels << QColor(0xc0, 0x38, 0xcc); // 12 Fuchsia
 
             // the muted shade the Layers panel paints behind a colored
-            // layer's eye (dark theme); Orange is measured from the classic
-            // editor, the rest follow the same rule
+            // layer's eye (dark theme), measured from the classic editor
             rowColors << Qt::transparent;
-            rowColors << QColor(0x3d, 0x72, 0xa5); // Blue
-            rowColors << QColor(0x4a, 0x93, 0x2c); // Green
-            rowColors << QColor(0x9c, 0x93, 0x0e); // Yellow
-            rowColors << QColor(0xa5, 0x62, 0x0a); // Orange (measured)
+            rowColors << QColor(0x52, 0x6f, 0x99); // Blue
+            rowColors << QColor(0x5f, 0x82, 0x3c); // Green
+            rowColors << QColor(0xaa, 0x89, 0x0a); // Yellow
+            rowColors << QColor(0xa5, 0x62, 0x0a); // Orange
             rowColors << QColor(0x7a, 0x45, 0x29); // Brown (legacy)
-            rowColors << QColor(0xa5, 0x2c, 0x25); // Red
-            rowColors << QColor(0x6a, 0x4e, 0xa5); // Violet
-            rowColors << QColor(0x6e, 0x6e, 0x6e); // Gray
-            rowColors << QColor(0x0b, 0x8a, 0x8f); // Seafoam
-            rowColors << QColor(0x3c, 0x3c, 0xb4); // Indigo
-            rowColors << QColor(0x9c, 0x1c, 0x63); // Magenta
-            rowColors << QColor(0x8d, 0x1f, 0x99); // Fuchsia
+            rowColors << QColor(0xb0, 0x42, 0x3f); // Red
+            rowColors << QColor(0x71, 0x55, 0xa0); // Violet
+            rowColors << QColor(0x6a, 0x6a, 0x6a); // Gray
+            rowColors << QColor(0x00, 0x66, 0x62); // Seafoam
+            rowColors << QColor(0x46, 0x49, 0xa0); // Indigo
+            rowColors << QColor(0xaa, 0x2f, 0x64); // Magenta
+            rowColors << QColor(0x86, 0x25, 0x87); // Fuchsia
         }
     }
 
