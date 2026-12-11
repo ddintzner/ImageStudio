@@ -10,6 +10,7 @@
 #include "kis_layer.h"
 #include "kis_types.h"
 #include "KisArtboardInfo.h"
+#include "KisFrameInfo.h"
 
 class KoColorSpace;
 
@@ -110,6 +111,15 @@ public:
     bool isArtboard() const;
     KisArtboardInfo artboardInfo() const;
     void setArtboardInfo(const KisArtboardInfo &info);
+
+    /**
+     * Frames: a group with valid frame info clips its content to the
+     * frame's rectangle or ellipse. A group is never both an artboard and
+     * a frame. Use KisChangeFrameCommand for undoable changes.
+     */
+    bool isFrame() const;
+    KisFrameInfo frameInfo() const;
+    void setFrameInfo(const KisFrameInfo &info);
 
     bool needProjection() const override;
 

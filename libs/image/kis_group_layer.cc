@@ -21,6 +21,8 @@
 #include "kis_image.h"
 #include "kis_paint_device.h"
 #include "kis_painter.h"
+#include <QImage>
+#include <QPainter>
 #include "kis_default_bounds.h"
 #include "kis_clone_layer.h"
 #include "kis_selection_mask.h"
@@ -46,6 +48,7 @@ public:
     qint32 y;
     bool passThroughMode;
     KisArtboardInfo artboard;
+    KisFrameInfo frame;
 
     std::tuple<KisPaintDeviceSP, bool> originalImpl() const;
 };
@@ -68,6 +71,7 @@ KisGroupLayer::KisGroupLayer(const KisGroupLayer &rhs) :
     m_d->paintDevice->setProjectionDevice(true);
     m_d->passThroughMode = rhs.passThroughMode();
     m_d->artboard = rhs.m_d->artboard;
+    m_d->frame = rhs.m_d->frame;
 }
 
 KisGroupLayer::~KisGroupLayer()
@@ -244,7 +248,7 @@ KisPaintDeviceSP KisGroupLayer::tryObligeChild() const
 {
     // An artboard paints its background into its own projection, so it
     // never borrows a child's device.
-    if (m_d->artboard.isValid()) return 0;
+    if (m_d->artboard.isValid() || m_d->frame.isValid()) return 0;
 
     KisLayer *child = onlyMeaningfulChild();
 
@@ -340,7 +344,7 @@ bool KisGroupLayer::passThroughMode() const
 
 void KisGroupLayer::setPassThroughMode(bool value)
 {
-    if (value && m_d->artboard.isValid()) return; // artboards compose on their own
+    if (value && (m_d->artboard.isValid() || m_d->frame.isValid())) return; // they compose on their own
     if (m_d->passThroughMode == value) return;
 
     m_d->passThroughMode = value;
@@ -445,6 +449,9 @@ QRect KisGroupLayer::extent() const
     if (m_d->artboard.isValid()) {
         return m_d->artboard.rect;
     }
+    if (m_d->frame.isValid()) {
+        return m_d->frame.rect;
+    }
     return m_d->passThroughMode ?
         calculateChildrenLooseUserVisibleBounds() :
         KisLayer::extent();
@@ -454,6 +461,9 @@ QRect KisGroupLayer::exactBounds() const
 {
     if (m_d->artboard.isValid()) {
         return m_d->artboard.rect;
+    }
+    if (m_d->frame.isValid()) {
+        return m_d->frame.rect & KisLayer::exactBounds();
     }
     return m_d->passThroughMode ?
         calculateChildrenTightUserVisibleBounds() :
@@ -476,6 +486,7 @@ void KisGroupLayer::setArtboardInfo(const KisArtboardInfo &info)
 
     const QRect oldRect = m_d->artboard.rect;
     m_d->artboard = info;
+    if (info.isValid()) m_d->frame = KisFrameInfo();
 
     if (info.isValid() && m_d->passThroughMode) {
         // An artboard is composed on its own, like a normal group.
@@ -494,15 +505,78 @@ void KisGroupLayer::setArtboardInfo(const KisArtboardInfo &info)
     if (!dirty.isEmpty()) setDirty(dirty);
 }
 
+bool KisGroupLayer::isFrame() const
+{
+    return m_d->frame.isValid();
+}
+
+KisFrameInfo KisGroupLayer::frameInfo() const
+{
+    return m_d->frame;
+}
+
+void KisGroupLayer::setFrameInfo(const KisFrameInfo &info)
+{
+    if (m_d->frame == info) return;
+
+    const QRect oldRect = m_d->frame.rect;
+    m_d->frame = info;
+    if (info.isValid()) {
+        m_d->artboard = KisArtboardInfo();
+        if (m_d->passThroughMode) {
+            m_d->passThroughMode = false;
+            resetCache(colorSpace());
+        }
+    }
+
+    baseNodeChangedCallback();
+    baseNodeInvalidateAllFramesCallback();
+    notifyChildMaskChanged();
+
+    QRect dirty = oldRect | info.rect | calculateChildrenLooseUserVisibleBounds();
+    if (!dirty.isEmpty()) setDirty(dirty);
+}
+
 bool KisGroupLayer::needProjection() const
 {
-    return m_d->artboard.isValid() || KisLayer::needProjection();
+    return m_d->artboard.isValid() || m_d->frame.isValid() || KisLayer::needProjection();
 }
 
 void KisGroupLayer::copyOriginalToProjection(const KisPaintDeviceSP original,
                                              KisPaintDeviceSP projection,
                                              const QRect& rect) const
 {
+    if (m_d->frame.isValid()) {
+        // A frame shows its content only inside its rectangle or ellipse.
+        projection->clear(rect);
+        const QRect clipped = rect & m_d->frame.rect;
+        if (clipped.isEmpty()) return;
+
+        KisPainter::copyAreaOptimized(clipped.topLeft(), original, projection, clipped);
+
+        if (m_d->frame.shape == KisFrameInfo::Ellipse) {
+            // Antialiased ellipse coverage for the clipped area
+            QImage mask(clipped.size(), QImage::Format_Alpha8);
+            mask.fill(0);
+            {
+                QPainter p(&mask);
+                p.setRenderHint(QPainter::Antialiasing);
+                p.setPen(Qt::NoPen);
+                p.setBrush(Qt::black);
+                p.drawEllipse(QRectF(m_d->frame.rect).translated(-clipped.topLeft()));
+            }
+            const KoColorSpace *cs = projection->colorSpace();
+            const int pixelSize = cs->pixelSize();
+            QVector<quint8> row(clipped.width() * pixelSize);
+            for (int y = 0; y < clipped.height(); ++y) {
+                projection->readBytes(row.data(), clipped.x(), clipped.y() + y, clipped.width(), 1);
+                cs->applyAlphaU8Mask(row.data(), mask.constScanLine(y), clipped.width());
+                projection->writeBytes(row.data(), clipped.x(), clipped.y() + y, clipped.width(), 1);
+            }
+        }
+        return;
+    }
+
     if (!m_d->artboard.isValid()) {
         KisLayer::copyOriginalToProjection(original, projection, rect);
         return;

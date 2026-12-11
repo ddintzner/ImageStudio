@@ -124,6 +124,9 @@ const QString ARTBOARD_RECT = "artboardrect";
 const QString ARTBOARD_BACKGROUND = "artboardbackground";
 const QString ARTBOARD_COLOR = "artboardcolor";
 const QString ARTBOARD_PRESET = "artboardpreset";
+// ImageStudio frames: a group layer with these attributes is a frame.
+const QString FRAME_RECT = "framerect";
+const QString FRAME_SHAPE = "frameshape";
 const QString KEYFRAME_FILE = "keyframes";
 const QString PROOFINGPROFILENAME = "proofing-profile-name";
 const QString PROOFINGMODEL = "proofing-model";

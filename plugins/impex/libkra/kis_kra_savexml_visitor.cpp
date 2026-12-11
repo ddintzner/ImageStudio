@@ -176,6 +176,13 @@ bool KisSaveXmlVisitor::visit(KisGroupLayer *layer)
                 layerElement.setAttribute(ARTBOARD_PRESET, info.presetName);
             }
         }
+        if (layer->isFrame()) {
+            const KisFrameInfo frame = layer->frameInfo();
+            layerElement.setAttribute(FRAME_RECT, QString("%1 %2 %3 %4")
+                                      .arg(frame.rect.x()).arg(frame.rect.y())
+                                      .arg(frame.rect.width()).arg(frame.rect.height()));
+            layerElement.setAttribute(FRAME_SHAPE, int(frame.shape));
+        }
         layerElement.setAttribute(COLORSPACE_NAME, layer->colorSpace()->id());
         layerElement.setAttribute(PROFILE, layer->colorSpace()->profile()->name());
         m_elem.appendChild(layerElement);

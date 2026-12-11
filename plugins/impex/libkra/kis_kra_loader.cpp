@@ -1082,6 +1082,17 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
                 group->setArtboardInfo(info);
             }
         }
+        if (element.hasAttribute(FRAME_RECT)) {
+            const QStringList parts = element.attribute(FRAME_RECT).split(' ', Qt::SkipEmptyParts);
+            if (parts.size() == 4) {
+                KisFrameInfo frame;
+                frame.rect = QRect(parts[0].toInt(), parts[1].toInt(), parts[2].toInt(), parts[3].toInt());
+                frame.shape = element.attribute(FRAME_SHAPE, "0").toInt() == 1
+                    ? KisFrameInfo::Ellipse : KisFrameInfo::Rectangle;
+                KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+                group->setFrameInfo(frame);
+            }
+        }
     }
 
     if (node->inherits("KisShapeLayer")) {
