@@ -310,6 +310,7 @@ void KisFileLayer::slotLoadingFinished(KisPaintDeviceSP projection,
 
     changeState(FileLoaded);
     setDirty(m_paintDevice->extent() | oldLayerExtent);
+    contentsReloaded();
 }
 
 void KisFileLayer::slotLoadingFailed()

@@ -194,6 +194,11 @@ void KisToolFreehand::beginPrimaryAction(KoPointerEvent *event)
 
     requestUpdateOutline(event->point, event);
 
+    if (warnIfEmbeddedObject()) {
+        event->ignore();
+        return;
+    }
+
     NodePaintAbility paintability = nodePaintAbility();
     // XXX: move this to KisTool and make it work properly for clone layers: for clone layers, the shape paint tools don't work either
     if (!nodeEditable() || paintability != PAINT) {

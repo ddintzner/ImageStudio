@@ -176,6 +176,10 @@ public:
 
     KisTool::NodePaintAbility nodePaintAbility();
 
+    /// ImageStudio: shows the classic "not directly editable" alert when the
+    /// current layer is an Embedded Object; returns true if it did
+    bool warnIfEmbeddedObject();
+
     /**
      * @brief newActivationWithExternalSource
      * Makes sure that the tool is active and starts a new stroke, which will

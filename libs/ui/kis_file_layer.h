@@ -88,6 +88,14 @@ private Q_SLOTS:
 Q_SIGNALS:
     void sigRequestOpenFile();
 
+protected:
+    /**
+     * ImageStudio: called after the file was (re)loaded into the layer.
+     * Embedded Objects use it to mark the document modified after Edit
+     * Contents saved the contents file.
+     */
+    virtual void contentsReloaded() {}
+
 private:
     enum State {
         FileLoaded,

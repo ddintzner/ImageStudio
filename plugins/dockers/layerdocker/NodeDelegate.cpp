@@ -9,6 +9,7 @@
 #include "KisShapeLayerUtils.h"
 #include "kis_config.h"
 #include "NodeDelegate.h"
+#include <QPainterPath>
 
 #include <KisImageStudioAdjustments.h>
 #include "kis_node_model.h"
@@ -664,6 +665,41 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
         const int thumbSizeHighRes = KisNodeViewColorScheme::instance()->thumbnailWidth()*devicePixelRatio;
         QImage img = index.data(int(KisNodeModel::BeginThumbnailRole) + thumbSizeHighRes).value<QImage>();
         drawImage(img, thumbRect, isActiveRow && !maskIsActive);
+
+        // ImageStudio: Embedded Objects carry a small badge in the
+        // thumbnail's lower-right corner (a box; a chain when linked), like
+        // the classic editor's smart object badge but our own art
+        const int objectKind = index.data(KisNodeModel::EmbeddedObjectRole).toInt();
+        if (objectKind > 0) {
+            const QRect box = kisGrowRect(thumbRect, -(scm.thumbnailMargin() + scm.border()));
+            const int bs = qBound(9, box.height() / 2, 13);
+            const QRectF b(box.right() + 1 - bs + 1, box.bottom() + 1 - bs + 1, bs, bs);
+            p->save();
+            if (!enabled) p->setOpacity(0.35);
+            p->setRenderHint(QPainter::Antialiasing, true);
+            p->fillRect(b, QColor(58, 58, 58));
+            p->setPen(QPen(QColor(30, 30, 30), 1.0));
+            p->drawRect(b.adjusted(0.5, 0.5, -0.5, -0.5));
+            p->setPen(QPen(QColor(238, 238, 238), qMax(1.0, bs / 10.0)));
+            p->setBrush(Qt::NoBrush);
+            const qreal u = bs / 11.0;
+            if (objectKind == 1) {
+                // two overlapping pages
+                p->drawRect(QRectF(b.left() + 2 * u, b.top() + 4 * u, 5 * u, 5 * u));
+                QPainterPath back;
+                back.moveTo(b.left() + 4 * u, b.top() + 4 * u);
+                back.lineTo(b.left() + 4 * u, b.top() + 2 * u);
+                back.lineTo(b.left() + 9 * u, b.top() + 2 * u);
+                back.lineTo(b.left() + 9 * u, b.top() + 7 * u);
+                back.lineTo(b.left() + 7 * u, b.top() + 7 * u);
+                p->drawPath(back);
+            } else {
+                // two chain links
+                p->drawRoundedRect(QRectF(b.left() + 1 * u, b.top() + 4 * u, 5 * u, 3.4 * u), 1.7 * u, 1.7 * u);
+                p->drawRoundedRect(QRectF(b.left() + 5 * u, b.top() + 4 * u, 5 * u, 3.4 * u), 1.7 * u, 1.7 * u);
+            }
+            p->restore();
+        }
     }
 
     // ImageStudio: the layer mask, on the layer's own row after a link icon

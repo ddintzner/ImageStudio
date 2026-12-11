@@ -281,18 +281,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_convert_to_embedded_object">
-      <icon/>
-      <text>&amp;Convert to Embedded Object</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Convert to Embedded Object</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_crop_straighten">
       <icon/>
       <text>Crop and Straighten Photos</text>
@@ -443,18 +431,6 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Vertical Centers</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_edit_embedded_contents">
-      <icon/>
-      <text>&amp;Edit Contents</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Edit Contents</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -1223,6 +1199,102 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>200%</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_reset_transform">
+      <icon/>
+      <text>Reset &amp;Transform</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Reset Transform</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_relink">
+      <icon/>
+      <text>Relin&amp;k to File...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Relink to File</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_embed_linked">
+      <icon/>
+      <text>Embed Lin&amp;ked</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Embed Linked</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_embed_all_linked">
+      <icon/>
+      <text>Embed &amp;All Linked</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Embed All Linked</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_convert_to_linked">
+      <icon/>
+      <text>Convert to Li&amp;nked...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Convert to Linked</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_update_modified">
+      <icon/>
+      <text>&amp;Update Modified Content</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Update Modified Content</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_update_all_modified">
+      <icon/>
+      <text>Update All &amp;Modified Content</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Update All Modified Content</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_resolve_broken">
+      <icon/>
+      <text>Resolve &amp;Broken Link...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Resolve Broken Link</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>

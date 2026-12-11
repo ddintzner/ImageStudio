@@ -699,6 +699,10 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
     }
     case TypeLayerRole:
         return KisTypeLayerUtils::isTypeLayer(node);
+    case EmbeddedObjectRole:
+        if (node->inherits("KisEmbeddedObjectLayer")) return 1;
+        if (node->inherits("KisFileLayer")) return 2;
+        return 0;
     case ShapeLayerFillRole:
         if (!KisShapeLayerUtils::isShapeLayer(node)) return QVariant();
         return QVariant::fromValue(KisShapeLayerUtils::thumbnailColor(node));
@@ -834,6 +838,7 @@ QHash<int, QByteArray> KisNodeModel::roleNames() const
     names.insert(LayerEffectsExpandedRole, "layerEffectsExpanded");
     names.insert(AdjustmentFilterIdRole, "adjustmentFilterId");
     names.insert(TypeLayerRole, "typeLayer");
+    names.insert(EmbeddedObjectRole, "embeddedObject");
     names.insert(ShapeLayerFillRole, "shapeLayerFill");
     return names;
 }

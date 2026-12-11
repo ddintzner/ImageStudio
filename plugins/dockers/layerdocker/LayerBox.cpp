@@ -14,6 +14,7 @@
 #include "LayerBox.h"
 
 #include <KisLayerMaskActions.h>
+#include <KisEmbeddedObjectActions.h>
 
 #include <KisImageStudioAdjustments.h>
 #include <QFrame>
@@ -316,6 +317,12 @@ LayerBox::LayerBox()
     // ImageStudio: double-click on a thumbnail or a layer mask
     connect(m_wdgLayerBox->listLayers, &NodeView::sigThumbnailDoubleClicked, this, [this]() {
         KisNodeSP node = m_nodeManager ? m_nodeManager->activeNode() : KisNodeSP();
+        if (node && node->inherits("KisEmbeddedObjectLayer") && m_canvas) {
+            // ImageStudio: double-clicking an Embedded Object's thumbnail
+            // edits its contents, as in the classic editor
+            KisEmbeddedObjectActions::editContents(m_canvas->viewManager(), node);
+            return;
+        }
         if (KisTypeLayerUtils::isTypeLayer(node) && m_canvas) {
             // ImageStudio: double-clicking a type layer's "T" edits its text
             // with all of it highlighted, as in the classic editor
@@ -1848,7 +1855,7 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
         mergeVisibleAction();
         addProxyAction(menu, i18n("Flatten Image"), "flatten_image");
         menu->addSeparator();
-        addPlannedAction(menu, i18n("Convert to Embedded Object"));
+        addProxyAction(menu, i18n("Convert to Embedded Object"), "is_convert_to_embedded_object");
         addPlannedAction(menu, i18n("Mask All Objects"));
         return;
     }
@@ -1872,7 +1879,18 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
     addPlannedAction(menu, i18n("Artboard from Layers..."));
     addPlannedAction(menu, i18n("Frame from Layers..."));
     menu->addSeparator();
-    addPlannedAction(menu, i18n("Convert to Embedded Object"));
+    addProxyAction(menu, i18n("Convert to Embedded Object"), "is_convert_to_embedded_object");
+    if (activeNode && activeNode->inherits("KisEmbeddedObjectLayer")) {
+        // the classic editor's extra rows for a smart object
+        addProxyAction(menu, i18n("New Embedded Object via Copy"), "is_new_embedded_via_copy");
+        addProxyAction(menu, i18n("Edit Contents"), "is_edit_embedded_contents");
+        addProxyAction(menu, i18n("Export Contents..."), "is_export_embedded_contents");
+        addProxyAction(menu, i18n("Replace Contents..."), "is_replace_embedded_contents");
+        addPlannedAction(menu, i18n("Relink to File..."));
+        addPlannedAction(menu, i18n("Convert to Linked..."));
+        addPlannedAction(menu, i18n("Reset Transform"));
+        addProxyAction(menu, i18n("Convert to Layers"), "is_embedded_convert_to_layers");
+    }
     menu->addSeparator();
     addProxyAction(menu, i18n("Rasterize Layer"), "convert_to_paint_layer")
         ->setEnabled(layer && !activeNode->inherits("KisPaintLayer") && !activeNode->inherits("KisGroupLayer"));
@@ -1999,7 +2017,7 @@ void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelI
     addPlannedAction(menu, i18n("New Artboard..."));
     addPlannedAction(menu, i18n("Artboard from Layers..."));
     menu->addSeparator();
-    addPlannedAction(menu, i18n("Convert to Embedded Object"));
+    addProxyAction(menu, i18n("Convert to Embedded Object"), "is_convert_to_embedded_object");
     addPlannedAction(menu, i18n("Mask All Objects"));
     menu->addSeparator();
     // Krita's "inherit alpha" clips a layer to the one below it
