@@ -148,11 +148,13 @@ endif()
 # 568: Filter wave G1: Oil Paint, Lens Blur, Lens Correction (Ctrl+Shift+R).
 # 569: Filter wave G2: Shake Reduction, Render > Flame, Picture Frame, Tree.
 # 570: Isolate Layers (Layers panel filter switch / Select > Isolate Layers) merged with 569.
-set(KRITA5_XMLGUI_VERSION 571)
+# 571: Filter > Perspective Plane (Ctrl+Alt+V).
+# 572: Filter > Adaptive Wide Angle (Ctrl+Alt+Shift+A).
+set(KRITA5_XMLGUI_VERSION 572)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "f3a79a861ba76cb8a73ff677dbbdb5e1")
+set(krita5_xmlgui_hash_expected "a0949aa0d53132ba7c6933a62cced9a8")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================

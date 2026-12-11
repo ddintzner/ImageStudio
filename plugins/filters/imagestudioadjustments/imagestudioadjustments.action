@@ -818,6 +818,18 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_adaptive_wide_angle">
+      <icon/>
+      <text>&amp;Adaptive Wide Angle...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Adaptive Wide Angle</toolTip>
+      <iconText>Adaptive Wide Angle</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+Shift+A</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="krita_filter_is_perspective_plane">
       <icon/>
       <text>Perspective P&amp;lane...</text>
