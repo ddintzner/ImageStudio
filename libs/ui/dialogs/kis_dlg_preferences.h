@@ -40,6 +40,7 @@ class KisCursorsPrefsPage;
 class KisPsPerformancePage;
 class KisPsScratchDisksPage;
 class KisPsTransparencyPage;
+class IsExportPrefsPage;
 class QLineEdit;
 class KisProofingConfigModel;
 class KisFrameRateLimitModel;
@@ -424,7 +425,8 @@ public:
         Tools,
         Animation,
         Resources,
-        MiscellaneousGeneral
+        MiscellaneousGeneral,
+        ExportPage // ImageStudio: Preferences > Export
     };
     enum ColorTabs {
         GeneralColor,
@@ -477,6 +479,7 @@ private:
     KisPsPerformancePage *m_psPerformance {nullptr};
     KisPsScratchDisksPage *m_psScratch {nullptr};
     KisPsTransparencyPage *m_psTransparency {nullptr};
+    IsExportPrefsPage *m_psExport {nullptr};
     QLineEdit *m_search {nullptr};
     QListWidget *m_pageList {nullptr};
     int m_firstOwnPage {0};

@@ -1603,7 +1603,8 @@ void LayerBox::fillMaskMenu(QMenu *menu)
 QAction *LayerBox::addProxyAction(QMenu *menu, const QString &text, const QString &actionId)
 {
     KisAction *source = m_canvas ? m_canvas->viewManager()->actionManager()->actionByName(actionId) : nullptr;
-    QAction *a = menu->addAction(text);
+    // an empty text takes the command's own (e.g. "Quick Export as JPG")
+    QAction *a = menu->addAction(!text.isEmpty() || !source ? text : source->text().remove(QLatin1Char('&')));
     if (!source) {
         a->setEnabled(false);
         return a;
@@ -1854,8 +1855,8 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
         addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
         addCommand(i18n("Delete Layer"), [this]() { slotRmClicked(); });
         menu->addSeparator();
-        addPlannedAction(menu, i18n("Quick Export as PNG"));
-        addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
+        addProxyAction(menu, QString(), "is_layer_quick_export");
+        addProxyAction(menu, i18n("Export As..."), "is_layer_export_as");
         menu->addSeparator();
         addCommand(i18n("Collapse All Groups"), [this]() { collapseAllGroups(); });
         menu->addSeparator();
@@ -1877,8 +1878,8 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
     addProxyAction(menu, i18n("Duplicate Layer..."), "duplicatelayer");
     addCommand(i18n("Delete Layer"), [this]() { slotRmClicked(); }, bool(activeNode));
     menu->addSeparator();
-    addPlannedAction(menu, i18n("Quick Export as PNG"));
-    addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
+    addProxyAction(menu, QString(), "is_layer_quick_export");
+    addProxyAction(menu, i18n("Export As..."), "is_layer_export_as");
     menu->addSeparator();
     addProxyAction(menu, i18n("Merge Down"), "merge_layer");
     mergeVisibleAction();
@@ -1919,8 +1920,8 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
     addCommand(i18n("Clear Layer Style"), [this]() { clearLayerStyle(); },
                layer && layer->layerStyle() && !KisLayerEffectsList::entries(layer->layerStyle()).isEmpty());
     menu->addSeparator();
-    addPlannedAction(menu, i18n("Copy CSS"));
-    addPlannedAction(menu, i18n("Copy SVG"));
+    addProxyAction(menu, i18n("Copy CSS"), "is_copy_css");
+    addProxyAction(menu, i18n("Copy SVG"), "is_copy_svg");
     menu->addSeparator();
     addColorLabelActions(menu->addMenu(i18n("Color")));
     Q_UNUSED(index);
@@ -1985,8 +1986,8 @@ void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelI
         connect(a, &QAction::triggered, this, &LayerBox::slotRmClicked);
     }
     menu->addSeparator();
-    addPlannedAction(menu, i18n("Quick Export as PNG"));
-    addProxyAction(menu, i18n("Export As..."), "save_node_as_image");
+    addProxyAction(menu, QString(), "is_layer_quick_export");
+    addProxyAction(menu, i18n("Export As..."), "is_layer_export_as");
     menu->addSeparator();
     addProxyAction(menu, i18n("Merge Down"), "merge_layer");
     addPlannedAction(menu, i18n("Merge Visible"));
@@ -2016,8 +2017,8 @@ void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelI
     menu->addSeparator();
 
     if (panelMenu) {
-        addPlannedAction(menu, i18n("Copy CSS"));
-        addPlannedAction(menu, i18n("Copy SVG"));
+        addProxyAction(menu, i18n("Copy CSS"), "is_copy_css");
+        addProxyAction(menu, i18n("Copy SVG"), "is_copy_svg");
         menu->addSeparator();
         QMenu *filterOptions = menu->addMenu(i18n("Filter Options"));
         addPlannedAction(filterOptions, i18n("Not available yet"));

@@ -24,12 +24,24 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="file_export_menu">
         <text>&amp;Export</text>
-        <Action name="is_planned_quick_export"/>
-        <Action name="file_export_file"/>
-        <Action name="is_planned_export_for_web"/>
+        <Action name="is_quick_export"/>
+        <Action name="is_export_as"/>
         <Separator/>
-        <Action name="file_export_advanced"/>
+        <Action name="is_export_preferences"/>
+        <Separator/>
+        <Action name="is_planned_save_for_web"/>
+        <Separator/>
+        <Action name="is_planned_artboards_to_files"/>
+        <Action name="is_planned_artboards_to_pdf"/>
+        <Action name="is_planned_layer_comps_to_files"/>
+        <Action name="is_planned_layer_comps_to_pdf"/>
+        <Action name="export_layers"/>
+        <Action name="is_planned_color_lookup_tables"/>
+        <Separator/>
+        <Action name="is_planned_data_sets_as_files"/>
+        <Action name="is_planned_paths_to_illustrator"/>
         <Action name="render_animation"/>
+        <Action name="is_planned_zoomify"/>
       </Menu>
       <Separator/>
       <Action name="import_layer_from_file"/>
@@ -47,9 +59,6 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="is_planned_delete_empty_layers"/>
         <Action name="is_planned_flatten_layer_effects"/>
         <Action name="is_planned_flatten_masks"/>
-        <Separator/>
-        <Action name="is_planned_layer_comps_to_files"/>
-        <Action name="export_layers"/>
         <Separator/>
         <Action name="is_planned_script_events_manager"/>
         <Separator/>
@@ -320,12 +329,17 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="add_new_file_layer"/>
         <Action name="new_from_visible"/>
       </Menu>
+      <Action name="is_copy_css"/>
+      <Action name="is_copy_svg"/>
       <Action name="is_duplicate_layer"/>
       <Menu name="layer_delete">
         <text>De&amp;lete</text>
         <Action name="remove_layer"/>
         <Action name="is_planned_delete_hidden_layers"/>
       </Menu>
+      <Separator/>
+      <Action name="is_layer_quick_export"/>
+      <Action name="is_layer_export_as"/>
       <Separator/>
       <Action name="RenameCurrentLayer"/>
       <Action name="layer_properties"/>

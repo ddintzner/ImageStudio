@@ -7,6 +7,7 @@
 #include "kis_node_manager.h"
 
 #include "KisLayerMaskActions.h"
+#include "export/IsExportActions.h"
 #include "canvas/KisLayerMaskOverlayDecoration.h"
 #include <KisLayerMaskLink.h>
 
@@ -319,6 +320,9 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
 
     action = actionManager->createAction("switchToPreviouslyActiveNode");
     connect(action, SIGNAL(triggered()), this, SLOT(switchToPreviouslyActiveNode()));
+
+    // Quick Export / Export As / Copy CSS / Copy SVG (File > Export and Layer menus)
+    IsExportActions::setup(m_d->view, actionManager);
 
     action  = actionManager->createAction("save_node_as_image");
     connect(action, SIGNAL(triggered()), this, SLOT(saveNodeAsImage()));
