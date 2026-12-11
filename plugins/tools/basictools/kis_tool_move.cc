@@ -90,7 +90,7 @@ struct KisToolMoveState : KisToolChangesTrackerData, boost::equality_comparable<
 
 
 KisToolMove::KisToolMove(KoCanvasBase *canvas)
-    : KisTool(canvas, KisCursor::moveCursor())
+    : KisTool(canvas, KisClassicCursors::move())
     , m_updateCursorCompressor(100, KisSignalCompressor::FIRST_ACTIVE)
     , m_handlesRectUpdateCompressor(250, KisSignalCompressor::POSTPONE)
     , m_nudgeStrokeEndCompressor(500, KisSignalCompressor::POSTPONE)
