@@ -1061,7 +1061,7 @@ void KisSegmentGradientSlider::chooseSelectedStopColor()
 
     if (!usePlatformDialog) {
         KisDlgInternalColorSelector::Config cfg;
-        KisDlgInternalColorSelector *dialog = new KisDlgInternalColorSelector(this, color1, cfg, i18n("Choose a color"));
+        KisDlgInternalColorSelector *dialog = new KisDlgInternalColorSelector(this, color1, cfg, i18n("Color Picker"));
         dialog->setPreviousColor(color1);
         auto setColorFn = [dialog, segments, this]() mutable
                         {

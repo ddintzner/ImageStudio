@@ -62,6 +62,7 @@ set(kritawidgets_LIB_SRCS
     KisVisualTriangleSelectorShape.cpp
     KisScreenColorSamplerBase.cpp
     KisDlgInternalColorSelector.cpp
+    IsColorPickerWidget.cpp
 
     KisPaletteModel.cpp
     KisPaletteDelegate.cpp

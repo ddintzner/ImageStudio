@@ -35,6 +35,7 @@ public:
 
     /// reloads icon(s) when theme is updated
     void updateIcons() override;
+    bool sampleColorAt(const QPoint &globalPos, KoColor *out) override { *out = grabScreenColor(globalPos); return true; }
 
     bool performRealColorSamplingOfCanvas() const;
 
