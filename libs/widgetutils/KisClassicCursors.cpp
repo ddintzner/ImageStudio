@@ -172,6 +172,38 @@ QPixmap KisClassicCursors::arrowPixmap(qreal dpr)
     return pm;
 }
 
+QPixmap KisClassicCursors::movePixmap(qreal dpr)
+{
+    QPixmap pm = blankPixmap(dpr);
+    QPainter p(&pm);
+
+    // tailless arrowhead with a notch in its base, tip at the hot spot
+    const qreal x = 1.5, y = 1.5;
+    QPainterPath head;
+    head.moveTo(x, y);
+    head.lineTo(x, y + 16.0);
+    head.lineTo(x + 5.0, y + 12.0);
+    head.lineTo(x + 11.2, y + 11.2);
+    head.closeSubpath();
+    paintRimmed(p, head, QPainterPath(), Qt::black);
+
+    // four-way arrow badge below-right of the arrowhead
+    const QPointF c(19.0, 19.0);
+    const qreal reach = 8.0;  // center to each arrow tip
+    const qreal len = 3.6;    // arrowhead length
+    const qreal stem = 0.55;  // half the shaft width
+    QPainterPath badge;
+    badge.setFillRule(Qt::WindingFill);
+    const QPointF dirs[4] = {QPointF(1, 0), QPointF(-1, 0), QPointF(0, 1), QPointF(0, -1)};
+    for (const QPointF &d : dirs) {
+        badge.addPath(arrowHead(c + d * reach, d, len, 2.7));
+    }
+    badge.addRect(QRectF(c.x() - reach + len - 0.3, c.y() - stem, 2 * (reach - len + 0.3), 2 * stem));
+    badge.addRect(QRectF(c.x() - stem, c.y() - reach + len - 0.3, 2 * stem, 2 * (reach - len + 0.3)));
+    paintRimmed(p, badge.simplified(), QPainterPath());
+    return pm;
+}
+
 QPixmap KisClassicCursors::distortPixmap(qreal dpr)
 {
     QPixmap pm = blankPixmap(dpr);
@@ -224,6 +256,11 @@ QCursor KisClassicCursors::skew(qreal edgeAngle)
 {
     const int a = roundAngle(edgeAngle, 5) % 180;
     return cached(QString("skew%1").arg(a), [a](qreal dpr) { return skewPixmap(a, dpr); }, 2, 2);
+}
+
+QCursor KisClassicCursors::move()
+{
+    return cached("move", [](qreal dpr) { return movePixmap(dpr); }, 2, 2);
 }
 
 QCursor KisClassicCursors::arrow()

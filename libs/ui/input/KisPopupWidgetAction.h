@@ -34,9 +34,12 @@ public:
 
     int priority() const override {return 1;}
 
+    void begin(int shortcut, QEvent *event) override;
     void end(QEvent *) override;
 
 private:
+    bool m_pasteboardMenuOpened = false;
+
     bool showBrushPickerInstead(QEvent *event);
     QMenu *ctrlPickerMenu(QEvent *event);
     bool isOnPasteboard(QEvent *event);

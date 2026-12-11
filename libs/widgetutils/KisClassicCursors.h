@@ -40,12 +40,17 @@ public:
     /// plain black arrowhead (inside the box)
     static QCursor arrow();
 
+    /// Move tool: black arrowhead with a small four-way arrow badge
+    /// below-right of it, as in the classic editor
+    static QCursor move();
+
     /// pixmaps behind the cursors, for previews and tests
     static QPixmap scalePixmap(qreal angle, qreal dpr);
     static QPixmap rotatePixmap(qreal outwardAngle, qreal dpr);
     static QPixmap distortPixmap(qreal dpr);
     static QPixmap skewPixmap(qreal edgeAngle, qreal dpr);
     static QPixmap arrowPixmap(qreal dpr);
+    static QPixmap movePixmap(qreal dpr);
 
     /// the hot spot of the centered cursors (scale, rotate), logical px
     static const int centerHotSpot = 16;
