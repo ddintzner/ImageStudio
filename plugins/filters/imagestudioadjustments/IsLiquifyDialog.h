@@ -8,10 +8,23 @@
 #define IS_LIQUIFY_DIALOG_H
 
 #include <QDialog>
+#include <QImage>
+#include <QList>
 
 #include <filter/kis_filter.h>
 
 class IsLiquifyCanvas;
+
+/// What the Liquify window works on (filled from KisFilter::WorkspaceContext).
+struct IsLiquifyInput {
+    QString title;              //!< document name, e.g. "santa.psd"
+    QImage layer;               //!< the active layer over the canvas, display colours
+    QImage backdrop;            //!< all visible layers merged, same size
+    QImage selection;           //!< Grayscale8 selection over the canvas, null if none
+    QList<qreal> horizontalGuides;
+    QList<qreal> verticalGuides;
+    KisFilterConfigurationSP lastConfiguration;
+};
 class IsPsValueField;
 class QAbstractButton;
 class QButtonGroup;
@@ -33,7 +46,7 @@ class IsLiquifyDialog : public QDialog
 {
     Q_OBJECT
 public:
-    IsLiquifyDialog(const KisFilter::WorkspaceContext &context, QWidget *parent = nullptr);
+    IsLiquifyDialog(const IsLiquifyInput &context, QWidget *parent = nullptr);
     ~IsLiquifyDialog() override;
 
     //! the mesh to store in the filter configuration
@@ -58,7 +71,7 @@ private:
     void resetAll();
     void saveSettings();
 
-    KisFilter::WorkspaceContext m_ctx;
+    IsLiquifyInput m_ctx;
     IsLiquifyCanvas *m_canvas = nullptr;
     QButtonGroup *m_tools = nullptr;
     IsPsValueField *m_size = nullptr;

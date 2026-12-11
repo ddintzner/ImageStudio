@@ -570,7 +570,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="is_planned_camera_raw_filter"/>
       <Action name="krita_filter_is_lens_correction"/>
       <Action name="krita_filter_is_liquify"/>
-      <Action name="is_planned_perspective_plane"/>
+      <Action name="krita_filter_is_perspective_plane"/>
       <Separator/>
       <Menu name="filter_3d">
         <text>&amp;3D</text>

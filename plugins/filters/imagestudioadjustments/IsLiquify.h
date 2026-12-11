@@ -31,7 +31,7 @@ public:
     bool hasWorkspace() const override { return true; }
     //! no window to set it up in a filter mask / filter layer
     bool configurationAllowedForMask(KisFilterConfigurationSP) const override { return false; }
-    KisFilterConfigurationSP runWorkspace(QWidget *parent, const WorkspaceContext &context) const override;
+    KisFilterConfigurationSP execWorkspace(WorkspaceContext &context) const override;
 
 protected:
     int border(const KisFilterConfigurationSP) const override { return 0; }

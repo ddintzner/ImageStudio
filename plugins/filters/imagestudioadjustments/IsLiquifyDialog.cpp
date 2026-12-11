@@ -169,7 +169,7 @@ public:
         double backdropOpacity = 50;
     };
 
-    IsLiquifyCanvas(const KisFilter::WorkspaceContext &ctx, QWidget *parent)
+    IsLiquifyCanvas(const IsLiquifyInput &ctx, QWidget *parent)
         : QWidget(parent)
         , m_ctx(ctx)
     {
@@ -769,7 +769,7 @@ private:
         fullRedraw();
     }
 
-    KisFilter::WorkspaceContext m_ctx;
+    IsLiquifyInput m_ctx;
     IsLiquifyPyramid m_layer;
     IsLiquifyPyramid m_backdrop;
     IsLiquifyField m_identity;
@@ -869,7 +869,7 @@ QHBoxLayout *labelled(const QString &label, QWidget *w)
 
 } // namespace
 
-IsLiquifyDialog::IsLiquifyDialog(const KisFilter::WorkspaceContext &context, QWidget *parent)
+IsLiquifyDialog::IsLiquifyDialog(const IsLiquifyInput &context, QWidget *parent)
     : QDialog(parent)
     , m_ctx(context)
 {

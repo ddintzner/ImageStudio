@@ -17,6 +17,8 @@ set(kritaimagestudioadjustments_SOURCES
     IsLiquifyEngine.cpp
     IsLiquify.cpp
     IsLiquifyDialog.cpp
+    IsPerspectiveEngine.cpp
+    IsPerspectivePlane.cpp
 )
 kis_add_library(kritaimagestudioadjustments MODULE ${kritaimagestudioadjustments_SOURCES})
 target_link_libraries(kritaimagestudioadjustments kritaui)

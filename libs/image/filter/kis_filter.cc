@@ -143,14 +143,18 @@ void KisFilter::processWithSelection(KisPaintDeviceSP device,
     processImpl(device, applyRect, config, progressUpdater);
 }
 
-KisFilterConfigurationSP KisFilter::runWorkspace(QWidget *parent, const WorkspaceContext &context) const
-{
-    Q_UNUSED(parent);
-    Q_UNUSED(context);
-    return KisFilterConfigurationSP();
-}
-
 bool KisFilter::supportsPartialPreview() const
 {
     return supportsThreading();
+}
+
+bool KisFilter::hasWorkspace() const
+{
+    return false;
+}
+
+KisFilterConfigurationSP KisFilter::execWorkspace(WorkspaceContext &context) const
+{
+    Q_UNUSED(context);
+    return KisFilterConfigurationSP();
 }

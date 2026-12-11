@@ -8,9 +8,12 @@
 
 #include <list>
 
-#include <QString>
-#include <QImage>
+#include <QColor>
 #include <QList>
+#include <QRect>
+#include <QString>
+
+class QWidget;
 
 #include <klocalizedstring.h>
 
@@ -123,25 +126,39 @@ public:
      * neighbourhood can say yes too.
      */
     virtual bool supportsPartialPreview() const;
+    virtual void fixLoadedFilterConfigurationForMasks(KisFilterConfigurationSP config) const;
 
     /**
-     * ImageStudio: filters that open their own full window instead of the
-     * filter dialog (Liquify). The filter manager fills the context, calls
-     * runWorkspace() (modal) and applies the configuration it returns;
-     * a null result means Cancel.
+     * ImageStudio: what a filter with its own workspace window (Perspective
+     * Plane, Adaptive Wide Angle, Liquify) is given when it opens.
      */
     struct WorkspaceContext {
-        QString title;              //!< document name, e.g. "santa.psd"
-        QImage layer;               //!< the active layer over the canvas, display colours
-        QImage backdrop;            //!< all visible layers merged, same size
-        QImage selection;           //!< Grayscale8 selection over the canvas, null if none
-        QList<qreal> horizontalGuides;
+        QWidget *parent = nullptr;
+        KisPaintDeviceSP device;            //!< the active layer's pixels
+        QRect imageBounds;
+        QString documentName;               //!< for the window title
+        QColor foreground;
+        QString documentData;               //!< in/out: data the filter keeps with the document (.kra)
+        bool documentDataChanged = false;
+        KisFilterConfigurationSP lastConfiguration;
+        // Liquify's Show Backdrop / Mask Options / Show Guides
+        KisPaintDeviceSP projection;        //!< all visible layers merged
+        KisSelectionSP selection;           //!< active selection, null if none
+        QList<qreal> horizontalGuides;      //!< image pixels
         QList<qreal> verticalGuides;
-        KisFilterConfigurationSP lastConfiguration;   //!< last applied config of this filter, may be null
     };
-    virtual bool hasWorkspace() const { return false; }
-    virtual KisFilterConfigurationSP runWorkspace(QWidget *parent, const WorkspaceContext &context) const;
-    virtual void fixLoadedFilterConfigurationForMasks(KisFilterConfigurationSP config) const;
+
+    /**
+     * ImageStudio: true if the filter opens its own workspace window instead
+     * of the filter dialog (no canvas preview, like PS's Vanishing Point).
+     */
+    virtual bool hasWorkspace() const;
+
+    /**
+     * Shows the workspace (modal). Returns the configuration to apply, or a
+     * null one if the user cancelled.
+     */
+    virtual KisFilterConfigurationSP execWorkspace(WorkspaceContext &context) const;
 
 protected:
 

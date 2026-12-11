@@ -19,6 +19,11 @@
 #include <filter/kis_filter_category_ids.h>
 #include <filter/kis_filter_configuration.h>
 #include <KisGlobalResourcesInterface.h>
+#include <kis_paint_device.h>
+#include <kis_selection.h>
+
+#include <cstring>
+#include <vector>
 
 namespace {
 // the decoded mesh of the last configuration (the preview and the final
@@ -56,9 +61,31 @@ KisFilterConfigurationSP IsLiquifyFilter::defaultConfiguration(KisResourcesInter
     return config;
 }
 
-KisFilterConfigurationSP IsLiquifyFilter::runWorkspace(QWidget *parent, const WorkspaceContext &context) const
+KisFilterConfigurationSP IsLiquifyFilter::execWorkspace(WorkspaceContext &context) const
 {
-    IsLiquifyDialog dlg(context, parent);
+    const QRect canvas = context.imageBounds;
+    if (!context.device || canvas.isEmpty()) return KisFilterConfigurationSP();
+
+    IsLiquifyInput in;
+    in.title = context.documentName.isEmpty() ? i18n("Untitled") : context.documentName;
+    in.layer = context.device->convertToQImage(nullptr, canvas.x(), canvas.y(), canvas.width(), canvas.height());
+    if (context.projection) {
+        in.backdrop = context.projection->convertToQImage(nullptr, canvas.x(), canvas.y(), canvas.width(), canvas.height());
+    }
+    if (context.selection) {
+        QImage mask(canvas.size(), QImage::Format_Grayscale8);
+        std::vector<quint8> bytes(size_t(canvas.width()) * canvas.height());
+        context.selection->projection()->readBytes(bytes.data(), canvas);
+        for (int y = 0; y < canvas.height(); ++y) {
+            memcpy(mask.scanLine(y), bytes.data() + size_t(y) * canvas.width(), size_t(canvas.width()));
+        }
+        in.selection = mask;
+    }
+    in.horizontalGuides = context.horizontalGuides;
+    in.verticalGuides = context.verticalGuides;
+    in.lastConfiguration = context.lastConfiguration;
+
+    IsLiquifyDialog dlg(in, context.parent);
     if (dlg.exec() != QDialog::Accepted) return KisFilterConfigurationSP();
     KisFilterConfigurationSP config = defaultConfiguration(KisGlobalResourcesInterface::instance());
     config->setProperty("mesh", QString::fromLatin1(dlg.meshBytes().toBase64()));

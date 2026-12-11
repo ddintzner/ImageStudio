@@ -456,7 +456,7 @@ FILTER = M("Filter", "Filte&r", [
     P("camera_raw_filter", "Camera &Raw Filter..."),
     A("krita_filter_is_lens_correction"),
     A("krita_filter_is_liquify"),
-    P("perspective_plane", "Perspective P&lane...", "Ctrl+Alt+V"),
+    A("krita_filter_is_perspective_plane"),
     SEP,
     M("filter_3d", "&3D", [
         A("krita_filter_is_bump_map"), A("krita_filter_height to normal"),
