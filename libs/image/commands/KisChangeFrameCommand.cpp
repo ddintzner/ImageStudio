@@ -10,8 +10,10 @@
 
 KisChangeFrameCommand::KisChangeFrameCommand(KisNodeSP group,
                                              const KisFrameInfo &oldInfo,
-                                             const KisFrameInfo &newInfo)
-    : KisNodeCommand(!oldInfo.isValid() ? kundo2_i18n("New Frame") : kundo2_i18n("Frame Change"), group)
+                                             const KisFrameInfo &newInfo,
+                                                   KUndo2Command *parent)
+    : KUndo2Command(!oldInfo.isValid() ? kundo2_i18n("New Frame") : kundo2_i18n("Frame Change"), parent)
+    , m_node(group)
     , m_oldInfo(oldInfo)
     , m_newInfo(newInfo)
 {

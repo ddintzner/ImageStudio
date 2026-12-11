@@ -30,6 +30,9 @@
 #include "kis_keyframe_channel.h"
 #include "kis_scalar_keyframe_channel.h"
 #include "commands_new/KisSimpleModifyTransformMaskCommand.h"
+#include "commands/KisChangeArtboardCommand.h"
+#include "commands/KisChangeFrameCommand.h"
+#include "kis_group_layer.h"
 #include "commands_new/KisLazyCreateTransformMaskKeyframesCommand.h"
 
 /* MoveNodeStrategyBase and descendants
@@ -185,6 +188,67 @@ struct MovePaintableNodeStrategy : public MoveNodeStrategyBase
 private:
     KisTransaction m_transaction;
 };
+
+/**
+ * ImageStudio: an artboard or a frame moves its rect with its layers.
+ * Strokes that move one are never split into Instant Preview passes (see
+ * createLodClone), so the rect only changes at full resolution.
+ */
+struct MoveArtboardFrameStrategy : public MoveNormalNodeStrategy
+{
+    MoveArtboardFrameStrategy(KisNodeSP node)
+        : MoveNormalNodeStrategy(node)
+    {
+        KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+        if (group) {
+            m_artboard = group->artboardInfo();
+            m_frame = group->frameInfo();
+        }
+    }
+
+    QRect moveNode(const QPoint &offset) override {
+        QRect dirty = moveNodeCommon(offset);
+        KisGroupLayer *group = qobject_cast<KisGroupLayer*>(m_node.data());
+        if (!group) return dirty;
+        if (m_artboard.isValid()) {
+            KisArtboardInfo info = m_artboard;
+            info.rect.translate(offset);
+            dirty |= group->artboardInfo().rect | info.rect;
+            group->setArtboardInfo(info, false);
+        } else if (m_frame.isValid()) {
+            KisFrameInfo info = m_frame;
+            info.rect.translate(offset);
+            dirty |= group->frameInfo().rect | info.rect;
+            group->setFrameInfo(info, false);
+        }
+        return dirty;
+    }
+
+    void finishMove(KUndo2Command *parentCommand) override {
+        MoveNormalNodeStrategy::finishMove(parentCommand);
+        KisGroupLayer *group = qobject_cast<KisGroupLayer*>(m_node.data());
+        if (!group) return;
+        if (m_artboard.isValid()) {
+            new KisChangeArtboardCommand(m_node, m_artboard, group->artboardInfo(), parentCommand);
+        } else if (m_frame.isValid()) {
+            new KisChangeFrameCommand(m_node, m_frame, group->frameInfo(), parentCommand);
+        }
+    }
+
+    QRect cancelMove() override {
+        return moveNode(QPoint());
+    }
+
+private:
+    KisArtboardInfo m_artboard;
+    KisFrameInfo m_frame;
+};
+
+static bool isArtboardOrFrame(KisNodeSP node)
+{
+    KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+    return group && (group->isArtboard() || group->isFrame());
+}
 
 /*******************************************************/
 /*    MoveStrokeStrategy::Private                      */
@@ -368,7 +432,9 @@ void MoveStrokeStrategy::initStrokeCallback()
          */
         recursiveApplyNodes(m_nodes,
             [this] (KisNodeSP node) {
-                if (dynamic_cast<KisTransformMask*>(node.data())) {
+                if (isArtboardOrFrame(node)) {
+                    m_d->strategy.emplace(node, new MoveArtboardFrameStrategy(node));
+                } else if (dynamic_cast<KisTransformMask*>(node.data())) {
                     m_d->strategy.emplace(node, new MoveTransformMaskStrategy(node));
                 } else if (node->paintDevice()) {
                     m_d->strategy.emplace(node, new MovePaintableNodeStrategy(node));
@@ -584,6 +650,11 @@ KisStrokeStrategy* MoveStrokeStrategy::createLodClone(int levelOfDetail)
 
     Q_FOREACH (KisNodeSP node, nodesToCheck) {
         if (!checkSupportsLodMoves(node)) return 0;
+    }
+
+    // ImageStudio: artboards and frames keep their rects at full resolution
+    Q_FOREACH (KisNodeSP node, m_requestedNodeSelection.selectedNodes) {
+        if (isArtboardOrFrame(node)) return 0;
     }
 
     MoveStrokeStrategy *clone = new MoveStrokeStrategy(*this, levelOfDetail);

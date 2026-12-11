@@ -10,11 +10,13 @@
 
 KisChangeArtboardCommand::KisChangeArtboardCommand(KisNodeSP group,
                                                    const KisArtboardInfo &oldInfo,
-                                                   const KisArtboardInfo &newInfo)
-    : KisNodeCommand(!oldInfo.isValid() ? kundo2_i18n("New Artboard")
+                                                   const KisArtboardInfo &newInfo,
+                                                   KUndo2Command *parent)
+    : KUndo2Command(!oldInfo.isValid() ? kundo2_i18n("New Artboard")
                      : !newInfo.isValid() ? kundo2_i18n("Ungroup Artboards")
                      : kundo2_i18n("Artboard Change"),
-                     group)
+                     parent)
+    , m_node(group)
     , m_oldInfo(oldInfo)
     , m_newInfo(newInfo)
 {

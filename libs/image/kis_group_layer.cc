@@ -21,6 +21,8 @@
 #include "kis_image.h"
 #include "kis_paint_device.h"
 #include "kis_painter.h"
+#include "kis_lod_transform_base.h"
+#include "kis_default_bounds_base.h"
 #include <QImage>
 #include <QPainter>
 #include "kis_default_bounds.h"
@@ -480,7 +482,7 @@ KisArtboardInfo KisGroupLayer::artboardInfo() const
     return m_d->artboard;
 }
 
-void KisGroupLayer::setArtboardInfo(const KisArtboardInfo &info)
+void KisGroupLayer::setArtboardInfo(const KisArtboardInfo &info, bool update)
 {
     if (m_d->artboard == info) return;
 
@@ -495,6 +497,7 @@ void KisGroupLayer::setArtboardInfo(const KisArtboardInfo &info)
     }
 
     baseNodeChangedCallback();
+    if (!update) return;
     baseNodeInvalidateAllFramesCallback();
     notifyChildMaskChanged();
 
@@ -515,7 +518,7 @@ KisFrameInfo KisGroupLayer::frameInfo() const
     return m_d->frame;
 }
 
-void KisGroupLayer::setFrameInfo(const KisFrameInfo &info)
+void KisGroupLayer::setFrameInfo(const KisFrameInfo &info, bool update)
 {
     if (m_d->frame == info) return;
 
@@ -530,6 +533,7 @@ void KisGroupLayer::setFrameInfo(const KisFrameInfo &info)
     }
 
     baseNodeChangedCallback();
+    if (!update) return;
     baseNodeInvalidateAllFramesCallback();
     notifyChildMaskChanged();
 
@@ -549,7 +553,8 @@ void KisGroupLayer::copyOriginalToProjection(const KisPaintDeviceSP original,
     if (m_d->frame.isValid()) {
         // A frame shows its content only inside its rectangle or ellipse.
         projection->clear(rect);
-        const QRect clipped = rect & m_d->frame.rect;
+        const QRect frameRect = KisLodTransformBase(projection->defaultBounds()->currentLevelOfDetail()).map(m_d->frame.rect);
+        const QRect clipped = rect & frameRect;
         if (clipped.isEmpty()) return;
 
         KisPainter::copyAreaOptimized(clipped.topLeft(), original, projection, clipped);
@@ -563,7 +568,7 @@ void KisGroupLayer::copyOriginalToProjection(const KisPaintDeviceSP original,
                 p.setRenderHint(QPainter::Antialiasing);
                 p.setPen(Qt::NoPen);
                 p.setBrush(Qt::black);
-                p.drawEllipse(QRectF(m_d->frame.rect).translated(-clipped.topLeft()));
+                p.drawEllipse(QRectF(frameRect).translated(-clipped.topLeft()));
             }
             const KoColorSpace *cs = projection->colorSpace();
             const int pixelSize = cs->pixelSize();
@@ -585,7 +590,8 @@ void KisGroupLayer::copyOriginalToProjection(const KisPaintDeviceSP original,
     // Outside the artboard nothing shows: the artboard clips its layers.
     projection->clear(rect);
 
-    const QRect clipped = rect & m_d->artboard.rect;
+    // the artboard rect is kept at full resolution; scale it for Instant Preview
+    const QRect clipped = rect & KisLodTransformBase(projection->defaultBounds()->currentLevelOfDetail()).map(m_d->artboard.rect);
     if (clipped.isEmpty()) return;
 
     const QColor bg = m_d->artboard.backgroundColor();

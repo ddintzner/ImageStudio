@@ -110,7 +110,8 @@ public:
      */
     bool isArtboard() const;
     KisArtboardInfo artboardInfo() const;
-    void setArtboardInfo(const KisArtboardInfo &info);
+    /// @p update false: the caller repaints (e.g. a move stroke)
+    void setArtboardInfo(const KisArtboardInfo &info, bool update = true);
 
     /**
      * Frames: a group with valid frame info clips its content to the
@@ -119,7 +120,7 @@ public:
      */
     bool isFrame() const;
     KisFrameInfo frameInfo() const;
-    void setFrameInfo(const KisFrameInfo &info);
+    void setFrameInfo(const KisFrameInfo &info, bool update = true);
 
     bool needProjection() const override;
 
