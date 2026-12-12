@@ -5,6 +5,7 @@
  */
 
 #include "kis_node_manager.h"
+#include "artboards/IsArtboardActions.h"
 
 #include "KisLayerMaskActions.h"
 #include "canvas/KisLayerMaskOverlayDecoration.h"
@@ -290,6 +291,9 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
 {
     m_d->layerManager.setup(actionManager);
     m_d->maskManager.setup(actionCollection, actionManager);
+
+    // ImageStudio: Layer > New > Artboard / Frame items
+    new IsArtboardActions(m_d->view, actionManager, this);
 
     KisAction * action = 0;
 

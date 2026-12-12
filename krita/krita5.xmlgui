@@ -311,6 +311,11 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="is_planned_background_from_layer"/>
         <Action name="add_new_group_layer"/>
         <Action name="create_quick_group"/>
+        <Action name="is_new_artboard"/>
+        <Action name="is_artboard_from_group"/>
+        <Action name="is_artboard_from_layers"/>
+        <Action name="is_frame_from_layers"/>
+        <Action name="is_convert_to_frame"/>
         <Separator/>
         <Action name="copy_selection_to_new_layer"/>
         <Action name="cut_selection_to_new_layer"/>

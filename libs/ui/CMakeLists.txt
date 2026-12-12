@@ -454,6 +454,10 @@ set(kritaui_LIB_SRCS
     canvas/kis_mirror_axis.cpp
     canvas/KisPaintSymmetryDecoration.cpp
     canvas/KisLayerMaskOverlayDecoration.cpp
+    canvas/KisArtboardDecoration.cpp
+    artboards/IsArtboards.cpp
+    artboards/IsArtboardDialog.cpp
+    artboards/IsArtboardActions.cpp
 
     imagesize/imagesize.cc
     imagesize/dlg_canvassize.cc

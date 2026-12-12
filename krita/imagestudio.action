@@ -417,6 +417,66 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_new_artboard">
+      <icon/>
+      <text>Artboard...</text>
+      <whatsThis/>
+      <toolTip>New artboard</toolTip>
+      <iconText>Artboard...</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_artboard_from_group">
+      <icon/>
+      <text>Artboard from Group...</text>
+      <whatsThis/>
+      <toolTip>Turn the selected group into an artboard</toolTip>
+      <iconText>Artboard from Group...</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_artboard_from_layers">
+      <icon/>
+      <text>Artboard from Layers...</text>
+      <whatsThis/>
+      <toolTip>New artboard holding the selected layers</toolTip>
+      <iconText>Artboard from Layers...</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_frame_from_layers">
+      <icon/>
+      <text>Frame from Layers...</text>
+      <whatsThis/>
+      <toolTip>New frame holding the selected layer</toolTip>
+      <iconText>Frame from Layers...</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_convert_to_frame">
+      <icon/>
+      <text>Convert to Frame</text>
+      <whatsThis/>
+      <toolTip>Turn the selected type or shape layer into a frame</toolTip>
+      <iconText>Convert to Frame</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
   </Actions>
   <Actions category="Channels">
     <text>Channels</text>
