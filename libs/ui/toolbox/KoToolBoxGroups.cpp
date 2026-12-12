@@ -33,6 +33,8 @@ const QString QUICK_SEL = QStringLiteral("KisToolSelectQuick");
 const QString WAND = QStringLiteral("KisToolSelectContiguous");
 const QString SIMILAR_SEL = QStringLiteral("KisToolSelectSimilar");
 const QString CROP = QStringLiteral("KisToolCrop");
+const QString ARTBOARD = QStringLiteral("ImageStudioArtboardTool");
+const QString FRAME = QStringLiteral("ImageStudioFrameTool");
 const QString SAMPLER = QStringLiteral("KritaSelected/KisToolColorSampler");
 const QString MEASURE = QStringLiteral("KritaShape/KisToolMeasure");
 const QString HEAL = QStringLiteral("KritaShape/KisToolSmartPatch");
@@ -91,7 +93,8 @@ const QChar TOOL_SEP(',');
 // Replacement, Mixer Brush, History Brush and Magic Eraser (merged with 7).
 // 9: the classic Polygon and the Custom Shape tool in the shape tools.
 // 10: Object Selection and Quick Selection in front of the Magic Wand.
-const int LAYOUT_VERSION = 10;
+// 11: the Artboard Tool under Move and the Frame Tool after Crop.
+const int LAYOUT_VERSION = 11;
 }
 
 const QList<Family> &families()
@@ -101,11 +104,12 @@ const QList<Family> &families()
     // tools, knife, assistants, reference images) have none here either;
     // they can still be given one in the shortcut settings.
     static const QList<Family> list = {
-        {"move",       i18n("Move Tools"),             'V', {MOVE}},
+        {"move",       i18n("Move Tools"),             'V', {MOVE, ARTBOARD}},
         {"marquee",    i18n("Marquee Tools"),          'M', {RECT_SEL, ELLIPSE_SEL}},
         {"lasso",      i18n("Lasso Tools"),            'L', {LASSO, POLY_LASSO, MAG_LASSO, BEZIER_SEL}},
         {"wand",       i18n("Object Selection Tools"), 'W', {OBJECT_SEL, QUICK_SEL, WAND, SIMILAR_SEL}},
         {"crop",       i18n("Crop Tools"),             'C', {CROP}},
+        {"frame",      i18n("Frame Tool"),             'K', {FRAME}},
         {"eyedropper", i18n("Eyedropper Tools"),       'I', {SAMPLER, MEASURE}},
         {"healing",    i18n("Healing Tools"),          'J', {HEAL}},
         {"brush",      i18n("Brush Tools"),            'B', {BRUSH, PENCIL, COLOR_REPLACE, MIXER, DYNA, MULTI}},
@@ -133,6 +137,8 @@ QString displayName(const QString &toolId)
     // where they expect them. Tools Krita adds keep their own names.
     static const QHash<QString, QString> names = {
         {MOVE,          i18n("Move Tool")},
+        {ARTBOARD,      i18n("Artboard Tool")},
+        {FRAME,         i18n("Frame Tool")},
         {RECT_SEL,      i18n("Rectangular Marquee Tool")},
         {ELLIPSE_SEL,   i18n("Elliptical Marquee Tool")},
         {ROW_SEL,       i18n("Single Row Marquee Tool")},
@@ -222,11 +228,12 @@ Layout defaultLayout()
         // selection and navigation of pixels
         // Free Transform is a mode of the Move tool (Ctrl+T, or dragging a
         // handle of the Move tool's box), not a tool of its own.
-        {{MOVE},
+        {{MOVE, ARTBOARD},
          {RECT_SEL, ELLIPSE_SEL, ROW_SEL, COLUMN_SEL},
          {LASSO, POLY_LASSO, MAG_LASSO, BEZIER_SEL},
          {OBJECT_SEL, QUICK_SEL, WAND, SIMILAR_SEL},
          {CROP},
+         {FRAME},
          {SAMPLER, MEASURE}},
         // painting and retouching
         {{HEAL},

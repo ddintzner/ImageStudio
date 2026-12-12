@@ -94,6 +94,8 @@ KRITAUI_EXPORT void convertGroupToArtboard(KisViewManager *view, KisGroupLayerSP
                                            const QString &name, const QString &presetName = QString());
 /// New rect / background / preset for @p artboard; contents stay put
 KRITAUI_EXPORT void changeArtboard(KisViewManager *view, KisGroupLayerSP artboard, const KisArtboardInfo &info);
+/// Moves @p artboard and its layers by @p delta (one undo step)
+KRITAUI_EXPORT void moveArtboard(KisViewManager *view, KisGroupLayerSP artboard, const QPoint &delta);
 /// Copy of @p artboard (with or without its layers) moved by @p offset
 KRITAUI_EXPORT KisGroupLayerSP duplicateArtboard(KisViewManager *view, KisGroupLayerSP artboard,
                                                  const QPoint &offset, bool withContents);

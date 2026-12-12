@@ -15,6 +15,7 @@
 #include <commands/KisChangeArtboardCommand.h>
 #include <commands/KisChangeFrameCommand.h>
 #include <commands/KisNodeRenameCommand.h>
+#include <commands_new/kis_node_move_command2.h>
 #include <commands/kis_image_layer_add_command.h>
 #include <commands/kis_image_layer_move_command.h>
 #include <kis_group_layer.h>
@@ -306,6 +307,31 @@ void changeArtboard(KisViewManager *view, KisGroupLayerSP artboard, const KisArt
     KisProcessingApplicator applicator(image, KisNodeSP(), KisProcessingApplicator::NONE,
                                        KisImageSignalVector(), kundo2_i18n("Artboard Change"));
     applicator.applyCommand(new KisChangeArtboardCommand(artboard, artboard->artboardInfo(), info),
+                            KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
+    applicator.end();
+}
+
+void moveArtboard(KisViewManager *view, KisGroupLayerSP artboard, const QPoint &delta)
+{
+    KisImageSP image = view ? KisImageSP(view->image()) : KisImageSP();
+    if (!image || !artboard || !artboard->isArtboard() || delta.isNull()) return;
+
+    KisArtboardInfo info = artboard->artboardInfo();
+    info.rect.translate(delta);
+    const QPoint shift = ensureCanvasFits(image, info.rect);
+    info.rect.translate(shift);
+
+    KisProcessingApplicator applicator(image, KisNodeSP(artboard), KisProcessingApplicator::RECURSIVE,
+                                       KisImageSignalVector(), kundo2_i18n("Move Artboard"));
+    // the canvas growth (if any) already moves everything by shift
+    KisLayerUtils::recursiveApplyNodes(KisNodeSP(artboard), [&](KisNodeSP node) {
+        const QPoint from(node->x() + shift.x(), node->y() + shift.y());
+        applicator.applyCommand(new KisNodeMoveCommand2(node, from, from + delta),
+                                KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
+    });
+    KisArtboardInfo oldInfo = artboard->artboardInfo();
+    oldInfo.rect.translate(shift);
+    applicator.applyCommand(new KisChangeArtboardCommand(artboard, oldInfo, info),
                             KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
     applicator.end();
 }
