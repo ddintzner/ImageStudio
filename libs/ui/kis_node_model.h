@@ -113,6 +113,9 @@ public:
         // ImageStudio: whether the item is a group (shown with a folder icon)
         IsGroupRole,
 
+        // ImageStudio: "artboard" or "frame" for those special groups, else empty
+        GroupKindRole,
+
         // ImageStudio: whether the item is a layer whose layer mask is shown
         // on the layer's own row (see inlineMaskOf()); the mask has no row
         InlineMaskRole,

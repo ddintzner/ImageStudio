@@ -688,6 +688,12 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
     case IsGroupRole: {
         return bool(node->inherits("KisGroupLayer"));
     }
+    case GroupKindRole: {
+        KisGroupLayer *group = qobject_cast<KisGroupLayer *>(node.data());
+        if (group && group->isArtboard()) return QStringLiteral("artboard");
+        if (group && group->isFrame()) return QStringLiteral("frame");
+        return QString();
+    }
     case InlineMaskRole: {
         return bool(inlineMaskOf(node)) || adjustmentWithOwnMask(node);
     }
@@ -825,6 +831,7 @@ QHash<int, QByteArray> KisNodeModel::roleNames() const
     names.insert(ActiveRole, "active");
     names.insert(PropertiesRole, "properties");
     names.insert(IsGroupRole, "isGroup");
+    names.insert(GroupKindRole, "groupKind");
     names.insert(InlineMaskRole, "inlineMask");
     names.insert(InlineMaskActiveRole, "inlineMaskActive");
     names.insert(InlineMaskThumbnailRole, "inlineMaskThumbnail"); // ImageStudio: speed test
