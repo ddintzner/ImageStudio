@@ -192,6 +192,11 @@ IS_DEVELOP_EXPORT void autoWhiteBalance(Settings &s, const Analysis &a);
 //! auto grayscale mix for the current colour settings
 IS_DEVELOP_EXPORT void autoGrayMix(Settings &s);
 
+//! the parametric curve (and the RGB point curve) as n values over 0..1, for the Tone Curve graph
+IS_DEVELOP_EXPORT std::vector<float> curveForDisplay(const Settings &s, int n, bool withPointCurve);
+//! a point curve sampled as n values over 0..1
+IS_DEVELOP_EXPORT std::vector<float> pointCurve(const Curve &c, int n);
+
 //! sRGB curve helpers
 IS_DEVELOP_EXPORT float decode(float e);
 IS_DEVELOP_EXPORT float encode(float l);

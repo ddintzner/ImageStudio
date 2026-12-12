@@ -685,6 +685,43 @@ Analysis analyse(const SourceView &src, bool threads)
 
 // ======================================================================= tables
 
+namespace {
+double parametric(double x, const double edges[5], const double reg[4])
+{
+    double off = 0;
+    for (int r = 0; r < 4; ++r) {
+        if (reg[r] == 0) continue;
+        const double lo = edges[r], hi = edges[r + 1];
+        const double c = (lo + hi) / 2, half = (hi - lo) / 2 + 0.12;
+        const double d = std::abs(x - c) / half;
+        if (d < 1) off += reg[r] / 100.0 * 0.22 * (0.5 + 0.5 * std::cos(d * M_PI));
+    }
+    x += off * std::min(1.0, x * 8) * std::min(1.0, (1.0 - x) * 8);
+    return std::min(1.0, std::max(0.0, x));
+}
+} // namespace
+
+std::vector<float> curveForDisplay(const Settings &s, int n, bool withPointCurve)
+{
+    const double *v = s.v;
+    double sp[3] = {v[PcSplit1] / 100.0, v[PcSplit2] / 100.0, v[PcSplit3] / 100.0};
+    std::sort(sp, sp + 3);
+    const double edges[5] = {0.0, sp[0], sp[1], sp[2], 1.0};
+    const double reg[4] = {v[PcShadows], v[PcDarks], v[PcLights], v[PcHighlights]};
+    const std::vector<float> rgb = sampleCurve(s.curve[0], 1024);
+    std::vector<float> out(static_cast<size_t>(n));
+    float prev = 0;
+    for (int i = 0; i < n; ++i) {
+        double x = parametric(double(i) / (n - 1), edges, reg);
+        if (withPointCurve) x = lookup(rgb, float(x));
+        prev = std::max(prev, float(x));
+        out[size_t(i)] = prev;
+    }
+    return out;
+}
+
+std::vector<float> pointCurve(const Curve &c, int n) { return sampleCurve(c, n); }
+
 Prepared prepare(const Settings &s, const Analysis &a)
 {
     (void)a;
@@ -728,17 +765,7 @@ Prepared prepare(const Settings &s, const Analysis &a)
             if (x < pivot) x = pivot * std::pow(x / pivot, gamma);
             else x = 1.0 - (1.0 - pivot) * std::pow(std::max(0.0, (1.0 - x) / (1.0 - pivot)), gamma);
         }
-        // parametric curve regions
-        double off = 0;
-        for (int r = 0; r < 4; ++r) {
-            if (reg[r] == 0) continue;
-            const double lo = edges[r], hi = edges[r + 1];
-            const double c = (lo + hi) / 2, half = (hi - lo) / 2 + 0.12;
-            const double d = std::abs(x - c) / half;
-            if (d < 1) off += reg[r] / 100.0 * 0.22 * (0.5 + 0.5 * std::cos(d * M_PI));
-        }
-        x += off * std::min(1.0, x * 8) * std::min(1.0, (1.0 - x) * 8);
-        x = std::min(1.0, std::max(0.0, x));
+        x = parametric(x, edges, reg);
         if (!curveIdentity) x = lookup(rgbCurve, float(x));
         p.tone[size_t(i)] = float(x);
     }
