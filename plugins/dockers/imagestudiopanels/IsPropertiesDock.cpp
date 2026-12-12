@@ -49,6 +49,8 @@
 #include <kis_config_widget.h>
 #include <kis_filter_mask.h>
 #include <kis_group_layer.h>
+#include <artboards/IsArtboards.h>
+#include <QColorDialog>
 #include <kis_image.h>
 #include <kis_layer.h>
 #include <kis_mask.h>
@@ -435,7 +437,13 @@ void IsPropertiesDock::rebuild()
             v->addWidget(buildLayer(content));
             break;
         }
-        if (dynamic_cast<KisGroupLayer *>(m_node.data())) title = i18n("Group");
+        if (IsArtboards::asArtboard(m_node)) {
+            setHeader("pix", i18n("Artboard"));
+            v->addWidget(buildArtboard(content));
+            break;
+        }
+        if (IsArtboards::asFrame(m_node)) title = i18n("Frame");
+        else if (dynamic_cast<KisGroupLayer *>(m_node.data())) title = i18n("Group");
         else if (m_node->inherits("KisShapeLayer")) title = i18n("Shape Layer");
         else if (m_node->inherits("KisGeneratorLayer")) title = i18n("Fill Layer");
         else if (m_node->inherits("KisFileLayer")) title = i18n("Linked Embedded Object");
@@ -529,6 +537,116 @@ QWidget *IsPropertiesDock::bottomBar(QWidget *parent, const QList<QToolButton *>
 }
 
 // ------------------------------------------------------------ document
+
+QWidget *IsPropertiesDock::buildArtboard(QWidget *parent)
+{
+    KisGroupLayerSP artboard = IsArtboards::asArtboard(m_node);
+    QWidget *body = new QWidget();
+    QGridLayout *g = new QGridLayout(body);
+    g->setContentsMargins(0, 0, 0, 0);
+    g->setHorizontalSpacing(6);
+    g->setVerticalSpacing(10);
+    if (!artboard) return section(parent, "artboard", i18n("Artboard"), body);
+
+    const KisArtboardInfo info = artboard->artboardInfo();
+    QSpinBox *w = pxField(body), *h = pxField(body), *x = pxField(body), *y = pxField(body);
+    w->setMinimum(1);
+    h->setMinimum(1);
+    w->setValue(info.rect.width());
+    h->setValue(info.rect.height());
+    x->setValue(info.rect.x());
+    y->setValue(info.rect.y());
+    g->addWidget(fieldLabel("W", body), 0, 0);
+    g->addWidget(w, 0, 1);
+    g->addWidget(fieldLabel("X", body), 0, 2);
+    g->addWidget(x, 0, 3);
+    g->addWidget(fieldLabel("H", body), 1, 0);
+    g->addWidget(h, 1, 1);
+    g->addWidget(fieldLabel("Y", body), 1, 2);
+    g->addWidget(y, 1, 3);
+    g->setColumnStretch(4, 1);
+
+    g->addWidget(new QLabel(i18n("Set Artboard to Preset:"), body), 2, 0, 1, 5);
+    QComboBox *preset = new QComboBox(body);
+    Q_FOREACH (const IsArtboards::Preset &p, IsArtboards::presets()) preset->addItem(p.name);
+    preset->setCurrentIndex(IsArtboards::presetIndex(info.rect.size()));
+    g->addWidget(preset, 3, 0, 1, 5);
+
+    g->addWidget(new QLabel(i18n("Artboard Background Color:"), body), 4, 0, 1, 5);
+    QComboBox *bg = new QComboBox(body);
+    bg->addItems({i18n("White"), i18n("Black"), i18n("Transparent"), i18n("Other...")});
+    bg->setCurrentIndex(int(info.backgroundType) - 1);
+    QToolButton *swatch = new QToolButton(body);
+    swatch->setFixedSize(26, 22);
+    auto paintSwatch = [swatch](const KisArtboardInfo &i) {
+        const QColor c = i.backgroundColor();
+        swatch->setStyleSheet(c.isValid() ? QStringLiteral("background:%1;border:1px solid #222;").arg(c.name())
+                                          : QStringLiteral("background:transparent;border:1px dashed #888;"));
+    };
+    paintSwatch(info);
+    g->addWidget(bg, 5, 0, 1, 3);
+    g->addWidget(swatch, 5, 3, Qt::AlignLeft);
+
+    KisWeakSharedPtr<KisGroupLayer> weak(artboard);
+    auto apply = [this, weak](std::function<void(KisArtboardInfo &)> edit) {
+        KisGroupLayerSP ab(weak);
+        if (!ab || m_updating || !view()) return;
+        KisArtboardInfo i = ab->artboardInfo();
+        edit(i);
+        IsArtboards::changeArtboard(view(), ab, i);
+    };
+    auto presetNameFor = [](const QSize &size) {
+        const int i = IsArtboards::presetIndex(size);
+        return i > 0 ? IsArtboards::presets().value(i).name : QString();
+    };
+    connect(w, QOverload<int>::of(&QSpinBox::valueChanged), this, [apply, presetNameFor](int v) {
+        apply([&](KisArtboardInfo &i) { i.rect.setWidth(v); i.presetName = presetNameFor(i.rect.size()); });
+    });
+    connect(h, QOverload<int>::of(&QSpinBox::valueChanged), this, [apply, presetNameFor](int v) {
+        apply([&](KisArtboardInfo &i) { i.rect.setHeight(v); i.presetName = presetNameFor(i.rect.size()); });
+    });
+    connect(x, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, weak](int v) {
+        KisGroupLayerSP ab(weak);
+        if (ab && !m_updating && view()) IsArtboards::moveArtboard(view(), ab, QPoint(v - ab->artboardInfo().rect.x(), 0));
+    });
+    connect(y, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, weak](int v) {
+        KisGroupLayerSP ab(weak);
+        if (ab && !m_updating && view()) IsArtboards::moveArtboard(view(), ab, QPoint(0, v - ab->artboardInfo().rect.y()));
+    });
+    connect(preset, QOverload<int>::of(&QComboBox::activated), this, [apply](int index) {
+        const IsArtboards::Preset p = IsArtboards::presets().value(index);
+        if (p.width <= 0) return;
+        apply([&](KisArtboardInfo &i) { i.rect.setSize(QSize(p.width, p.height)); i.presetName = p.name; });
+    });
+    auto pickOther = [this, apply, paintSwatch, weak]() {
+        KisGroupLayerSP ab(weak);
+        if (!ab) return;
+        const QColor c = QColorDialog::getColor(ab->artboardInfo().color, this, i18n("Artboard Background Color"));
+        if (!c.isValid()) return;
+        apply([&](KisArtboardInfo &i) { i.backgroundType = KisArtboardInfo::Other; i.color = c; });
+        KisArtboardInfo shown = ab->artboardInfo();
+        shown.backgroundType = KisArtboardInfo::Other;
+        shown.color = c;
+        paintSwatch(shown);
+    };
+    connect(bg, QOverload<int>::of(&QComboBox::activated), this, [apply, pickOther, paintSwatch, weak](int index) {
+        if (index == 3) {
+            pickOther();
+            return;
+        }
+        const KisArtboardInfo::BackgroundType type = KisArtboardInfo::BackgroundType(index + 1);
+        apply([&](KisArtboardInfo &i) { i.backgroundType = type; });
+        KisGroupLayerSP ab(weak);
+        if (ab) {
+            KisArtboardInfo shown = ab->artboardInfo();
+            shown.backgroundType = type;
+            paintSwatch(shown);
+        }
+    });
+    connect(swatch, &QToolButton::clicked, this, pickOther);
+
+    return section(parent, "artboard", i18n("Artboard"), body);
+}
 
 QWidget *IsPropertiesDock::buildDocument(QWidget *parent)
 {
