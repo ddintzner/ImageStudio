@@ -23,6 +23,8 @@
 #include "tool/KisPaintSymmetryDocument.h"
 #include "canvas/KisPaintSymmetryDecoration.h"
 #include "kis_paintop_box.h"
+#include "artboards/IsArtboards.h"
+#include "kis_group_layer.h"
 
 #include <QHBoxLayout>
 #include <QToolButton>
@@ -2970,6 +2972,8 @@ QString barForTool(const QString &id)
         {"PanTool", "hand"},
         {"ZoomTool", "zoom"},
         {"ImageStudioRotateViewTool", "rotateview"},
+        {"ImageStudioArtboardTool", "artboard"},
+        {"ImageStudioFrameTool", "frame"},
         {"KisToolSelectMagnetic", "magnetic"},
         {"KisAssistantTool", "extra"}, {"ToolReferenceImages", "extra"}, {"KritaShape/KisToolKnife", "extra"},
         {"KarbonCalligraphyTool", "extra"}, {"KisToolPolyline", "extra"},
@@ -3578,6 +3582,108 @@ void KisPaintopBox::connectToolOptionsBar(const QString &toolId, KisToolOptionsB
                 const bool imageWider = img.width() / img.height() > view.width() / view.height();
                 triggerAction(imageWider ? "zoom_to_fit_height" : "zoom_to_fit_width");
             }
+        });
+        return;
+    }
+
+    if (barId == "artboard") {
+        KisViewManager *vm = m_viewManager;
+        if (QComboBox *sizeCombo = qobject_cast<QComboBox *>(bar->control("size"))) {
+            if (sizeCombo->count() != IsArtboards::presets().size()) {
+                QSignalBlocker blocker(sizeCombo);
+                sizeCombo->clear();
+                Q_FOREACH (const IsArtboards::Preset &p, IsArtboards::presets()) sizeCombo->addItem(p.name);
+            }
+        }
+        auto current = [vm]() {
+            return vm && vm->nodeManager() ? IsArtboards::artboardOf(vm->nodeManager()->activeNode())
+                                           : KisGroupLayerSP();
+        };
+        auto sync = [bar, current]() {
+            KisGroupLayerSP ab = current();
+            for (const char *key : {"size", "width", "height", "swap", "portrait", "landscape"}) {
+                bar->setOptionEnabled(QString::fromLatin1(key), bool(ab));
+            }
+            if (!ab) return;
+            const QRect r = ab->artboardInfo().rect;
+            bar->setOption("width", r.width());
+            bar->setOption("height", r.height());
+            bar->setOption("size", IsArtboards::presetIndex(r.size()));
+        };
+        sync();
+        if (vm->nodeManager()) {
+            m_obToolBarConnections << connect(vm->nodeManager(), &KisNodeManager::sigNodeActivated, bar, sync);
+        }
+        if (vm->image()) {
+            m_obToolBarConnections << connect(vm->image().data(), &KisImage::sigNodeChanged, bar, sync);
+        }
+        bar->setOption("autoNest", IsArtboards::autoNestLayers());
+        bar->setOption("autoSize", IsArtboards::autoSizeCanvas());
+        {
+            const KisArtboardInfo::BackgroundType bg = IsArtboards::newArtboardBackground();
+            bar->setOption("newBackground", bg == KisArtboardInfo::Black ? 1 : bg == KisArtboardInfo::Transparent ? 2 : 0);
+        }
+        auto resize = [vm](KisGroupLayerSP ab, const QSize &size, const QString &presetName) {
+            if (!ab || size.isEmpty()) return;
+            KisArtboardInfo info = ab->artboardInfo();
+            info.rect.setSize(size);
+            info.presetName = presetName;
+            IsArtboards::changeArtboard(vm, ab, info);
+        };
+        auto presetNameFor = [](const QSize &size) {
+            const int i = IsArtboards::presetIndex(size);
+            return i > 0 ? IsArtboards::presets().value(i).name : QString();
+        };
+        on([current, resize, presetNameFor](const QString &key, const QVariant &value) {
+            if (key == "autoNest") { IsArtboards::setAutoNestLayers(value.toBool()); return; }
+            if (key == "autoSize") { IsArtboards::setAutoSizeCanvas(value.toBool()); return; }
+            if (key == "keepRelative") return;
+            if (key == "newBackground") {
+                const int i = value.toInt();
+                IsArtboards::setNewArtboardBackground(i == 1 ? KisArtboardInfo::Black
+                                                      : i == 2 ? KisArtboardInfo::Transparent : KisArtboardInfo::White);
+                return;
+            }
+            KisGroupLayerSP ab = current();
+            if (!ab) return;
+            QSize size = ab->artboardInfo().rect.size();
+            if (key == "size") {
+                const IsArtboards::Preset p = IsArtboards::presets().value(value.toInt());
+                if (p.width <= 0) return;
+                resize(ab, QSize(p.width, p.height), p.name);
+                return;
+            }
+            if (key == "width") size.setWidth(qMax(1, value.toInt()));
+            else if (key == "height") size.setHeight(qMax(1, value.toInt()));
+            else return;
+            resize(ab, size, presetNameFor(size));
+        });
+        onAction([vm, current, resize, presetNameFor, triggerAction](const QString &key) {
+            KisGroupLayerSP ab = current();
+            if (key == "addArtboard") {
+                if (ab) {
+                    const QRect r = ab->artboardInfo().rect;
+                    IsArtboards::duplicateArtboard(vm, ab, QPoint(r.width() + IsArtboards::canvasMargin(), 0), false);
+                } else {
+                    triggerAction("is_new_artboard");
+                }
+                return;
+            }
+            if (!ab) return;
+            const QSize size = ab->artboardInfo().rect.size();
+            QSize wanted = size;
+            if (key == "swap") wanted = size.transposed();
+            else if (key == "portrait" && size.width() > size.height()) wanted = size.transposed();
+            else if (key == "landscape" && size.height() > size.width()) wanted = size.transposed();
+            if (wanted != size) resize(ab, wanted, presetNameFor(wanted));
+        });
+        return;
+    }
+
+    if (barId == "frame") {
+        bar->setOption("frameShape", tool ? tool->property("frameShape").toInt() : 0);
+        on([tool](const QString &key, const QVariant &value) {
+            if (key == "frameShape" && tool) tool->setProperty("frameShape", value.toInt());
         });
         return;
     }

@@ -24,6 +24,8 @@ private:
 public:
 
     void visit(KisTransformMask *mask, KisUndoAdapter *undoAdapter) override;
+    /// ImageStudio: artboard and frame rects follow the layers
+    void visit(KisGroupLayer *layer, KisUndoAdapter *undoAdapter) override;
     void visitColorizeMask(KisColorizeMask *mask, KisUndoAdapter *undoAdapter) override;
     using KisSimpleProcessingVisitor::visit;
 

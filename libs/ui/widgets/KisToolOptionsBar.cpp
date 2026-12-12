@@ -41,7 +41,8 @@ QStringList KisToolOptionsBar::barIds()
             QStringLiteral("anchor"), QStringLiteral("pathselect"), QStringLiteral("rectangle"),
             QStringLiteral("ellipse"), QStringLiteral("polygon"), QStringLiteral("line"), QStringLiteral("custom"),
             QStringLiteral("hand"), QStringLiteral("zoom"), QStringLiteral("rotateview"),
-            QStringLiteral("magnetic"), QStringLiteral("extra")};
+            QStringLiteral("magnetic"), QStringLiteral("extra"), QStringLiteral("artboard"),
+            QStringLiteral("frame")};
 }
 
 KisToolOptionsBar *KisToolOptionsBar::create(const QString &barId, QWidget *parent)
@@ -89,6 +90,10 @@ KisToolOptionsBar::KisToolOptionsBar(const QString &barId, QWidget *parent)
         buildRotateView();
     } else if (id == "magnetic") {
         buildMagnetic();
+    } else if (id == "artboard") {
+        buildArtboard();
+    } else if (id == "frame") {
+        buildFrame();
     } else if (id == "extra") {
         buildExtra();
     }
@@ -726,6 +731,34 @@ void KisToolOptionsBar::buildRotateView()
     push("resetView", i18n("Reset View"), i18n("Turn the view back to 0°"));
     separator();
     check("rotateAll", i18n("Rotate All Windows"), false, i18n("Rotate every open document together"));
+}
+
+void KisToolOptionsBar::buildArtboard()
+{
+    // the Size list mirrors IsArtboards::presets(); the owner fills it
+    combo("size", i18n("Size:"), {i18nc("artboard size", "Custom")}, 0, 160);
+    field("width", i18n("W:"), i18n(" px"), 1, 30000, 1080, false, 64);
+    iconPush("swap", "optionsbar_swap", i18n("Swaps height and width"));
+    field("height", i18n("H:"), i18n(" px"), 1, 30000, 1920, false, 64);
+    separator();
+    iconPush("portrait", "artboard_portrait", i18n("Make Portrait"));
+    iconPush("landscape", "artboard_landscape", i18n("Make Landscape"));
+    separator();
+    iconPush("addArtboard", "artboard_add", i18n("Add New Artboard"));
+    separator();
+    QMenu *menu = menuButton("artboardSettings", "optionsbar_settings", i18n("Set additional artboard options"));
+    menuItem(menu, "autoNest", i18n("Auto-nest Layers"), true, true);
+    menuItem(menu, "autoSize", i18n("Auto-size Canvas"), true, true);
+    menuItem(menu, "keepRelative", i18n("Keep relative positioning during reordering"), true, true);
+    menu->addSeparator();
+    QMenu *bg = menu->addMenu(i18n("New Artboard Background"));
+    menuChoice(bg, "newBackground", {i18n("White"), i18n("Black"), i18n("Transparent")}, 0);
+}
+
+void KisToolOptionsBar::buildFrame()
+{
+    iconGroup("frameShape", {"tool_frame", "frame_ellipse"},
+              {i18n("Create a new rectangular frame"), i18n("Create a new elliptical frame")}, 0);
 }
 
 void KisToolOptionsBar::buildMagnetic()

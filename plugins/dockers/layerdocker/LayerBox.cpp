@@ -12,6 +12,8 @@
 
 #include "KisTypeLayerUtils.h"
 #include "LayerBox.h"
+#include <artboards/IsArtboards.h>
+#include <kis_group_layer.h>
 
 #include <KisLayerMaskActions.h>
 #include <KisEmbeddedObjectActions.h>
@@ -1867,8 +1869,8 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
         menu->addSeparator();
         addCommand(i18n("Collapse All Groups"), [this]() { collapseAllGroups(); });
         menu->addSeparator();
-        addPlannedAction(menu, i18n("New Artboard..."));
-        addPlannedAction(menu, i18n("Artboard from Layers..."));
+        addProxyAction(menu, i18n("New Artboard..."), "is_new_artboard");
+        addProxyAction(menu, i18n("Artboard from Layers..."), "is_artboard_from_layers");
         menu->addSeparator();
         mergeVisibleAction();
         addProxyAction(menu, i18n("Flatten Image"), "flatten_image");
@@ -1902,10 +1904,10 @@ void LayerBox::fillLayerRowMenu(QMenu *menu, const QModelIndex &index)
     menu->addSeparator();
     addProxyAction(menu, i18n("New Group from Layers..."), "create_quick_group");
     addCommand(i18n("Collapse All Groups"), [this]() { collapseAllGroups(); });
-    addPlannedAction(menu, i18n("Frame from Layers..."));
+    addProxyAction(menu, i18n("Frame from Layers..."), "is_frame_from_layers");
     menu->addSeparator();
-    addPlannedAction(menu, i18n("New Artboard..."));
-    addPlannedAction(menu, i18n("Artboard from Layers..."));
+    addProxyAction(menu, i18n("New Artboard..."), "is_new_artboard");
+    addProxyAction(menu, i18n("Artboard from Layers..."), "is_artboard_from_layers");
     menu->addSeparator();
     addProxyAction(menu, i18n("Convert to Embedded Object"), "is_convert_to_embedded_object");
     if (activeNode && activeNode->inherits("KisEmbeddedObjectLayer")) {
@@ -2022,10 +2024,10 @@ void LayerBox::fillPhotoshopLayerMenu(QMenu *menu, bool panelMenu, const QModelI
     }
     menu->addSeparator();
     addProxyAction(menu, i18n("New Group from Layers..."), "create_quick_group");
-    addPlannedAction(menu, i18n("Frame from Layers..."));
+    addProxyAction(menu, i18n("Frame from Layers..."), "is_frame_from_layers");
     menu->addSeparator();
-    addPlannedAction(menu, i18n("New Artboard..."));
-    addPlannedAction(menu, i18n("Artboard from Layers..."));
+    addProxyAction(menu, i18n("New Artboard..."), "is_new_artboard");
+    addProxyAction(menu, i18n("Artboard from Layers..."), "is_artboard_from_layers");
     menu->addSeparator();
     addProxyAction(menu, i18n("Convert to Embedded Object"), "is_convert_to_embedded_object");
     addPlannedAction(menu, i18n("Mask All Objects"));
@@ -2636,8 +2638,14 @@ void LayerBox::updateLayerFiltering()
     }
     m_filteringModel->setTextFilter(filtering ? text : QString());
     m_filteringModel->setAcceptedKinds(kinds);
-    const KisNodeList isolated = filtering && m_filterTypeCombo && m_filterTypeCombo->currentIndex() == FILTER_SELECTED
+    KisNodeList isolated = filtering && m_filterTypeCombo && m_filterTypeCombo->currentIndex() == FILTER_SELECTED
             ? isolatedNodes() : KisNodeList();
+    // ImageStudio: the Artboard filter lists the selected artboard's layers
+    if (filtering && m_filterTypeCombo && m_filterTypeCombo->currentIndex() == FILTER_ARTBOARD && m_nodeManager) {
+        if (KisGroupLayerSP artboard = IsArtboards::artboardOf(m_nodeManager->activeNode())) {
+            isolated << KisNodeSP(artboard);
+        }
+    }
     m_filteringModel->setIsolatedNodes(isolated);
 
     // the switch's dot turns red while a filter is narrowing the list
@@ -2782,7 +2790,7 @@ void LayerBox::setupPhotoshopLayout()
             {i18nc("layer filter type", "Color"), true},
             {i18nc("layer filter type", "Embedded Object"), false},
             {i18nc("layer filter type", "Selected"), true},
-            {i18nc("layer filter type", "Artboard"), false},
+            {i18nc("layer filter type", "Artboard"), true},
             {i18nc("layer filter type", "Group"), false},
         };
         for (const auto &t : types) {

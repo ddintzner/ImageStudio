@@ -177,6 +177,24 @@ bool KisSaveXmlVisitor::visit(KisGroupLayer *layer)
         layerElement = m_doc.createElement(LAYER);
         saveLayer(layerElement, GROUP_LAYER, layer);
         layerElement.setAttribute(PASS_THROUGH_MODE, layer->passThroughMode());
+        if (layer->isArtboard()) {
+            const KisArtboardInfo info = layer->artboardInfo();
+            layerElement.setAttribute(ARTBOARD_RECT, QString("%1 %2 %3 %4")
+                                      .arg(info.rect.x()).arg(info.rect.y())
+                                      .arg(info.rect.width()).arg(info.rect.height()));
+            layerElement.setAttribute(ARTBOARD_BACKGROUND, int(info.backgroundType));
+            layerElement.setAttribute(ARTBOARD_COLOR, info.color.name(QColor::HexArgb));
+            if (!info.presetName.isEmpty()) {
+                layerElement.setAttribute(ARTBOARD_PRESET, info.presetName);
+            }
+        }
+        if (layer->isFrame()) {
+            const KisFrameInfo frame = layer->frameInfo();
+            layerElement.setAttribute(FRAME_RECT, QString("%1 %2 %3 %4")
+                                      .arg(frame.rect.x()).arg(frame.rect.y())
+                                      .arg(frame.rect.width()).arg(frame.rect.height()));
+            layerElement.setAttribute(FRAME_SHAPE, int(frame.shape));
+        }
         layerElement.setAttribute(COLORSPACE_NAME, layer->colorSpace()->id());
         layerElement.setAttribute(PROFILE, layer->colorSpace()->profile()->name());
         m_elem.appendChild(layerElement);

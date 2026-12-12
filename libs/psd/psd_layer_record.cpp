@@ -692,6 +692,12 @@ void PSDLayerRecord::writeImpl(QIODevice &io,
                 additionalInfoBlock.writeLsctBlockEx(io, sectionType, isPassThrough, blendModeKey);
             }
 
+            // ImageStudio: artboard data on the group's header record
+            if (!artboardXml.isNull() &&
+                (sectionType == psd_open_folder || sectionType == psd_closed_folder)) {
+                additionalInfoBlock.writeArtbBlockEx(io, artboardXml);
+            }
+
             // write 'lfx2' data block
             if (!stylesXmlDoc.isNull()) {
                 additionalInfoBlock.writeLfx2BlockEx(io, stylesXmlDoc, useLfxsLayerStyleFormat);

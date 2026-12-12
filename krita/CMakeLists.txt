@@ -152,11 +152,12 @@ endif()
 # 572: Layer > Embedded Objects (convert, via copy, edit/replace/export contents, convert to layers, rasterize).
 # 573: Filter > Perspective Plane (Ctrl+Alt+V), Adaptive Wide Angle (Ctrl+Alt+Shift+A), Liquify (Shift+Ctrl+X) as its own window.
 # 574: 571-573 merged for batch 17.
-set(KRITA5_XMLGUI_VERSION 574)
+# 575: Layer > New: Artboard, Artboard from Group/Layers, Frame from Layers, Convert to Frame.
+set(KRITA5_XMLGUI_VERSION 575)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "3c44bad0dcb1d13d303e1d75bc107db8")
+set(krita5_xmlgui_hash_expected "308d113c6c8fcf333c11f7c574350061")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================

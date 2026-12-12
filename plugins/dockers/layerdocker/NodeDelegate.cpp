@@ -600,8 +600,12 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
     const QRect thumbRect = thumbnailClickRect(option, index);
 
     if (isGroupRow(index)) {
-        // ImageStudio: a group shows a folder, not a thumbnail
-        drawRowIcon("layer_row_folder", thumbRect, ROW_ICON_SIZE);
+        // ImageStudio: a group shows a folder, not a thumbnail; artboards
+        // and frames show their own icon
+        const QString kind = index.data(KisNodeModel::GroupKindRole).toString();
+        drawRowIcon(kind == QLatin1String("artboard") ? "layer_row_artboard"
+                    : kind == QLatin1String("frame") ? "layer_row_frame" : "layer_row_folder",
+                    thumbRect, ROW_ICON_SIZE);
     } else if (!index.data(KisNodeModel::AdjustmentFilterIdRole).toString().isEmpty()) {
         // ImageStudio: an adjustment layer shows its adjustment's icon in
         // place of a thumbnail, framed while the adjustment (not its mask)
@@ -799,6 +803,12 @@ void NodeDelegate::drawText(QPainter *p, const QStyleOptionViewItem &option, con
         QFont italic = p->font();
         italic.setItalic(true);
         p->setFont(italic);
+    }
+    // ImageStudio: artboard names are bold, as in the classic editor
+    if (index.data(KisNodeModel::GroupKindRole).toString() == QLatin1String("artboard")) {
+        QFont bold = p->font();
+        bold.setBold(true);
+        p->setFont(bold);
     }
     const QString elided = p->fontMetrics().elidedText(text, Qt::ElideRight, rc.width());
     KisConfig cfg(true);
