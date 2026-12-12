@@ -4,9 +4,15 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "kis_tool.h"
+#include "KisEmbeddedObjectActions.h"
+#include <KoToolRegistry.h>
+#include <KoToolFactoryBase.h>
+#include "KisImageStudioCursors.h"
 #include <QCursor>
 #include <QLabel>
 #include <QWidget>
+#include <QApplication>
+#include <QFontMetricsF>
 #include <QPolygonF>
 #include <QTransform>
 
@@ -45,6 +51,9 @@
 #include <KisResourceServerProvider.h>
 
 #include "opengl/kis_opengl_canvas2.h"
+#include <QSet>
+#include <QtMath>
+#include <cmath>
 #include "kis_canvas_resource_provider.h"
 #include "canvas/kis_canvas2.h"
 #include "kis_coordinates_converter.h"
@@ -58,6 +67,11 @@
 #include "kis_action_registry.h"
 #include "kis_tool_utils.h"
 #include <KisOptimizedBrushOutline.h>
+#include <QTimer>
+#include <QElapsedTimer>
+#include "kis_painting_tweaks.h"
+#include "KisLayerMaskEditing.h"
+#include <KisLayerMaskLink.h>
 
 
 struct Q_DECL_HIDDEN KisTool::Private {
@@ -73,6 +87,10 @@ struct Q_DECL_HIDDEN KisTool::Private {
     QWidget* optionWidget{0};
     ToolMode m_mode{HOVER_MODE};
     bool m_isActive{false};
+
+    // marching ants for in-progress selection shapes
+    QTimer *antsTimer{nullptr};
+    QRectF antsDocRect;
 };
 
 KisTool::KisTool(KoCanvasBase * canvas, const QCursor & cursor)
@@ -524,6 +542,19 @@ void KisTool::mouseMoveEvent(KoPointerEvent *event)
 
 void KisTool::deleteSelection()
 {
+    // ImageStudio: with a layer mask targeted, Delete fills the selection in
+    // the mask with the background colour (as a grey), as in the classic
+    // editor. The mask has no Layers-panel row, so the selected rows would
+    // otherwise send the clear to its layer.
+    if (KisLayerMaskLink::isLayerMask(currentNode())) {
+        if (!blockUntilOperationsFinished()) return;
+        KisCanvas2 *kiscanvas = static_cast<KisCanvas2*>(canvas());
+        KisLayerMaskEditing::fillMask(image(), currentNode(), kiscanvas->viewManager()->selection(),
+                                      canvas()->resourceManager()->backgroundColor(),
+                                      kundo2_i18n("Clear"));
+        return;
+    }
+
     KisResourcesSnapshotSP resources =
         new KisResourcesSnapshot(image(), currentNode(), this->canvas()->resourceManager(), 0, selectedNodes());
 
@@ -534,6 +565,21 @@ void KisTool::deleteSelection()
     if (!KisToolUtils::clearImage(image(), resources->selectedNodes(), resources->activeSelection())) {
         KoToolBase::deleteSelection();
     }
+}
+
+bool KisTool::warnIfEmbeddedObject()
+{
+    KisNodeSP node = currentNode();
+    if (!node || !node->inherits("KisEmbeddedObjectLayer")) return false;
+
+    QString name;
+    if (KoToolFactoryBase *factory = KoToolRegistry::instance()->value(toolId())) {
+        name = factory->toolTip();
+        const int bracket = name.indexOf(QLatin1String(" ("));
+        if (bracket > 0) name.truncate(bracket);
+        name = name.toLower();
+    }
+    return KisEmbeddedObjectActions::warnNotDirectlyEditable(node, name);
 }
 
 KisTool::NodePaintAbility KisTool::nodePaintAbility()
@@ -610,18 +656,361 @@ void KisTool::paintToolOutline(QPainter* painter, const KisOptimizedBrushOutline
     }
 }
 
+namespace {
+QFont measureTagFont()
+{
+    QFont font = QApplication::font();
+    font.setPixelSize(11);
+    return font;
+}
+
+// ImageStudio: labels that start with one of these tokens get a small drawn
+// glyph instead of text (fonts on Windows don't all carry the arrow glyphs):
+// "|<-" for horizontal distance, a down arrow onto a bar for vertical distance.
+const qreal measureGlyphSize = 9.0;
+
+int measureGlyphKind(const QString &label)
+{
+    if (label.startsWith(QChar(0xE001))) return 1;
+    if (label.startsWith(QChar(0xE002))) return 2;
+    return 0;
+}
+
+QString measureLabelText(const QString &label)
+{
+    return measureGlyphKind(label) ? label.mid(1) : label;
+}
+
+qreal measureLabelWidth(const QFontMetricsF &fm, const QString &label)
+{
+    const qreal glyph = measureGlyphKind(label) ? measureGlyphSize + 2.0 : 0.0;
+    return glyph + fm.horizontalAdvance(measureLabelText(label));
+}
+
+void paintMeasureGlyph(QPainter *painter, int kind, const QRectF &cell)
+{
+    const qreal s = measureGlyphSize;
+    const QPointF o(qRound(cell.left()) + 0.5, qRound(cell.center().y() - s / 2.0) + 0.5);
+    painter->save();
+    QPen pen(painter->pen().color(), 1.0);
+    pen.setCapStyle(Qt::FlatCap);
+    painter->setPen(pen);
+    painter->setRenderHint(QPainter::Antialiasing, false);
+    if (kind == 1) {
+        // bar on the left, arrow pointing to it
+        painter->drawLine(o + QPointF(0, 1), o + QPointF(0, s - 1));
+        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(s - 1, s / 2));
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(5, s / 2 - 3));
+        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(5, s / 2 + 3));
+    } else if (kind == 2) {
+        // arrow pointing down onto a bar
+        painter->drawLine(o + QPointF(s / 2, 0), o + QPointF(s / 2, s - 3));
+        painter->drawLine(o + QPointF(1, s - 1), o + QPointF(s - 1, s - 1));
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->drawLine(o + QPointF(s / 2, s - 3), o + QPointF(s / 2 - 3, s - 6));
+        painter->drawLine(o + QPointF(s / 2, s - 3), o + QPointF(s / 2 + 3, s - 6));
+    }
+    painter->restore();
+}
+}
+
+QString KisTool::measureTagGlyphDX()
+{
+    return QString(QChar(0xE001));
+}
+
+QString KisTool::measureTagGlyphDY()
+{
+    return QString(QChar(0xE002));
+}
+
+QRectF KisTool::measureTagRect(const QPointF &viewAnchor,
+                               const QList<QPair<QString, QString>> &rows) const
+{
+    const QFontMetricsF fm(measureTagFont());
+    qreal labelWidth = 0;
+    qreal valueWidth = 0;
+    for (const auto &row : rows) {
+        labelWidth = qMax(labelWidth, measureLabelWidth(fm, row.first));
+        valueWidth = qMax(valueWidth, fm.horizontalAdvance(row.second));
+    }
+    const qreal padX = 7.0;
+    const qreal padY = 4.0;
+    const qreal gap = 4.0;
+    const QSizeF size(padX * 2 + labelWidth + gap + valueWidth,
+                      padY * 2 + fm.height() * rows.size());
+
+    const qreal offset = 16.0;
+    QRectF rect(viewAnchor + QPointF(offset, offset), size);
+
+    const QWidget *widget = canvas() ? canvas()->canvasWidget() : nullptr;
+    if (widget) {
+        const QRectF bounds = widget->rect();
+        if (rect.right() > bounds.right() - 2) {
+            rect.moveRight(viewAnchor.x() - offset);
+        }
+        if (rect.bottom() > bounds.bottom() - 2) {
+            rect.moveBottom(viewAnchor.y() - offset);
+        }
+    }
+    return rect;
+}
+
+namespace {
+
+// UI scale step of the classic editor: 1 or 2 (the screen ratio rounded)
+int classicUiScale(qreal dpr)
+{
+    return qMax(1, qRound(dpr));
+}
+
+// Liang-Barsky clip of segment a-b to rc; false if nothing is left
+bool clipSegment(QPointF &a, QPointF &b, const QRectF &rc)
+{
+    qreal t0 = 0.0, t1 = 1.0;
+    const qreal dx = b.x() - a.x();
+    const qreal dy = b.y() - a.y();
+    const qreal p[4] = {-dx, dx, -dy, dy};
+    const qreal q[4] = {a.x() - rc.left(), rc.right() - a.x(),
+                        a.y() - rc.top(), rc.bottom() - a.y()};
+    for (int i = 0; i < 4; ++i) {
+        if (qFuzzyIsNull(p[i])) {
+            if (q[i] < 0) return false;
+        } else {
+            const qreal r = q[i] / p[i];
+            if (p[i] < 0) {
+                if (r > t1) return false;
+                if (r > t0) t0 = r;
+            } else {
+                if (r < t0) return false;
+                if (r < t1) t1 = r;
+            }
+        }
+    }
+    const QPointF a0 = a;
+    a = a0 + t0 * QPointF(dx, dy);
+    b = a0 + t1 * QPointF(dx, dy);
+    return true;
+}
+
+// handle square in device pixels around a device-space center
+QRect classicHandleDeviceRect(const QPointF &deviceCenter, int scale)
+{
+    const int size = 7 * scale;
+    const int cx = qRound(deviceCenter.x());
+    const int cy = qRound(deviceCenter.y());
+    return QRect(cx - size / 2, cy - size / 2, size, size);
+}
+
+}
+
+QRectF KisTool::classicHandleRect(const QPointF &widgetCenter, qreal dpr)
+{
+    dpr = qMax(dpr, qreal(1e-3));
+    const QRect r = classicHandleDeviceRect(widgetCenter * dpr, classicUiScale(dpr));
+    return QRectF(r.x() / dpr, r.y() / dpr, r.width() / dpr, r.height() / dpr);
+}
+
+void KisTool::paintClassicTransformBox(QPainter &gc,
+                                       const QPolygonF &quad,
+                                       const QVector<QPointF> &handles)
+{
+    QPaintDevice *device = gc.device();
+    if (!device || quad.size() < 2) return;
+
+    const qreal dpr = qMax(device->devicePixelRatioF(), qreal(1e-3));
+    const int scale = classicUiScale(dpr);
+    const int border = scale;
+    const qreal period = 2.0 * scale;
+
+    // current painter coordinates -> device pixels
+    const QTransform toDevice = gc.transform() * QTransform::fromScale(dpr, dpr);
+
+    QVector<QRect> handleRects;
+    Q_FOREACH (const QPointF &pt, handles) {
+        handleRects << classicHandleDeviceRect(toDevice.map(pt), scale);
+    }
+
+    QVector<QRect> deviceRects;
+
+    // dotted outline: one device pixel every `period`, measured from each
+    // corner, left out inside the handles (they are hollow)
+    const QRectF deviceBounds = QRectF(0, 0, device->width() * dpr, device->height() * dpr).adjusted(-16, -16, 16, 16);
+    QSet<QPair<int, int>> seen;
+    for (int i = 0; i < quad.size(); ++i) {
+        QPointF a = toDevice.map(quad[i]);
+        QPointF b = toDevice.map(quad[(i + 1) % quad.size()]);
+        const QPointF start = a;
+        const qreal fullLen = std::hypot(b.x() - a.x(), b.y() - a.y());
+        if (fullLen < 0.5 || !clipSegment(a, b, deviceBounds)) continue;
+
+        const QPointF dir = (b - a) / std::hypot(b.x() - a.x(), b.y() - a.y());
+        // keep the dot phase anchored at the corner when the edge is clipped
+        const qreal skipped = std::hypot(a.x() - start.x(), a.y() - start.y());
+        const qreal len = std::hypot(b.x() - a.x(), b.y() - a.y());
+        qreal d = std::ceil(skipped / period) * period - skipped;
+        for (; d <= len; d += period) {
+            const QPointF p = a + dir * d;
+            const int px = qFloor(p.x());
+            const int py = qFloor(p.y());
+            bool inHandle = false;
+            Q_FOREACH (const QRect &hr, handleRects) {
+                if (hr.adjusted(-1, -1, 1, 1).contains(px, py)) {
+                    inHandle = true;
+                    break;
+                }
+            }
+            if (inHandle) continue;
+            const QPair<int, int> key(px, py);
+            if (seen.contains(key)) continue;
+            seen.insert(key);
+            deviceRects << QRect(px, py, 1, 1);
+        }
+    }
+
+    // hollow handles
+    Q_FOREACH (const QRect &hr, handleRects) {
+        const int s = hr.width();
+        deviceRects << QRect(hr.left(), hr.top(), s, border);
+        deviceRects << QRect(hr.left(), hr.top() + s - border, s, border);
+        deviceRects << QRect(hr.left(), hr.top() + border, border, s - 2 * border);
+        deviceRects << QRect(hr.left() + s - border, hr.top() + border, border, s - 2 * border);
+    }
+
+    if (deviceRects.isEmpty()) return;
+
+    static const QColor boxGrey(128, 128, 128);
+
+    KisOpenGLCanvas2 *glCanvas = dynamic_cast<KisOpenGLCanvas2*>(device);
+    if (glCanvas) {
+        QVector<QRectF> widgetRects;
+        widgetRects.reserve(deviceRects.size());
+        Q_FOREACH (const QRect &r, deviceRects) {
+            widgetRects << QRectF(r.x() / dpr, r.y() / dpr, r.width() / dpr, r.height() / dpr);
+        }
+        gc.beginNativePainting();
+        glCanvas->paintContrastRects(widgetRects, boxGrey);
+        gc.endNativePainting();
+    } else {
+        gc.save();
+        gc.setTransform(QTransform::fromScale(1.0 / dpr, 1.0 / dpr));
+        gc.setRenderHint(QPainter::Antialiasing, false);
+        gc.setCompositionMode(QPainter::CompositionMode_Difference);
+        Q_FOREACH (const QRect &r, deviceRects) {
+            gc.fillRect(r, boxGrey);
+        }
+        gc.restore();
+    }
+}
+
+QRectF KisTool::paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
+                                const QList<QPair<QString, QString>> &rows)
+{
+    if (rows.isEmpty()) return QRectF();
+
+    const QRectF rect = measureTagRect(viewAnchor, rows);
+    const QFont font = measureTagFont();
+    const QFontMetricsF fm(font);
+    qreal labelWidth = 0;
+    bool hasGlyphs = false;
+    for (const auto &row : rows) {
+        labelWidth = qMax(labelWidth, measureLabelWidth(fm, row.first));
+        hasGlyphs |= measureGlyphKind(row.first) != 0;
+    }
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setPen(QPen(QColor(78, 78, 78), 1.0));
+    painter->setBrush(QColor(38, 38, 38, 235));
+    painter->drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 4.0, 4.0);
+
+    painter->setFont(font);
+    painter->setPen(QColor(232, 232, 232));
+    qreal y = rect.top() + 4.0;
+    for (const auto &row : rows) {
+        const QRectF labelRect(rect.left() + 7.0, y, labelWidth, fm.height());
+        const int glyph = measureGlyphKind(row.first);
+        if (glyph) {
+            paintMeasureGlyph(painter, glyph, labelRect);
+            const QRectF textRect = labelRect.adjusted(measureGlyphSize + 2.0, 0, 0, 0);
+            painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, measureLabelText(row.first));
+        } else {
+            painter->drawText(labelRect, (hasGlyphs ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, row.first);
+        }
+        const QRectF valueRect(labelRect.right() + 4.0, y,
+                               rect.right() - 7.0 - labelRect.right() - 4.0, fm.height());
+        painter->drawText(valueRect, Qt::AlignLeft | Qt::AlignVCenter, row.second);
+        y += fm.height();
+    }
+    painter->restore();
+    return rect;
+}
+
+void KisTool::paintSelectionAnts(QPainter *painter, const QPainterPath &viewPath)
+{
+    // Same look as the finished selection (KisSelectionDecoration): a white
+    // solid line under black 4px dashes, scaled by the decoration thickness.
+    static const int antLength = 4;
+    static const int antSpace = 4;
+    static const int antStepMs = 150;
+    static QElapsedTimer clock;
+    if (!clock.isValid()) clock.start();
+
+    QPen antsPen;
+    QPen outlinePen;
+    KisPaintingTweaks::initAntsPen(&antsPen, &outlinePen, antLength, antSpace);
+    antsPen.setWidth(decorationThickness());
+    outlinePen.setWidth(decorationThickness());
+    antsPen.setDashOffset((clock.elapsed() / antStepMs) % (antLength + antSpace));
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, false);
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(outlinePen);
+    painter->drawPath(viewPath);
+    painter->setPen(antsPen);
+    painter->drawPath(viewPath);
+    painter->restore();
+
+    // Keep the ants marching: ask for one more repaint of this area after a
+    // step. Each repaint that still draws ants schedules the next one, so the
+    // animation stops on its own once the shape is finished or cancelled.
+    const qreal margin = 2.0 * decorationThickness() + 2.0;
+    d->antsDocRect = canvas()->viewConverter()->viewToDocument(
+        viewPath.boundingRect().adjusted(-margin, -margin, margin, margin));
+
+    if (!d->antsTimer) {
+        d->antsTimer = new QTimer(this);
+        d->antsTimer->setSingleShot(true);
+        connect(d->antsTimer, &QTimer::timeout, this, [this]() {
+            if (canvas() && !d->antsDocRect.isEmpty()) {
+                canvas()->updateCanvas(d->antsDocRect);
+            }
+        });
+    }
+    if (!d->antsTimer->isActive()) {
+        d->antsTimer->start(antStepMs);
+    }
+}
+
 void KisTool::resetCursorStyle()
 {
+    // ImageStudio: Preferences > Cursors > Other Cursors: Precise (or Caps Lock)
+    if (!(flags() & FLAG_USES_CUSTOM_PRESET) && KisImageStudioCursors::effectiveOtherCursorsPrecise()) {
+        useCursor(KisCursor::crossCursor());
+        return;
+    }
     useCursor(d->cursor);
 }
 
-bool KisTool::overrideCursorIfNotEditable()
+bool KisTool::overrideCursorIfNotEditable(bool checkVisibility)
 {
     // override cursor for canvas iff this tool is active
     // and we can't paint on the active layer
     if (isActive()) {
         KisNodeSP node = currentNode();
-        if (node && !node->isEditable()) {
+        if (node && !node->isEditable(checkVisibility)) {
             canvas()->setCursor(Qt::ForbiddenCursor);
             return true;
         }
@@ -648,7 +1037,7 @@ bool KisTool::isActive() const
     return d->m_isActive;
 }
 
-bool KisTool::nodeEditable()
+bool KisTool::nodeEditable(bool checkVisibility)
 {
     KisNodeSP node = currentNode();
     if (!node) {
@@ -672,7 +1061,8 @@ bool KisTool::nodeEditable()
         }
     }
 
-    bool nodeEditable = node->isEditable() && !blockedNoIndirectPainting;
+    // ImageStudio: Move and Free Transform pass false, so they work on hidden layers
+    bool nodeEditable = node->isEditable(checkVisibility) && !blockedNoIndirectPainting;
 
     if (!nodeEditable) {
         KisCanvas2 * kiscanvas = static_cast<KisCanvas2*>(canvas());

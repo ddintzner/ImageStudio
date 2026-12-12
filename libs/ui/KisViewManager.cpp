@@ -15,6 +15,19 @@
 
 
 #include "KisViewManager.h"
+#include "KisLayerMaskEditing.h"
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include "kis_layer_utils.h"
+#include <KisOpenTiming.h>
+#include <QElapsedTimer>
 #include <QPrinter>
 
 #include <QAction>
@@ -234,6 +247,7 @@ public:
     KisInputManager inputManager;
     KisIdleTasksManager idleTasksManager;
     KisTextPropertiesManager textPropertyManager;
+    KisLayerMaskEditing::GreySwatches *greySwatches {nullptr};
 
     KisSignalAutoConnectionsStore viewConnections;
     KSelectAction *actionAuthor {nullptr}; // Select action for author profile.
@@ -329,6 +343,12 @@ KisViewManager::KisViewManager(QWidget *parent, KisKActionCollection *_actionCol
 
     connect(&d->nodeManager, SIGNAL(sigNodeActivated(KisNodeSP)),
             canvasResourceProvider(), SLOT(slotNodeActivated(KisNodeSP)));
+
+    // ImageStudio: grey swatches while a layer mask is targeted
+    d->greySwatches = new KisLayerMaskEditing::GreySwatches(this, &d->canvasResourceManager, this);
+    connect(&d->nodeManager, SIGNAL(sigNodeActivated(KisNodeSP)),
+            d->greySwatches, SLOT(update()));
+    connect(this, SIGNAL(viewChanged()), d->greySwatches, SLOT(update()));
 
     connect(KisPart::instance(), SIGNAL(sigViewAdded(KisView*)), SLOT(slotViewAdded(KisView*)));
     connect(KisPart::instance(), SIGNAL(sigViewRemoved(KisView*)), SLOT(slotViewRemoved(KisView*)));
@@ -446,6 +466,8 @@ void KisViewManager::slotViewRemoved(KisView *view)
 
 void KisViewManager::setCurrentView(KisView *view)
 {
+    // ImageStudio: open timing (CI speed test log only)
+    KisOpenTiming::Scope timing("add-view: set current view (panels, tools)");
     if (d->currentImageView) {
         d->currentImageView->notifyCurrentStateChanged(false);
 
@@ -550,21 +572,33 @@ void KisViewManager::setCurrentView(KisView *view)
         showHideScrollbars();
     }
 
-    d->filterManager.setView(imageView);
-    d->selectionManager.setView(imageView);
-    d->guidesManager.setView(imageView);
-    d->nodeManager.setView(imageView);
-    d->imageManager.setView(imageView);
-    d->canvasControlsManager.setView(imageView);
-    d->actionManager.setView(imageView);
-    d->gridManager.setView(imageView);
-    d->statusBar.setView(imageView);
-    d->paintingAssistantsManager.setView(imageView);
-    d->mirrorManager.setView(imageView);
+    // ImageStudio: open timing of the slow parts (CI speed test log only)
+    auto timed = [] (const char *phase, auto &&fn) {
+        QElapsedTimer t;
+        if (KisOpenTiming::enabled()) {
+            t.start();
+            KisOpenTiming::pushPhase(phase);
+        }
+        fn();
+        if (t.isValid()) KisOpenTiming::popPhase();
+        if (t.isValid() && t.elapsed() >= 30) KisOpenTiming::print(phase, t.elapsed());
+    };
+
+    timed("add-view: filter manager", [&] { d->filterManager.setView(imageView); });
+    timed("add-view: selection manager", [&] { d->selectionManager.setView(imageView); });
+    timed("add-view: guides manager", [&] { d->guidesManager.setView(imageView); });
+    timed("add-view: node manager (Layers)", [&] { d->nodeManager.setView(imageView); });
+    timed("add-view: image manager", [&] { d->imageManager.setView(imageView); });
+    timed("add-view: canvas controls manager", [&] { d->canvasControlsManager.setView(imageView); });
+    timed("add-view: action manager", [&] { d->actionManager.setView(imageView); });
+    timed("add-view: grid manager", [&] { d->gridManager.setView(imageView); });
+    timed("add-view: status bar", [&] { d->statusBar.setView(imageView); });
+    timed("add-view: assistants manager", [&] { d->paintingAssistantsManager.setView(imageView); });
+    timed("add-view: mirror manager", [&] { d->mirrorManager.setView(imageView); });
 
     if (d->currentImageView) {
-        d->currentImageView->notifyCurrentStateChanged(true);
-        d->currentImageView->canvasController()->activate();
+        timed("add-view: view state changed", [&] { d->currentImageView->notifyCurrentStateChanged(true); });
+        timed("add-view: panels (all)", [&] { d->currentImageView->canvasController()->activate(); });
         d->currentImageView->canvasController()->setFocus();
 
         d->viewConnections.addUniqueConnection(
@@ -586,12 +620,14 @@ void KisViewManager::setCurrentView(KisView *view)
                     &KisCanvasResourceProvider::slotOnScreenResolutionChanged);
     }
 
-    d->actionManager.updateGUI();
+    timed("add-view: action states", [&] { d->actionManager.updateGUI(); });
 
-    canvasResourceProvider()->slotImageSizeChanged();
-    canvasResourceProvider()->slotOnScreenResolutionChanged();
+    timed("add-view: resource provider", [&] {
+        canvasResourceProvider()->slotImageSizeChanged();
+        canvasResourceProvider()->slotOnScreenResolutionChanged();
+    });
 
-    Q_EMIT viewChanged();
+    timed("add-view: viewChanged signal", [&] { Q_EMIT viewChanged(); });
 }
 
 KisImageWSP KisViewManager::image() const
@@ -862,6 +898,11 @@ KisNodeManager * KisViewManager::nodeManager() const
     return &d->nodeManager;
 }
 
+KisLayerMaskEditing::GreySwatches *KisViewManager::greySwatches() const
+{
+    return d->greySwatches;
+}
+
 KisActionManager* KisViewManager::actionManager() const
 {
     return &d->actionManager;
@@ -898,7 +939,13 @@ bool KisViewManager::KisViewManagerPrivate::blockUntilOperationsFinishedImpl(Kis
 {
     const int busyWaitDelay = 1000;
     KisDelayedSaveDialog dialog(image, !force ? KisDelayedSaveDialog::GeneralDialog : KisDelayedSaveDialog::ForcedDialog, busyWaitDelay, mainWindow);
+    QElapsedTimer timer;
+    if (KisOpenTiming::enabled()) timer.start();
     dialog.blockIfImageIsBusy();
+    if (timer.isValid()) {
+        KisOpenTiming::reportGuiWait(force ? "blockUntilOperationsFinishedForced" : "blockUntilOperationsFinished",
+                                     timer.elapsed());
+    }
 
     return dialog.result() == QDialog::Accepted;
 }
@@ -927,6 +974,47 @@ void KisViewManager::slotCreateCopy()
 
     if (!this->blockUntilOperationsFinished(srcDoc->image())) return;
 
+    // ImageStudio: PS's Duplicate Image dialog: "As: name copy" and
+    // Duplicate Merged Layers Only
+    QString base = srcDoc->documentInfo()->aboutInfo("title");
+    if (base.isEmpty()) base = QFileInfo(srcDoc->path()).completeBaseName();
+    if (base.isEmpty()) base = i18n("Untitled");
+    QString name = i18nc("Image > Duplicate default name", "%1 copy", base);
+    bool mergedOnly = false;
+    {
+        int layers = 0;
+        KisLayerUtils::recursiveApplyNodes(srcDoc->image()->root(), [&layers](KisNodeSP n) {
+            if (n->inherits("KisLayer") && n->parent()) layers++;
+        });
+        QDialog dlg(mainWindowAsQWidget());
+        dlg.setWindowTitle(i18n("Duplicate Image"));
+        QHBoxLayout *root = new QHBoxLayout(&dlg);
+        root->setContentsMargins(12, 12, 12, 12);
+        root->setSpacing(18);
+        QFormLayout *form = new QFormLayout();
+        form->setLabelAlignment(Qt::AlignRight);
+        form->addRow(i18n("Duplicate:"), new QLabel(base, &dlg));
+        QLineEdit *as = new QLineEdit(name, &dlg);
+        as->setMinimumWidth(260);
+        form->addRow(i18n("As:"), as);
+        QCheckBox *merged = new QCheckBox(i18n("Duplicate Merged Layers Only"), &dlg);
+        merged->setEnabled(layers > 1);   // greyed with a single layer, as in PS
+        form->addRow(QString(), merged);
+        root->addLayout(form, 1);
+        QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Vertical, &dlg);
+        for (QAbstractButton *b : buttons->buttons()) b->setMinimumWidth(80);
+        buttons->button(QDialogButtonBox::Ok)->setDefault(true);
+        connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        root->addWidget(buttons, 0, Qt::AlignTop);
+        dlg.layout()->setSizeConstraint(QLayout::SetFixedSize);
+        as->selectAll();
+        as->setFocus();
+        if (dlg.exec() != QDialog::Accepted) return;
+        if (!as->text().trimmed().isEmpty()) name = as->text().trimmed();
+        mergedOnly = merged->isEnabled() && merged->isChecked();
+    }
+
     KisDocument *doc = 0;
     {
         KisImageReadOnlyBarrierLock l(srcDoc->image());
@@ -934,11 +1022,10 @@ void KisViewManager::slotCreateCopy()
     }
     KIS_SAFE_ASSERT_RECOVER_RETURN(doc);
 
-    QString name = srcDoc->documentInfo()->aboutInfo("name");
-    if (name.isEmpty()) {
-        name = document()->path();
+    if (mergedOnly) {
+        doc->image()->flatten(KisNodeSP());
+        doc->image()->waitForDone();
     }
-    name = i18n("%1 (Copy)", name);
     doc->documentInfo()->setAboutInfo("title", name);
     doc->resetPath();
 
@@ -1742,6 +1829,11 @@ void KisViewManager::slotToggleFgBg()
 
 void KisViewManager::slotResetFgBg()
 {
+    // ImageStudio: D on a layer mask gives white over black
+    if (d->greySwatches && d->greySwatches->resetForMask()) {
+        return;
+    }
+
     // see a comment in slotToggleFgBg()
     d->canvasResourceManager.setBackgroundColor(KoColor(Qt::white, KoColorSpaceRegistry::instance()->rgb8()));
     d->canvasResourceManager.setForegroundColor(KoColor(Qt::black, KoColorSpaceRegistry::instance()->rgb8()));

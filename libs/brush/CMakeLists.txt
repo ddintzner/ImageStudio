@@ -20,6 +20,11 @@ set(kritalibbrush_LIB_SRCS
     kis_auto_brush_factory.cpp
     kis_text_brush_factory.cpp
     KisAbrStorage.cpp
+    KisAbrDescriptorReader.cpp
+    KisAbrFile.cpp
+    KisAbrPresetTranslator.cpp
+    KisAbrWriter.cpp
+    KisBrushSettingsModel.cpp
     KisColorfulBrush.cpp
     KisBrushTypeMetaDataFixup.cpp
     KisBrushModel.cpp

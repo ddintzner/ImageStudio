@@ -24,6 +24,9 @@ public:
     ~KisStabilizedEventsSampler();
 
     void clear();
+
+    /// ImageStudio: true when the pointer sent events since the last clear()
+    bool hasRealEvents() const;
     void addEvent(const KisPaintInformation &pi);
     void addFinishingEvent(int numSamples);
 

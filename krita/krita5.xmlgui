@@ -9,312 +9,523 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <text>&amp;File</text>
       <Action name="file_new"/>
       <Action name="file_open"/>
+      <Action name="is_planned_browse_files"/>
+      <Action name="is_planned_open_as"/>
+      <Action name="is_planned_open_as_embedded"/>
       <Action name="file_open_recent"/>
-      <Separator/>
-      <Action name="file_save"/>
-      <Action name="file_save_as"/>
-      <Action name="file_reload_file"/>
-      <Separator/>
-      <Action name="file_sessions"/>
-      <Separator/>
-      <Action name="file_import_file"/>
-      <Action name="file_export_file"/>
-      <Action name="file_export_advanced"/>
-      <Separator/>
-      <Action name="file_export_pdf"/>
-      <Separator/>
-      <Action name="file_import_animation"/>
-      <Action name="file_import_video_animation"/>
-      <Action name="render_animation"/>
-      <Separator/>
-      <Action name="save_incremental_version"/>
-      <Action name="save_incremental_backup"/>
-      <Separator/>
-      <Action name="create_template"/>
-      <Action name="create_copy"/>
-      <!--Separator/>
-      <Action name="file_print"/>
-      <Action name="file_print_preview"/-->
-      <Separator/>
-      <Action name="file_documentinfo"/>
       <Separator/>
       <Action name="file_close"/>
       <Action name="file_close_all"/>
+      <Action name="is_planned_close_others"/>
+      <Action name="file_save"/>
+      <Action name="file_save_as"/>
+      <Action name="is_save_copy"/>
+      <Action name="is_revert"/>
+      <Separator/>
+      <Menu name="file_export_menu">
+        <text>&amp;Export</text>
+        <Action name="is_quick_export"/>
+        <Action name="is_export_as"/>
+        <Separator/>
+        <Action name="is_export_preferences"/>
+        <Separator/>
+        <Action name="is_planned_save_for_web"/>
+        <Separator/>
+        <Action name="is_planned_artboards_to_files"/>
+        <Action name="is_planned_artboards_to_pdf"/>
+        <Action name="is_planned_layer_comps_to_files"/>
+        <Action name="is_planned_layer_comps_to_pdf"/>
+        <Action name="export_layers"/>
+        <Action name="is_planned_color_lookup_tables"/>
+        <Separator/>
+        <Action name="is_planned_data_sets_as_files"/>
+        <Action name="is_planned_paths_to_illustrator"/>
+        <Action name="render_animation"/>
+        <Action name="is_planned_zoomify"/>
+      </Menu>
+      <Separator/>
+      <Action name="import_layer_from_file"/>
+      <Action name="is_planned_place_linked"/>
+      <Separator/>
+      <Menu name="file_automate">
+        <text>A&amp;utomate</text>
+        <Action name="is_planned_batch"/>
+        <Action name="is_planned_crop_straighten"/>
+        <Action name="is_planned_fit_image"/>
+      </Menu>
+      <Menu name="scripts">
+        <text>S&amp;cripts</text>
+        <Action name="is_planned_image_processor"/>
+        <Action name="is_planned_delete_empty_layers"/>
+        <Action name="is_planned_flatten_layer_effects"/>
+        <Action name="is_planned_flatten_masks"/>
+        <Separator/>
+        <Action name="is_planned_script_events_manager"/>
+        <Separator/>
+        <Action name="is_planned_load_files_into_stack"/>
+        <Action name="is_planned_statistics"/>
+        <Separator/>
+        <Action name="is_scripts_browse"/>
+      </Menu>
+      <Menu name="file_import_menu">
+        <text>&amp;Import</text>
+        <Action name="file_import_file"/>
+        <Action name="file_import_animation"/>
+        <Action name="file_import_video_animation"/>
+      </Menu>
+      <Separator/>
+      <Action name="file_documentinfo"/>
+      <Separator/>
+      <Action name="is_planned_print"/>
+      <Action name="is_planned_print_one_copy"/>
+      <Separator/>
+      <Menu name="file_more">
+        <text>&amp;More</text>
+        <Action name="save_incremental_version"/>
+        <Action name="save_incremental_backup"/>
+        <Separator/>
+        <Action name="file_sessions"/>
+        <Action name="create_template"/>
+      </Menu>
+      <Separator/>
       <Action name="file_quit"/>
     </Menu>
     <Menu name="edit">
       <text>&amp;Edit</text>
       <Action name="edit_undo"/>
       <Action name="edit_redo"/>
+      <Action name="is_toggle_last_state"/>
+      <Separator/>
+      <Action name="is_planned_fade"/>
       <Separator/>
       <Action name="edit_cut"/>
       <Action name="edit_copy"/>
-      <Action name="cut_sharp"/>
-      <Action name="copy_sharp"/>
       <Action name="copy_merged"/>
-      <Action name="copy_layer_style"/>
       <Action name="edit_paste"/>
-      <Action name="paste_at"/>
-      <Action name="paste_into"/>
-      <Action name="paste_new"/>
-      <Action name="paste_as_reference"/>
-      <Action name="paste_shape_style"/>
-      <Action name="paste_layer_style"/>
-      <Separator/>
+      <Menu name="paste_special">
+        <text>Paste &amp;Special</text>
+        <Action name="is_planned_paste_in_place"/>
+        <Action name="is_planned_paste_into_selection"/>
+        <Action name="is_planned_paste_outside"/>
+        <Separator/>
+        <Action name="paste_into"/>
+        <Action name="paste_at"/>
+        <Action name="paste_new"/>
+        <Action name="paste_as_reference"/>
+        <Action name="paste_shape_style"/>
+        <Separator/>
+        <Action name="cut_sharp"/>
+        <Action name="copy_sharp"/>
+      </Menu>
       <Action name="clear"/>
       <Separator/>
-      <Action name="fill_selection_foreground_color"/>
-      <Action name="fill_selection_background_color"/>
-      <Action name="fill_selection_pattern"/>
+      <Action name="command_bar_open"/>
+      <Action name="is_planned_check_spelling"/>
+      <Action name="is_planned_find_replace_text"/>
+      <Separator/>
+      <Action name="is_planned_fill"/>
+      <Action name="stroke_selection"/>
       <Menu name="fill_special">
-        <text>Fill Special</text>
+        <text>Quick Fill</text>
+        <Action name="fill_selection_foreground_color"/>
+        <Action name="fill_selection_background_color"/>
+        <Action name="fill_selection_pattern"/>
+        <Separator/>
         <Action name="fill_selection_foreground_color_opacity"/>
         <Action name="fill_selection_background_color_opacity"/>
         <Action name="fill_selection_pattern_opacity"/>
+        <Separator/>
+        <Action name="stroke_shapes"/>
       </Menu>
       <Separator/>
-      <Action name="stroke_shapes"/>
-      <Action name="stroke_selection"/>
-      <Action name="delete"/>
-      <Separator/>
-      <Action name="sample_screen_color"/>
-      <Action name="sample_screen_color_real_canvas"/>
-      <Separator/>
-      <Action name="revert"/>
-    </Menu>
-    <Menu name="view">
-      <text>&amp;View</text>
-      <Action name="view_show_canvas_only"/>
-      <Action name="fullscreen"/>
-      <Action name="view_detached_canvas"/>
-      <Action name="wrap_around_mode"/>
-      <Menu name="wrap_around_mode_direction">
-        <text>Wrap Around Mode Direction</text>
-        <Action name="wrap_around_hv_axis"/>
-        <Action name="wrap_around_h_axis"/>
-        <Action name="wrap_around_v_axis"/>
+      <Action name="is_planned_puppet_warp"/>
+      <Action name="is_planned_perspective_warp"/>
+      <Action name="KisToolTransform"/>
+      <Menu name="edit_transform">
+        <text>&amp;Transform</text>
+        <Action name="is_planned_transform_again"/>
+        <Separator/>
+        <Action name="KisToolTransformScale"/>
+        <Action name="KisToolTransformRotate"/>
+        <Action name="KisToolTransformSkew"/>
+        <Action name="KisToolTransformDistort"/>
+        <Action name="KisToolTransformPerspective"/>
+        <Action name="KisToolTransformWarp"/>
+        <Action name="KisToolTransformCage"/>
+        <Action name="KisToolTransformMesh"/>
+        <Separator/>
+        <Action name="rotateLayer180"/>
+        <Action name="rotateLayerCW90"/>
+        <Action name="rotateLayerCCW90"/>
+        <Separator/>
+        <Action name="mirrorNodeX"/>
+        <Action name="mirrorNodeY"/>
       </Menu>
-      <Action name="level_of_detail_mode"/>
-      <Action name="softProof"/>
-      <Action name="gamutCheck"/>
+      <Action name="is_planned_auto_align_layers"/>
+      <Action name="is_planned_auto_blend_layers"/>
       <Separator/>
-      <Menu name="ZoomRotateMirror">
-          <text>&amp;Zoom, Rotate, and Mirror</text>
-          <Action name="view_zoom_in"/>
-          <Action name="view_zoom_out"/>
-          <Action name="zoom_to_100pct"/>
-          <Action name="zoom_to_fit"/>
-          <Action name="zoom_to_fit_width"/>
-          <Action name="zoom_to_fit_height"/>
-          <Separator/>
-          <Action name="rotate_canvas_right"/>
-          <Action name="rotate_canvas_left"/>
-          <Action name="reset_canvas_rotation"/>
-          <Separator/>
-          <Action name="mirror_canvas"/>
-          <Action name="mirror_canvas_around_cursor"/>
-          <Action name="mirror_canvas_around_canvas"/>
-          <Separator/>
-          <Action name="reset_display"/>
-      </Menu>
-      <Action name="view_print_size"/>
+      <Action name="is_define_brush_preset"/>
+      <Action name="is_planned_define_pattern"/>
+      <Action name="is_planned_define_custom_shape"/>
       <Separator/>
-      <Action name="view_ruler"/>
-      <Action name="rulers_track_mouse"/>
-      <Action name="view_show_guides"/>
-      <Action name="view_lock_guides"/>
-      <Action name="showStatusBar" />
-      <Separator/>
-      <Action name="view_grid"/>
-      <Action name="view_pixel_grid"/>
-
-
-      <Separator/>
-      <Menu name="SnapTo">
-        <text>&amp;Snap To</text>
-        <Action name="view_snap_to_guides"/>
-            <Action name="view_snap_to_grid"/>
-            <Action name="view_snap_to_pixel"/>
-          <Action name="view_snap_orthogonal" />
-            <Action name="view_snap_node" />
-            <Action name="view_snap_extension" />
-            <Action name="view_snap_intersection" />
-            <Action name="view_snap_bounding_box" />
-            <Action name="view_snap_image_bounds" />
-             <Action name="view_snap_image_center" />
+      <Menu name="edit_purge">
+        <text>Pur&amp;ge</text>
+        <Action name="is_purge_histories"/>
+        <Action name="purge_unused_image_data"/>
       </Menu>
       <Separator/>
-
-      <Action name="view_toggle_painting_assistants"/>
-      <Action name="view_toggle_assistant_previews"/>
-      <Action name="view_toggle_reference_images"/>
+      <Menu name="edit_presets">
+        <text>Presets</text>
+        <Action name="manage_resources"/>
+        <Action name="manage_bundles"/>
+      </Menu>
       <Separator/>
-      <Action name="view_palette_action_menu"/>
+      <Action name="is_planned_color_settings"/>
+      <Action name="assign_profile_to_image"/>
+      <Action name="imagecolorspaceconversion"/>
       <Separator/>
-      <Action name="refresh_canvas"/>
+      <Action name="options_configure_keybinding"/>
+      <Action name="is_planned_menus_editor"/>
+      <Action name="edit_toolbar"/>
+      <Menu name="preferences">
+        <text>Pre&amp;ferences</text>
+        <Action name="options_configure"/>
+        <Separator/>
+        <Action name="theme_menu"/>
+        <Action name="style_menu"/>
+        <Action name="change_interface_scale"/>
+        <Action name="switch_application_language"/>
+        <Action name="settings_active_author"/>
+        <Separator/>
+        <Action name="options_configure_toolbars"/>
+        <Merge name="StandardToolBarMenuHandler" />
+        <Action name="lock_toolbars"/>
+        <Separator/>
+        <Action name="reset_configurations"/>
+      </Menu>
+      <Separator/>
+      <Menu name="edit_more">
+        <text>&amp;More</text>
+        <Action name="copy_layer_style"/>
+        <Action name="paste_layer_style"/>
+        <Action name="delete"/>
+        <Separator/>
+        <Action name="sample_screen_color"/>
+        <Action name="sample_screen_color_real_canvas"/>
+      </Menu>
     </Menu>
     <Menu name="Image">
       <text>&amp;Image</text>
-      <Action name="image_properties"/>
-      <Action name="image_color"/>
-      <Action name="imagecolorspaceconversion"/>
-      <Action name="duplicate_image"/>
-      <Separator/>
-      <Action name="trim_to_image"/>
-      <Action name="resizeimagetolayer"/>
-      <Action name="resizeimagetoselection"/>
-      <Action name="purge_unused_image_data"/>
-      <Separator/>
-      <Action name="imagesize" group="image_transform_merge"/>
-      <Action name="imageresolution"/>
-      <Action name="canvassize" group="canvas_resize_merge"/>
-      <Separator/>
-      <Menu name="Rotate">
-        <text>&amp;Rotate</text>
-        <Action name="rotateimage"/>
+      <Menu name="image_mode">
+        <text>&amp;Mode</text>
+        <Action name="is_planned_mode_bitmap"/>
+        <Action name="is_planned_mode_grayscale"/>
+        <Action name="is_planned_mode_indexed"/>
+        <Action name="is_planned_mode_rgb"/>
+        <Action name="is_planned_mode_cmyk"/>
+        <Action name="is_planned_mode_lab"/>
         <Separator/>
-        <Action name="rotateImageCW90"/>
-        <Action name="rotateImageCCW90"/>
-        <Action name="rotateImage180"/>
+        <Action name="is_planned_mode_8bit"/>
+        <Action name="is_planned_mode_16bit"/>
+        <Action name="is_planned_mode_32bit"/>
+        <Separator/>
+        <Action name="imagecolorspaceconversion"/>
       </Menu>
-      <Action name="shearimage"/>
       <Separator/>
-      <Action name="mirrorImageHorizontal"/>
-      <Action name="mirrorImageVertical"/>
+      <Menu name="image_adjustments">
+        <text>&amp;Adjustments</text>
+        <Action name="krita_filter_is_brightness_contrast"/>
+        <Action name="krita_filter_levels"/>
+        <Action name="krita_filter_perchannel"/>
+        <Action name="krita_filter_is_exposure"/>
+        <Separator/>
+        <Action name="krita_filter_is_vibrance"/>
+        <Action name="krita_filter_is_hue_saturation"/>
+        <Action name="krita_filter_colorbalance"/>
+        <Action name="krita_filter_is_black_white"/>
+        <Action name="krita_filter_is_photo_filter"/>
+        <Action name="krita_filter_is_channel_mixer"/>
+        <Action name="krita_filter_is_color_lookup"/>
+        <Separator/>
+        <Action name="krita_filter_invert"/>
+        <Action name="krita_filter_posterize"/>
+        <Action name="krita_filter_threshold"/>
+        <Action name="krita_filter_gradientmap"/>
+        <Action name="krita_filter_is_selective_color"/>
+        <Separator/>
+        <Action name="is_planned_shadows_highlights"/>
+        <Action name="is_planned_hdr_toning"/>
+        <Separator/>
+        <Action name="krita_filter_desaturate"/>
+        <Action name="is_planned_match_color"/>
+        <Action name="is_planned_replace_color"/>
+        <Action name="is_planned_equalize"/>
+        <Separator/>
+        <Menu name="adjustments_more">
+          <text>&amp;More</text>
+          <Action name="krita_filter_crosschannel"/>
+          <Action name="krita_filter_asc-cdl"/>
+          <Action name="krita_filter_dodge"/>
+          <Action name="krita_filter_burn"/>
+          <Action name="krita_filter_hsvadjustment"/>
+          <Separator/>
+          <Action name="color_filters"/>
+        </Menu>
+      </Menu>
+      <Separator/>
+      <Action name="is_planned_auto_tone"/>
+      <Action name="krita_filter_autocontrast"/>
+      <Action name="is_planned_auto_color"/>
       <Separator/>
       <Action name="imagesize"/>
-      <Action name="offsetimage"/>
-      <Action name="imageresolution"/>
       <Action name="canvassize"/>
+      <Menu name="image_rotation">
+        <text>Image R&amp;otation</text>
+        <Action name="rotateImage180"/>
+        <Action name="rotateImageCW90"/>
+        <Action name="rotateImageCCW90"/>
+        <Action name="rotateimage"/>
+        <Separator/>
+        <Action name="mirrorImageHorizontal"/>
+        <Action name="mirrorImageVertical"/>
+      </Menu>
+      <Action name="resizeimagetoselection"/>
+      <Action name="is_trim"/>
+      <Action name="is_reveal_all"/>
       <Separator/>
-      <Action name="imagesplit"/>
-      <Action name="waveletdecompose"/>
-      <Action name="separate"/>
+      <Action name="create_copy"/>
+      <Action name="is_planned_apply_image"/>
+      <Action name="is_planned_calculations"/>
+      <Separator/>
+      <Menu name="image_more">
+        <text>&amp;More</text>
+        <Action name="image_properties"/>
+        <Action name="image_color"/>
+        <Separator/>
+        <Action name="trim_to_image"/>
+        <Action name="resizeimagetolayer"/>
+        <Action name="shearimage"/>
+        <Action name="offsetimage"/>
+        <Separator/>
+        <Action name="imagesplit"/>
+        <Action name="waveletdecompose"/>
+        <Action name="separate"/>
+      </Menu>
     </Menu>
     <Menu name="Layer">
       <text>&amp;Layer</text>
-      <Action name="cut_layer_clipboard"/>
-      <Action name="copy_layer_clipboard"/>
-      <Action name="paste_layer_from_clipboard"/>
-      <Separator/>
       <Menu name="LayerNew">
-        <text context="New layer">&amp;New</text>
-        <Action name="add_new_paint_layer"/>
+        <text>&amp;New</text>
+        <Action name="is_new_layer"/>
+        <Action name="is_planned_background_from_layer"/>
         <Action name="add_new_group_layer"/>
-        <Action name="add_new_clone_layer"/>
+        <Action name="create_quick_group"/>
+        <Action name="is_new_artboard"/>
+        <Action name="is_artboard_from_group"/>
+        <Action name="is_artboard_from_layers"/>
+        <Action name="is_frame_from_layers"/>
+        <Action name="is_convert_to_frame"/>
+        <Separator/>
+        <Action name="copy_selection_to_new_layer"/>
+        <Action name="cut_selection_to_new_layer"/>
+        <Separator/>
         <Action name="add_new_shape_layer"/>
-        <Action name="add_new_adjustment_layer"/>
-        <Action name="add_new_fill_layer"/>
+        <Action name="add_new_clone_layer"/>
         <Action name="add_new_file_layer"/>
+        <Action name="new_from_visible"/>
+      </Menu>
+      <Action name="is_copy_css"/>
+      <Action name="is_copy_svg"/>
+      <Action name="is_duplicate_layer"/>
+      <Menu name="layer_delete">
+        <text>De&amp;lete</text>
+        <Action name="remove_layer"/>
+        <Action name="is_planned_delete_hidden_layers"/>
+      </Menu>
+      <Separator/>
+      <Action name="is_layer_quick_export"/>
+      <Action name="is_layer_export_as"/>
+      <Separator/>
+      <Action name="RenameCurrentLayer"/>
+      <Action name="layer_properties"/>
+      <Menu name="layer_style_menu">
+        <text>Layer St&amp;yle</text>
+        <Action name="layer_style"/>
+        <Separator/>
+        <Action name="copy_layer_style"/>
+        <Action name="paste_layer_style"/>
+        <Action name="is_planned_clear_layer_style"/>
+      </Menu>
+      <Separator/>
+      <Action name="add_new_fill_layer"/>
+      <Action name="add_new_adjustment_layer"/>
+      <Action name="is_planned_layer_content_options"/>
+      <Separator/>
+      <Menu name="layer_mask">
+        <text>Layer &amp;Mask</text>
+        <Action name="is_planned_mask_reveal_all"/>
+        <Action name="is_planned_mask_hide_all"/>
+        <Action name="is_planned_mask_reveal_selection"/>
+        <Action name="is_planned_mask_hide_selection"/>
+        <Separator/>
+        <Action name="is_mask_delete"/>
+        <Action name="is_mask_apply"/>
+        <Separator/>
+        <Action name="is_mask_disable"/>
+        <Action name="is_mask_unlink"/>
         <Separator/>
         <Action name="add_new_transparency_mask"/>
         <Action name="add_new_filter_mask"/>
         <Action name="add_new_colorize_mask"/>
         <Action name="add_new_transform_mask"/>
         <Action name="add_new_selection_mask"/>
-        <Separator/>
-        <Action name="new_from_visible"/>
-        <Action name="duplicatelayer"/>
-        <Separator/>
-        <Action name="cut_selection_to_new_layer"/>
-        <Action name="copy_selection_to_new_layer"/>
+        <Action name="add_new_fast_color_overlay_mask"/>
       </Menu>
-      <Menu name="LayerImportExport">
-        <text>&amp;Import/Export</text>
-        <Action name="save_node_as_image"/>
-        <Action name="save_vector_node_to_svg"/>
-        <Action name="save_groups_as_images"/>
+      <Action name="is_planned_vector_mask"/>
+      <Action name="toggle_layer_inherit_alpha"/>
+      <Separator/>
+      <Menu name="layer_embedded_objects">
+        <text>Embedded Ob&amp;jects</text>
+        <Action name="is_convert_to_embedded_object"/>
+        <Action name="is_new_embedded_via_copy"/>
+        <Action name="is_edit_embedded_contents"/>
+        <Action name="is_planned_embedded_reset_transform"/>
+        <Action name="is_planned_embedded_relink"/>
+        <Action name="is_replace_embedded_contents"/>
+        <Action name="is_export_embedded_contents"/>
         <Separator/>
-        <Action name="import_layer_from_file"/>
-        <Menu name="LayerImportAs">
-          <text>Import</text>
-          <Action name="import_layer_as_paint_layer"/>
-          <Action name="import_layer_as_transparency_mask"/>
-          <Action name="import_layer_as_filter_mask"/>
-          <Action name="import_layer_as_selection_mask"/>
-        </Menu>
+        <Action name="is_planned_embedded_embed_linked"/>
+        <Action name="is_planned_embedded_embed_all_linked"/>
+        <Action name="is_planned_embedded_convert_to_linked"/>
+        <Separator/>
+        <Action name="is_planned_embedded_update_modified"/>
+        <Action name="is_planned_embedded_update_all_modified"/>
+        <Action name="is_planned_embedded_resolve_broken"/>
+        <Separator/>
+        <Action name="is_embedded_convert_to_layers"/>
+        <Action name="is_embedded_rasterize"/>
       </Menu>
-      <Menu name="LayerConvert">
-        <text>&amp;Convert</text>
+      <Menu name="layer_rasterize">
+        <text>Rasteri&amp;ze</text>
         <Action name="convert_to_paint_layer"/>
-        <Action name="convert_to_transparency_mask"/>
-        <Action name="convert_to_filter_mask"/>
-        <Action name="convert_to_selection_mask"/>
-        <Action name="convert_to_file_layer"/>
-        <Action name="convert_group_to_animated"/>
-        <Action name="layercolorspaceconversion"/>
       </Menu>
       <Separator/>
-      <Menu name="LayerSelect">
-        <text>&amp;Select</text>
-        <Action name="select_all_layers"/>
-        <Action name="select_visible_layers"/>
-        <Action name="select_invisible_layers"/>
-        <Action name="select_locked_layers"/>
-        <Action name="select_unlocked_layers"/>
-      </Menu>
-      <Menu name="LayerGroup">
-         <text context="A group of layers">&amp;Group</text>
-         <Action name="create_quick_group"/>
-         <Action name="create_quick_clipping_group"/>
-         <Action name="quick_ungroup"/>
-      </Menu>
-      <Menu name="LayerTransform">
-         <text>&amp;Transform</text>
-         <Action name="layersize" group="layer_transform_merge"/>
-         <Action name="mirrorNodeX"/>
-         <Action name="mirrorNodeY"/>
-         <Action name="layersize"/>
-         <Menu name="Rotate">
-             <text>&amp;Rotate</text>
-             <Action name="rotatelayer"/>
-             <Separator/>
-             <Action name="rotateLayerCW90"/>
-             <Action name="rotateLayerCCW90"/>
-             <Action name="rotateLayer180"/>
-         </Menu>
-         <Action name="shearlayer"/>
-         <Action name="offsetlayer"/>
-      </Menu>
-      <Menu name="LayerTransformAll">
-         <text>Transform &amp;All Layers</text>
-         <Action name="mirrorAllNodesX"/>
-         <Action name="mirrorAllNodesY"/>
-         <Action name="scaleAllLayers"/>
-         <Menu name="Rotate">
-             <text>&amp;Rotate</text>
-             <Action name="rotateAllLayers"/>
-             <Separator/>
-             <Action name="rotateAllLayersCW90"/>
-             <Action name="rotateAllLayersCCW90"/>
-             <Action name="rotateAllLayers180"/>
-         </Menu>
-         <Action name="shearAllLayers"/>
-      </Menu>
-      <Menu name="LayerSplitAlpha">
-         <text>S&amp;plit</text>
-         <Menu name="LayerSplitAlpha">
-             <text>S&amp;plit Alpha</text>
-             <Action name="split_alpha_into_mask"/>
-             <Action name="split_alpha_write"/>
-             <Action name="split_alpha_save_merged"/>
-         </Menu>
-         <Action name="layersplit"/>
-         <Action name="clones_array"/>
-      </Menu>
-
+      <Action name="quick_ungroup"/>
+      <Action name="toggle_layer_visibility"/>
       <Separator/>
-      <Action name="EditLayerMetaData"/>
-      <Action name="histogram"/>
+      <Menu name="layer_arrange">
+        <text>&amp;Arrange</text>
+        <Action name="is_bring_to_front"/>
+        <Action name="move_layer_up"/>
+        <Action name="move_layer_down"/>
+        <Action name="is_send_to_back"/>
+        <Separator/>
+        <Action name="is_planned_reverse_layers"/>
+      </Menu>
+      <Menu name="layer_align">
+        <text>A&amp;lign</text>
+        <Action name="is_planned_align_top"/>
+        <Action name="is_planned_align_vcenter"/>
+        <Action name="is_planned_align_bottom"/>
+        <Separator/>
+        <Action name="is_planned_align_left"/>
+        <Action name="is_planned_align_hcenter"/>
+        <Action name="is_planned_align_right"/>
+      </Menu>
+      <Menu name="layer_distribute">
+        <text>Distri&amp;bute</text>
+        <Action name="is_planned_distribute_top"/>
+        <Action name="is_planned_distribute_vcenter"/>
+        <Action name="is_planned_distribute_bottom"/>
+        <Separator/>
+        <Action name="is_planned_distribute_left"/>
+        <Action name="is_planned_distribute_hcenter"/>
+        <Action name="is_planned_distribute_right"/>
+      </Menu>
+      <Separator/>
+      <Action name="toggle_layer_lock"/>
+      <Action name="toggle_layer_alpha_lock"/>
+      <Separator/>
+      <Action name="is_planned_link_layers"/>
+      <Action name="is_planned_select_linked_layers"/>
       <Separator/>
       <Action name="merge_layer"/>
-      <Action name="flatten_layer"/>
-      <Action name="merge_all_shape_layers"/>
+      <Action name="is_merge_visible"/>
       <Action name="flatten_image"/>
-      <Action name="merge_selected_layers"/>
       <Separator/>
-      <Action name="layer_style"/>
-
+      <Menu name="layer_matting">
+        <text>Matting</text>
+        <Action name="is_planned_defringe"/>
+        <Action name="is_planned_remove_black_matte"/>
+        <Action name="is_planned_remove_white_matte"/>
+      </Menu>
+      <Separator/>
+      <Menu name="layer_more">
+        <text>&amp;More</text>
+        <Action name="cut_layer_clipboard"/>
+        <Action name="copy_layer_clipboard"/>
+        <Action name="paste_layer_from_clipboard"/>
+        <Separator/>
+        <Menu name="LayerImportExport">
+          <text>&amp;Import/Export</text>
+          <Action name="save_node_as_image"/>
+          <Action name="save_vector_node_to_svg"/>
+          <Action name="save_groups_as_images"/>
+          <Separator/>
+          <Menu name="LayerImportAs">
+            <text>Import</text>
+            <Action name="import_layer_as_paint_layer"/>
+            <Action name="import_layer_as_transparency_mask"/>
+            <Action name="import_layer_as_filter_mask"/>
+            <Action name="import_layer_as_selection_mask"/>
+          </Menu>
+        </Menu>
+        <Menu name="LayerConvert">
+          <text>&amp;Convert</text>
+          <Action name="convert_to_transparency_mask"/>
+          <Action name="convert_to_filter_mask"/>
+          <Action name="convert_to_selection_mask"/>
+          <Action name="convert_to_file_layer"/>
+          <Action name="convert_group_to_animated"/>
+          <Action name="layercolorspaceconversion"/>
+        </Menu>
+        <Menu name="LayerTransform">
+          <text>&amp;Transform</text>
+          <Action name="layersize"/>
+          <Action name="rotatelayer"/>
+          <Action name="shearlayer"/>
+          <Action name="offsetlayer"/>
+        </Menu>
+        <Menu name="LayerTransformAll">
+          <text>Transform &amp;All Layers</text>
+          <Action name="mirrorAllNodesX"/>
+          <Action name="mirrorAllNodesY"/>
+          <Action name="scaleAllLayers"/>
+          <Action name="rotateAllLayers"/>
+          <Action name="rotateAllLayersCW90"/>
+          <Action name="rotateAllLayersCCW90"/>
+          <Action name="rotateAllLayers180"/>
+          <Action name="shearAllLayers"/>
+        </Menu>
+        <Menu name="LayerSplit">
+          <text>S&amp;plit</text>
+          <Menu name="LayerSplitAlpha">
+            <text>S&amp;plit Alpha</text>
+            <Action name="split_alpha_into_mask"/>
+            <Action name="split_alpha_write"/>
+            <Action name="split_alpha_save_merged"/>
+          </Menu>
+          <Action name="layersplit"/>
+          <Action name="clones_array"/>
+        </Menu>
+        <Separator/>
+        <Action name="flatten_layer"/>
+        <Action name="merge_all_shape_layers"/>
+        <Action name="merge_selected_layers"/>
+        <Separator/>
+        <Action name="EditLayerMetaData"/>
+        <Action name="histogram"/>
+      </Menu>
     </Menu>
     <Menu name="Select">
       <text>&amp;Select</text>
@@ -323,112 +534,319 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="reselect"/>
       <Action name="invert_selection"/>
       <Separator/>
-      <Action name="selectionscale"/>
-      <Action name="edit_selection"/>
-      <Action name="convert_to_vector_selection"/>
-      <Action name="convert_to_raster_selection"/>
-      <Action name="convert_shapes_to_vector_selection"/>
-      <Action name="convert_selection_to_shape"/>
-      <Separator/>
-      <Action name="feather"/>
-      <Action name="similar"/>
-      <Separator/>
-      <Action name="toggle_display_selection"/>
-      <Action name="show-global-selection-mask"/>
-      <Action name="selectionscale"/>
+      <Action name="select_all_layers"/>
+      <Action name="is_planned_deselect_layers"/>
+      <Action name="is_planned_find_layers"/>
+      <Action name="is_isolate_layers"/>
       <Separator/>
       <Action name="colorrange"/>
-      <Menu name="selectopaquemenu">
-        <text>Select &amp;Opaque</text>
-        <Action name="selectopaque"/>
-        <Separator/>
-        <Action name="selectopaque_add"/>
-        <Action name="selectopaque_subtract"/>
-        <Action name="selectopaque_intersect"/>
+      <Action name="is_planned_focus_area"/>
+      <Action name="is_planned_subject"/>
+      <Separator/>
+      <Action name="is_planned_select_and_mask"/>
+      <Menu name="select_modify">
+        <text>&amp;Modify</text>
+        <Action name="borderselection"/>
+        <Action name="smoothselection"/>
+        <Action name="growselection"/>
+        <Action name="shrinkselection"/>
+        <Action name="featherselection"/>
       </Menu>
       <Separator/>
-      <Action name="featherselection"/>
-      <Action name="growselection"/>
-      <Action name="shrinkselection"/>
-      <Action name="borderselection"/>
-      <Action name="smoothselection"/>
+      <Action name="is_planned_grow"/>
+      <Action name="similar"/>
       <Separator/>
-      <Action name="enable_sap"/>
-      <Action name="configure_sap"/>
+      <Action name="selectionscale"/>
+      <Separator/>
+      <Action name="toggle_quick_mask"/>
+      <Separator/>
+      <Action name="is_load_selection"/>
+      <Action name="is_save_selection"/>
+      <Separator/>
+      <Menu name="select_more">
+        <text>&amp;More</text>
+        <Menu name="selectopaquemenu">
+          <text>Select &amp;Opaque</text>
+          <Action name="selectopaque"/>
+          <Separator/>
+          <Action name="selectopaque_add"/>
+          <Action name="selectopaque_subtract"/>
+          <Action name="selectopaque_intersect"/>
+        </Menu>
+        <Menu name="LayerSelect">
+          <text>Select &amp;Layers</text>
+          <Action name="select_visible_layers"/>
+          <Action name="select_invisible_layers"/>
+          <Action name="select_locked_layers"/>
+          <Action name="select_unlocked_layers"/>
+        </Menu>
+        <Separator/>
+        <Action name="edit_selection"/>
+        <Action name="convert_to_vector_selection"/>
+        <Action name="convert_to_raster_selection"/>
+        <Action name="convert_shapes_to_vector_selection"/>
+        <Action name="convert_selection_to_shape"/>
+        <Separator/>
+        <Action name="toggle_display_selection"/>
+        <Action name="show-global-selection-mask"/>
+        <Separator/>
+        <Action name="enable_sap"/>
+        <Action name="configure_sap"/>
+      </Menu>
     </Menu>
     <Menu name="Filter">
       <text>Filte&amp;r</text>
       <Action name="filter_apply_again"/>
       <Action name="filter_apply_reprompt"/>
-      <Action name="filter_gallery"/>
+      <Action name="is_planned_convert_smart_filters"/>
       <Separator/>
-      <Action name="adjust_filters"/>
-      <Action name="artistic_filters"/>
-      <Action name="blur_filters"/>
-      <Action name="color_filters"/>
-      <Action name="decor_filters"/>
-      <Action name="edge_filters"/>
-      <Action name="emboss_filters"/>
-      <Action name="enhance_filters"/>
-      <Action name="map_filters"/>
-      <Action name="nonphotorealistic_filters"/>
-      <Action name="other_filters"/>
+      <Action name="krita_filter_is_filter_gallery"/>
+      <Action name="krita_filter_is_adaptive_wide_angle"/>
+      <Action name="krita_filter_is_raw_develop"/>
+      <Action name="krita_filter_is_lens_correction"/>
+      <Action name="krita_filter_is_liquify"/>
+      <Action name="krita_filter_is_perspective_plane"/>
+      <Separator/>
+      <Menu name="filter_3d">
+        <text>&amp;3D</text>
+        <Action name="krita_filter_is_bump_map"/>
+        <Action name="krita_filter_height to normal"/>
+      </Menu>
+      <Menu name="filter_blur">
+        <text>&amp;Blur</text>
+        <Action name="krita_filter_is_average"/>
+        <Action name="krita_filter_blur"/>
+        <Action name="krita_filter_is_blur_more"/>
+        <Action name="krita_filter_is_box_blur"/>
+        <Action name="krita_filter_gaussian blur"/>
+        <Action name="krita_filter_is_lens_blur"/>
+        <Action name="krita_filter_motion blur"/>
+        <Action name="krita_filter_is_radial_blur"/>
+        <Action name="krita_filter_is_shape_blur"/>
+        <Action name="krita_filter_is_smart_blur"/>
+        <Action name="krita_filter_is_surface_blur"/>
+      </Menu>
+      <Menu name="filter_blur_gallery">
+        <text>Blur Gall&amp;ery</text>
+        <Action name="krita_filter_is_field_blur"/>
+        <Action name="krita_filter_is_iris_blur"/>
+        <Action name="krita_filter_is_tilt_shift"/>
+        <Action name="krita_filter_is_path_blur"/>
+        <Action name="krita_filter_is_spin_blur"/>
+      </Menu>
+      <Menu name="filter_distort">
+        <text>&amp;Distort</text>
+        <Action name="krita_filter_is_displace"/>
+        <Action name="krita_filter_is_pinch"/>
+        <Action name="krita_filter_is_polar_coordinates"/>
+        <Action name="krita_filter_is_ripple"/>
+        <Action name="krita_filter_is_shear"/>
+        <Action name="krita_filter_is_spherize"/>
+        <Action name="krita_filter_is_twirl"/>
+        <Action name="krita_filter_is_wave"/>
+        <Action name="krita_filter_is_zigzag"/>
+      </Menu>
+      <Menu name="filter_noise">
+        <text>&amp;Noise</text>
+        <Action name="krita_filter_is_add_noise"/>
+        <Action name="krita_filter_is_despeckle"/>
+        <Action name="krita_filter_is_dust_scratches"/>
+        <Action name="krita_filter_is_median"/>
+        <Action name="krita_filter_is_reduce_noise"/>
+        <Separator/>
+        <Action name="krita_filter_gaussiannoisereducer"/>
+        <Action name="krita_filter_waveletnoisereducer"/>
+      </Menu>
+      <Menu name="filter_pixelate">
+        <text>&amp;Pixelate</text>
+        <Action name="krita_filter_is_color_halftone"/>
+        <Action name="krita_filter_is_crystallize"/>
+        <Action name="krita_filter_is_facet"/>
+        <Action name="krita_filter_is_fragment"/>
+        <Action name="krita_filter_is_mezzotint"/>
+        <Action name="krita_filter_pixelize"/>
+        <Action name="krita_filter_is_pointillize"/>
+      </Menu>
+      <Menu name="filter_render">
+        <text>&amp;Render</text>
+        <Action name="krita_filter_is_flame"/>
+        <Action name="krita_filter_is_picture_frame"/>
+        <Action name="krita_filter_is_tree"/>
+        <Separator/>
+        <Action name="krita_filter_is_clouds"/>
+        <Action name="krita_filter_is_difference_clouds"/>
+        <Action name="krita_filter_is_fibers"/>
+        <Action name="krita_filter_is_lens_flare"/>
+        <Action name="krita_filter_is_lighting_effects"/>
+        <Separator/>
+        <Action name="krita_filter_phongbumpmap"/>
+        <Action name="krita_filter_raindrops"/>
+      </Menu>
+      <Menu name="filter_sharpen">
+        <text>&amp;Sharpen</text>
+        <Action name="krita_filter_is_shake_reduction"/>
+        <Action name="krita_filter_sharpen"/>
+        <Action name="krita_filter_is_sharpen_edges"/>
+        <Action name="krita_filter_is_sharpen_more"/>
+        <Action name="krita_filter_is_smart_sharpen"/>
+        <Action name="krita_filter_unsharp"/>
+      </Menu>
+      <Menu name="filter_stylize">
+        <text>St&amp;ylize</text>
+        <Action name="krita_filter_is_diffuse"/>
+        <Action name="krita_filter_is_emboss"/>
+        <Action name="krita_filter_is_extrude"/>
+        <Action name="krita_filter_is_find_edges"/>
+        <Action name="krita_filter_is_oil_paint"/>
+        <Action name="krita_filter_is_solarize"/>
+        <Action name="krita_filter_is_tiles"/>
+        <Action name="krita_filter_is_trace_contour"/>
+        <Action name="krita_filter_is_wind"/>
+      </Menu>
+      <Menu name="filter_video">
+        <text>&amp;Video</text>
+        <Action name="krita_filter_is_deinterlace"/>
+        <Action name="krita_filter_is_ntsc_colors"/>
+      </Menu>
+      <Menu name="filter_other">
+        <text>&amp;Other</text>
+        <Action name="krita_filter_is_custom"/>
+        <Action name="krita_filter_gaussianhighpass"/>
+        <Action name="krita_filter_is_hsb_hsl"/>
+        <Action name="krita_filter_is_maximum"/>
+        <Action name="krita_filter_is_minimum"/>
+        <Action name="krita_filter_is_offset"/>
+      </Menu>
+      <Separator/>
+      <Menu name="filter_more">
+        <text>&amp;More Filters</text>
+        <Action name="artistic_filters"/>
+        <Action name="blur_filters"/>
+        <Action name="color_filters"/>
+        <Action name="decor_filters"/>
+        <Action name="edge_filters"/>
+        <Action name="emboss_filters"/>
+        <Action name="enhance_filters"/>
+        <Action name="map_filters"/>
+        <Action name="nonphotorealistic_filters"/>
+        <Action name="other_filters"/>
+        <Action name="adjust_filters"/>
+      </Menu>
       <Separator/>
       <Action name="QMic"/>
       <Action name="QMicAgain"/>
     </Menu>
-    <Menu name="tools">
-      <text>&amp;Tools</text>
-      <Menu name="scripts"><text>Scripts</text></Menu>
-    </Menu>
-    <Menu name="settings">
-      <text>Setti&amp;ngs</text>
-      <Action name="options_configure"/>
-      <Action name="change_interface_scale"/>
-      <Action name="manage_bundles"/>
-      <Action name="manage_resources"/>
-      <Action name="manage_supporter_bundles"/>
-      <Action name="manage_donations"/>
-      <Action name="manage_subscriptions"/>
+    <Menu name="view">
+      <text>&amp;View</text>
+      <Action name="is_planned_proof_setup"/>
+      <Action name="softProof"/>
+      <Action name="gamutCheck"/>
       <Separator/>
-      <Action name="options_configure_toolbars"/>
-      <Merge name="StandardToolBarMenuHandler" />
-      <Action name="lock_toolbars"/>
+      <Action name="view_zoom_in"/>
+      <Action name="view_zoom_out"/>
+      <Action name="zoom_to_fit"/>
+      <Action name="zoom_to_100pct"/>
+      <Action name="is_planned_zoom_200"/>
+      <Action name="view_print_size"/>
+      <Action name="mirror_canvas"/>
       <Separator/>
-      <Action name="view_toggledockers"/>
-      <Action name="settings_dockers_menu"/>
+      <Menu name="view_screen_mode">
+        <text>Scr&amp;een Mode</text>
+        <Action name="cycle_screen_mode"/>
+        <Action name="fullscreen"/>
+        <Action name="view_show_canvas_only"/>
+      </Menu>
       <Separator/>
-      <Action name="theme_menu"/>
-      <Action name="style_menu"/>
+      <Action name="is_planned_extras"/>
+      <Menu name="view_show">
+        <text>S&amp;how</text>
+        <Action name="is_planned_show_layer_edges"/>
+        <Action name="toggle_display_selection"/>
+        <Action name="is_show_target_path"/>
+        <Action name="view_grid"/>
+        <Action name="view_show_guides"/>
+        <Action name="view_pixel_grid"/>
+        <Separator/>
+        <Action name="view_toggle_painting_assistants"/>
+        <Action name="view_toggle_assistant_previews"/>
+        <Action name="view_toggle_reference_images"/>
+      </Menu>
       <Separator/>
-      <!-- `Configure Shortcuts` was moved into main configuration menu -->
-      <!-- <Action name="options_configure_keybinding"/> -->
+      <Action name="view_ruler"/>
       <Separator/>
-      <Action name="switch_application_language"/>
-      <Action name="settings_active_author"/>
+      <Action name="is_planned_snap"/>
+      <Menu name="SnapTo">
+        <text>Snap To</text>
+        <Action name="view_snap_to_guides"/>
+        <Action name="view_snap_to_grid"/>
+        <Action name="view_snap_to_pixel"/>
+        <Action name="view_snap_orthogonal"/>
+        <Action name="view_snap_node"/>
+        <Action name="view_snap_extension"/>
+        <Action name="view_snap_intersection"/>
+        <Action name="view_snap_bounding_box"/>
+        <Action name="view_snap_image_bounds"/>
+        <Action name="view_snap_image_center"/>
+      </Menu>
       <Separator/>
-      <Action name="reset_configurations"/>
+      <Action name="view_lock_guides"/>
+      <Action name="is_planned_clear_guides"/>
+      <Action name="is_planned_new_guide"/>
+      <Action name="is_planned_new_guide_layout"/>
       <Separator/>
+      <Menu name="view_more">
+        <text>&amp;More</text>
+        <Action name="rulers_track_mouse"/>
+        <Action name="showStatusBar"/>
+        <Separator/>
+        <Action name="wrap_around_mode"/>
+        <Menu name="wrap_around_mode_direction">
+          <text>Wrap Around Mode Direction</text>
+          <Action name="wrap_around_hv_axis"/>
+          <Action name="wrap_around_h_axis"/>
+          <Action name="wrap_around_v_axis"/>
+        </Menu>
+        <Action name="level_of_detail_mode"/>
+        <Action name="view_detached_canvas"/>
+        <Separator/>
+        <Menu name="ZoomRotateMirror">
+          <text>&amp;Zoom, Rotate, and Mirror</text>
+          <Action name="zoom_to_fit_width"/>
+          <Action name="zoom_to_fit_height"/>
+          <Separator/>
+          <Action name="rotate_canvas_right"/>
+          <Action name="rotate_canvas_left"/>
+          <Action name="reset_canvas_rotation"/>
+          <Separator/>
+          <Action name="mirror_canvas_around_cursor"/>
+          <Action name="mirror_canvas_around_canvas"/>
+          <Separator/>
+          <Action name="reset_display"/>
+        </Menu>
+        <Separator/>
+        <Action name="view_palette_action_menu"/>
+        <Action name="refresh_canvas"/>
+      </Menu>
     </Menu>
     <Action name="window"/>
-    <Separator/>
     <Menu name="help">
       <text>&amp;Help</text>
       <Action name="help_contents"/>
-      <Action name="help_whats_this"/>
+      <Action name="is_planned_hands_on_tutorials"/>
+      <Action name="help_whats_new"/>
+      <Action name="help_about_app"/>
+      <Action name="help_about_plugins"/>
+      <Separator/>
+      <Action name="sysinfo"/>
+      <Action name="help_gpu_compatibility"/>
+      <Action name="help_save_performance_report"/>
       <Separator/>
       <MergeLocal/>
-      <Action name="help_show_tip"/>
-      <Separator/>
       <Action name="help_report_bug"/>
       <Action name="buginfo"/>
-      <Action name="sysinfo"/>
+      <Action name="crashlog"/>
       <Action name="color_management_report"/>
       <Action name="logcatdump"/>
-      <Action name="crashlog"/>
-      <Separator/>
-      <Action name="help_about_app"/>
-      <Action name="help_about_kde"/>
     </Menu>
   </MenuBar>
   <ToolBar name="mainToolBar" fullWidth="false" noMerge="1">
@@ -443,18 +861,8 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
     <Action name="edit_redo"/>
   </ToolBar>
   <ToolBar name="BrushesAndStuff" position="top">
-    <Text>Brushes and Stuff</Text>
-    <Action name="gradients"/>
-    <Action name="patterns"/>
-    <Separator/>
-    <Action name="dual"/>
-    <Separator/>
+    <Text>Options Bar</Text>
     <Action name="paintops"/>
-    <Action name="paintop_options"/>
-    <Action name="composite_actions"/>
-    <Action name="brushslider1"/>
-    <Action name="brushslider2"/>
-    <Action name="mirror_actions"/>
     <Action name="expanding_spacer_1"/>
     <Action name="select_layout"/>
     <Action name="workspaces"/>

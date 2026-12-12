@@ -79,7 +79,8 @@ public:
     enum OpenFlag {
         None = 0,
         DontAddToRecent = 0x1,
-        RecoveryFile = 0x2
+        RecoveryFile = 0x2,
+        SkipAutosaveCheck = 0x4 ///< ImageStudio: File > Revert, never ask about an autosave
     };
     Q_DECLARE_FLAGS(OpenFlags, OpenFlag)
 
@@ -198,6 +199,15 @@ public:
      * @param batchMode if true, do not show the option dialog for file operations.
      */
     void setFileBatchMode(const bool batchMode);
+
+    /**
+     * ImageStudio: when true, a loader that can show the stored composite at
+     * once (.kra with mergedimage.png) opens the document without waiting
+     * for every layer to be rendered; the layers are rendered in the
+     * background afterwards. Set by the GUI open path and by scripting.
+     */
+    bool asyncInitialRefresh() const;
+    void setAsyncInitialRefresh(bool value);
 
     /**
      * Sets the error message to be shown to the user (use i18n()!)
@@ -422,6 +432,14 @@ public:
     void setRecovered(bool value);
     bool isRecovered() const;
 
+    /**
+     * ImageStudio: true when the file was opened without an embedded color
+     * profile (an "untagged" file). The document tab shows it with "#" after
+     * the bit depth, like Photoshop. Assigning or converting a profile clears it.
+     */
+    void setColorProfileUntagged(bool value);
+    bool isColorProfileUntagged() const;
+
     void updateEditingTime(bool forceStoreElapsed);
 
     /**
@@ -478,6 +496,7 @@ Q_SIGNALS:
 
     void sigReadWriteChanged(bool value);
     void sigRecoveredChanged(bool value);
+    void sigColorProfileUntaggedChanged(bool value);
     void sigPathChanged(const QString &path);
 
     void sigLoadingFinished();

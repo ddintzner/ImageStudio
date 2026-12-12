@@ -30,6 +30,62 @@
 #include "strokes/kis_color_sampler_stroke_strategy.h"
 
 
+namespace KisColorSamplingRing {
+/**
+ * Classic editor style sampling ring, shown while the mouse button is held
+ * with the Eyedropper (or Alt-sampling with a paint tool): a flat mid-grey
+ * outer ring, then a colour ring whose top half is the colour under the
+ * cursor and whose bottom half is the colour it replaces. The image stays
+ * visible through the middle. Proportions taken from a 2019-era screenshot:
+ * 210 px across at 100% UI scale, each ring 17 px wide.
+ */
+static constexpr qreal DIAMETER = 210.0;
+static constexpr qreal RING_WIDTH = 17.0;
+
+void paint(QPainter &p, const QRectF &rect, const QTransform &tf,
+           const QColor &topColor, const QColor &bottomColor)
+{
+    const qreal scale = rect.width() / DIAMETER;
+    const qreal ring = RING_WIDTH * scale;
+    const QPointF c = rect.center();
+    const qreal r0 = rect.width() / 2.0;
+    const qreal r1 = r0 - ring;
+    const qreal r2 = r1 - ring;
+
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+
+    QPainterPath grey;
+    grey.setFillRule(Qt::OddEvenFill);
+    grey.addEllipse(c, r0, r0);
+    grey.addEllipse(c, r1, r1);
+    p.setBrush(QColor(127, 127, 127));
+    p.drawPath(grey);
+
+    QPainterPath colourRing;
+    colourRing.setFillRule(Qt::OddEvenFill);
+    colourRing.addEllipse(c, r1, r1);
+    colourRing.addEllipse(c, r2, r2);
+
+    // the top half overlaps the bottom one slightly so no seam shows
+    QPainterPath topHalf;
+    topHalf.addPolygon(tf.map(QPolygonF(QRectF(rect.left() - 1, rect.top() - 1,
+                                               rect.width() + 2, rect.height() / 2.0 + 1.5))));
+    QPainterPath bottomHalf;
+    bottomHalf.addPolygon(tf.map(QPolygonF(QRectF(rect.left() - 1, c.y(),
+                                                  rect.width() + 2, rect.height() / 2.0 + 1))));
+
+    p.setClipPath(bottomHalf);
+    p.setBrush(bottomColor);
+    p.drawPath(colourRing);
+    p.setClipPath(topHalf);
+    p.setBrush(topColor);
+    p.drawPath(colourRing);
+    p.restore();
+}
+}
+
 namespace {
 QColor colorWithAlpha(QColor color, int alpha)
 {
@@ -136,7 +192,9 @@ struct KisAsyncColorSamplerHelper::Private
 
     QRectF colorPreviewRectForCircle()
     {
-        return QRectF(-circlePreviewDiameter / 2.0, -circlePreviewDiameter / 2.0, circlePreviewDiameter, circlePreviewDiameter);
+        // fixed screen size like the classic sampling ring
+        const qreal d = KisColorSamplingRing::DIAMETER;
+        return QRectF(-d / 2.0, -d / 2.0, d, d);
     }
 
     QRectF colorPreviewDocRect(const QPointF &outlineDocPoint)
@@ -155,10 +213,13 @@ struct KisAsyncColorSamplerHelper::Private
             // modifier) is used to compare the foreground color with the
             // canvas. The circle doesn't work well for that purpose, so we
             // use the handedness-independent rectangle above instead.
+            // ImageStudio: like the classic editor, nothing is shown
+            // until the mouse button goes down (e.g. just holding Alt
+            // with a brush only changes the cursor).
             if (haveSample) {
                 colorPreviewViewRect = colorPreviewRectForCircle();
             } else {
-                colorPreviewViewRect = colorPreviewRectForRectangle();
+                return QRectF();
             }
             break;
         }
@@ -365,8 +426,6 @@ void KisAsyncColorSamplerHelper::paint(QPainter &gc, const KoViewConverter &conv
         // See comment in colorPreviewDocRect.
         if (m_d->haveSample) {
             paintCircle(gc, viewRectF, currentColor, baseColor);
-        } else {
-            paintRectangle(gc, viewRectF, currentColor, baseColor);
         }
         break;
     }
@@ -423,7 +482,7 @@ void KisAsyncColorSamplerHelper::paintRectangle(QPainter &gc,
 }
 
 void KisAsyncColorSamplerHelper::paintCircle(QPainter &gc,
-                                             const QRectF &viewRectF,
+                                             const QRectF &updateRectF,
                                              const QColor &currentColor,
                                              const QColor &baseColor)
 {
@@ -431,7 +490,10 @@ void KisAsyncColorSamplerHelper::paintCircle(QPainter &gc,
         return;
     }
 
-
+    // The doc rect is a bounding box that grows when the canvas is rotated;
+    // the ring itself keeps its fixed screen size around the cursor.
+    const qreal d = KisColorSamplingRing::DIAMETER;
+    const QRectF viewRectF(updateRectF.center() - QPointF(d / 2.0, d / 2.0), QSizeF(d, d));
 
     gc.save();
 
@@ -441,7 +503,6 @@ void KisAsyncColorSamplerHelper::paintCircle(QPainter &gc,
     bool needsNewCache = m_d->cache.isNull() || m_d->cache.size() != cacheSize;
     if (needsNewCache) {
         m_d->cache = QPixmap(cacheSize);
-        m_d->cache.fill(Qt::transparent);
     }
 
     qreal canvasRotationAngle = m_d->canvas->rotationAngle();
@@ -449,96 +510,27 @@ void KisAsyncColorSamplerHelper::paintCircle(QPainter &gc,
         canvasRotationAngle = -canvasRotationAngle;
     }
 
-    bool needsDualColor = currentColor != baseColor;
-    if (needsNewCache || (needsDualColor && !qFuzzyCompare(m_d->cacheRotation, canvasRotationAngle))) {
+    if (needsNewCache || !qFuzzyCompare(m_d->cacheRotation, canvasRotationAngle)) {
         m_d->cacheRotation = canvasRotationAngle;
+        m_d->cache.fill(Qt::transparent);
 
         QPainter cachePainter(&m_d->cache);
-        cachePainter.setRenderHint(QPainter::Antialiasing);
 
-        QColor backgroundColor = colorWithAlpha(qApp->palette().color(QPalette::Base), OPACITY_OPAQUE_U8 / 2 + 1);
-        qreal penWidth = m_d->circlePreviewDiameter > 100 ? (2.0 * dpr) : (1.0 * dpr);
-        QPen pen = QPen(backgroundColor, penWidth);
-        if (m_d->circlePreviewOutlineEnabled) {
-            cachePainter.setPen(pen);
-        } else {
-            cachePainter.setPen(Qt::NoPen);
-        }
-
-        QRectF cacheRect = m_d->cache.rect();
-        QRectF outerRect = cacheRect.marginsRemoved(QMarginsF(penWidth, penWidth, penWidth, penWidth));
-
+        // The outline rotates with the canvas; the ring must not, so the
+        // split between the two colours stays horizontal on screen.
+        const QRectF cacheRect = m_d->cache.rect();
+        const QPointF c = cacheRect.center();
         QTransform tf;
-
-        QPointF cacheCenter = cacheRect.center();
-        tf.translate(cacheCenter.x(), cacheCenter.y());
+        tf.translate(c.x(), c.y());
         tf.rotate(-canvasRotationAngle);
-        tf.translate(-cacheCenter.x(), -cacheCenter.y());
+        tf.translate(-c.x(), -c.y());
 
-
-        if (needsDualColor) {
-            // The color sampler preview is an outline and those rotate along
-            // with the canvas. That's undesirable for the sampler preview
-            // though, so we un-rotate its contents here accordingly.
-
-
-            QPainterPath clipPath;
-            clipPath.addPolygon(tf.map(QPolygonF(QRectF(0, 0, cacheRect.width(), cacheRect.height() / 2.0 + 1.0))));
-            cachePainter.setClipPath(clipPath);
-
-            bool flipped = m_d->canvas->yAxisMirrored();
-            cachePainter.setBrush(flipped ? baseColor : currentColor);
-            cachePainter.drawEllipse(outerRect);
-
-            cachePainter.setBrush(baseColor);
-            clipPath.clear();
-            clipPath.addPolygon(
-                tf.map(QRectF(0, cacheRect.height() / 2.0, cacheRect.width(), cacheRect.height() / 2.0)));
-            cachePainter.setClipPath(clipPath);
-
-            cachePainter.setBrush(flipped ? currentColor : baseColor);
-            cachePainter.drawEllipse(outerRect);
-
-            cachePainter.setClipPath(QPainterPath(), Qt::NoClip);
-        } else {
-            cachePainter.setBrush(currentColor);
-            cachePainter.drawEllipse(outerRect);
-        }
-
-        qreal innerX = cacheRect.width() * (1.0 - m_d->circlePreviewThickness);
-        qreal innerY = cacheRect.height() * (1.0 - m_d->circlePreviewThickness);
-        QRectF innerRect = cacheRect.marginsRemoved(QMarginsF(innerX, innerY, innerX, innerY));
-        QPainterPath innerEllipse;
-        innerEllipse.addEllipse(innerRect);
-
-        QPainterPath innerPath;
-        innerPath.addPath(innerEllipse);
-
-
-        if (m_d->circlePreviewThickness < 0.5 && m_d->circlePreviewExtraCircles) {
-            qreal extraMargin = 0.1*m_d->circlePreviewThickness*innerRect.width(); // looks better
-            QPointF leftCenter = QPointF(innerRect.left() - extraMargin, innerRect.top() + innerRect.height()/2.0);
-            QPointF rightCenter = QPointF(innerRect.right() + extraMargin, innerRect.top() + innerRect.height()/2.0);
-
-            innerPath.setFillRule(Qt::OddEvenFill);
-            innerPath.addEllipse(leftCenter, m_d->circlePreviewThickness*cacheRect.width(), m_d->circlePreviewThickness*cacheRect.width());
-            innerPath.addEllipse(rightCenter, m_d->circlePreviewThickness*cacheRect.width(), m_d->circlePreviewThickness*cacheRect.width());
-
-            innerPath = innerPath.intersected(innerEllipse);
-        }
-
-        cachePainter.setPen(Qt::NoPen);
-        cachePainter.setCompositionMode(QPainter::CompositionMode_Clear);
-        cachePainter.drawPath(tf.map(innerPath));
-
-        if (m_d->circlePreviewOutlineEnabled) {
-            cachePainter.setBrush(Qt::transparent);
-            cachePainter.setPen(pen);
-            cachePainter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-            cachePainter.drawPath(tf.map(innerPath));
-        }
+        const bool flipped = m_d->canvas->yAxisMirrored();
+        KisColorSamplingRing::paint(cachePainter, cacheRect, tf,
+                                    flipped ? baseColor : currentColor,
+                                    flipped ? currentColor : baseColor);
     }
-    gc.drawPixmap(viewRectF.toRect(), m_d->cache);
+    gc.drawPixmap(viewRectF, m_d->cache, QRectF(m_d->cache.rect()));
 
     gc.restore();
 }

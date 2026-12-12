@@ -4,10 +4,10 @@
     <text context="Filter as an effect">Filters</text>
     <Action name="krita_filter_height to normal">
       <icon/>
-      <text>Height to Normal Map Filter</text>
+      <text>Generate &amp;Normal Map...</text>
       <whatsThis></whatsThis>
-      <toolTip>Height to Normal Map Filter</toolTip>
-      <iconText>Height to Normal Map Filter</iconText>
+      <toolTip>Generate Normal Map</toolTip>
+      <iconText>Generate Normal Map</iconText>
       <activationFlags>10000</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut></shortcut>

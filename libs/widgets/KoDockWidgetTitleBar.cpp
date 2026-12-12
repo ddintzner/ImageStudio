@@ -7,6 +7,8 @@
 */
 
 #include "KoDockWidgetTitleBar.h"
+
+#include <QLayout>
 #include "KoDockWidgetTitleBar_p.h"
 #include "KoDockWidgetTitleBarButton.h"
 
@@ -87,8 +89,18 @@ KoDockWidgetTitleBar::~KoDockWidgetTitleBar()
     delete d;
 }
 
+static void relayoutDock(QWidget *titleBar)
+{
+    QWidget *dock = titleBar->parentWidget();
+    if (dock && dock->layout()) {
+        dock->layout()->invalidate();
+        dock->updateGeometry();
+    }
+}
+
 void KoDockWidgetTitleBar::paintEvent(QPaintEvent*)
 {
+    if (d->replacement) return; // the tab paints itself
     QStylePainter p(this);
 
     QDockWidget *q = qobject_cast<QDockWidget*>(parentWidget());
@@ -122,10 +134,73 @@ void KoDockWidgetTitleBar::paintEvent(QPaintEvent*)
     p.drawControl(QStyle::CE_DockWidgetTitle, titleOpt);
 }
 
+QSize KoDockWidgetTitleBar::sizeHint() const
+{
+    if (isHidden()) return QSize(0, 0);
+    if (d->replacement) return QSize(d->replacement->minimumSizeHint().width(), d->replacement->sizeHint().height());
+    return QWidget::sizeHint();
+}
+
+QSize KoDockWidgetTitleBar::minimumSizeHint() const
+{
+    if (isHidden()) return QSize(0, 0);
+    if (d->replacement) return QSize(0, d->replacement->sizeHint().height());
+    return QWidget::minimumSizeHint();
+}
+
+void KoDockWidgetTitleBar::setReplacementWidget(QWidget *widget)
+{
+    if (d->replacement == widget) return;
+    if (d->replacement) d->replacement->hide();
+    d->replacement = widget;
+    if (widget && widget->parentWidget() != this) widget->setParent(this);
+    d->applyReplacement();
+    updateGeometry();
+    relayoutDock(this);
+    update();
+}
+
+QWidget *KoDockWidgetTitleBar::replacementWidget() const
+{
+    return d->replacement;
+}
+
+void KoDockWidgetTitleBar::Private::applyReplacement()
+{
+    const bool replaced = replacement;
+    titleLabel->setVisible(!replaced);
+    if (replaced) {
+        lockButton->setVisible(false);
+        floatButton->setVisible(false);
+        closeButton->setVisible(false);
+        replacement->setGeometry(thePublic->rect());
+        replacement->show();
+        replacement->raise();
+    } else {
+        featuresChanged(QDockWidget::NoDockWidgetFeatures);
+    }
+}
+
+void KoDockWidgetTitleBar::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    relayoutDock(this);
+}
+
+void KoDockWidgetTitleBar::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    relayoutDock(this);
+}
+
 void KoDockWidgetTitleBar::resizeEvent(QResizeEvent*)
 {
     QDockWidget *q = qobject_cast<QDockWidget*>(parentWidget());
 
+    if (d->replacement) {
+        d->replacement->setGeometry(rect());
+        return;
+    }
     if (q->isFloating() || (width() < (d->closeButton->width() + d->floatButton->width() + d->lockButton->width()) + 32)) {
         d->lockButton->setVisible(false);
     } else {
@@ -153,7 +228,7 @@ void KoDockWidgetTitleBar::setLocked(bool locked)
     q->toggleViewAction()->setEnabled(!locked);
     d->closeButton->setEnabled(!locked);
     d->floatButton->setEnabled(!locked);
-    d->floatButton->setVisible(!locked);
+    d->floatButton->setVisible(!locked && !d->replacement);
 
     d->updateIcons();
     q->setProperty("Locked", locked);
@@ -182,6 +257,7 @@ void KoDockWidgetTitleBar::Private::featuresChanged(QDockWidget::DockWidgetFeatu
 {
     QDockWidget *q = qobject_cast<QDockWidget*>(thePublic->parentWidget());
 
+    if (replacement) return;
     closeButton->setVisible(hasFeature(q, QDockWidget::DockWidgetClosable));
     floatButton->setVisible(hasFeature(q, QDockWidget::DockWidgetFloatable));
 

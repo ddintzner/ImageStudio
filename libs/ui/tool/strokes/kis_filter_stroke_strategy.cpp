@@ -5,6 +5,7 @@
  */
 
 #include "kis_filter_stroke_strategy.h"
+#include "KisLayerThumbnailCache.h"
 
 #include <filter/kis_filter.h>
 #include <filter/kis_filter_configuration.h>
@@ -20,6 +21,7 @@
 #include "kis_image_animation_interface.h"
 #include "kis_painter.h"
 #include "KisAnimAutoKey.h"
+#include "kis_image_signal_router.h"
 #include <commands_new/KisDisableDirtyRequestsCommand.h>
 
 
@@ -40,7 +42,7 @@ struct KisFilterStrokeStrategy::Private {
         , updatesFacade(rhs.updatesFacade)
         , levelOfDetail(0)
         , cancelledUpdates(rhs.cancelledUpdates)
-
+        , previewRect(rhs.previewRect)
     {
         KIS_ASSERT_RECOVER_RETURN(!rhs.levelOfDetail);
     }
@@ -57,6 +59,7 @@ struct KisFilterStrokeStrategy::Private {
     ExternalCancelUpdatesStorageSP cancelledUpdates;
     QRect nextExternalUpdateRect;
     bool hasBeenLodCloned = false;
+    QRect previewRect; // level-0 image pixels, empty = whole layer
 };
 
 struct SubTaskSharedData {
@@ -225,6 +228,13 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
             shared->processRect = shared->filter()->changedRect(shared->filterDeviceBounds, shared->filterConfig(), shared->levelOfDetail());
             shared->processRect &= shared->targetDevice()->defaultBounds()->bounds();
 
+            if (!m_d->previewRect.isEmpty()) {
+                // ImageStudio: dialog preview only filters what is visible
+                // on the canvas; OK re-runs the filter on the whole layer.
+                KisLodTransform t(shared->levelOfDetail());
+                shared->processRect &= t.map(m_d->previewRect).adjusted(-1, -1, 1, 1);
+            }
+
             //If we're dealing with some kind of transparency mask, we will create a compositionSourceDevice instead.
             //  Carry over from commit ca810f85 ...
             if (shared->selection() ||
@@ -236,6 +246,12 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
                 if (shared->selection()) {
                     shared->filterDeviceBounds &= shared->selection()->selectedRect();
                 }
+            }
+
+            // ImageStudio: nothing outside the selection is copied back, so
+            // don't filter it (big win for small selections on big layers).
+            if (shared->selection()) {
+                shared->processRect &= shared->selection()->selectedRect();
             }
 
             // Filter device needs a transaction to prevent grid-patch artifacts from multithreaded read/write.
@@ -263,9 +279,10 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
             } else {
                 if (!shared->processRect.isEmpty()) {
                     addJobSequential(processJobs, [shared, progress](){
-                        shared->filter()->processImpl(shared->filterDevice, shared->processRect,
-                                                      shared->filterConfig().data(),
-                                                      progress->updater());
+                        shared->filter()->processWithSelection(shared->filterDevice, shared->processRect,
+                                                               shared->selection(),
+                                                               shared->filterConfig().data(),
+                                                               progress->updater());
                     });
                 }
             }
@@ -294,6 +311,11 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
                 QRect extraUpdateRect;
                 qSwap(extraUpdateRect, m_d->nextExternalUpdateRect);
 
+                // ImageStudio: keep the old preview on screen until the
+                // new one is completely recomposited, instead of letting
+                // it fill in tile by tile. Closed by the barrier job below.
+                beginUiBatch();
+
                 shared->node()->setDirty(shared->processRect | extraUpdateRect);
 
                /**
@@ -311,6 +333,15 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
                 runAndSaveCommand( toQShared( new KisLayerUtils::SwitchFrameCommand(shared->image(), shared->frameTime(), true, shared->storage()) )
                                    , KisStrokeJobData::BARRIER, KisStrokeJobData::EXCLUSIVE);
             }
+        });
+
+        // A BARRIER job only runs once every pending projection update
+        // has finished, so the canvas shows the whole new preview at once.
+        addJobBarrier(jobs, [this](){
+            endUiBatch();
+            // the Layers thumbnail follows the preview; nothing writes the
+            // pixels during a barrier, so it can't catch them half done
+            KisLayerThumbnailCache::notifyFilterPreviewReady(m_d->node, m_d->levelOfDetail);
         });
 
         runnableJobsInterface()->addRunnableJobs(jobs);
@@ -347,9 +378,12 @@ void KisFilterStrokeStrategy::cancelStrokeCallback()
             }
 
             if (!updateRect.isEmpty()) {
+                beginUiBatch();
                 m_d->node->setDirty(updateRect);
             }
         });
+        // nobody will continue this preview, so release the canvas
+        addJobBarrier(jobs, [this](){ endUiBatch(); });
     } else if (!m_d->nextExternalUpdateRect.isEmpty()) {
 
         KisLodTransform t(m_d->levelOfDetail);
@@ -366,6 +400,25 @@ void KisFilterStrokeStrategy::cancelStrokeCallback()
 void KisFilterStrokeStrategy::finishStrokeCallback()
 {
     KisStrokeStrategyUndoCommandBased::finishStrokeCallback();
+}
+
+void KisFilterStrokeStrategy::beginUiBatch()
+{
+    if (m_d->cancelledUpdates->uiBatchOpen.testAndSetOrdered(0, 1)) {
+        m_d->image->signalRouter()->emitNotifyBatchUpdateStarted();
+    }
+}
+
+void KisFilterStrokeStrategy::endUiBatch()
+{
+    if (m_d->cancelledUpdates->uiBatchOpen.testAndSetOrdered(1, 0)) {
+        m_d->image->signalRouter()->emitNotifyBatchUpdateEnded();
+    }
+}
+
+void KisFilterStrokeStrategy::setPreviewRect(const QRect &rect)
+{
+    m_d->previewRect = rect;
 }
 
 KisStrokeStrategy* KisFilterStrokeStrategy::createLodClone(int levelOfDetail)

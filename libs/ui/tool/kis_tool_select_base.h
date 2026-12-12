@@ -26,6 +26,9 @@
 #include "kis_selection_tool_helper.h"
 #include "kis_assert.h"
 #include <input/kis_extended_modifiers_mapper.h>
+#include <KoToolManager.h>
+#include <QMetaObject>
+#include <QtMath>
 
 /**
  * This is a basic template to create selection tools from basic path based drawing tools.
@@ -280,6 +283,18 @@ public:
 
     KisNodeSP locateSelectionMaskUnderCursor(const QPointF &pos, Qt::KeyboardModifiers modifiers) {
         if (modifiers != Qt::NoModifier) return 0;
+        if (m_suppressMoveOnce) return 0;
+        // ImageStudio: the brush-like Quick Selection and the Object
+        // Selection tools never drag the outline
+        if (!movesSelectionOutline()) return 0;
+
+        // ImageStudio: as in the classic editor, in New Selection mode the
+        // pointer anywhere inside the selection (or on its edge) moves the
+        // outline. Add, Subtract and Intersect always draw.
+        if (selectionAction() != SELECTION_REPLACE &&
+            selectionAction() != SELECTION_DEFAULT) {
+            return 0;
+        }
 
         KisCanvas2* canvas = dynamic_cast<KisCanvas2*>(this->canvas());
         KIS_SAFE_ASSERT_RECOVER_RETURN_VALUE(canvas, 0);
@@ -294,7 +309,11 @@ public:
 
             const QPainterPath selectionPath = selection->outlineCache();
 
-            if (selectionPath.intersects(samplePath) && !selectionPath.contains(samplePath)) {
+            const QPoint pixel = pos.toPoint();
+            const bool inside = selectionPath.contains(pos) ||
+                selection->selected(pixel.x(), pixel.y()) > MIN_SELECTED;
+
+            if (inside || selectionPath.intersects(samplePath)) {
                 KisNodeSP parent = selection->parentNode();
                 if (parent && parent->isEditable()) {
                     return parent;
@@ -303,6 +322,70 @@ public:
         }
 
         return 0;
+    }
+
+    /// ImageStudio: Shift while moving the outline keeps it on 45° lines
+    static QPointF snapTo45Degrees(const QPointF &offset) {
+        const qreal len = std::hypot(offset.x(), offset.y());
+        if (len < 1e-6) return offset;
+        const qreal step = M_PI / 4.0;
+        const qreal angle = std::round(std::atan2(offset.y(), offset.x()) / step) * step;
+        return QPointF(len * std::cos(angle), len * std::sin(angle));
+    }
+
+    /// ImageStudio: arrow keys nudge the outline 1 px (Shift: 10 px)
+    bool nudgeSelectionOutline(const QPoint &offset) {
+        KisCanvas2* canvas = dynamic_cast<KisCanvas2*>(this->canvas());
+        if (!canvas || !this->image()) return false;
+        KisSelectionSP selection = canvas->viewManager()->selection();
+        if (!selection) return false;
+        KisNodeSP mask = selection->parentNode();
+        if (!mask || !mask->isEditable()) return false;
+
+        KisStrokeStrategy *strategy = new MoveStrokeStrategy({mask}, this->image().data(), this->image().data());
+        KisStrokeId id = this->image()->startStroke(strategy);
+        this->image()->addJob(id, new MoveStrokeStrategy::Data(offset));
+        this->image()->endStroke(id);
+        return true;
+    }
+
+    /// ImageStudio: Ctrl+arrow nudges the selected pixels with the Move tool,
+    /// which is held only for the nudge, as Ctrl springs to Move in the
+    /// classic editor.
+    bool nudgeSelectedPixels(int key, bool big) {
+        const char *slot =
+            key == Qt::Key_Left  ? (big ? "slotMoveDiscreteLeftMore"  : "slotMoveDiscreteLeft")  :
+            key == Qt::Key_Right ? (big ? "slotMoveDiscreteRightMore" : "slotMoveDiscreteRight") :
+            key == Qt::Key_Up    ? (big ? "slotMoveDiscreteUpMore"    : "slotMoveDiscreteUp")    :
+                                   (big ? "slotMoveDiscreteDownMore"  : "slotMoveDiscreteDown");
+
+        const QString moveToolId = QStringLiteral("KritaTransform/KisToolMove");
+        KoToolManager *manager = KoToolManager::instance();
+        KoToolBase *moveTool = manager->toolById(this->canvas(), moveToolId);
+        if (!moveTool) return false;
+
+        manager->switchToolTemporarilyRequested(moveToolId);
+        if (manager->activeToolId() != moveToolId) {
+            // never leave a half-made temporary switch behind
+            manager->switchBackRequested();
+            return false;
+        }
+        QMetaObject::invokeMethod(moveTool, slot);
+        moveTool->requestStrokeEnd();
+        manager->switchBackRequested();
+        return true;
+    }
+
+    static bool isArrowKey(int key) {
+        return key == Qt::Key_Left || key == Qt::Key_Right ||
+               key == Qt::Key_Up || key == Qt::Key_Down;
+    }
+
+    static QPoint arrowOffset(int key, bool big) {
+        const int step = big ? 10 : 1;
+        return key == Qt::Key_Left  ? QPoint(-step, 0) :
+               key == Qt::Key_Right ? QPoint(step, 0) :
+               key == Qt::Key_Up    ? QPoint(0, -step) : QPoint(0, step);
     }
 
     void keyPressEvent(QKeyEvent *event) override
@@ -328,6 +411,17 @@ public:
         }
         if (isMovingSelection()) {
             return;
+        }
+
+        if (isArrowKey(event->key())) {
+            const bool big = event->modifiers().testFlag(Qt::ShiftModifier);
+            const bool done = event->modifiers().testFlag(Qt::ControlModifier)
+                ? nudgeSelectedPixels(event->key(), big)
+                : nudgeSelectionOutline(arrowOffset(event->key(), big));
+            if (done) {
+                event->accept();
+                return;
+            }
         }
 
         setAlternateSelectionAction(KisSelectionModifierMapper::map(m_currentModifiers));
@@ -408,11 +502,14 @@ public:
         KIS_SAFE_ASSERT_RECOVER_RETURN(canvas);
 
         KisNodeSP selectionMask = locateSelectionMaskUnderCursor(pos, event->modifiers());
+        m_suppressMoveOnce = false;
         if (selectionMask) {
             if (this->beginMoveSelectionInteraction()) {
-                KisStrokeStrategy *strategy = new MoveStrokeStrategy({selectionMask}, this->image().data(), this->image().data());
-                m_moveStrokeId = this->image()->startStroke(strategy);
+                // The move starts once the pointer really moves: a click
+                // without a drag still deselects (or, for the wand, selects).
+                m_moveMask = selectionMask;
                 m_dragStartPos = pos;
+                m_pressViewPos = canvas->viewConverter()->documentToView(event->point);
                 m_didMove = true;
                 return;
             }
@@ -425,8 +522,21 @@ public:
     void continuePrimaryAction(KoPointerEvent *event) override
     {
         if (isMovingSelection()) {
+            if (!m_moveStrokeId) {
+                const QPointF viewPos = this->canvas()->viewConverter()->documentToView(event->point);
+                if ((viewPos - m_pressViewPos).manhattanLength() < 3) {
+                    return;
+                }
+                KisStrokeStrategy *strategy = new MoveStrokeStrategy({m_moveMask}, this->image().data(), this->image().data());
+                m_moveStrokeId = this->image()->startStroke(strategy);
+            }
+
             const QPointF pos = this->convertToPixelCoord(event->point);
-            const QPoint offset((pos - m_dragStartPos).toPoint());
+            QPointF delta = pos - m_dragStartPos;
+            if (event->modifiers().testFlag(Qt::ShiftModifier)) {
+                delta = snapTo45Degrees(delta);
+            }
+            const QPoint offset(delta.toPoint());
 
             this->image()->addJob(m_moveStrokeId, new MoveStrokeStrategy::Data(offset));
             return;
@@ -438,9 +548,24 @@ public:
     void endPrimaryAction(KoPointerEvent *event) override
     {
         if (isMovingSelection()) {
-            this->image()->endStroke(m_moveStrokeId);
-            m_moveStrokeId.clear();
+            const bool moved = bool(m_moveStrokeId);
+            if (moved) {
+                this->image()->endStroke(m_moveStrokeId);
+                m_moveStrokeId.clear();
+            }
+            m_moveMask.clear();
             this->endMoveSelectionInteraction();
+
+            if (!moved) {
+                // A plain click inside the selection: let the tool handle it
+                // as any other click (the marquee deselects, the wand
+                // selects, a lasso starts), as in the classic editor.
+                m_didMove = false;
+                m_suppressMoveOnce = true;
+                this->beginPrimaryAction(event);
+                m_suppressMoveOnce = false;
+                this->endPrimaryAction(event);
+            }
             return;
         }
 
@@ -543,6 +668,11 @@ protected:
         return false;
     }
 
+    /// false for tools that draw over the selection instead of moving it
+    virtual bool movesSelectionOutline() const {
+        return true;
+    }
+
 private:
     enum Interaction
     {
@@ -558,7 +688,10 @@ private:
     QPointF m_dragStartPos;
     QPointF m_currentPos;
     KisStrokeId m_moveStrokeId;
+    KisNodeSP m_moveMask;
+    QPointF m_pressViewPos;
     bool m_didMove = false;
+    bool m_suppressMoveOnce = false;
 
     KisSignalAutoConnectionsStore m_modeConnections;
 };

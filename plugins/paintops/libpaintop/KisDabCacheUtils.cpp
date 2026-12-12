@@ -13,6 +13,7 @@
 
 #include <KisSharpnessOption.h>
 #include <kis_texture_option.h>
+#include <KisDabEffectsOption.h>
 
 #include <kundo2command.h>
 
@@ -97,6 +98,10 @@ void postProcessDab(KisFixedPaintDeviceSP dab,
 {
     if (resources->sharpnessOption) {
         resources->sharpnessOption->applyThreshold(dab, info);
+    }
+
+    if (resources->dabEffectsOption) {
+        resources->dabEffectsOption->apply(dab, dabTopLeft);
     }
 
     if (resources->textureOption) {

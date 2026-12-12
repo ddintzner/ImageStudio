@@ -255,7 +255,7 @@
          <item column="1" row="2">
           <layout class="QHBoxLayout" name="horizontalLayout_2">
            <item>
-            <widget class="QComboBox" name="cmbContour"/>
+            <widget class="KisCmbContour" name="cmbContour" native="true"/>
            </item>
            <item>
             <widget class="QCheckBox" name="chkAntiAliased">
@@ -434,6 +434,11 @@
    <class>KisIntParseSpinBox</class>
    <extends>QSpinBox</extends>
    <header>kis_int_parse_spin_box.h</header>
+  </customwidget>
+   <customwidget>
+   <class>KisCmbContour</class>
+   <extends>QWidget</extends>
+   <header>kis_cmb_contour.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

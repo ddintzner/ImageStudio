@@ -11,7 +11,6 @@
 
 #include "ui_wdgrawimport.h"
 
-class KoDialog;
 
 class Q_DECL_HIDDEN WdgRawImport : public QWidget, public Ui::WdgRawImport
 {
@@ -34,11 +33,14 @@ Q_SIGNALS:
     void paint();
 };
 
-namespace KDcrawIface
-{
-class RawDecodingSettings;
-} // namespace KDcrawIface
-
+/**
+ * Opens camera raw files. ImageStudio: the file opens in the Raw Develop
+ * workspace (IsRawDevelopDialog, Open mode) like PS opens raw files in its
+ * raw converter: Open Image renders the develop settings into a new
+ * document, Done only saves the settings next to the file (<file>.isdev),
+ * Cancel opens nothing. In batch mode the saved settings are applied
+ * without the window.
+ */
 class KisRawImport : public KisImportExportFilter
 {
     Q_OBJECT
@@ -48,15 +50,6 @@ public:
     ~KisRawImport() override;
 
     KisImportExportErrorCode convert(KisDocument *document, QIODevice *io,  KisPropertiesConfigurationSP configuration = 0) override;
-
-private Q_SLOTS:
-    void slotUpdatePreview();
-
-private:
-    KDcrawIface::RawDecodingSettings rawDecodingSettings();
-
-    KoDialog *m_dialog;
-    WdgRawImport *m_rawWidget;
 };
 
 #endif // KIS_RAW_IMPORT_H_

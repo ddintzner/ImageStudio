@@ -106,6 +106,7 @@
 #include "kis_node_manager.h"
 #include "KisPart.h"
 #include "KisApplication.h"
+#include <KisOpenTiming.h>
 #include "KisDocument.h"
 #include "KisImportExportManager.h"
 #include "KisView.h"
@@ -411,8 +412,10 @@ public:
     KisSignalAutoConnectionsStore referenceLayerConnections;
 
     bool isRecovered = false;
+    bool colorProfileUntagged = false;
 
     bool batchMode { false };
+    bool asyncInitialRefresh { false };
     bool decorationsSyncingDisabled = false;
     bool wasStorageAdded = false;
     bool documentIsClosing = false;
@@ -1148,6 +1151,16 @@ bool KisDocument::fileBatchMode() const
 void KisDocument::setFileBatchMode(const bool batchMode)
 {
     d->batchMode = batchMode;
+}
+
+bool KisDocument::asyncInitialRefresh() const
+{
+    return d->asyncInitialRefresh;
+}
+
+void KisDocument::setAsyncInitialRefresh(bool value)
+{
+    d->asyncInitialRefresh = value;
 }
 
 void KisDocument::Private::uploadLinkedResourcesFromLayersToStorage()
@@ -1921,7 +1934,7 @@ QString KisDocument::generateAutoSaveFileName(const QString & path) const
                      .arg(KisAutoSaveRecoveryDialog::autoSaveLocation())
                      .arg('/')
                      .arg(prefix)
-                     .arg("krita")
+                     .arg("imagestudio")
                      .arg(qApp->applicationPid())
                      .arg(objectName())
                      .arg(extension);
@@ -1969,7 +1982,21 @@ bool KisDocument::openPath(const QString &_path, OpenFlags flags)
     QString path = _path;
     QString original  = "";
     bool autosaveOpened = false;
-    if (!fileBatchMode()) {
+    // ImageStudio: only ask about an autosave when it is left over from a
+    // crash. File > Revert skips the check, and so does opening a file that
+    // is already open here, since the autosave is that open copy's own.
+    bool skipAutosaveCheck = fileBatchMode() || (flags & SkipAutosaveCheck);
+    if (!skipAutosaveCheck) {
+        const QString canonical = QFileInfo(path).canonicalFilePath();
+        Q_FOREACH (QPointer<KisDocument> doc, KisPart::instance()->documents()) {
+            if (doc && doc != this && !doc->localFilePath().isEmpty()
+                    && QFileInfo(doc->localFilePath()).canonicalFilePath() == canonical) {
+                skipAutosaveCheck = true;
+                break;
+            }
+        }
+    }
+    if (!skipAutosaveCheck) {
         QString file = path;
         QString asf = generateAutoSaveFileName(file);
         if (QFile::exists(asf)) {
@@ -2067,7 +2094,11 @@ bool KisDocument::openFile()
         d->importExportManager->setUpdater(updater);
     }
 
-    KisImportExportErrorCode status = d->importExportManager->importDocument(localFilePath(), typeName);
+    KisImportExportErrorCode status = ImportExportCodes::Failure;
+    {
+        KisOpenTiming::Scope timing("import-total");
+        status = d->importExportManager->importDocument(localFilePath(), typeName);
+    }
 
     if (!status.isOk()) {
         if (window && window->viewManager()) {
@@ -2095,6 +2126,8 @@ bool KisDocument::openFile()
         dlg.exec();
         setPath(QString());
     }
+
+    KisOpenTiming::Scope timing("after-import (loading-finished signal, undo clear)");
 
     setMimeTypeAfterLoading(typeName);
     d->syncDecorationsWrapperLayerState();
@@ -2191,6 +2224,18 @@ void KisDocument::setRecovered(bool value)
 bool KisDocument::isRecovered() const
 {
     return d->isRecovered;
+}
+
+void KisDocument::setColorProfileUntagged(bool value)
+{
+    if (value == d->colorProfileUntagged) return;
+    d->colorProfileUntagged = value;
+    Q_EMIT sigColorProfileUntaggedChanged(value);
+}
+
+bool KisDocument::isColorProfileUntagged() const
+{
+    return d->colorProfileUntagged;
 }
 
 void KisDocument::updateEditingTime(bool forceStoreElapsed)

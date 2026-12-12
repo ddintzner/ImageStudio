@@ -16,6 +16,8 @@ class SvgTextTool;
 
 class KoSvgTextShape;
 class KoShape;
+class KoShapeContainer;
+class KUndo2Command;
 
 class SvgCreateTextStrategy : public KoInteractionStrategy
 {
@@ -33,6 +35,9 @@ public:
     bool hasWrappingShape();
 
 private:
+    /// a new type layer above the selected layer (ImageStudio)
+    static KoShapeContainer *createTypeLayer(SvgTextTool *tool, KUndo2Command *parentCommand);
+
     QPointF m_dragStart;
     QPointF m_dragEnd;
     QSizeF m_minSizeInline;

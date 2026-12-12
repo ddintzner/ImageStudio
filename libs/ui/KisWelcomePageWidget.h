@@ -99,6 +99,9 @@ protected:
 private:
     void setupNewsLangSelection(QMenu *newsOptionMenu);
     void showDevVersionHighlight();
+    /// ImageStudio: Home screen layout (Create New / Open buttons and the
+    /// Recent files grid, without Krita's community links and news)
+    void applyHomeLayout();
 
     static void updateShortcutLink(QToolButton *button, QLabel *label, QAction *action);
 

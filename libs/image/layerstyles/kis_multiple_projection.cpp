@@ -11,6 +11,8 @@
 
 
 #include <KoColorSpace.h>
+#include <KoColor.h>
+#include "kis_sequential_iterator.h"
 
 #include "kis_painter.h"
 #include "kis_paint_device.h"
@@ -101,6 +103,11 @@ KisPaintDeviceSP KisMultipleProjection::getProjection(const QString &id,
                 writeIt->compositeOpId = compositeOpId;
                 writeIt->opacity = opacity;
                 writeIt->channelFlags = channelFlags;
+            } else {
+                // ImageStudio: opacity or channel flags alone changed; the
+                // pixels stay valid (both are applied when compositing)
+                writeIt->opacity = opacity;
+                writeIt->channelFlags = channelFlags;
             }
 
             return writeIt->device;
@@ -132,6 +139,73 @@ void KisMultipleProjection::clear(const QRect &rc)
     for (; it != end; ++it) {
         const_cast<KisPaintDevice*>(it->device.data())->clear(rc);
     }
+}
+
+void KisMultipleProjection::assignCopyOf(const KisMultipleProjection &rhs)
+{
+    if (&rhs == this) return;
+
+    PlanesMap planes;
+    {
+        QReadLocker readLocker(&rhs.m_d->lock);
+        auto it = rhs.m_d->planes.constBegin();
+        for (; it != rhs.m_d->planes.constEnd(); ++it) {
+            ProjectionStruct proj;
+            proj.device = new KisPaintDevice(*it->device);
+            proj.compositeOpId = it->compositeOpId;
+            proj.opacity = it->opacity;
+            proj.channelFlags = it->channelFlags;
+            planes.insert(it.key(), proj);
+        }
+    }
+
+    QWriteLocker writeLocker(&m_d->lock);
+    m_d->planes = planes;
+}
+
+void KisMultipleProjection::translate(const QPoint &offset)
+{
+    QWriteLocker writeLocker(&m_d->lock);
+
+    PlanesMap::iterator it = m_d->planes.begin();
+    PlanesMap::iterator end = m_d->planes.end();
+
+    for (; it != end; ++it) {
+        it->device->moveTo(it->device->offset() + offset);
+    }
+}
+
+bool KisMultipleProjection::restyle(const QString &id, const QString &compositeOpId, quint8 opacity, const KoColor *newColor)
+{
+    QWriteLocker writeLocker(&m_d->lock);
+
+    PlanesMap::iterator it = m_d->planes.find(id);
+    if (it == m_d->planes.end()) return false;
+
+    it->compositeOpId = compositeOpId;
+    it->opacity = opacity;
+
+    if (newColor) {
+        KisPaintDeviceSP dev = it->device;
+        const KoColorSpace *cs = dev->colorSpace();
+        KoColor color(*newColor);
+        color.convertTo(cs);
+
+        const int pixelSize = cs->pixelSize();
+        QRect rc = dev->extent();
+        if (!rc.isEmpty()) {
+            KisSequentialIterator iter(dev, rc);
+            while (iter.nextPixel()) {
+                quint8 *pixel = iter.rawData();
+                const qreal alpha = cs->opacityF(pixel);
+                if (alpha <= 0.0) continue;
+                memcpy(pixel, color.data(), pixelSize);
+                cs->setOpacity(pixel, alpha, 1);
+            }
+        }
+    }
+
+    return true;
 }
 
 void KisMultipleProjection::apply(KisPaintDeviceSP dstDevice, const QRect &rect, KisLayerStyleFilterEnvironment *env)

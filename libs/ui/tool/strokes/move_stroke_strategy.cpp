@@ -6,6 +6,8 @@
 
 #include "move_stroke_strategy.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <klocalizedstring.h>
 #include "kis_image_interfaces.h"
 #include "kis_node.h"
@@ -28,6 +30,9 @@
 #include "kis_keyframe_channel.h"
 #include "kis_scalar_keyframe_channel.h"
 #include "commands_new/KisSimpleModifyTransformMaskCommand.h"
+#include "commands/KisChangeArtboardCommand.h"
+#include "commands/KisChangeFrameCommand.h"
+#include "kis_group_layer.h"
 #include "commands_new/KisLazyCreateTransformMaskKeyframesCommand.h"
 
 /* MoveNodeStrategyBase and descendants
@@ -184,6 +189,67 @@ private:
     KisTransaction m_transaction;
 };
 
+/**
+ * ImageStudio: an artboard or a frame moves its rect with its layers.
+ * Strokes that move one are never split into Instant Preview passes (see
+ * createLodClone), so the rect only changes at full resolution.
+ */
+struct MoveArtboardFrameStrategy : public MoveNormalNodeStrategy
+{
+    MoveArtboardFrameStrategy(KisNodeSP node)
+        : MoveNormalNodeStrategy(node)
+    {
+        KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+        if (group) {
+            m_artboard = group->artboardInfo();
+            m_frame = group->frameInfo();
+        }
+    }
+
+    QRect moveNode(const QPoint &offset) override {
+        QRect dirty = moveNodeCommon(offset);
+        KisGroupLayer *group = qobject_cast<KisGroupLayer*>(m_node.data());
+        if (!group) return dirty;
+        if (m_artboard.isValid()) {
+            KisArtboardInfo info = m_artboard;
+            info.rect.translate(offset);
+            dirty |= group->artboardInfo().rect | info.rect;
+            group->setArtboardInfo(info, false);
+        } else if (m_frame.isValid()) {
+            KisFrameInfo info = m_frame;
+            info.rect.translate(offset);
+            dirty |= group->frameInfo().rect | info.rect;
+            group->setFrameInfo(info, false);
+        }
+        return dirty;
+    }
+
+    void finishMove(KUndo2Command *parentCommand) override {
+        MoveNormalNodeStrategy::finishMove(parentCommand);
+        KisGroupLayer *group = qobject_cast<KisGroupLayer*>(m_node.data());
+        if (!group) return;
+        if (m_artboard.isValid()) {
+            new KisChangeArtboardCommand(m_node, m_artboard, group->artboardInfo(), parentCommand);
+        } else if (m_frame.isValid()) {
+            new KisChangeFrameCommand(m_node, m_frame, group->frameInfo(), parentCommand);
+        }
+    }
+
+    QRect cancelMove() override {
+        return moveNode(QPoint());
+    }
+
+private:
+    KisArtboardInfo m_artboard;
+    KisFrameInfo m_frame;
+};
+
+static bool isArtboardOrFrame(KisNodeSP node)
+{
+    KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+    return group && (group->isArtboard() || group->isFrame());
+}
+
 /*******************************************************/
 /*    MoveStrokeStrategy::Private                      */
 /*******************************************************/
@@ -256,6 +322,10 @@ void MoveStrokeStrategy::initStrokeCallback()
     if (m_updatesEnabled) {
         m_nodes = m_requestedNodeSelection.selectNodesToProcess();
 
+        // ImageStudio: a linked layer mask moves with its layer, as in the
+        // classic editor, whichever of the two is targeted
+        m_nodes = KisLayerMaskLink::mapRootsForTransform(m_nodes);
+
         if (!m_nodes.isEmpty()) {
             m_nodes = KisLayerUtils::sortAndFilterMergeableInternalNodes(m_nodes, true);
         }
@@ -270,7 +340,7 @@ void MoveStrokeStrategy::initStrokeCallback()
 
             return !isEmptyFilterMask &&
                 !KisLayerUtils::checkIsCloneOf(node, m_nodes) &&
-                node->isEditable(true);
+                node->isEditable(false); // ImageStudio: hidden layers move too
         });
         Q_FOREACH(KisNodeSP subtree, m_nodes) {
             KisLayerUtils::recursiveApplyNodes(
@@ -278,6 +348,8 @@ void MoveStrokeStrategy::initStrokeCallback()
                         [this](KisNodeSP node) {
                 if (KisLayerUtils::checkIsCloneOf(node, m_nodes) ||
                         !node->isEditable(false) ||
+                        // ImageStudio: an unlinked mask stays put
+                        KisLayerMaskLink::isUnlinkedMaskToSkip(node, m_nodes) ||
                         (dynamic_cast<KisTransformMask*>(node.data()) &&
                          KisLayerUtils::checkIsChildOf(node, m_nodes))) {
 
@@ -360,7 +432,9 @@ void MoveStrokeStrategy::initStrokeCallback()
          */
         recursiveApplyNodes(m_nodes,
             [this] (KisNodeSP node) {
-                if (dynamic_cast<KisTransformMask*>(node.data())) {
+                if (isArtboardOrFrame(node)) {
+                    m_d->strategy.emplace(node, new MoveArtboardFrameStrategy(node));
+                } else if (dynamic_cast<KisTransformMask*>(node.data())) {
                     m_d->strategy.emplace(node, new MoveTransformMaskStrategy(node));
                 } else if (node->paintDevice()) {
                     m_d->strategy.emplace(node, new MovePaintableNodeStrategy(node));
@@ -402,9 +476,25 @@ void MoveStrokeStrategy::finishStrokeCallback()
     }
 
     if (!m_updatesEnabled) {
+        /**
+         * ImageStudio: this is the full-resolution pass after an Instant
+         * Preview drag. Hold the canvas until all of it is rendered and
+         * swap the low-res preview for it in one redraw. Without that the
+         * full-res tiles land one block at a time, and blocks of the layer
+         * at its old place could show next to the moved preview.
+         */
+        m_updatesFacade->notifyBatchUpdateStarted();
+
         Q_FOREACH (KisNodeSP node, m_nodes) {
             m_updatesFacade->refreshGraphAsync(node, m_dirtyRects[node]);
         }
+
+        KisUpdatesFacade *updatesFacade = m_updatesFacade;
+        QVector<KisRunnableStrokeJobDataBase*> jobs;
+        KritaUtils::addJobBarrier(jobs, [updatesFacade]() {
+            updatesFacade->notifyBatchUpdateEnded();
+        });
+        runnableJobsInterface()->addRunnableJobs(jobs);
     }
 
     KisStrokeStrategyUndoCommandBased::finishStrokeCallback();
@@ -560,6 +650,11 @@ KisStrokeStrategy* MoveStrokeStrategy::createLodClone(int levelOfDetail)
 
     Q_FOREACH (KisNodeSP node, nodesToCheck) {
         if (!checkSupportsLodMoves(node)) return 0;
+    }
+
+    // ImageStudio: artboards and frames keep their rects at full resolution
+    Q_FOREACH (KisNodeSP node, m_requestedNodeSelection.selectedNodes) {
+        if (isArtboardOrFrame(node)) return 0;
     }
 
     MoveStrokeStrategy *clone = new MoveStrokeStrategy(*this, levelOfDetail);

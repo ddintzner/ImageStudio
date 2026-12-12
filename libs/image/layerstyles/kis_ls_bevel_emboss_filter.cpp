@@ -64,6 +64,13 @@ void paintBevelSelection(KisPixelSelectionSP srcSelection,
                          bool invert,
                          KisLayerStyleFilterEnvironment *env)
 {
+    // ImageStudio: one distance pass instead of one grow/shrink per step
+    // (78% of all effect time on a large layer with Size 60)
+    if (!qEnvironmentVariableIsSet("IMAGESTUDIO_FX_BEVEL_LEGACY")) {
+        KisLsUtils::paintBevelRamp(srcSelection, dstSelection, applyRect, size, initialSize, invert);
+        return;
+    }
+
     KisCachedSelection::Guard s1(*env->cachedSelection());
     KisSelectionSP tmpBaseSelection = s1.selection();
     KisPixelSelectionSP tmpSelection = tmpBaseSelection->pixelSelection();
@@ -503,4 +510,16 @@ QRect KisLsBevelEmbossFilter::changedRect(const QRect &rect, KisPSDLayerStyleSP 
 
     BevelEmbossRectCalculator d(rect, w.config);
     return d.totalChangeRect(rect, w.config);
+}
+
+bool KisLsBevelEmbossFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
+{
+    // the texture pattern can be tied to the canvas
+    const psd_layer_effects_bevel_emboss *config = style->bevelAndEmboss();
+    return config && !config->textureEnabled();
+}
+
+QString KisLsBevelEmbossFilter::styleKey() const
+{
+    return QStringLiteral("ebbl");
 }

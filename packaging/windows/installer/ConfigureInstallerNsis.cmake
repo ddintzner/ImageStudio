@@ -11,6 +11,7 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/MakeinstallerNsis.cmake
 install(FILES ${CMAKE_CURRENT_LIST_DIR}/installer_imagestudio.nsi
               ${CMAKE_CURRENT_LIST_DIR}/imagestudio_versions_detect.nsh
               ${CMAKE_CURRENT_LIST_DIR}/imagestudio_file_associations.nsh
+              ${CMAKE_CURRENT_LIST_DIR}/imagestudio_ui.nsh
               ${CMAKE_CURRENT_LIST_DIR}/license_gpl-3.0.rtf
     DESTINATION ${CMAKE_INSTALL_PREFIX}/installer
 )

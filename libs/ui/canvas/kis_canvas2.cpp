@@ -350,6 +350,16 @@ KisCanvas2::KisCanvas2(KisCoordinatesConverter *coordConverter, KoCanvasResource
 
 void KisCanvas2::setup()
 {
+    {
+        // ImageStudio: turn Instant Preview on once for configs written by
+        // older builds, which saved it as off on close
+        KisConfig writable(false);
+        if (!writable.readEntry("ImageStudioInstantPreviewDefaultApplied", false)) {
+            writable.setLevelOfDetailEnabled(true);
+            writable.writeEntry("ImageStudioInstantPreviewDefaultApplied", true);
+        }
+    }
+
     // a bit of duplication from slotConfigChanged()
     KisConfig cfg(true);
     m_d->lodPreferredInImage = cfg.levelOfDetailEnabled();
@@ -910,6 +920,16 @@ void KisCanvas2::startUpdateInPatches(const QRect &imageRect)
 
 void KisCanvas2::setDisplayFilter(QSharedPointer<KisDisplayFilter> displayFilter)
 {
+    /**
+     * ImageStudio: the LUT panel sets "no filter" on every newly opened
+     * view. Doing that when there is no filter already waited (GUI thread)
+     * for the background render of a freshly opened .kra: up to ~2 s of
+     * frozen UI on open in the speed test.
+     */
+    if (!displayFilter && !m_d->displayColorConverter.displayFilter()) {
+        return;
+    }
+
     m_d->displayColorConverter.setDisplayFilter(displayFilter);
     KisImageSP image = this->image();
 

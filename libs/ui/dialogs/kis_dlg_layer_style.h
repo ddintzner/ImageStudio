@@ -28,6 +28,7 @@
 
 
 #include <QSortFilterProxyModel>
+#include <QHash>
 
 #include <kis_psd_layer_style.h>
 #include <KisTemporaryResourceStorageLock.h>
@@ -53,6 +54,8 @@ public:
     Ui::WdgTexture ui;
 };
 
+
+class QComboBox;
 
 class BevelAndEmboss : public QWidget {
     Q_OBJECT
@@ -133,6 +136,8 @@ Q_SIGNALS:
 
 private:
     Ui::WdgGradientOverlay ui;
+    QComboBox *m_cmbMethod {nullptr};
+    mutable bool m_resetAlignment {false};
 };
 
 class InnerGlow : public QWidget {
@@ -154,6 +159,7 @@ Q_SIGNALS:
 private:
     Ui::WdgInnerGlow ui;
     Mode m_mode;
+    QComboBox *m_cmbMethod {nullptr};
 };
 
 class PatternOverlay : public QWidget {
@@ -196,6 +202,8 @@ Q_SIGNALS:
 
 private:
     Ui::WdgStroke ui;
+    QComboBox *m_cmbMethod {nullptr};
+    mutable bool m_resetAlignment {false};
 };
 
 
@@ -261,6 +269,43 @@ public:
 
     KisPSDLayerStyleSP style() const;
 
+    /**
+     * ImageStudio: the style to show on the canvas while the dialog is open.
+     * It is style() while Preview is ticked, and the style the dialog was
+     * opened with otherwise.
+     */
+    KisPSDLayerStyleSP previewStyle() const;
+    bool isPreviewEnabled() const;
+    /// true when the dialog switched an effect on as it opened (the Layers
+    /// panel fx menu); the caller shows that on the canvas right away
+    bool changedOnOpen() const;
+
+    /// ImageStudio: the Name field at the top shows and renames the layer
+    void setLayerName(const QString &name);
+    QString layerName() const;
+
+    /**
+     * ImageStudio: rows of the effect list. The values are the stack page
+     * indexes and the row numbers Krita used, so older callers that store a
+     * row number in "KisDlgLayerStyle::current" keep working.
+     */
+    enum EffectKind {
+        KindStyles = 0,
+        KindBlending = 1,
+        KindDropShadow = 2,
+        KindInnerShadow = 3,
+        KindOuterGlow = 4,
+        KindInnerGlow = 5,
+        KindBevelEmboss = 6,
+        KindContour = 7,
+        KindTexture = 8,
+        KindSatin = 9,
+        KindColorOverlay = 10,
+        KindGradientOverlay = 11,
+        KindPatternOverlay = 12,
+        KindStroke = 13
+    };
+
 Q_SIGNALS:
     void configChanged();
 
@@ -284,6 +329,41 @@ public Q_SLOTS:
     void slotLoadStyle();
     void slotSaveStyle();
     void slotNewStyle();
+
+private Q_SLOTS:
+    // ImageStudio: classic editor effect list
+    void slotEffectItemChanged(QListWidgetItem *item);
+    void slotAddEffectCopy(int kind, int instance);
+    void slotMoveEffectUp();
+    void slotMoveEffectDown();
+    void slotDeleteEffect();
+    void slotShowAllEffects();
+    void slotShowUsedEffects();
+    void slotResetEffectList();
+    void slotMakeDefault();
+    void slotResetToDefault();
+    void slotPreviewToggled(bool value);
+    void slotUpdatePreviewSwatch();
+    void updateListButtons();
+
+private:
+    static bool isRepeatable(int kind);
+    int instanceCount(int kind) const;
+    bool effectChecked(int kind, int instance) const;
+    void setEffectChecked(int kind, int instance, bool value);
+    void rebuildEffectList();
+    void selectEffect(int kind, int instance);
+    QListWidgetItem *currentEffectItem() const;
+    int currentKind() const;
+    int currentInstanceOf(int kind) const;
+    /// copies the pages of repeatable effects into the copies they show
+    void storeCurrentInstances() const;
+    /// shows copy \p instance of \p kind on its page
+    void loadInstanceToPage(int kind, int instance);
+    void moveCurrentEffect(int offset);
+    /// slider + value box rows, the angle dial and the default buttons
+    void decoratePages();
+    KisPSDLayerStyleSP loadDefaultsStyle() const;
 
 private:
 
@@ -317,6 +397,13 @@ private:
     mutable bool m_sanityLayerStyleDirty;
 
     KisTemporaryResourceStorageLock m_temporaryStorageLock;
+
+    // ImageStudio: the copy of each repeatable effect its page shows
+    mutable QHash<int, int> m_currentInstance;
+    bool m_showUsedEffectsOnly {false};
+    bool m_rebuildingList {false};
+    bool m_changedOnOpen {false};
+    KisSignalCompressor *m_previewSwatchCompressor {nullptr};
 };
 
 #endif // KIS_DLG_LAYER_STYLE_H

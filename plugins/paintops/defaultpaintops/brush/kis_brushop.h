@@ -20,6 +20,8 @@
 #include <KisSharpnessOption.h>
 #include <KisRotationOption.h>
 #include <KisFlowOpacityOption.h>
+#include <KisCountOption.h>
+#include <KisBrushPoseOption.h>
 
 #include <KisRollingMeanAccumulatorWrapper.h>
 
@@ -73,6 +75,8 @@ private:
     KisSharpnessOption m_sharpnessOption;
     KisRotationOption m_rotationOption;
     KisFlowOpacityOption2 m_opacityOption;
+    KisCountOption m_countOption;
+    KisBrushPoseOption m_poseOption;
 
 
     KisPaintDeviceSP m_lineCacheDevice;

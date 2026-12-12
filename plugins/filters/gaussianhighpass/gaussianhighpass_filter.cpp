@@ -34,7 +34,7 @@
 #include <KisSequentialIteratorProgress.h>
 
 
-KisGaussianHighPassFilter::KisGaussianHighPassFilter() : KisFilter(id(), FiltersCategoryEdgeDetectionId, i18n("&Gaussian High Pass..."))
+KisGaussianHighPassFilter::KisGaussianHighPassFilter() : KisFilter(id(), FiltersCategoryEdgeDetectionId, i18n("&High Pass..."))
 {
     setSupportsPainting(true);
     setSupportsAdjustmentLayers(true);
@@ -51,7 +51,7 @@ KisConfigWidget * KisGaussianHighPassFilter::createConfigurationWidget(QWidget* 
 KisFilterConfigurationSP KisGaussianHighPassFilter::defaultConfiguration(KisResourcesInterfaceSP resourcesInterface) const
 {
     KisFilterConfigurationSP config = factoryConfiguration(resourcesInterface);
-    config->setProperty("blurAmount", 1);
+    config->setProperty("blurAmount", 10.0);  // PS default
     return config;
 }
 

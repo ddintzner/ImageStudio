@@ -97,9 +97,11 @@ void KoDualColorButton::Private::init(KoDualColorButton *q)
         q->setMinimumSize( q->sizeHint() );
 
     q->setAcceptDrops( true );
-    QString caption = i18n("Select a Color");
+    // ImageStudio: the Photoshop-style Color Picker, modal like the reference;
+    // the title names the colour being set (see open*Dialog()).
+    QString caption = i18n("Color Picker (Foreground Color)");
     KisDlgInternalColorSelector::Config config = KisDlgInternalColorSelector::Config();
-    config.modal = false;
+    config.modal = true;
     colorSelectorDialog = new KisDlgInternalColorSelector(q, foregroundColor, config, caption, displayRenderer);
     connect(colorSelectorDialog, &KisDlgInternalColorSelector::finished, q, &KoDualColorButton::slotColorDialogClosed);
 }
@@ -294,6 +296,7 @@ void KoDualColorButton::openForegroundDialog()
 {
     d->colorDialogState.emplace();
     d->colorDialogState->selection = Foreground;
+    d->colorSelectorDialog->setWindowTitle(i18n("Color Picker (Foreground Color)"));
     // TODO: fix cyclic connections in a proper way
     d->colorDialogState->connections.addUniqueConnection(d->colorSelectorDialog, SIGNAL(signalForegroundColorChosen(KoColor)), this, SLOT(slotSetForegroundColorFromDialog(KoColor)));
     d->colorDialogState->connections.addUniqueConnection(this, SIGNAL(foregroundColorChanged(KoColor)), d->colorSelectorDialog, SLOT(slotColorUpdated(KoColor)));
@@ -307,6 +310,7 @@ void KoDualColorButton::openBackgroundDialog()
 {
     d->colorDialogState.emplace();
     d->colorDialogState->selection = Background;
+    d->colorSelectorDialog->setWindowTitle(i18n("Color Picker (Background Color)"));
     // TODO: fix cyclic connections in a proper way
     d->colorDialogState->connections.addUniqueConnection(d->colorSelectorDialog, SIGNAL(signalForegroundColorChosen(KoColor)), this, SLOT(slotSetBackgroundColorFromDialog(KoColor)));
     d->colorDialogState->connections.addUniqueConnection(this, SIGNAL(backgroundColorChanged(KoColor)), d->colorSelectorDialog, SLOT(slotColorUpdated(KoColor)));

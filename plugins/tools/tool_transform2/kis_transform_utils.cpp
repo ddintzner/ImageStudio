@@ -5,6 +5,9 @@
  */
 
 #include "kis_transform_utils.h"
+#include <kis_tool.h>
+
+#include <KisLayerMaskLink.h>
 
 #include <cmath>
 #include <QPainterPath>
@@ -99,6 +102,29 @@ QRectF handleRectImpl(qreal radius, const QTransform &t, const QRectF &limitingR
 
     return handleRect;
 
+}
+
+void KisTransformUtils::paintTransformBox(QPainter &gc,
+                                          const QPolygonF &viewQuad,
+                                          const QVector<QPointF> &viewHandles,
+                                          int decorationThickness)
+{
+    // The classic editor's box: 1 px grey dotted outline and small hollow
+    // grey handles that contrast with the image (see the UI spec). Sizes
+    // come from the screen ratio, so decorationThickness is not used.
+    Q_UNUSED(decorationThickness);
+    KisTool::paintClassicTransformBox(gc, viewQuad, viewHandles);
+}
+
+qreal KisTransformUtils::topEdgeAngleDegrees(const QTransform &t, const QRectF &originalRect)
+{
+    const QPointF a = t.map(originalRect.topLeft());
+    const QPointF b = t.map(originalRect.topRight());
+    qreal angle = kisRadiansToDegrees(std::atan2(b.y() - a.y(), b.x() - a.x()));
+    // the classic editor counts clockwise on screen as positive
+    while (angle > 180.0) angle -= 360.0;
+    while (angle <= -180.0) angle += 360.0;
+    return angle;
 }
 
 QRectF KisTransformUtils::handleRect(qreal radius, const QTransform &t, const QRectF &limitingRect, qreal *dOutX, qreal *dOutY) {
@@ -688,8 +714,10 @@ QList<KisNodeSP> KisTransformUtils::fetchNodesList(ToolTransformArgs::TransformM
         KisNodeSP selectionNode = selection ? selection->parentNode() : 0;
 
         auto fetchFunc =
-            [&result, mode, root, selectionNode] (KisNodeSP node) {
-            if (node->isEditable(node == root) &&
+            [&result, mode, root, selectionNode, &rootNodes] (KisNodeSP node) {
+            if (node->isEditable(false) &&
+                    // ImageStudio: an unlinked layer mask stays put
+                    !KisLayerMaskLink::isUnlinkedMaskToSkip(node, rootNodes) &&
                     (!node->inherits("KisShapeLayer") || mode == ToolTransformArgs::FREE_TRANSFORM) &&
                     !node->inherits("KisFileLayer") &&
                     !node->inherits("KisColorizeMask") &&

@@ -108,8 +108,8 @@ QString DlgBugInfo::basicSystemInformationReplacementText()
     QString info;
 
     // Krita version info
-    info.append("Krita");
-    info.append("\n  Version: ").append(KritaVersionWrapper::versionString(true));
+    info.append("ImageStudio");
+    info.append("\n  Version (Krita base): ").append(KritaVersionWrapper::versionString(true));
     info.append("\n\n");
 
     info.append("Qt");

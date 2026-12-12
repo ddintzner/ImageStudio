@@ -51,6 +51,11 @@ struct Q_DECL_HIDDEN KisPSDLayerStyle::Private
           gradient_overlay(rhs.gradient_overlay),
           pattern_overlay(rhs.pattern_overlay),
           stroke(rhs.stroke),
+          extra_drop_shadows(rhs.extra_drop_shadows),
+          extra_inner_shadows(rhs.extra_inner_shadows),
+          extra_color_overlays(rhs.extra_color_overlays),
+          extra_gradient_overlays(rhs.extra_gradient_overlays),
+          extra_strokes(rhs.extra_strokes),
           resourcesInterface(rhs.resourcesInterface)
     {}
 
@@ -72,6 +77,11 @@ struct Q_DECL_HIDDEN KisPSDLayerStyle::Private
             gradient_overlay = rhs.gradient_overlay;
             pattern_overlay = rhs.pattern_overlay;
             stroke = rhs.stroke;
+            extra_drop_shadows = rhs.extra_drop_shadows;
+            extra_inner_shadows = rhs.extra_inner_shadows;
+            extra_color_overlays = rhs.extra_color_overlays;
+            extra_gradient_overlays = rhs.extra_gradient_overlays;
+            extra_strokes = rhs.extra_strokes;
             resourcesInterface = rhs.resourcesInterface;
         }
 
@@ -93,6 +103,13 @@ struct Q_DECL_HIDDEN KisPSDLayerStyle::Private
     psd_layer_effects_gradient_overlay gradient_overlay;
     psd_layer_effects_pattern_overlay pattern_overlay;
     psd_layer_effects_stroke stroke;
+
+    // ImageStudio: instances 1..n of the effects that can repeat
+    QVector<psd_layer_effects_drop_shadow> extra_drop_shadows;
+    QVector<psd_layer_effects_inner_shadow> extra_inner_shadows;
+    QVector<psd_layer_effects_color_overlay> extra_color_overlays;
+    QVector<psd_layer_effects_gradient_overlay> extra_gradient_overlays;
+    QVector<psd_layer_effects_stroke> extra_strokes;
 
     KisResourcesInterfaceSP resourcesInterface;
 
@@ -157,6 +174,35 @@ void KisPSDLayerStyle::clear()
     *d = Private(d->resourcesInterface);
 }
 
+namespace {
+template <class T>
+bool anyEnabled(const QVector<T> &list)
+{
+    Q_FOREACH (const T &item, list) {
+        if (item.effectEnabled()) return true;
+    }
+    return false;
+}
+
+template <class T>
+QVector<T> joinInstances(const T &first, const QVector<T> &rest)
+{
+    QVector<T> all;
+    all.reserve(rest.size() + 1);
+    all << first;
+    all << rest;
+    return all;
+}
+
+template <class T>
+void splitInstances(const QVector<T> &all, T *first, QVector<T> *rest)
+{
+    KIS_SAFE_ASSERT_RECOVER_RETURN(!all.isEmpty());
+    *first = all.first();
+    *rest = all.mid(1);
+}
+}
+
 bool KisPSDLayerStyle::isEmpty() const
 {
     return !(d->drop_shadow.effectEnabled() ||
@@ -168,7 +214,12 @@ bool KisPSDLayerStyle::isEmpty() const
              d->color_overlay.effectEnabled() ||
              d->gradient_overlay.effectEnabled() ||
              d->pattern_overlay.effectEnabled() ||
-             d->stroke.effectEnabled());
+             d->stroke.effectEnabled() ||
+             anyEnabled(d->extra_drop_shadows) ||
+             anyEnabled(d->extra_inner_shadows) ||
+             anyEnabled(d->extra_color_overlays) ||
+             anyEnabled(d->extra_gradient_overlays) ||
+             anyEnabled(d->extra_strokes));
 }
 
 QString KisPSDLayerStyle::name() const
@@ -317,6 +368,63 @@ psd_layer_effects_bevel_emboss* KisPSDLayerStyle::bevelAndEmboss()
     return &d->bevel_emboss;
 }
 
+
+#define KIS_PSD_MULTI_EFFECT_IMPL(T, name, Name, member, extras) \
+int KisPSDLayerStyle::name##Count() const \
+{ \
+    return d->extras.size() + 1; \
+} \
+const T* KisPSDLayerStyle::name(int index) const \
+{ \
+    if (index <= 0 || index > d->extras.size()) return &d->member; \
+    return &d->extras[index - 1]; \
+} \
+T* KisPSDLayerStyle::name(int index) \
+{ \
+    if (index <= 0 || index > d->extras.size()) return &d->member; \
+    return &d->extras[index - 1]; \
+} \
+void KisPSDLayerStyle::insert##Name(int index, const T &value) \
+{ \
+    QVector<T> all = joinInstances(d->member, d->extras); \
+    all.insert(qBound(0, index, all.size()), value); \
+    splitInstances(all, &d->member, &d->extras); \
+} \
+void KisPSDLayerStyle::remove##Name(int index) \
+{ \
+    QVector<T> all = joinInstances(d->member, d->extras); \
+    if (all.size() <= 1) { \
+        d->member = T(); \
+        return; \
+    } \
+    if (index < 0 || index >= all.size()) return; \
+    all.remove(index); \
+    splitInstances(all, &d->member, &d->extras); \
+} \
+void KisPSDLayerStyle::move##Name(int from, int to) \
+{ \
+    QVector<T> all = joinInstances(d->member, d->extras); \
+    if (from < 0 || from >= all.size() || to < 0 || to >= all.size() || from == to) return; \
+    all.move(from, to); \
+    splitInstances(all, &d->member, &d->extras); \
+}
+
+KIS_PSD_MULTI_EFFECT_IMPL(psd_layer_effects_drop_shadow, dropShadow, DropShadow, drop_shadow, extra_drop_shadows)
+KIS_PSD_MULTI_EFFECT_IMPL(psd_layer_effects_inner_shadow, innerShadow, InnerShadow, inner_shadow, extra_inner_shadows)
+KIS_PSD_MULTI_EFFECT_IMPL(psd_layer_effects_color_overlay, colorOverlay, ColorOverlay, color_overlay, extra_color_overlays)
+KIS_PSD_MULTI_EFFECT_IMPL(psd_layer_effects_gradient_overlay, gradientOverlay, GradientOverlay, gradient_overlay, extra_gradient_overlays)
+KIS_PSD_MULTI_EFFECT_IMPL(psd_layer_effects_stroke, stroke, Stroke, stroke, extra_strokes)
+#undef KIS_PSD_MULTI_EFFECT_IMPL
+
+bool KisPSDLayerStyle::hasMultipleInstances() const
+{
+    return !d->extra_drop_shadows.isEmpty() ||
+           !d->extra_inner_shadows.isEmpty() ||
+           !d->extra_color_overlays.isEmpty() ||
+           !d->extra_gradient_overlays.isEmpty() ||
+           !d->extra_strokes.isEmpty();
+}
+
 KisResourcesInterfaceSP KisPSDLayerStyle::resourcesInterface() const
 {
     return d->resourcesInterface;
@@ -372,8 +480,10 @@ KisPSDLayerStyleSP KisPSDLayerStyle::cloneWithResourcesSnapshot(KisResourcesInte
             }
         };
 
-        if (style->gradientOverlay()->effectEnabled()) {
-            bakeGradient(style->gradientOverlay()->gradient(localResourcesSnapshot));
+        for (int i = 0; i < style->gradientOverlayCount(); i++) {
+            if (style->gradientOverlay(i)->effectEnabled()) {
+                bakeGradient(style->gradientOverlay(i)->gradient(localResourcesSnapshot));
+            }
         }
 
         if (style->innerGlow()->effectEnabled() && style->innerGlow()->fillType() == psd_fill_gradient) {
@@ -384,8 +494,10 @@ KisPSDLayerStyleSP KisPSDLayerStyle::cloneWithResourcesSnapshot(KisResourcesInte
             bakeGradient(style->outerGlow()->gradient(localResourcesSnapshot));
         }
 
-        if (style->stroke()->effectEnabled() && style->stroke()->fillType() == psd_fill_gradient) {
-            bakeGradient(style->stroke()->gradient(localResourcesSnapshot));
+        for (int i = 0; i < style->strokeCount(); i++) {
+            if (style->stroke(i)->effectEnabled() && style->stroke(i)->fillType() == psd_fill_gradient) {
+                bakeGradient(style->stroke(i)->gradient(localResourcesSnapshot));
+            }
         }
     }
 
@@ -444,8 +556,10 @@ QList<int> KisPSDLayerStyle::requiredCanvasResources() const
         }
     };
 
-    if (gradientOverlay()->effectEnabled()) {
-        addCanvasResources(gradientOverlay()->gradient(resourcesInterface()));
+    for (int i = 0; i < gradientOverlayCount(); i++) {
+        if (gradientOverlay(i)->effectEnabled()) {
+            addCanvasResources(gradientOverlay(i)->gradient(resourcesInterface()));
+        }
     }
 
     if (innerGlow()->effectEnabled() && innerGlow()->fillType() == psd_fill_gradient) {
@@ -456,8 +570,10 @@ QList<int> KisPSDLayerStyle::requiredCanvasResources() const
         addCanvasResources(outerGlow()->gradient(resourcesInterface()));
     }
 
-    if (stroke()->effectEnabled() && stroke()->fillType() == psd_fill_gradient) {
-        addCanvasResources(stroke()->gradient(resourcesInterface()));
+    for (int i = 0; i < strokeCount(); i++) {
+        if (stroke(i)->effectEnabled() && stroke(i)->fillType() == psd_fill_gradient) {
+            addCanvasResources(stroke(i)->gradient(resourcesInterface()));
+        }
     }
 
     KritaUtils::makeContainerUnique(result);

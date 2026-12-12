@@ -126,6 +126,8 @@ public:
     bool isPassThrough {false};
 
     quint8 opacity {0};
+    quint8 fillOpacity {255}; // ImageStudio: written as 'iOpa' when not 255
+    QDomDocument artboardXml; // ImageStudio: written as 'artb' on a group's header record
     quint8 clipping {0};
     bool transparencyProtected {false};
     bool visible {true};
@@ -135,6 +137,9 @@ public:
 
     psd_fill_type fillType {psd_fill_solid_color};
     QDomDocument fillConfig;
+
+    // ImageStudio: every copy of repeated layer effects, written as 'lmfx'
+    QDomDocument stylesMultiXmlDoc;
 
     psd_vector_mask vectorMask;
     psd_layer_type_shape textShape;

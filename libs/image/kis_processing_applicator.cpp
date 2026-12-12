@@ -5,6 +5,7 @@
  */
 
 #include "kis_processing_applicator.h"
+#include "commands_new/KisHoldUIUpdatesCommand.h"
 
 #include "kis_image.h"
 #include "kis_paint_layer.h"
@@ -480,5 +481,21 @@ void KisProcessingApplicator::runSingleCommandStroke(KisImageSP image, KUndo2Com
                                        KisImageSignalVector(),
                                        cmd->text());
     applicator.applyCommand(cmd, sequentiality, exclusivity);
+    applicator.end();
+}
+
+void KisProcessingApplicator::runSingleCommandStrokeInOneRedraw(KisImageSP image, KUndo2Command *cmd)
+{
+    KisProcessingApplicator applicator(image, 0,
+                                       KisProcessingApplicator::NONE,
+                                       KisImageSignalVector(),
+                                       cmd->text());
+    // the hold commands are flip-flops: undo of the stroke runs them in
+    // reverse, so undo/redo and cancellation are held and released too
+    applicator.applyCommand(new KisHoldUIUpdatesCommand(image.data(), KisCommandUtils::FlipFlopCommand::INITIALIZING),
+                            KisStrokeJobData::BARRIER);
+    applicator.applyCommand(cmd, KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::NORMAL);
+    applicator.applyCommand(new KisHoldUIUpdatesCommand(image.data(), KisCommandUtils::FlipFlopCommand::FINALIZING),
+                            KisStrokeJobData::BARRIER);
     applicator.end();
 }

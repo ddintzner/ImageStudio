@@ -14,23 +14,81 @@
 #include <kis_debug.h>
 #include <kis_icon.h>
 
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QRadioButton>
+
 DlgRotateImage::DlgRotateImage(QWidget *  parent,
                                const char * name)
         : KoDialog(parent)
 {
-    setCaption(i18n("Rotate Image"));
-    setButtons(Ok | Cancel);
-    setDefaultButton(Ok);
+    setCaption(i18n("Rotate Canvas"));
+    // ImageStudio: PS layout, OK / Cancel stacked on the right
+    setButtons(None);
     setObjectName(name);
 
     m_lock = false;
 
-    m_page = new WdgRotateImage(this);
+    QWidget *body = new QWidget(this);
+    QHBoxLayout *root = new QHBoxLayout(body);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(18);
+
+    m_page = new WdgRotateImage(body);
     Q_CHECK_PTR(m_page);
     m_page->setObjectName("rotate_image");
+    root->addWidget(m_page, 1);
 
-    setMainWidget(m_page);
-    resize(m_page->sizeHint());
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                                     Qt::Vertical, body);
+    for (QAbstractButton *b : buttons->buttons()) b->setMinimumWidth(80);
+    buttons->button(QDialogButtonBox::Ok)->setDefault(true);
+    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    root->addWidget(buttons, 0, Qt::AlignTop);
+
+    // PS: "Angle: [ ] o CW  o CCW", nothing else
+    m_page->grpAngle->hide();
+    m_page->grpDirection->hide();
+    m_page->radioCustom->setChecked(true);
+    QWidget *row = new QWidget(m_page);
+    QHBoxLayout *rl = new QHBoxLayout(row);
+    rl->setContentsMargins(0, 0, 0, 0);
+    QLabel *lab = new QLabel(i18n("Angle:"), row);
+    m_psAngle = new QDoubleSpinBox(row);
+    m_psAngle->setRange(-359.99, 359.99);
+    m_psAngle->setDecimals(2);
+    m_psAngle->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    m_psAngle->setAlignment(Qt::AlignRight);
+    m_psAngle->setFixedWidth(64);
+    lab->setBuddy(m_psAngle);
+    QRadioButton *cw = new QRadioButton(QStringLiteral("\u00b0") + i18n("CW"), row);
+    QRadioButton *ccw = new QRadioButton(QStringLiteral("\u00b0") + i18n("CCW"), row);
+    cw->setChecked(true);
+    rl->addWidget(lab);
+    rl->addWidget(m_psAngle);
+    rl->addSpacing(8);
+    rl->addWidget(cw);
+    rl->addWidget(ccw);
+    rl->addStretch(1);
+    if (QGridLayout *gl = qobject_cast<QGridLayout *>(m_page->layout())) gl->addWidget(row, 0, 0, 1, qMax(1, gl->columnCount()));
+    else if (QBoxLayout *pl = qobject_cast<QBoxLayout *>(m_page->layout())) pl->insertWidget(0, row);
+    else m_page->layout()->addWidget(row);
+    connect(m_psAngle, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+        m_page->radioCustom->setChecked(true);
+        m_page->angleSelectorCustom->setAngle(v);
+    });
+    connect(cw, &QRadioButton::toggled, this, [this](bool on) { if (on) m_page->radioCW->setChecked(true); });
+    connect(ccw, &QRadioButton::toggled, this, [this](bool on) { if (on) m_page->radioCCW->setChecked(true); });
+    m_page->radioCW->setChecked(true);
+    m_page->angleSelectorCustom->setAngle(0);
+
+    setMainWidget(body);
+    resize(body->sizeHint());
 
     m_page->angleSelectorCustom->setIncreasingDirection(KisAngleGauge::IncreasingDirection_Clockwise);
 

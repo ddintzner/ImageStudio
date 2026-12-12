@@ -38,6 +38,7 @@ set(kritaui_LIB_SRCS
     canvas/kis_image_patch.cpp
     canvas/kis_image_pyramid.cpp
     canvas/kis_infinity_manager.cpp
+    canvas/KisPasteboardMenu.cpp
     canvas/kis_change_guides_command.cpp
     canvas/kis_guides_decoration.cpp
     canvas/kis_guides_manager.cpp
@@ -52,15 +53,29 @@ set(kritaui_LIB_SRCS
     canvas/KisCanvasState.cpp
 
     dialogs/kis_about_application.cpp
+    dialogs/KisHelpDialogs.cpp
+    dialogs/KisGuidesGridPrefsPage.cpp
+    dialogs/KisPsPreferencesPages.cpp
+    dialogs/KisPsPrefsWidgets.cpp
+    dialogs/KisCursorsPrefsPage.cpp
     dialogs/kis_dlg_adj_layer_props.cc
     dialogs/kis_dlg_adjustment_layer.cc
     dialogs/kis_dlg_filter.cpp
+    dialogs/IsFilterPreviewBox.cpp
+    dialogs/IsDevelopEngine.cpp
+    dialogs/IsRawDevelopWidgets.cpp
+    dialogs/IsRawDevelopDialog.cpp
+    dialogs/IsDuplicateLayerDialog.cpp
+    dialogs/IsDlgStroke.cpp
+    dialogs/IsFileInfoDialog.cpp
+    IsTrimRevealAll.cpp
     dialogs/kis_dlg_generator_layer.cpp
     dialogs/kis_dlg_file_layer.cpp
     dialogs/kis_dlg_filter.cpp
     dialogs/kis_dlg_stroke_selection_properties.cpp
     dialogs/kis_dlg_image_properties.cc
     dialogs/kis_dlg_layer_properties.cc
+    dialogs/KisDlgNewLayer.cpp
     dialogs/kis_dlg_paste_format.cpp
     dialogs/kis_dlg_preferences.cc
     dialogs/slider_and_spin_box_sync.cpp
@@ -81,6 +96,16 @@ set(kritaui_LIB_SRCS
     dialogs/KisProofingConfigModel.cpp
     dialogs/KisFrameRateLimitModel.cpp
     dialogs/KisDlgCreateNewDocument.cpp
+    dialogs/KisDlgLoadSaveSelection.cpp
+    dialogs/KisDlgFill.cpp
+    KisLayerMaskActions.cpp
+    KisLayerMaskEditing.cpp
+    selectandmask/KisSelectAndMask.cpp
+    selectandmask/KisSelectAndMaskDialog.cpp
+    selectandmask/KisSelectAndMaskRefiner.cpp
+    selectandmask/KisSmartSelect.cpp
+    dialogs/KisNewDocumentDialog.cpp
+    dialogs/KisNewDocumentDialog_create.cpp
 
     flake/kis_node_dummies_graph.cpp
     flake/kis_dummies_facade_base.cpp
@@ -117,6 +142,8 @@ set(kritaui_LIB_SRCS
     kis_paint_ops_model.cpp
     kis_custom_pattern.cc
     kis_file_layer.cpp
+    KisEmbeddedObjectLayer.cpp
+    KisEmbeddedObjectActions.cpp
     kis_change_file_layer_command.h
     kis_safe_document_loader.cpp
     kis_splash_screen.cpp
@@ -126,6 +153,9 @@ set(kritaui_LIB_SRCS
     kis_image_view_converter.cpp
     kis_import_catcher.cc
     kis_layer_manager.cc
+    KisImageStudioAdjustments.cpp
+    KisTypeLayerUtils.cpp
+    KisShapeLayerUtils.cpp
     kis_mask_manager.cc
     kis_mimedata.cpp
     kis_node_commands_adapter.cpp
@@ -141,6 +171,7 @@ set(kritaui_LIB_SRCS
     kis_model_index_converter_show_all.cpp
     KisMultiSurfaceStateManager.cpp
     KisLayerThumbnailCache.cpp
+    KisLayerEffectsList.cpp
     kis_painting_assistant.cc
     kis_painting_assistants_decoration.cpp
     kis_selection_actions_panel.cpp
@@ -207,9 +238,14 @@ set(kritaui_LIB_SRCS
     tool/kis_stabilized_events_sampler.cpp
     tool/kis_tool_freehand_helper.cpp
     tool/kis_tool_multihand_helper.cpp
+    tool/KisPaintSymmetry.cpp
+    tool/KisPaintSymmetryDocument.cpp
     tool/kis_figure_painting_tool_helper.cpp
+    tool/KisDocumentPathEditor.cpp
     tool/KisAsynchronousStrokeUpdateHelper.cpp
     tool/kis_tool_paint.cc
+    tool/KisBrushTipEdit.cpp
+    tool/KisImageStudioCursors.cpp
     tool/kis_tool_shape.cc
     tool/kis_tool_ellipse_base.cpp
     tool/kis_tool_rectangle_base.cpp
@@ -245,6 +281,7 @@ set(kritaui_LIB_SRCS
     toolbox/KoToolBoxWidgets.cpp
 
     widgets/kis_canvas_drop.cpp
+    widgets/IsPsValueField.cpp
     widgets/kis_cmb_composite.cc
     widgets/KisCompositeOpListConnectionHelper.cpp
     widgets/kis_cmb_contour.cpp
@@ -266,6 +303,13 @@ set(kritaui_LIB_SRCS
     widgets/kis_image_from_clipboard_widget.cpp
     widgets/kis_filter_selector_widget.cc
     widgets/kis_iconwidget.cc
+    widgets/KisOptionsBarWidgets.cpp
+    widgets/KisSelectionOptionsBar.cpp
+    widgets/KisMoveOptionsBar.cpp
+    widgets/KisTypeOptionsBar.cpp
+    widgets/KisToolOptionsBar.cpp
+    widgets/KisShapeStylePopups.cpp
+    widgets/KisPopupSliderField.cpp
     widgets/kis_mask_widgets.cpp
     widgets/kis_meta_data_merge_strategy_chooser_widget.cc
     widgets/kis_multi_bool_filter_widget.cc
@@ -413,8 +457,18 @@ set(kritaui_LIB_SRCS
     processing/fill_processing_visitor.cpp
     processing/KisEncloseAndFillProcessingVisitor.cpp
     canvas/kis_mirror_axis.cpp
+    canvas/KisPaintSymmetryDecoration.cpp
+    canvas/KisLayerMaskOverlayDecoration.cpp
+    canvas/KisArtboardDecoration.cpp
+    artboards/IsArtboards.cpp
+    artboards/IsArtboardDialog.cpp
+    artboards/IsArtboardActions.cpp
 
     imagesize/imagesize.cc
+    export/IsExportCore.cpp
+    export/IsExportAsDialog.cpp
+    export/IsExportActions.cpp
+    export/IsExportPrefsPage.cpp
     imagesize/dlg_canvassize.cc
     imagesize/dlg_imagesize.cc
     imagesize/wdg_imagesize.cc
@@ -425,6 +479,8 @@ set(kritaui_LIB_SRCS
 
     KisPlatformPluginInterfaceFactory.cpp
     KisApplication.cpp
+    KisPerfUiMonitor.cpp
+    KisPerfReport.cpp
     KisAutoSaveRecoveryDialog.cpp
     KisDetailsPane.cpp
     KisDocument.cpp
@@ -673,7 +729,6 @@ ki18n_wrap_ui(kritaui_LIB_SRCS
 
     imagesize/wdg_imagesize.ui
     imagesize/wdg_layersize.ui
-    imagesize/wdg_canvassize.ui
 )
 
 if(WIN32)

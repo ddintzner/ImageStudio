@@ -6,6 +6,7 @@
  */
 
 #include "kis_qpainter_canvas.h"
+#include <KisPerfRecorder.h>
 
 
 #include <QPaintEvent>
@@ -91,6 +92,9 @@ void KisQPainterCanvas::paintEvent(QPaintEvent * ev)
 {
     KisImageWSP image = canvas()->image();
     if (image == 0) return;
+
+    // ImageStudio: performance report (one canvas repaint)
+    KisPerfRecorder::Scope perfScope(KisPerfRecorder::CanvasPaint, "cpu canvas");
 
     setAutoFillBackground(false);
 

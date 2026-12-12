@@ -36,6 +36,8 @@
 #include "KisAsynchronousStrokeUpdateHelper.h"
 #include "kis_canvas_resource_provider.h"
 #include <KisOptimizedBrushOutline.h>
+#include "KisPaintSymmetry.h"
+#include "KisPaintSymmetryDocument.h"
 
 #include <math.h>
 
@@ -56,6 +58,11 @@ const qreal TIMING_UPDATE_INTERVAL = 50.0;
 
 struct KisToolFreehandHelper::Private
 {
+    /// Photoshop-style paint symmetry of this stroke (copies 1..n of the stroke infos)
+    KisPaintSymmetry symmetry;
+    QVector<QPointF> symmetryLast;    ///< last mapped point of each copy
+    QVector<bool> symmetryHasLast;
+
     KoCanvasResourceProvider *resourceManager;
     KisPaintingInformationBuilder *infoBuilder;
     KisStrokesFacade *strokesFacade;
@@ -108,6 +115,7 @@ struct KisToolFreehandHelper::Private
     bool usingStabilizer;
     QQueue<KisPaintInformation> stabilizerDeque;
     QTimer stabilizerPollTimer;
+    bool strokeCatchUp {true};
     KisStabilizedEventsSampler stabilizedSampler;
     KisStabilizerDelayedPaintHelper stabilizerDelayedPaintHelper;
 
@@ -330,6 +338,16 @@ void KisToolFreehandHelper::initPaintImpl(qreal startAngle,
                                       airbrushing ? TIMING_UPDATE_INTERVAL : LONG_TIME,
                                       0);
     KisDistanceInformation startDist = startDistInfo.makeDistInfo();
+
+    // the document's active symmetry, if any (not for the scratch pad, which has no image)
+    {
+        KisImageSP strongImage = image.toStrongRef();
+        m_d->symmetry = strongImage ? KisPaintSymmetryDocument::active(strongImage) : KisPaintSymmetry();
+        // a path drawn as several lines: the whole stroke mirrors across the line nearest its start
+        m_d->symmetry.lockToComponentNear(pi.pos());
+        m_d->symmetryLast.fill(QPointF(), m_d->symmetry.copyCount());
+        m_d->symmetryHasLast.fill(false, m_d->symmetry.copyCount());
+    }
 
     createPainters(m_d->strokeInfos,
                    startDist);
@@ -788,6 +806,7 @@ void KisToolFreehandHelper::stabilizerStart(KisPaintInformation firstPaintInfo)
 
     // Poll and draw regularly
     KisConfig cfg(true);
+    m_d->strokeCatchUp = cfg.readEntry<bool>("ImageStudioStrokeCatchUp", true);
     int stabilizerSampleSize = cfg.stabilizerSampleSize();
     m_d->stabilizerPollTimer.setInterval(stabilizerSampleSize);
     m_d->stabilizerPollTimer.start();
@@ -851,6 +870,13 @@ KisToolFreehandHelper::getStabilizedPaintInfo(const QQueue<KisPaintInformation> 
 
 void KisToolFreehandHelper::stabilizerPollAndPaint()
 {
+    // ImageStudio: with "Stroke Catch-Up" off, paint stops as soon as the
+    // pointer stops instead of catching up with it
+    if (!m_d->strokeCatchUp && !m_d->stabilizedSampler.hasRealEvents()) {
+        m_d->stabilizedSampler.clear();
+        return;
+    }
+
     KisStabilizedEventsSampler::iterator it;
     KisStabilizedEventsSampler::iterator end;
     std::tie(it, end) = m_d->stabilizedSampler.range();
@@ -1061,21 +1087,136 @@ void KisToolFreehandHelper::paintBezierCurve(int strokeInfoId,
 
 }
 
+namespace {
+
+/// Turn and flip the brush tip like the mirror does (same rule as the Multibrush tool)
+void adjustForSymmetry(KisPaintInformation &pi, const QTransform &t)
+{
+    KisAlgebra2D::DecomposedMatrix d(t);
+
+    qreal rotation = d.angle;
+    const bool mirrorX = KisAlgebra2D::signPZ(d.scaleX) < 0;
+    const bool mirrorY = KisAlgebra2D::signPZ(d.scaleY) < 0;
+
+    pi.setCanvasMirroredH(pi.canvasMirroredH() ^ mirrorX);
+    pi.setCanvasMirroredV(pi.canvasMirroredV() ^ mirrorY);
+
+    if (pi.canvasMirroredH() != pi.canvasMirroredV()) {
+        rotation = normalizeAngleDegrees(360.0 - rotation);
+    }
+
+    pi.setCanvasRotation(normalizeAngleDegrees(pi.canvasRotation() - rotation));
+}
+
+} // namespace
+
+bool KisToolFreehandHelper::symmetryPoint(int copy, const KisPaintInformation &pi, KisPaintInformation *out) const
+{
+    QPointF p;
+    QTransform local;
+    if (!m_d->symmetry.map(copy, pi.pos(), &p, &local)) return false;
+    *out = pi;
+    out->setPos(p);
+    adjustForSymmetry(*out, local);
+    return true;
+}
+
+void KisToolFreehandHelper::paintSymmetryCopies(const KisPaintInformation &pi1, const KisPaintInformation &pi2)
+{
+    const int copies = m_d->symmetry.copyCount();
+    if (copies <= 0) return;
+
+    if (m_d->symmetry.isAffine()) {
+        for (int c = 0; c < copies; ++c) {
+            KisPaintInformation a, b;
+            if (symmetryPoint(c, pi1, &a) && symmetryPoint(c, pi2, &b)) {
+                paintLine(c + 1, a, b);
+            }
+        }
+        return;
+    }
+
+    // a curved mirror: short steps so the copy bends with it, and a fresh
+    // dab where the mirror jumps from one arm or side of the curve to another
+    const qreal step = 3.0;
+    const qreal length = QLineF(pi1.pos(), pi2.pos()).length();
+    const int n = qBound(1, int(std::ceil(length / step)), 400);
+    for (int c = 0; c < copies; ++c) {
+        KisPaintInformation prev;
+        bool havePrev = false;
+        for (int j = 0; j <= n; ++j) {
+            const KisPaintInformation src = (j == 0) ? pi1 : (j == n) ? pi2
+                : KisPaintInformation::mix(qreal(j) / n, pi1, pi2);
+            KisPaintInformation mapped;
+            if (!symmetryPoint(c, src, &mapped)) {
+                havePrev = false;
+                m_d->symmetryHasLast[c] = false;
+                continue;
+            }
+            if (!havePrev && j == 0) {
+                // continue from where this copy's last piece ended, unless it jumped
+                if (m_d->symmetryHasLast[c]
+                    && QLineF(m_d->symmetryLast[c], mapped.pos()).length() <= qMax(8.0 * step, 6.0 * length)) {
+                    prev = mapped;
+                    havePrev = true;
+                    m_d->symmetryLast[c] = mapped.pos();
+                    continue;
+                }
+            }
+            if (havePrev) {
+                const qreal dIn = length / n;
+                const qreal dOut = QLineF(prev.pos(), mapped.pos()).length();
+                if (dOut > qMax(8.0 * step, 6.0 * dIn)) {
+                    paintAt(c + 1, mapped);
+                } else {
+                    paintLine(c + 1, prev, mapped);
+                }
+            } else {
+                paintAt(c + 1, mapped);
+            }
+            prev = mapped;
+            havePrev = true;
+            m_d->symmetryLast[c] = mapped.pos();
+            m_d->symmetryHasLast[c] = true;
+        }
+    }
+}
+
 void KisToolFreehandHelper::createPainters(QVector<KisFreehandStrokeInfo*> &strokeInfos,
                                            const KisDistanceInformation &startDist)
 {
     strokeInfos << new KisFreehandStrokeInfo(startDist);
+
+    for (int c = 0; c < m_d->symmetry.copyCount(); ++c) {
+        QPointF start;
+        if (!m_d->symmetry.map(c, startDist.lastPosition(), &start)) start = startDist.lastPosition();
+        KisDistanceInitInfo info(start,
+                                 startDist.lastDrawingAngle(),
+                                 startDist.getSpacingInterval(),
+                                 startDist.getTimingUpdateInterval(),
+                                 0);
+        strokeInfos << new KisFreehandStrokeInfo(info.makeDistInfo());
+    }
 }
 
 void KisToolFreehandHelper::paintAt(const KisPaintInformation &pi)
 {
     paintAt(0, pi);
+    for (int c = 0; c < m_d->symmetry.copyCount(); ++c) {
+        KisPaintInformation mapped;
+        if (symmetryPoint(c, pi, &mapped)) {
+            paintAt(c + 1, mapped);
+            m_d->symmetryLast[c] = mapped.pos();
+            m_d->symmetryHasLast[c] = true;
+        }
+    }
 }
 
 void KisToolFreehandHelper::paintLine(const KisPaintInformation &pi1,
                                       const KisPaintInformation &pi2)
 {
     paintLine(0, pi1, pi2);
+    paintSymmetryCopies(pi1, pi2);
 }
 
 void KisToolFreehandHelper::paintBezierCurve(const KisPaintInformation &pi1,
@@ -1084,4 +1225,33 @@ void KisToolFreehandHelper::paintBezierCurve(const KisPaintInformation &pi1,
                                              const KisPaintInformation &pi2)
 {
     paintBezierCurve(0, pi1, control1, control2, pi2);
+
+    const int copies = m_d->symmetry.copyCount();
+    if (copies <= 0) return;
+
+    if (m_d->symmetry.isAffine()) {
+        const QVector<QTransform> t = m_d->symmetry.transforms();
+        for (int c = 0; c < copies && c < t.size(); ++c) {
+            KisPaintInformation a, b;
+            if (symmetryPoint(c, pi1, &a) && symmetryPoint(c, pi2, &b)) {
+                paintBezierCurve(c + 1, a, t[c].map(control1), t[c].map(control2), b);
+            }
+        }
+        return;
+    }
+
+    // curved mirrors: follow the curve as short lines
+    const qreal length = QLineF(pi1.pos(), control1).length() + QLineF(control1, control2).length()
+        + QLineF(control2, pi2.pos()).length();
+    const int n = qBound(1, int(std::ceil(length / 6.0)), 64);
+    KisPaintInformation prev = pi1;
+    for (int j = 1; j <= n; ++j) {
+        const qreal t = qreal(j) / n;
+        const qreal u = 1 - t;
+        const QPointF pos = u * u * u * pi1.pos() + 3 * u * u * t * control1
+            + 3 * u * t * t * control2 + t * t * t * pi2.pos();
+        const KisPaintInformation next = (j == n) ? pi2 : KisPaintInformation::mix(pos, t, pi1, pi2);
+        paintSymmetryCopies(prev, next);
+        prev = next;
+    }
 }

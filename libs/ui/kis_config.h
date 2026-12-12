@@ -288,7 +288,9 @@ public:
     bool forceOpenGLFenceWorkaround(bool defaultValue = false) const;
 
     int numMipmapLevels(bool defaultValue = false) const;
+    void setNumMipmapLevels(int levels) const;
     int openGLTextureSize(bool defaultValue = false) const;
+    void setOpenGLTextureSize(int size) const;
     int textureOverlapBorder() const;
 
     quint32 getGridMainStyle(bool defaultValue = false) const;
@@ -322,6 +324,16 @@ public:
     void setGuidesLineStyle(quint32 v) const;
     QColor guidesColor(bool defaultValue = false) const;
     void setGuidesColor(const QColor & v) const;
+    static QColor defaultGuidesColor();
+
+    // Color of the temporary snapping/alignment lines ("smart guides")
+    QColor smartGuidesColor(bool defaultValue = false) const;
+    void setSmartGuidesColor(const QColor &v) const;
+    static QColor defaultSmartGuidesColor();
+
+    // Subdivisions per gridline for new documents (Photoshop default 4)
+    int defaultGridSubdivision(bool defaultValue = false) const;
+    void setDefaultGridSubdivision(int v) const;
 
     void loadSnapConfig(KisSnapConfig *config, bool defaultValue = false) const;
     void saveSnapConfig(const KisSnapConfig &config);
@@ -339,6 +351,18 @@ public:
     void setCheckersColor2(const QColor & v) const;
 
     QColor canvasBorderColor(bool defaultValue = false) const;
+
+    /**
+     * ImageStudio: the pasteboard (canvas area outside the image) colour is
+     * picked like in the classic editor: Default, Black, Dark Gray, Medium
+     * Gray, Light Gray or Custom. canvasBorderColor() returns the colour of
+     * the current choice; setCanvasBorderColor() stores the Custom colour.
+     */
+    QString pasteboardColorChoice(bool defaultValue = false) const;
+    void setPasteboardColorChoice(const QString &choice) const;
+    QColor pasteboardCustomColor(bool defaultValue = false) const;
+    static QStringList pasteboardColorChoices();
+    static QColor pasteboardPresetColor(const QString &choice);
     void setCanvasBorderColor(const QColor &color) const;
 
     bool hideScrollbars(bool defaultValue = false) const;
@@ -698,6 +722,10 @@ public:
 
     void setEnableBrushSpeedLogging(bool value) const;
     bool enableBrushSpeedLogging(bool defaultValue = false) const;
+
+    /// ImageStudio: record operation timings for Help > Save Performance Report
+    void setRecordPerformanceReport(bool value) const;
+    bool recordPerformanceReport(bool defaultValue = false) const;
 
     void setDisableVectorOptimizations(bool value);
     bool disableVectorOptimizations(bool defaultValue = false) const;

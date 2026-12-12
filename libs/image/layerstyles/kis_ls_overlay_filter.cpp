@@ -34,15 +34,17 @@
 
 
 
-KisLsOverlayFilter::KisLsOverlayFilter(Mode mode)
+KisLsOverlayFilter::KisLsOverlayFilter(Mode mode, int instance)
     : KisLayerStyleFilter(KoID("lsoverlay", i18n("Overlay (style)"))),
-      m_mode(mode)
+      m_mode(mode),
+      m_instance(instance)
 {
 }
 
 KisLsOverlayFilter::KisLsOverlayFilter(const KisLsOverlayFilter &rhs)
     : KisLayerStyleFilter(rhs),
-      m_mode(rhs.m_mode)
+      m_mode(rhs.m_mode),
+      m_instance(rhs.m_instance)
 {
 }
 
@@ -78,9 +80,9 @@ KisLsOverlayFilter::getOverlayStruct(KisPSDLayerStyleSP style) const
     const psd_layer_effects_overlay_base *config = 0;
 
     if (m_mode == Color) {
-        config = style->colorOverlay();
+        config = style->colorOverlay(m_instance);
     } else if (m_mode == Gradient) {
-        config = style->gradientOverlay();
+        config = style->gradientOverlay(m_instance);
     } else if (m_mode == Pattern) {
         config = style->patternOverlay();
     }
@@ -117,4 +119,21 @@ QRect KisLsOverlayFilter::changedRect(const QRect &rect, KisPSDLayerStyleSP styl
     Q_UNUSED(style);
     Q_UNUSED(env);
     return rect;
+}
+
+bool KisLsOverlayFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
+{
+    Q_UNUSED(style);
+    // gradient and pattern overlays can be tied to the canvas
+    return m_mode == Color;
+}
+
+QString KisLsOverlayFilter::styleKey() const
+{
+    switch (m_mode) {
+    case Color: return QStringLiteral("SoFi");
+    case Gradient: return QStringLiteral("GrFl");
+    case Pattern: return QStringLiteral("patternFill");
+    }
+    return QString();
 }

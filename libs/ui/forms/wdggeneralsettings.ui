@@ -1016,12 +1016,12 @@
         <widget class="QComboBox" name="cmbFlowMode">
          <item>
           <property name="text">
-           <string>Creamy (Krita 4.2+)</string>
+           <string>Creamy (default)</string>
           </property>
          </item>
          <item>
           <property name="text">
-           <string>Hard (Krita 4.1 and earlier versions)</string>
+           <string>Hard (legacy)</string>
           </property>
          </item>
         </widget>
@@ -1037,12 +1037,12 @@
         <widget class="QComboBox" name="cmbCmykBlendingMode">
          <item>
           <property name="text">
-           <string>Subtractive (Krita 5.2+)</string>
+           <string>Subtractive (default)</string>
           </property>
          </item>
          <item>
           <property name="text">
-           <string>Additive (Krita 5.1 and earlier versions)</string>
+           <string>Additive (legacy)</string>
           </property>
          </item>
         </widget>

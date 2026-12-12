@@ -113,6 +113,9 @@ private:
 
     int m_worksOnLevelOfDetail;
     Type m_type;
+
+    // ImageStudio: performance report, when the stroke started (-1 = off)
+    qint64 m_perfStartUs = -1;
     KisStrokeSP m_lodBuddy;
 };
 

@@ -16,6 +16,8 @@
 #include <QString>
 #include <QVector>
 #include <cstdint>
+#include <cmath>
+#include <QtMath>
 
 #include <KoColor.h>
 #include <KoColorModelStandardIds.h>
@@ -104,6 +106,15 @@ enum psd_gradient_style {
     psd_gradient_style_angle, // 'Angl'
     psd_gradient_style_reflected, // 'Rflc'
     psd_gradient_style_diamond // 'Dmnd'
+};
+
+/// ImageStudio: the classic editor's gradient Method
+/// ('gradientInterpolationMethodType': Perc, Lnr , Gcls, Smoo)
+enum psd_gradient_method {
+    psd_gradient_method_perceptual,
+    psd_gradient_method_linear,
+    psd_gradient_method_classic,
+    psd_gradient_method_smooth
 };
 
 enum psd_color_stop_type {
@@ -233,9 +244,9 @@ public:
         , m_opacity(75)
         , m_angle(120)
         , m_useGlobalLight(true)
-        , m_distance(21)
+        , m_distance(5) // ImageStudio: Photoshop factory defaults
         , m_spread(0)
-        , m_size(21)
+        , m_size(5)
         , m_antiAliased(0)
         , m_noise(0)
         , m_knocksOut(false)
@@ -243,6 +254,7 @@ public:
         , m_technique(psd_technique_softer)
         , m_range(100)
         , m_jitter(0)
+        , m_gradientMethod(psd_gradient_method_classic)
     {
         for (int i = 0; i < PSD_LOOKUP_TABLE_SIZE; ++i) {
             m_contourLookupTable[i] = i;
@@ -256,6 +268,30 @@ public:
     void setEffectEnabled(bool value)
     {
         m_effectEnabled = value;
+        if (value) m_effectPresent = true;
+    }
+
+    /**
+     * ImageStudio: an effect is "present" when it belongs to the layer's style,
+     * even with its eye switched off in the Layers panel. Present effects are
+     * saved; effects that were never added (or were unticked in the Layer
+     * Style dialog) are not.
+     */
+    void setEffectPresent(bool value)
+    {
+        m_effectPresent = value;
+    }
+
+    bool effectPresent() const
+    {
+        return m_effectPresent || m_effectEnabled;
+    }
+
+    /// used by the file readers: a stored effect is present whatever its state
+    void setEffectEnabledFromFile(bool value)
+    {
+        m_effectEnabled = value;
+        m_effectPresent = true;
     }
 
     bool effectEnabled() const
@@ -356,6 +392,16 @@ public:
     qint32 jitter() const
     {
         return m_jitter;
+    }
+
+    psd_gradient_method gradientMethod() const
+    {
+        return m_gradientMethod;
+    }
+
+    void setGradientMethod(psd_gradient_method value)
+    {
+        m_gradientMethod = value;
     }
 
     KoResourceSignature gradientLink() const {
@@ -481,6 +527,7 @@ private:
 
 private:
     bool m_effectEnabled; // Effect enabled
+    bool m_effectPresent {false}; // ImageStudio: part of the style, see effectPresent()
 
     QString m_blendMode; // already in Krita format!
     KoColor m_color;
@@ -502,6 +549,7 @@ private:
     psd_technique_type m_technique;
     qint32 m_range;
     qint32 m_jitter;
+    psd_gradient_method m_gradientMethod;
     KoResourceSignature m_gradientLink;
 };
 
@@ -535,6 +583,11 @@ public:
     ///        in the classes we don't want
 
     // using psd_layer_effects_shadow_base::setKnocksOut;
+    psd_layer_effects_drop_shadow()
+    {
+        // ImageStudio: "Layer Knocks Out Drop Shadow" is on by default
+        setKnocksOut(true);
+    }
     ~psd_layer_effects_drop_shadow();
 };
 
@@ -559,8 +612,12 @@ public:
     {
         setKnocksOut(true);
         setDistance(0);
-        setBlendMode(COMPOSITE_LINEAR_DODGE);
-        setColor(KoColor::fromXML("<color channeldepth='U8'><sRGB r='1.0' g='1.0' b='1.0'/></color>"));
+        // ImageStudio: Photoshop factory defaults (Screen, light yellow,
+        // Range 50)
+        setBlendMode(COMPOSITE_SCREEN);
+        setColor(KoColor::fromXML("<color channeldepth='U8'><sRGB r='1.0' g='1.0' b='0.745098'/></color>"));
+        setRange(50);
+        setGradientMethod(psd_gradient_method_smooth);
     }
     ~psd_layer_effects_glow_common() override;
     /// FIXME: 'using' is not supported by MSVC, so please refactor in
@@ -620,14 +677,24 @@ private:
 struct psd_layer_effects_satin : public psd_layer_effects_shadow_base {
     psd_layer_effects_satin()
     {
-        setInvert(false);
+        // ImageStudio: Photoshop factory defaults
+        setInvert(true);
         setUseGlobalLight(false);
-        setDistance(8);
-        setSize(7);
+        setAngle(19);
+        setDistance(11);
+        setSize(14);
         setSpread(0);
+        setOpacity(50);
+        setAntiAliased(true);
         setKnocksOut(true);
         setEdgeHidden(false);
-        setBlendMode(COMPOSITE_LINEAR_BURN);
+        setBlendMode(COMPOSITE_MULT);
+        quint8 gaussian[PSD_LOOKUP_TABLE_SIZE];
+        for (int i = 0; i < PSD_LOOKUP_TABLE_SIZE; i++) {
+            const qreal x = qreal(i) / (PSD_LOOKUP_TABLE_SIZE - 1);
+            gaussian[i] = quint8(qRound(255.0 * (0.5 - 0.5 * std::cos(M_PI * x))));
+        }
+        setContourLookupTable(gaussian);
     }
 
     /// FIXME: 'using' is not supported by MSVC, so please refactor in
@@ -679,12 +746,12 @@ struct psd_layer_effects_bevel_emboss : public psd_layer_effects_shadow_base {
 
         m_highlightBlendMode(COMPOSITE_SCREEN)
         , m_highlightColor(KoColor::fromXML("<color channeldepth='U8'><sRGB r='1.0' g='1.0' b='1.0'/></color>"))
-        , m_highlightOpacity(75)
+        , m_highlightOpacity(50)
         ,
 
         m_shadowBlendMode(COMPOSITE_MULT)
         , m_shadowColor(KoColor::fromXML("<color channeldepth='U8'><sRGB r='0.0' g='0.0' b='0.0'/></color>"))
-        , m_shadowOpacity(75)
+        , m_shadowOpacity(50)
         ,
 
         m_contourEnabled(false)
@@ -1010,6 +1077,10 @@ struct psd_layer_effects_overlay_base : public psd_layer_effects_shadow_base {
         , m_verticalPhase(0)
     {
         setUseGlobalLight(false);
+        // ImageStudio: overlays and strokes are Normal at 100% by default
+        setBlendMode(COMPOSITE_OVER);
+        setOpacity(100);
+        setGradientMethod(psd_gradient_method_perceptual);
     }
 
     /// FIXME: 'using' is not supported by MSVC, so please refactor in
@@ -1168,7 +1239,8 @@ struct psd_layer_effects_color_overlay : public psd_layer_effects_overlay_base {
     psd_layer_effects_color_overlay()
     {
         setFillType(psd_fill_solid_color);
-        setColor(KoColor::fromXML("<color channeldepth='U8'><sRGB r='1.0' g='1.0' b='1.0'/></color>"));
+        // ImageStudio: Photoshop's default overlay color is red
+        setColor(KoColor::fromXML("<color channeldepth='U8'><sRGB r='1.0' g='0.0' b='0.0'/></color>"));
     }
 
     /// FIXME: 'using' is not supported by MSVC, so please refactor in
@@ -1241,7 +1313,9 @@ struct psd_layer_effects_stroke : public psd_layer_effects_overlay_base {
         : m_position(psd_stroke_outside)
     {
         setFillType(psd_fill_solid_color);
-        setColor(KoColor::fromXML("<color channeldepth='U8'><sRGB r='0.0' g='0.0' b='0.0'/></color>"));
+        // ImageStudio: Photoshop factory defaults (3 px, red)
+        setColor(KoColor::fromXML("<color channeldepth='U8'><sRGB r='1.0' g='0.0' b='0.0'/></color>"));
+        setSize(3);
 
         setAngle(90);
         setReverse(false);

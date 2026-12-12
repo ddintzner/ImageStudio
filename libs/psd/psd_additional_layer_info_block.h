@@ -1362,9 +1362,14 @@ public:
 
     void writeLuniBlockEx(QIODevice &io, const QString &layerName);
     void writeLsctBlockEx(QIODevice &io, psd_section_type sectionType, bool isPassThrough, const QString &blendModeKey);
+    /// ImageStudio: 'iOpa', the layer's Fill (interior) opacity
+    void writeIOpaBlockEx(QIODevice &io, quint8 fillOpacity);
     void writeLfx2BlockEx(QIODevice &io, const QDomDocument &stylesXmlDoc, bool useLfxsLayerStyleFormat);
+    void writeLmfxBlockEx(QIODevice &io, const QDomDocument &stylesXmlDoc);
     void writePattBlockEx(QIODevice &io, const QDomDocument &patternsXmlDoc);
     void writeLclrBlockEx(QIODevice &io, const quint16 &labelColor);
+    /// ImageStudio: per-layer artboard descriptor ('artb')
+    void writeArtbBlockEx(QIODevice &io, const QDomDocument &artboardXml);
 
     void writeFillLayerBlockEx(QIODevice &io, const QDomDocument &fillConfig, psd_fill_type type);
     void writeVmskBlockEx(QIODevice &io, psd_vector_mask mask);
@@ -1380,12 +1385,16 @@ public:
     QStringList keys; // List of all the keys that we've seen
 
     QString unicodeLayerName;
+    quint8 fillOpacity {255}; // ImageStudio: 'iOpa'
     QDomDocument layerStyleXml;
+    bool layerStyleXmlIsMulti {false}; // ImageStudio: read from 'lmfx'
 
     QVector<QDomDocument> embeddedPatterns;
     QVariantHash txt2Data;
 
     quint16 labelColor{0}; // layer color.
+
+    QDomDocument artboardData; // ImageStudio: 'artb', 'artd' or 'abdd'
 
     QDomDocument fillConfig;
     psd_fill_type fillType {psd_fill_solid_color};
@@ -1408,16 +1417,24 @@ private:
     void writeLuniBlockExImpl(QIODevice &io, const QString &layerName);
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
+    void writeIOpaBlockExImpl(QIODevice &io, quint8 fillOpacity);
+
+    template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writeLsctBlockExImpl(QIODevice &io, psd_section_type sectionType, bool isPassThrough, const QString &blendModeKey);
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writeLfx2BlockExImpl(QIODevice &io, const QDomDocument &stylesXmlDoc, bool useLfxsLayerStyleFormat);
+    template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
+    void writeLmfxBlockExImpl(QIODevice &io, const QDomDocument &stylesXmlDoc);
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writePattBlockExImpl(QIODevice &io, const QDomDocument &patternsXmlDoc);
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writeLclrBlockExImpl(QIODevice &io, const quint16 &lclr);
+
+    template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
+    void writeArtbBlockExImpl(QIODevice &io, const QDomDocument &artboardXml);
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writeFillLayerBlockExImpl(QIODevice &io, const QDomDocument &fillConfig, psd_fill_type type);

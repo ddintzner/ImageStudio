@@ -47,7 +47,7 @@ KisFilterConfigurationSP KisMotionBlurFilter::defaultConfiguration(KisResourcesI
 {
     KisFilterConfigurationSP config = factoryConfiguration(resourcesInterface);
     config->setProperty("blurAngle", 0);
-    config->setProperty("blurLength", 5);
+    config->setProperty("blurLength", 10);  // PS default
 
     return config;
 }

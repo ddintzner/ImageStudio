@@ -88,15 +88,21 @@ private Q_SLOTS:
 
     KisNodeSP addShapeLayer(KisNodeSP activeNode);
 
-    KisNodeSP addAdjustmentLayer(KisNodeSP activeNode);
+    KisNodeSP addAdjustmentLayer(KisNodeSP activeNode, const QString &filterId = QString());
     KisAdjustmentLayerSP addAdjustmentLayer(KisNodeSP activeNode, const QString & name, KisFilterConfigurationSP  filter, KisSelectionSP selection, KisProcessingApplicator *applicator);
 
-    KisNodeSP addGeneratorLayer(KisNodeSP activeNode);
+    KisNodeSP addGeneratorLayer(KisNodeSP activeNode, const QString &generatorId = QString());
     KisGeneratorLayerSP addGeneratorLayer(KisNodeSP activeNode, const QString &name, KisFilterConfigurationSP filter, KisSelectionSP selection, KisProcessingApplicator *applicator);
 
     KisNodeSP addFileLayer(KisNodeSP activeNode);
 
     void layerStyle();
+
+    /// ImageStudio: Layer > Merge Visible (Ctrl+Shift+E)
+    void mergeVisible();
+    /// ImageStudio: Layer > New > Layer... (Ctrl+Shift+N) names the new
+    /// layer straight away; Ctrl+Alt+Shift+N adds it without the dialog
+    void newLayerWithDialog();
 
     void changeCloneSource();
 

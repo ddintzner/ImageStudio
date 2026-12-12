@@ -132,3 +132,29 @@ void KisFilter::fixLoadedFilterConfigurationForMasks(KisFilterConfigurationSP co
 {
     Q_UNUSED(config);
 }
+
+void KisFilter::processWithSelection(KisPaintDeviceSP device,
+                                     const QRect &applyRect,
+                                     KisSelectionSP selection,
+                                     const KisFilterConfigurationSP config,
+                                     KoUpdater *progressUpdater) const
+{
+    Q_UNUSED(selection);
+    processImpl(device, applyRect, config, progressUpdater);
+}
+
+bool KisFilter::supportsPartialPreview() const
+{
+    return supportsThreading();
+}
+
+bool KisFilter::hasWorkspace() const
+{
+    return false;
+}
+
+KisFilterConfigurationSP KisFilter::execWorkspace(WorkspaceContext &context) const
+{
+    Q_UNUSED(context);
+    return KisFilterConfigurationSP();
+}

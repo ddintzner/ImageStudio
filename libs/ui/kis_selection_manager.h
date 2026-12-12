@@ -73,6 +73,8 @@ public Q_SLOTS:
     void pasteNew();
     void pasteAt();
     void pasteInto();
+    void pasteInPlace();          ///< ImageStudio: Ctrl+Shift+V
+    void pasteIntoSelection();    ///< ImageStudio: Ctrl+Alt+Shift+V, new layer + mask
     void pasteAsReference();
     void pasteShapeStyle();
     void cutToNewLayer();

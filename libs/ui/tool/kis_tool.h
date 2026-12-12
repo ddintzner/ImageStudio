@@ -176,6 +176,10 @@ public:
 
     KisTool::NodePaintAbility nodePaintAbility();
 
+    /// ImageStudio: shows the classic "not directly editable" alert when the
+    /// current layer is an Embedded Object; returns true if it did
+    bool warnIfEmbeddedObject();
+
     /**
      * @brief newActivationWithExternalSource
      * Makes sure that the tool is active and starts a new stroke, which will
@@ -282,14 +286,61 @@ protected:
     /// never apply transformations to the painter, they would be useless, if drawing in OpenGL mode. The coordinates in the path should be in view coordinates.
     void paintToolOutline(QPainter * painter, const KisOptimizedBrushOutline &path);
 
+    /// ImageStudio: paint an in-progress selection shape (path in view coordinates)
+    /// as animated marching ants, matching the finished selection outline. While
+    /// it keeps being painted, the ants keep marching even if the pointer is still.
+    void paintSelectionAnts(QPainter *painter, const QPainterPath &viewPath);
+
+    /**
+     * ImageStudio: the small dark readout that follows the pointer while
+     * drawing a marquee or resizing (rows of label and value, such as
+     * "W :" / "328 px"). Drawn below-right of @p viewAnchor, flipped to stay
+     * on the canvas. Returns the rect it covers, in view coordinates.
+     */
+    QRectF paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
+                           const QList<QPair<QString, QString>> &rows);
+
+public:
+    /**
+     * ImageStudio: the transform box the classic editor draws for Free
+     * Transform and for the Move tool's transform controls: a 1 device-pixel
+     * dotted outline (one dot every 2 UI-scale pixels) and hollow square
+     * handles, 7 px with a 1 px border per UI scale step (UI scale is the
+     * screen ratio rounded, so 14/2 px at 150% and 200%). Everything is drawn
+     * in neutral grey that contrasts with what is under it, like the classic
+     * editor's difference-blended box.
+     *
+     * @p quad (box corners, in order) and @p handles (handle centers) are in
+     * the painter's current coordinates; the painter's device must be the
+     * canvas widget. Static so the transform strategies can use it too.
+     */
+    static void paintClassicTransformBox(QPainter &gc,
+                                         const QPolygonF &quad,
+                                         const QVector<QPointF> &handles);
+
+    /// Widget-coordinate rect a classic handle covers around @p center
+    /// (also what to pass to canvas updates), for a widget of ratio @p dpr
+    static QRectF classicHandleRect(const QPointF &widgetCenter, qreal dpr);
+
+protected:
+    /// Start a measure-tag label with one of these to get a drawn glyph in
+    /// front of it: horizontal distance (bar + left arrow) and vertical
+    /// distance (down arrow onto a bar), as on the classic Move readout.
+    static QString measureTagGlyphDX();
+    static QString measureTagGlyphDY();
+
+    /// The rect paintMeasureTag() would cover, for canvas updates
+    QRectF measureTagRect(const QPointF &viewAnchor,
+                          const QList<QPair<QString, QString>> &rows) const;
+
     /// Checks checks if the current node is editable
-    bool nodeEditable();
+    bool nodeEditable(bool checkVisibility = true);
 
     /// Checks checks if the selection is editable, only applies to local selection as global selection is always editable
     bool selectionEditable();
 
     /// Override the cursor appropriately if current node is not editable
-    bool overrideCursorIfNotEditable();
+    bool overrideCursorIfNotEditable(bool checkVisibility = true);
 
     bool blockUntilOperationsFinished();
     void blockUntilOperationsFinishedForced();

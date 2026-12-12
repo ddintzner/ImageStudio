@@ -144,6 +144,8 @@ public:
         setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
     }
 
+    bool hasBrushTipRotation() const override { return true; }
+
     ~KisToolDynaFactory() override {}
 
     KoToolBase *createTool(KoCanvasBase *canvas) override {

@@ -226,6 +226,10 @@ public:
         return data->cache()->invalidate();
     }
 
+    // ImageStudio: the full-resolution data, whatever level of detail the
+    // strokes work at (see createThumbnailUncachedFullRes())
+    KisPaintDeviceData* fullResData() const;
+
 private:
     typedef KisPaintDeviceData Data;
     typedef QSharedPointer<Data> DataSP;
@@ -916,6 +920,8 @@ void KisPaintDevice::Private::uploadFrameData(DataSP srcData, DataSP dstData)
     dstData->dataManager()->bitBltRough(srcData->dataManager(), rect);
     dstData->setX(srcData->x());
     dstData->setY(srcData->y());
+    // ImageStudio: new content number after the pixels are in place
+    dstData->cache()->invalidate();
 }
 
 void KisPaintDevice::Private::testingFetchLodDevice(KisPaintDeviceSP targetDevice)
@@ -1186,6 +1192,17 @@ int KisPaintDevice::sequenceNumber() const
     return m_d->cache()->sequenceNumber();
 }
 
+quint64 KisPaintDevice::contentSequenceNumber() const
+{
+    return m_d->cache()->contentSequenceNumber();
+}
+
+quint64 KisPaintDevice::allocateContentSequenceNumber()
+{
+    static QAtomicInteger<quint64> s_counter(0);
+    return s_counter.fetchAndAddOrdered(1) + 1;
+}
+
 void KisPaintDevice::estimateMemoryStats(qint64 &imageData, qint64 &temporaryData, qint64 &lodData) const
 {
     m_d->estimateMemoryStats(imageData, temporaryData, lodData);
@@ -1217,7 +1234,8 @@ KisDefaultBoundsBaseSP KisPaintDevice::defaultBounds() const
 void KisPaintDevice::moveTo(const QPoint &pt)
 {
     m_d->currentStrategy()->move(pt);
-    m_d->cache()->invalidate();
+    // ImageStudio: a move keeps the content sequence number
+    m_d->cache()->invalidateAfterMove();
 }
 
 QPoint KisPaintDevice::offset() const
@@ -1803,6 +1821,47 @@ QImage KisPaintDevice::createThumbnailUncached(qint32 w, qint32 h, QRect rect, q
     KisPaintDeviceSP dev = createThumbnailDeviceOversampled(size.width(), size.height(), oversample, rect);
     QImage thumbnail = dev->convertToQImage(KoColorSpaceRegistry::instance()->rgb8()->profile(), 0, 0, w, h, renderingIntent, conversionFlags);
     return thumbnail;
+}
+
+KisPaintDeviceData* KisPaintDevice::Private::fullResData() const
+{
+    return currentNonLodData();
+}
+
+QImage KisPaintDevice::createThumbnailUncachedFullRes(qint32 w, qint32 h, const QRect &rect) const
+{
+    const QSize size = fixThumbnailSize(QSize(w, h));
+    if (rect.isEmpty() || size.isEmpty()) return QImage();
+
+    KisPaintDeviceData *data = m_d->fullResData();
+    const KoColorSpace *cs = data->colorSpace();
+    const qint32 pixelSize = cs->pixelSize();
+
+    KisRandomConstAccessorSP srcIt =
+        new KisRandomAccessor2(data->dataManager().data(), data->x(), data->y(), false, nullptr);
+
+    KisPaintDeviceSP thumbnail = new KisPaintDevice(cs);
+    KisRandomAccessorSP dstIt = thumbnail->createRandomAccessorNG();
+
+    for (qint32 y = 0; y < size.height(); ++y) {
+        const qint32 iY = rect.y() + (y * rect.height()) / size.height();
+        for (qint32 x = 0; x < size.width(); ++x) {
+            const qint32 iX = rect.x() + (x * rect.width()) / size.width();
+            srcIt->moveTo(iX, iY);
+            dstIt->moveTo(x, y);
+            memcpy(dstIt->rawData(), srcIt->rawDataConst(), pixelSize);
+        }
+    }
+
+    return thumbnail->convertToQImage(KoColorSpaceRegistry::instance()->rgb8()->profile(),
+                                      0, 0, size.width(), size.height(),
+                                      KoColorConversionTransformation::internalRenderingIntent(),
+                                      KoColorConversionTransformation::internalConversionFlags());
+}
+
+int KisPaintDevice::fullResSequenceNumber() const
+{
+    return m_d->fullResData()->cache()->sequenceNumber();
 }
 
 QImage KisPaintDevice::createThumbnail(qint32 w, qint32 h, KisThumbnailBoundsMode boundsMode, qreal oversample, KoColorConversionTransformation::Intent renderingIntent, KoColorConversionTransformation::ConversionFlags conversionFlags)

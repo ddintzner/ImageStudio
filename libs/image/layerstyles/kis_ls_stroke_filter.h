@@ -18,7 +18,8 @@ struct psd_layer_effects_stroke;
 class KRITAIMAGE_EXPORT KisLsStrokeFilter : public KisLayerStyleFilter
 {
 public:
-    KisLsStrokeFilter();
+    // ImageStudio: instance picks which copy of the Stroke effect to draw
+    KisLsStrokeFilter(int instance = 0);
 
     KisLayerStyleFilter* clone() const override;
 
@@ -31,6 +32,8 @@ public:
 
     QRect neededRect(const QRect & rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const override;
     QRect changedRect(const QRect & rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const override;
+    bool isTranslationInvariant(KisPSDLayerStyleSP style) const override;
+    QString styleKey() const override;
 
     KritaUtils::ThresholdMode sourcePlaneOpacityThresholdRequirement(KisPSDLayerStyleSP style) const;
 
@@ -44,6 +47,9 @@ private:
                      const psd_layer_effects_stroke *config,
                      KisResourcesInterfaceSP resourcesInterface,
                      KisLayerStyleFilterEnvironment *env) const;
+
+private:
+    int m_instance;
 };
 
 #endif

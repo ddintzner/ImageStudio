@@ -16,7 +16,7 @@
 class KoParameterShape;
 
 /// The undo / redo command for changing a parameter
-class KoParameterHandleMoveCommand : public KUndo2Command
+class KRITAFLAKE_EXPORT KoParameterHandleMoveCommand : public KUndo2Command
 {
 public:
     /**

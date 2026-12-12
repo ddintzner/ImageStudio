@@ -30,6 +30,10 @@ public:
     void setBackgroundColor(const QColor &color);
     QSize preferredIconSize() const;
 
+    /// ImageStudio: draw as the options bar's brush preset picker, with
+    /// @p px shown under the thumbnail; a negative value turns it off
+    void setOptionsBarBrushSize(qreal px);
+
 protected:
     void paintEvent(QPaintEvent *) override;
 

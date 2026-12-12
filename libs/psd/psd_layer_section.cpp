@@ -41,6 +41,7 @@
 #include "psd.h"
 #include "psd_header.h"
 #include "psd_utils.h"
+#include "psd_artboard.h"
 
 #include "compression.h"
 
@@ -549,12 +550,22 @@ KisNodeSP findOnlyTransparencyMask(KisNodeSP node, FlattenedNode::Type type)
     }
 
     KisLayer *layer = qobject_cast<KisLayer *>(node.data());
-    QList<KisEffectMaskSP> masks = layer->effectMasks();
+    if (!layer) return 0;
+
+    // ImageStudio: a disabled (hidden) layer mask is still saved, with its
+    // disabled flag, as in the classic editor; other hidden masks are skipped
+    QList<KisNodeSP> masks;
+    for (KisNodeSP child = layer->firstChild(); child; child = child->nextSibling()) {
+        if (dynamic_cast<KisEffectMask *>(child.data()) &&
+            (child->visible() || child->inherits("KisTransparencyMask"))) {
+            masks << child;
+        }
+    }
 
     if (masks.size() != 1)
         return 0;
 
-    KisEffectMaskSP onlyMask = masks.first();
+    KisNodeSP onlyMask = masks.first();
     return onlyMask->inherits("KisTransparencyMask") ? onlyMask : 0;
 }
 
@@ -569,6 +580,20 @@ QDomDocument fetchLayerStyleXmlData(KisNodeSP node)
     KisAslLayerStyleSerializer serializer;
     serializer.setStyles(QVector<KisPSDLayerStyleSP>() << layerStyle);
     return serializer.formPsdXmlDocument();
+}
+
+// ImageStudio: the 'lmfx' block, written only when an effect has several copies
+QDomDocument fetchLayerStyleMultiXmlData(KisNodeSP node)
+{
+    const KisLayer *layer = qobject_cast<KisLayer *>(node.data());
+    KisPSDLayerStyleSP layerStyle = layer ? layer->layerStyle() : KisPSDLayerStyleSP();
+
+    if (!layerStyle || !layerStyle->hasMultipleInstances())
+        return QDomDocument();
+
+    KisAslLayerStyleSerializer serializer;
+    serializer.setStyles(QVector<KisPSDLayerStyleSP>() << layerStyle);
+    return serializer.formPsdXmlDocument(true);
 }
 
 inline QDomNode findNodeByKey(const QString &key, QDomNode parent)
@@ -844,6 +869,7 @@ void PSDLayerMaskSection::writePsdImpl(QIODevice &io, KisNodeSP rootLayer, psd_c
                 }
 
                 QDomDocument stylesXmlDoc = fetchLayerStyleXmlData(node);
+                layerRecord->stylesMultiXmlDoc = fetchLayerStyleMultiXmlData(node);
 
                 if (mergedPatternsXmlDoc.isNull() && !stylesXmlDoc.isNull()) {
                     mergedPatternsXmlDoc = stylesXmlDoc;
@@ -956,6 +982,13 @@ void PSDLayerMaskSection::writePsdImpl(QIODevice &io, KisNodeSP rootLayer, psd_c
                 layerRecord->blendModeKey = composite_op_to_psd_blendmode(nodeCompositeOp);
                 layerRecord->isPassThrough = nodeIsPassThrough;
                 layerRecord->opacity = nodeOpacity;
+                layerRecord->fillOpacity = node->fillOpacity();
+                if (sectionType == psd_open_folder || sectionType == psd_closed_folder) {
+                    KisGroupLayer *artboardGroup = qobject_cast<KisGroupLayer*>(node.data());
+                    if (artboardGroup && artboardGroup->isArtboard()) {
+                        layerRecord->artboardXml = PsdArtboard::toAsl(artboardGroup->artboardInfo());
+                    }
+                }
                 layerRecord->clipping = nodeClipping;
 
                 layerRecord->labelColor = nodeLabelColor;
@@ -1068,6 +1101,7 @@ void PSDLayerMaskSection::writeTiffImpl(QIODevice &io, KisNodeSP rootLayer, psd_
                 const bool nodeIsPassThrough = groupLayer && groupLayer->passThroughMode();
 
                 QDomDocument stylesXmlDoc = fetchLayerStyleXmlData(node);
+                layerRecord->stylesMultiXmlDoc = fetchLayerStyleMultiXmlData(node);
 
                 if (mergedPatternsXmlDoc.isNull() && !stylesXmlDoc.isNull()) {
                     mergedPatternsXmlDoc = stylesXmlDoc;
@@ -1135,6 +1169,13 @@ void PSDLayerMaskSection::writeTiffImpl(QIODevice &io, KisNodeSP rootLayer, psd_
                 layerRecord->blendModeKey = composite_op_to_psd_blendmode(nodeCompositeOp);
                 layerRecord->isPassThrough = nodeIsPassThrough;
                 layerRecord->opacity = nodeOpacity;
+                layerRecord->fillOpacity = node->fillOpacity();
+                if (sectionType == psd_open_folder || sectionType == psd_closed_folder) {
+                    KisGroupLayer *artboardGroup = qobject_cast<KisGroupLayer*>(node.data());
+                    if (artboardGroup && artboardGroup->isArtboard()) {
+                        layerRecord->artboardXml = PsdArtboard::toAsl(artboardGroup->artboardInfo());
+                    }
+                }
                 layerRecord->clipping = nodeClipping;
 
                 layerRecord->transparencyProtected = alphaLocked;

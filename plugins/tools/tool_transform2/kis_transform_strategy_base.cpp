@@ -34,6 +34,16 @@ QPainterPath KisTransformStrategyBase::getCursorOutline() const
     return QPainterPath();
 }
 
+QList<QPair<QString, QString>> KisTransformStrategyBase::measureTagRows() const
+{
+    return {};
+}
+
+QPointF KisTransformStrategyBase::measureTagAnchor() const
+{
+    return QPointF();
+}
+
 void KisTransformStrategyBase::activatePrimaryAction()
 {
 }

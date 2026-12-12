@@ -199,6 +199,20 @@ QString bevelStyleToString(psd_bevel_style style)
     return result;
 }
 
+namespace {
+// ImageStudio: the gradient Method of glows, gradient overlays and strokes
+QString gradientMethodToString(psd_gradient_method method)
+{
+    switch (method) {
+    case psd_gradient_method_perceptual: return "Perc";
+    case psd_gradient_method_linear: return "Lnr ";
+    case psd_gradient_method_smooth: return "Smoo";
+    case psd_gradient_method_classic:
+    default: return "Gcls";
+    }
+}
+}
+
 QString gradientTypeToString(psd_gradient_style style)
 {
     QString result = "Lnr ";
@@ -266,17 +280,19 @@ QVector<KoResourceSignature> KisAslLayerStyleSerializer::fetchAllPatternLinks(co
 {
     QVector<KoResourceSignature> allPatternLinks;
 
-    if (style->patternOverlay()->effectEnabled()) {
+    if (style->patternOverlay()->effectPresent()) {
         allPatternLinks << style->patternOverlay()->patternLink();
     }
 
-    if (style->stroke()->effectEnabled() &&
-        style->stroke()->fillType() == psd_fill_pattern) {
+    for (int i = 0; i < style->strokeCount(); i++) {
+        if (style->stroke(i)->effectPresent() &&
+            style->stroke(i)->fillType() == psd_fill_pattern) {
 
-        allPatternLinks << style->stroke()->patternLink();
+            allPatternLinks << style->stroke(i)->patternLink();
+        }
     }
 
-    if(style->bevelAndEmboss()->effectEnabled() &&
+    if(style->bevelAndEmboss()->effectPresent() &&
        style->bevelAndEmboss()->textureEnabled()) {
 
         allPatternLinks << style->bevelAndEmboss()->texturePatternLink();
@@ -311,7 +327,7 @@ QString fetchPatternUuidSafe(KoPatternSP pattern, QHash<KoPatternSP, QString> pa
     }
 }
 
-QDomDocument KisAslLayerStyleSerializer::formXmlDocument() const
+QDomDocument KisAslLayerStyleSerializer::formXmlDocument(bool writeMultiLists) const
 {
     KIS_ASSERT_RECOVER(!m_stylesVector.isEmpty()) { return QDomDocument(); }
 
@@ -362,67 +378,108 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument() const
         w.writeBoolean("masterFXSwitch", style->isEnabled());
 
 
+        /**
+         * ImageStudio: write an effect that can have several copies. With
+         * writeMultiLists, two or more written copies go into the classic
+         * editor's "...Multi" list; otherwise only the first one is written.
+         */
+        auto writeRepeatable = [&] (const QString &key, const QString &listKey, int count,
+                                    std::function<bool(int)> isWritten,
+                                    std::function<void(int)> writeBody) {
+            QVector<int> written;
+            for (int i = 0; i < count; i++) {
+                if (isWritten(i)) written << i;
+            }
+            if (written.isEmpty()) return;
+
+            if (!writeMultiLists || written.size() == 1) {
+                w.enterDescriptor(key, "", key);
+                writeBody(written.first());
+                w.leaveDescriptor();
+            } else {
+                w.enterList(listKey);
+                Q_FOREACH (int i, written) {
+                    w.enterDescriptor("", "", key);
+                    writeBody(i);
+                    w.leaveDescriptor();
+                }
+                w.leaveList();
+            }
+        };
+
         // Drop Shadow
-        const psd_layer_effects_drop_shadow *dropShadow = style->dropShadow();
-        if (dropShadow->effectEnabled()) {
-            w.enterDescriptor("DrSh", "", "DrSh");
+        writeRepeatable("DrSh", "dropShadowMulti", style->dropShadowCount(),
+            [&] (int index) {
+                const psd_layer_effects_drop_shadow *dropShadow = style->dropShadow(index);
+                return dropShadow->effectPresent();
+            },
+            [&] (int index) {
+                const psd_layer_effects_drop_shadow *dropShadow = style->dropShadow(index);
 
-            w.writeBoolean("enab", dropShadow->effectEnabled());
-            w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(dropShadow->blendMode()));
-            w.writeColor("Clr ", dropShadow->color());
+                w.writeBoolean("enab", dropShadow->effectEnabled());
+                w.writeBoolean("present", dropShadow->effectPresent());
+                w.writeBoolean("showInDialog", true);
+                w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(dropShadow->blendMode()));
+                w.writeColor("Clr ", dropShadow->color());
 
-            w.writeUnitFloat("Opct", "#Prc", dropShadow->opacity());
-            w.writeBoolean("uglg", dropShadow->useGlobalLight());
-            w.writeUnitFloat("lagl", "#Ang", dropShadow->angle());
-            w.writeUnitFloat("Dstn", "#Pxl", dropShadow->distance());
-            w.writeUnitFloat("Ckmt", "#Pxl", dropShadow->spread());
-            w.writeUnitFloat("blur", "#Pxl", dropShadow->size());
-            w.writeUnitFloat("Nose", "#Prc", dropShadow->noise());
+                w.writeUnitFloat("Opct", "#Prc", dropShadow->opacity());
+                w.writeBoolean("uglg", dropShadow->useGlobalLight());
+                w.writeUnitFloat("lagl", "#Ang", dropShadow->angle());
+                w.writeUnitFloat("Dstn", "#Pxl", dropShadow->distance());
+                w.writeUnitFloat("Ckmt", "#Pxl", dropShadow->spread());
+                w.writeUnitFloat("blur", "#Pxl", dropShadow->size());
+                w.writeUnitFloat("Nose", "#Prc", dropShadow->noise());
 
-            w.writeBoolean("AntA", dropShadow->antiAliased());
+                w.writeBoolean("AntA", dropShadow->antiAliased());
 
-            // FIXME: save curves
-            w.writeCurve("TrnS",
-                         "Linear",
-                         QVector<QPointF>() << QPointF() << QPointF(255, 255));
+                // FIXME: save curves
+                w.writeCurve("TrnS",
+                             "Linear",
+                             QVector<QPointF>() << QPointF() << QPointF(255, 255));
 
-            w.writeBoolean("layerConceals", dropShadow->knocksOut());
-            w.leaveDescriptor();
-        }
+                w.writeBoolean("layerConceals", dropShadow->knocksOut());
+            });
 
         // Inner Shadow
-        const psd_layer_effects_inner_shadow *innerShadow = style->innerShadow();
-        if (innerShadow->effectEnabled()) {
-            w.enterDescriptor("IrSh", "", "IrSh");
+        writeRepeatable("IrSh", "innerShadowMulti", style->innerShadowCount(),
+            [&] (int index) {
+                const psd_layer_effects_inner_shadow *innerShadow = style->innerShadow(index);
+                return innerShadow->effectPresent();
+            },
+            [&] (int index) {
+                const psd_layer_effects_inner_shadow *innerShadow = style->innerShadow(index);
 
-            w.writeBoolean("enab", innerShadow->effectEnabled());
-            w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(innerShadow->blendMode()));
-            w.writeColor("Clr ", innerShadow->color());
+                w.writeBoolean("enab", innerShadow->effectEnabled());
+                w.writeBoolean("present", innerShadow->effectPresent());
+                w.writeBoolean("showInDialog", true);
+                w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(innerShadow->blendMode()));
+                w.writeColor("Clr ", innerShadow->color());
 
-            w.writeUnitFloat("Opct", "#Prc", innerShadow->opacity());
-            w.writeBoolean("uglg", innerShadow->useGlobalLight());
-            w.writeUnitFloat("lagl", "#Ang", innerShadow->angle());
-            w.writeUnitFloat("Dstn", "#Pxl", innerShadow->distance());
-            w.writeUnitFloat("Ckmt", "#Pxl", innerShadow->spread());
-            w.writeUnitFloat("blur", "#Pxl", innerShadow->size());
-            w.writeUnitFloat("Nose", "#Prc", innerShadow->noise());
+                w.writeUnitFloat("Opct", "#Prc", innerShadow->opacity());
+                w.writeBoolean("uglg", innerShadow->useGlobalLight());
+                w.writeUnitFloat("lagl", "#Ang", innerShadow->angle());
+                w.writeUnitFloat("Dstn", "#Pxl", innerShadow->distance());
+                w.writeUnitFloat("Ckmt", "#Pxl", innerShadow->spread());
+                w.writeUnitFloat("blur", "#Pxl", innerShadow->size());
+                w.writeUnitFloat("Nose", "#Prc", innerShadow->noise());
 
-            w.writeBoolean("AntA", innerShadow->antiAliased());
+                w.writeBoolean("AntA", innerShadow->antiAliased());
 
-            // FIXME: save curves
-            w.writeCurve("TrnS",
-                         "Linear",
-                         QVector<QPointF>() << QPointF() << QPointF(255, 255));
+                // FIXME: save curves
+                w.writeCurve("TrnS",
+                             "Linear",
+                             QVector<QPointF>() << QPointF() << QPointF(255, 255));
 
-            w.leaveDescriptor();
-        }
+            });
 
         // Outer Glow
         const psd_layer_effects_outer_glow *outerGlow = style->outerGlow();
-        if (outerGlow->effectEnabled()) {
+        if (outerGlow->effectPresent()) {
             w.enterDescriptor("OrGl", "", "OrGl");
 
             w.writeBoolean("enab", outerGlow->effectEnabled());
+            w.writeBoolean("present", outerGlow->effectPresent());
+            w.writeBoolean("showInDialog", true);
             w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(outerGlow->blendMode()));
 
             if (outerGlow->fillType() == psd_fill_gradient && outerGlow->gradient(style->resourcesInterface())) {
@@ -445,6 +502,7 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument() const
             w.writeUnitFloat("Opct", "#Prc", outerGlow->opacity());
 
             w.writeEnum("GlwT", "BETE", techniqueToString(outerGlow->technique(), "BETE"));
+            w.writeEnum("gradientsInterpolationMethod", "gradientInterpolationMethodType", gradientMethodToString(outerGlow->gradientMethod()));
 
             w.writeUnitFloat("Ckmt", "#Pxl", outerGlow->spread());
             w.writeUnitFloat("blur", "#Pxl", outerGlow->size());
@@ -466,10 +524,12 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument() const
 
         // Inner Glow
         const psd_layer_effects_inner_glow *innerGlow = style->innerGlow();
-        if (innerGlow->effectEnabled()) {
+        if (innerGlow->effectPresent()) {
             w.enterDescriptor("IrGl", "", "IrGl");
 
             w.writeBoolean("enab", innerGlow->effectEnabled());
+            w.writeBoolean("present", innerGlow->effectPresent());
+            w.writeBoolean("showInDialog", true);
             w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(innerGlow->blendMode()));
 
             if (innerGlow->fillType() == psd_fill_gradient && innerGlow->gradient(style->resourcesInterface())) {
@@ -492,6 +552,7 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument() const
             w.writeUnitFloat("Opct", "#Prc", innerGlow->opacity());
 
             w.writeEnum("GlwT", "BETE", techniqueToString(innerGlow->technique(), "BETE"));
+            w.writeEnum("gradientsInterpolationMethod", "gradientInterpolationMethodType", gradientMethodToString(innerGlow->gradientMethod()));
 
             w.writeUnitFloat("Ckmt", "#Pxl", innerGlow->spread());
             w.writeUnitFloat("blur", "#Pxl", innerGlow->size());
@@ -516,10 +577,12 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument() const
 
         // Bevel and Emboss
         const psd_layer_effects_bevel_emboss *bevelAndEmboss = style->bevelAndEmboss();
-        if (bevelAndEmboss->effectEnabled()) {
+        if (bevelAndEmboss->effectPresent()) {
             w.enterDescriptor("ebbl", "", "ebbl");
 
             w.writeBoolean("enab", bevelAndEmboss->effectEnabled());
+            w.writeBoolean("present", bevelAndEmboss->effectPresent());
+            w.writeBoolean("showInDialog", true);
 
             w.writeEnum("hglM", "BlnM", compositeOpToBlendMode(bevelAndEmboss->highlightBlendMode()));
             w.writeColor("hglC", bevelAndEmboss->highlightColor());
@@ -579,10 +642,12 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument() const
 
         // Satin
         const psd_layer_effects_satin *satin = style->satin();
-        if (satin->effectEnabled()) {
+        if (satin->effectPresent()) {
             w.enterDescriptor("ChFX", "", "ChFX");
 
             w.writeBoolean("enab", satin->effectEnabled());
+            w.writeBoolean("present", satin->effectPresent());
+            w.writeBoolean("showInDialog", true);
             w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(satin->blendMode()));
             w.writeColor("Clr ", satin->color());
 
@@ -601,57 +666,71 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument() const
             w.leaveDescriptor();
         }
 
-        const psd_layer_effects_color_overlay *colorOverlay = style->colorOverlay();
-        if (colorOverlay->effectEnabled()) {
-            w.enterDescriptor("SoFi", "", "SoFi");
+        writeRepeatable("SoFi", "solidFillMulti", style->colorOverlayCount(),
+            [&] (int index) {
+                const psd_layer_effects_color_overlay *colorOverlay = style->colorOverlay(index);
+                return colorOverlay->effectPresent();
+            },
+            [&] (int index) {
+                const psd_layer_effects_color_overlay *colorOverlay = style->colorOverlay(index);
 
-            w.writeBoolean("enab", colorOverlay->effectEnabled());
-            w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(colorOverlay->blendMode()));
-            w.writeUnitFloat("Opct", "#Prc", colorOverlay->opacity());
-            w.writeColor("Clr ", colorOverlay->color());
+                w.writeBoolean("enab", colorOverlay->effectEnabled());
+                w.writeBoolean("present", colorOverlay->effectPresent());
+                w.writeBoolean("showInDialog", true);
+                w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(colorOverlay->blendMode()));
+                w.writeUnitFloat("Opct", "#Prc", colorOverlay->opacity());
+                w.writeColor("Clr ", colorOverlay->color());
 
-            w.leaveDescriptor();
-        }
+            });
 
         // Gradient Overlay
-        const psd_layer_effects_gradient_overlay *gradientOverlay = style->gradientOverlay();
-        KoSegmentGradient *segmentGradient = dynamic_cast<KoSegmentGradient*>(gradientOverlay->gradient(style->resourcesInterface()).data());
-        KoStopGradient *stopGradient = dynamic_cast<KoStopGradient*>(gradientOverlay->gradient(style->resourcesInterface()).data());
+        writeRepeatable("GrFl", "gradientFillMulti", style->gradientOverlayCount(),
+            [&] (int index) {
+                const psd_layer_effects_gradient_overlay *gradientOverlay = style->gradientOverlay(index);
+                KoSegmentGradient *segmentGradient = dynamic_cast<KoSegmentGradient*>(gradientOverlay->gradient(style->resourcesInterface()).data());
+                KoStopGradient *stopGradient = dynamic_cast<KoStopGradient*>(gradientOverlay->gradient(style->resourcesInterface()).data());
+                return gradientOverlay->effectPresent() && ((segmentGradient && segmentGradient->valid()) || (stopGradient && stopGradient->valid()));
+            },
+            [&] (int index) {
+                const psd_layer_effects_gradient_overlay *gradientOverlay = style->gradientOverlay(index);
+                KoSegmentGradient *segmentGradient = dynamic_cast<KoSegmentGradient*>(gradientOverlay->gradient(style->resourcesInterface()).data());
+                KoStopGradient *stopGradient = dynamic_cast<KoStopGradient*>(gradientOverlay->gradient(style->resourcesInterface()).data());
 
-        if (gradientOverlay->effectEnabled() && ((segmentGradient && segmentGradient->valid()) || (stopGradient && stopGradient->valid()))) {
-            w.enterDescriptor("GrFl", "", "GrFl");
+                w.writeBoolean("enab", gradientOverlay->effectEnabled());
+                w.writeBoolean("present", gradientOverlay->effectPresent());
+                w.writeBoolean("showInDialog", true);
+                w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(gradientOverlay->blendMode()));
+                w.writeUnitFloat("Opct", "#Prc", gradientOverlay->opacity());
 
-            w.writeBoolean("enab", gradientOverlay->effectEnabled());
-            w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(gradientOverlay->blendMode()));
-            w.writeUnitFloat("Opct", "#Prc", gradientOverlay->opacity());
+                if (segmentGradient && segmentGradient->valid()) {
+                    w.writeSegmentGradient("Grad", *segmentGradient);
+                } else if (stopGradient && stopGradient->valid()) {
+                    w.writeStopGradient("Grad", *stopGradient);
+                }
 
-            if (segmentGradient && segmentGradient->valid()) {
-                w.writeSegmentGradient("Grad", *segmentGradient);
-            } else if (stopGradient && stopGradient->valid()) {
-                w.writeStopGradient("Grad", *stopGradient);
-            }
+                w.writeUnitFloat("Angl", "#Ang", gradientOverlay->angle());
 
-            w.writeUnitFloat("Angl", "#Ang", gradientOverlay->angle());
+                w.writeEnum("Type", "GrdT", gradientTypeToString(gradientOverlay->style()));
+                w.writeEnum("gs99", "gradientInterpolationMethodType", gradientMethodToString(gradientOverlay->gradientMethod()));
 
-            w.writeEnum("Type", "GrdT", gradientTypeToString(gradientOverlay->style()));
+                w.writeBoolean("Rvrs", gradientOverlay->reverse());
+                w.writeBoolean("Algn", gradientOverlay->alignWithLayer());
+                w.writeUnitFloat("Scl ", "#Prc", gradientOverlay->scale());
 
-            w.writeBoolean("Rvrs", gradientOverlay->reverse());
-            w.writeBoolean("Algn", gradientOverlay->alignWithLayer());
-            w.writeUnitFloat("Scl ", "#Prc", gradientOverlay->scale());
+                w.writeOffsetPoint("Ofst", gradientOverlay->gradientOffset());
 
-            w.writeOffsetPoint("Ofst", gradientOverlay->gradientOffset());
+                w.writeBoolean("Dthr", gradientOverlay->dither());
 
-            w.writeBoolean("Dthr", gradientOverlay->dither());
-
-            w.leaveDescriptor();
-        }
+            });
 
         // Pattern Overlay
         const psd_layer_effects_pattern_overlay *patternOverlay = style->patternOverlay();
-        if (patternOverlay->effectEnabled()) {
+        if (patternOverlay->effectPresent()) {
             w.enterDescriptor("patternFill", "", "patternFill");
 
             w.writeBoolean("enab", patternOverlay->effectEnabled());
+            w.writeBoolean("present", patternOverlay->effectPresent());
+            w.writeBoolean("showInDialog", true);
             w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(patternOverlay->blendMode()));
             w.writeUnitFloat("Opct", "#Prc", patternOverlay->opacity());
 
@@ -665,57 +744,63 @@ QDomDocument KisAslLayerStyleSerializer::formXmlDocument() const
             w.leaveDescriptor();
         }
 
-        const psd_layer_effects_stroke *stroke = style->stroke();
-        if (stroke->effectEnabled()) {
-            w.enterDescriptor("FrFX", "", "FrFX");
+        writeRepeatable("FrFX", "frameFXMulti", style->strokeCount(),
+            [&] (int index) {
+                const psd_layer_effects_stroke *stroke = style->stroke(index);
+                return stroke->effectPresent();
+            },
+            [&] (int index) {
+                const psd_layer_effects_stroke *stroke = style->stroke(index);
 
-            w.writeBoolean("enab", stroke->effectEnabled());
+                w.writeBoolean("enab", stroke->effectEnabled());
+                w.writeBoolean("present", stroke->effectPresent());
+                w.writeBoolean("showInDialog", true);
 
-            w.writeEnum("Styl", "FStl", strokePositionToString(stroke->position()));
-            w.writeEnum("PntT", "FrFl", strokeFillTypeToString(stroke->fillType()));
+                w.writeEnum("Styl", "FStl", strokePositionToString(stroke->position()));
+                w.writeEnum("PntT", "FrFl", strokeFillTypeToString(stroke->fillType()));
 
-            w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(stroke->blendMode()));
-            w.writeUnitFloat("Opct", "#Prc", stroke->opacity());
+                w.writeEnum("Md  ", "BlnM", compositeOpToBlendMode(stroke->blendMode()));
+                w.writeUnitFloat("Opct", "#Prc", stroke->opacity());
 
-            w.writeUnitFloat("Sz  ", "#Pxl", stroke->size());
+                w.writeUnitFloat("Sz  ", "#Pxl", stroke->size());
 
-            if (stroke->fillType() == psd_fill_solid_color) {
-                w.writeColor("Clr ", stroke->color());
-            }
-            else if (stroke->fillType() == psd_fill_gradient) {
-                KoSegmentGradient *segmentGradient = dynamic_cast<KoSegmentGradient*>(stroke->gradient(style->resourcesInterface()).data());
-                KoStopGradient *stopGradient = dynamic_cast<KoStopGradient*>(stroke->gradient(style->resourcesInterface()).data());
-
-                if (segmentGradient && segmentGradient->valid()) {
-                    w.writeSegmentGradient("Grad", *segmentGradient);
-                } else if (stopGradient && stopGradient->valid()) {
-                    w.writeStopGradient("Grad", *stopGradient);
-                } else {
-                    warnKrita << "WARNING: Stroke: Unknown gradient type!";
+                if (stroke->fillType() == psd_fill_solid_color) {
                     w.writeColor("Clr ", stroke->color());
                 }
+                else if (stroke->fillType() == psd_fill_gradient) {
+                    KoSegmentGradient *segmentGradient = dynamic_cast<KoSegmentGradient*>(stroke->gradient(style->resourcesInterface()).data());
+                    KoStopGradient *stopGradient = dynamic_cast<KoStopGradient*>(stroke->gradient(style->resourcesInterface()).data());
 
-                w.writeUnitFloat("Angl", "#Ang", stroke->angle());
-                w.writeEnum("Type", "GrdT", gradientTypeToString(stroke->style()));
+                    if (segmentGradient && segmentGradient->valid()) {
+                        w.writeSegmentGradient("Grad", *segmentGradient);
+                    } else if (stopGradient && stopGradient->valid()) {
+                        w.writeStopGradient("Grad", *stopGradient);
+                    } else {
+                        warnKrita << "WARNING: Stroke: Unknown gradient type!";
+                        w.writeColor("Clr ", stroke->color());
+                    }
 
-                w.writeBoolean("Rvrs", stroke->reverse());
-                w.writeUnitFloat("Scl ", "#Prc", stroke->scale());
-                w.writeBoolean("Algn", stroke->alignWithLayer());
-                w.writeOffsetPoint("Ofst", stroke->gradientOffset());
+                    w.writeUnitFloat("Angl", "#Ang", stroke->angle());
+                    w.writeEnum("Type", "GrdT", gradientTypeToString(stroke->style()));
+                    w.writeEnum("gs99", "gradientInterpolationMethodType", gradientMethodToString(stroke->gradientMethod()));
 
-                w.writeBoolean("Dthr", stroke->dither());
+                    w.writeBoolean("Rvrs", stroke->reverse());
+                    w.writeUnitFloat("Scl ", "#Prc", stroke->scale());
+                    w.writeBoolean("Algn", stroke->alignWithLayer());
+                    w.writeOffsetPoint("Ofst", stroke->gradientOffset());
 
-            } else if (stroke->fillType() == psd_fill_pattern) {
+                    w.writeBoolean("Dthr", stroke->dither());
 
-                KoPatternSP pattern = stroke->pattern(style->resourcesInterface());
-                w.writePatternRef("Ptrn", pattern, fetchPatternUuidSafe(pattern, patternToUuidMap));
-                w.writeUnitFloat("Scl ", "#Prc", stroke->scale());
-                w.writeBoolean("Lnkd", stroke->alignWithLayer());
-                w.writePhasePoint("phase", stroke->patternPhase());
-            }
+                } else if (stroke->fillType() == psd_fill_pattern) {
 
-            w.leaveDescriptor();
-        }
+                    KoPatternSP pattern = stroke->pattern(style->resourcesInterface());
+                    w.writePatternRef("Ptrn", pattern, fetchPatternUuidSafe(pattern, patternToUuidMap));
+                    w.writeUnitFloat("Scl ", "#Prc", stroke->scale());
+                    w.writeBoolean("Lnkd", stroke->alignWithLayer());
+                    w.writePhasePoint("phase", stroke->patternPhase());
+                }
+
+            });
 
         w.leaveDescriptor();
         w.leaveDescriptor();
@@ -748,9 +833,9 @@ void replaceAllChildren(QDomNode src, QDomNode dst)
     src.parentNode().removeChild(src);
 }
 
-QDomDocument KisAslLayerStyleSerializer::formPsdXmlDocument() const
+QDomDocument KisAslLayerStyleSerializer::formPsdXmlDocument(bool writeMultiLists) const
 {
-    QDomDocument doc = formXmlDocument();
+    QDomDocument doc = formXmlDocument(writeMultiLists);
 
     QDomNode nullNode = findNodeByClassId("null", doc.documentElement());
     QDomNode stylNode = findNodeByClassId("Styl", doc.documentElement());
@@ -765,20 +850,24 @@ QVector<KoResourceSignature> KisAslLayerStyleSerializer::fetchLinkedResourceSign
 {
     QVector<KoResourceSignature> embeddedResourceLinks = fetchAllPatternLinks(style);
 
-    if (style->gradientOverlay()->effectEnabled()) {
-        embeddedResourceLinks << style->gradientOverlay()->gradientLink();
+    for (int i = 0; i < style->gradientOverlayCount(); i++) {
+        if (style->gradientOverlay(i)->effectPresent()) {
+            embeddedResourceLinks << style->gradientOverlay(i)->gradientLink();
+        }
     }
 
-    if (style->innerGlow()->effectEnabled() && style->innerGlow()->fillType() == psd_fill_gradient) {
+    if (style->innerGlow()->effectPresent() && style->innerGlow()->fillType() == psd_fill_gradient) {
         embeddedResourceLinks << style->innerGlow()->gradientLink();
     }
 
-    if (style->outerGlow()->effectEnabled() && style->outerGlow()->fillType() == psd_fill_gradient) {
+    if (style->outerGlow()->effectPresent() && style->outerGlow()->fillType() == psd_fill_gradient) {
         embeddedResourceLinks << style->outerGlow()->gradientLink();
     }
 
-    if (style->stroke()->effectEnabled() && style->stroke()->fillType() == psd_fill_gradient) {
-        embeddedResourceLinks << style->stroke()->gradientLink();
+    for (int i = 0; i < style->strokeCount(); i++) {
+        if (style->stroke(i)->effectPresent() && style->stroke(i)->fillType() == psd_fill_gradient) {
+            embeddedResourceLinks << style->stroke(i)->gradientLink();
+        }
     }
 
     return embeddedResourceLinks;
@@ -979,7 +1068,9 @@ public:
     static void correct(KisPSDLayerStyle *style) {
         correctWithoutPattern(style->outerGlow(), style->resourcesInterface());
         correctWithoutPattern(style->innerGlow(), style->resourcesInterface());
-        correctWithPattern(style->stroke(), style->resourcesInterface());
+        for (int i = 0; i < style->strokeCount(); i++) {
+            correctWithPattern(style->stroke(i), style->resourcesInterface());
+        }
     }
 
 private:
@@ -1012,36 +1103,72 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
 
     CONN_BOOL("/masterFXSwitch", setEnabled, style, KisPSDLayerStyle, prefix);
 
-    psd_layer_effects_drop_shadow *dropShadow = style->dropShadow();
+    // ImageStudio: room for every copy an effect may have. The pointers bound
+    // below must stay valid while the document is parsed, so the copies are
+    // allocated now and the unused ones are dropped afterwards in
+    // trimMultiEffectInstances().
+    while (style->dropShadowCount() < maxEffectInstances) style->insertDropShadow(style->dropShadowCount(), psd_layer_effects_drop_shadow());
+    while (style->innerShadowCount() < maxEffectInstances) style->insertInnerShadow(style->innerShadowCount(), psd_layer_effects_inner_shadow());
+    while (style->colorOverlayCount() < maxEffectInstances) style->insertColorOverlay(style->colorOverlayCount(), psd_layer_effects_color_overlay());
+    while (style->gradientOverlayCount() < maxEffectInstances) style->insertGradientOverlay(style->gradientOverlayCount(), psd_layer_effects_gradient_overlay());
+    while (style->strokeCount() < maxEffectInstances) style->insertStroke(style->strokeCount(), psd_layer_effects_stroke());
 
-    CONN_COMPOSITE_OP("/DrSh/Md  ", setBlendMode, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_COLOR("/DrSh/Clr ", setColor, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_UNITF("/DrSh/Opct", "#Prc", setOpacity, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_UNITF("/DrSh/lagl", "#Ang", setAngle, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_UNITF("/DrSh/Dstn", "#Pxl", setDistance, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_UNITF("/DrSh/Ckmt", "#Pxl", setSpread, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_UNITF("/DrSh/blur", "#Pxl", setSize, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_UNITF("/DrSh/Nose", "#Prc", setNoise, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_BOOL("/DrSh/enab", setEffectEnabled, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_BOOL("/DrSh/uglg", setUseGlobalLight, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_BOOL("/DrSh/AntA", setAntiAliased, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_BOOL("/DrSh/layerConceals", setKnocksOut, dropShadow, psd_layer_effects_drop_shadow, prefix);
-    CONN_CURVE("/DrSh/TrnS", setContourLookupTable, dropShadow, psd_layer_effects_drop_shadow, prefix);
+    // ImageStudio: files without a gradient Method come from editors that
+    // only had the classic one
+    style->outerGlow()->setGradientMethod(psd_gradient_method_classic);
+    style->innerGlow()->setGradientMethod(psd_gradient_method_classic);
+    for (int i = 0; i < style->gradientOverlayCount(); i++) style->gradientOverlay(i)->setGradientMethod(psd_gradient_method_classic);
+    for (int i = 0; i < style->strokeCount(); i++) style->stroke(i)->setGradientMethod(psd_gradient_method_classic);
 
-    psd_layer_effects_inner_shadow *innerShadow = style->innerShadow();
+    QMap<QString, psd_gradient_method> gradientMethodMap;
+    gradientMethodMap.insert("Perc", psd_gradient_method_perceptual);
+    gradientMethodMap.insert("Lnr ", psd_gradient_method_linear);
+    gradientMethodMap.insert("Gcls", psd_gradient_method_classic);
+    gradientMethodMap.insert("Smoo", psd_gradient_method_smooth);
 
-    CONN_COMPOSITE_OP("/IrSh/Md  ", setBlendMode, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_COLOR("/IrSh/Clr ", setColor, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_UNITF("/IrSh/Opct", "#Prc", setOpacity, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_UNITF("/IrSh/lagl", "#Ang", setAngle, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_UNITF("/IrSh/Dstn", "#Pxl", setDistance, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_UNITF("/IrSh/Ckmt", "#Pxl", setSpread, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_UNITF("/IrSh/blur", "#Pxl", setSize, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_UNITF("/IrSh/Nose", "#Prc", setNoise, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_BOOL("/IrSh/enab", setEffectEnabled, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_BOOL("/IrSh/uglg", setUseGlobalLight, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_BOOL("/IrSh/AntA", setAntiAliased, innerShadow, psd_layer_effects_inner_shadow, prefix);
-    CONN_CURVE("/IrSh/TrnS", setContourLookupTable, innerShadow, psd_layer_effects_inner_shadow, prefix);
+    QMap<QString, psd_gradient_style> gradientStyleMap;
+    gradientStyleMap.insert("Lnr ", psd_gradient_style_linear);
+    gradientStyleMap.insert("Rdl ", psd_gradient_style_radial);
+    gradientStyleMap.insert("Angl", psd_gradient_style_angle);
+    gradientStyleMap.insert("Rflc", psd_gradient_style_reflected);
+    gradientStyleMap.insert("Dmnd", psd_gradient_style_diamond);
+
+    auto connect_dropShadow = [&](psd_layer_effects_drop_shadow *dropShadow, const QString &prefix) {
+
+        CONN_COMPOSITE_OP("/DrSh/Md  ", setBlendMode, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_COLOR("/DrSh/Clr ", setColor, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_UNITF("/DrSh/Opct", "#Prc", setOpacity, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_UNITF("/DrSh/lagl", "#Ang", setAngle, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_UNITF("/DrSh/Dstn", "#Pxl", setDistance, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_UNITF("/DrSh/Ckmt", "#Pxl", setSpread, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_UNITF("/DrSh/blur", "#Pxl", setSize, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_UNITF("/DrSh/Nose", "#Prc", setNoise, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_BOOL("/DrSh/enab", setEffectEnabledFromFile, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_BOOL("/DrSh/present", setEffectPresent, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_BOOL("/DrSh/uglg", setUseGlobalLight, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_BOOL("/DrSh/AntA", setAntiAliased, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_BOOL("/DrSh/layerConceals", setKnocksOut, dropShadow, psd_layer_effects_drop_shadow, prefix);
+        CONN_CURVE("/DrSh/TrnS", setContourLookupTable, dropShadow, psd_layer_effects_drop_shadow, prefix);
+    };
+    connect_dropShadow(style->dropShadow(), prefix);
+
+    auto connect_innerShadow = [&](psd_layer_effects_inner_shadow *innerShadow, const QString &prefix) {
+
+        CONN_COMPOSITE_OP("/IrSh/Md  ", setBlendMode, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_COLOR("/IrSh/Clr ", setColor, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_UNITF("/IrSh/Opct", "#Prc", setOpacity, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_UNITF("/IrSh/lagl", "#Ang", setAngle, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_UNITF("/IrSh/Dstn", "#Pxl", setDistance, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_UNITF("/IrSh/Ckmt", "#Pxl", setSpread, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_UNITF("/IrSh/blur", "#Pxl", setSize, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_UNITF("/IrSh/Nose", "#Prc", setNoise, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_BOOL("/IrSh/enab", setEffectEnabledFromFile, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_BOOL("/IrSh/present", setEffectPresent, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_BOOL("/IrSh/uglg", setUseGlobalLight, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_BOOL("/IrSh/AntA", setAntiAliased, innerShadow, psd_layer_effects_inner_shadow, prefix);
+        CONN_CURVE("/IrSh/TrnS", setContourLookupTable, innerShadow, psd_layer_effects_inner_shadow, prefix);
+    };
+    connect_innerShadow(style->innerShadow(), prefix);
 
     psd_layer_effects_outer_glow *outerGlow = style->outerGlow();
 
@@ -1051,9 +1178,11 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_UNITF("/OrGl/Ckmt", "#Pxl", setSpread, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_UNITF("/OrGl/blur", "#Pxl", setSize, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_UNITF("/OrGl/Nose", "#Prc", setNoise, outerGlow, psd_layer_effects_outer_glow, prefix);
-    CONN_BOOL("/OrGl/enab", setEffectEnabled, outerGlow, psd_layer_effects_outer_glow, prefix);
+    CONN_BOOL("/OrGl/enab", setEffectEnabledFromFile, outerGlow, psd_layer_effects_outer_glow, prefix);
+    CONN_BOOL("/OrGl/present", setEffectPresent, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_BOOL("/OrGl/AntA", setAntiAliased, outerGlow, psd_layer_effects_outer_glow, prefix);
     CONN_CURVE("/OrGl/TrnS", setContourLookupTable, outerGlow, psd_layer_effects_outer_glow, prefix);
+    CONN_ENUM("/OrGl/gradientsInterpolationMethod", "gradientInterpolationMethodType", setGradientMethod, gradientMethodMap, psd_gradient_method, outerGlow, psd_layer_effects_outer_glow, prefix);
 
     QMap<QString, psd_technique_type> fillTechniqueMap;
     fillTechniqueMap.insert("PrBL", psd_technique_precise);
@@ -1074,9 +1203,11 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_UNITF("/IrGl/Ckmt", "#Pxl", setSpread, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_UNITF("/IrGl/blur", "#Pxl", setSize, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_UNITF("/IrGl/Nose", "#Prc", setNoise, innerGlow, psd_layer_effects_inner_glow, prefix);
-    CONN_BOOL("/IrGl/enab", setEffectEnabled, innerGlow, psd_layer_effects_inner_glow, prefix);
+    CONN_BOOL("/IrGl/enab", setEffectEnabledFromFile, innerGlow, psd_layer_effects_inner_glow, prefix);
+    CONN_BOOL("/IrGl/present", setEffectPresent, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_BOOL("/IrGl/AntA", setAntiAliased, innerGlow, psd_layer_effects_inner_glow, prefix);
     CONN_CURVE("/IrGl/TrnS", setContourLookupTable, innerGlow, psd_layer_effects_inner_glow, prefix);
+    CONN_ENUM("/IrGl/gradientsInterpolationMethod", "gradientInterpolationMethodType", setGradientMethod, gradientMethodMap, psd_gradient_method, innerGlow, psd_layer_effects_inner_glow, prefix);
 
     CONN_ENUM("/IrGl/GlwT", "BETE", setTechnique, fillTechniqueMap, psd_technique_type, innerGlow, psd_layer_effects_inner_glow, prefix);
 
@@ -1101,43 +1232,46 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_UNITF("/ChFX/Dstn", "#Pxl", setDistance, satin, psd_layer_effects_satin, prefix);
     CONN_UNITF("/ChFX/blur", "#Pxl", setSize, satin, psd_layer_effects_satin, prefix);
 
-    CONN_BOOL("/ChFX/enab", setEffectEnabled, satin, psd_layer_effects_satin, prefix);
+    CONN_BOOL("/ChFX/enab", setEffectEnabledFromFile, satin, psd_layer_effects_satin, prefix);
+    CONN_BOOL("/ChFX/present", setEffectPresent, satin, psd_layer_effects_satin, prefix);
     CONN_BOOL("/ChFX/AntA", setAntiAliased, satin, psd_layer_effects_satin, prefix);
     CONN_BOOL("/ChFX/Invr", setInvert, satin, psd_layer_effects_satin, prefix);
     CONN_CURVE("/ChFX/MpgS", setContourLookupTable, satin, psd_layer_effects_satin, prefix);
 
-    psd_layer_effects_color_overlay *colorOverlay = style->colorOverlay();
+    auto connect_colorOverlay = [&](psd_layer_effects_color_overlay *colorOverlay, const QString &prefix) {
 
-    CONN_COMPOSITE_OP("/SoFi/Md  ", setBlendMode, colorOverlay, psd_layer_effects_color_overlay, prefix);
-    CONN_COLOR("/SoFi/Clr ", setColor, colorOverlay, psd_layer_effects_color_overlay, prefix);
-    CONN_UNITF("/SoFi/Opct", "#Prc", setOpacity, colorOverlay, psd_layer_effects_color_overlay, prefix);
-    CONN_BOOL("/SoFi/enab", setEffectEnabled, colorOverlay, psd_layer_effects_color_overlay, prefix);
+        CONN_COMPOSITE_OP("/SoFi/Md  ", setBlendMode, colorOverlay, psd_layer_effects_color_overlay, prefix);
+        CONN_COLOR("/SoFi/Clr ", setColor, colorOverlay, psd_layer_effects_color_overlay, prefix);
+        CONN_UNITF("/SoFi/Opct", "#Prc", setOpacity, colorOverlay, psd_layer_effects_color_overlay, prefix);
+        CONN_BOOL("/SoFi/enab", setEffectEnabledFromFile, colorOverlay, psd_layer_effects_color_overlay, prefix);
+        CONN_BOOL("/SoFi/present", setEffectPresent, colorOverlay, psd_layer_effects_color_overlay, prefix);
+    };
+    connect_colorOverlay(style->colorOverlay(), prefix);
 
-    psd_layer_effects_gradient_overlay *gradientOverlay = style->gradientOverlay();
+    auto connect_gradientOverlay = [&](psd_layer_effects_gradient_overlay *gradientOverlay, const QString &prefix) {
 
-    CONN_COMPOSITE_OP("/GrFl/Md  ", setBlendMode, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-    CONN_UNITF("/GrFl/Opct", "#Prc", setOpacity, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-    CONN_UNITF("/GrFl/Scl ", "#Prc", setScale, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-    CONN_UNITF("/GrFl/Angl", "#Ang", setAngle, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-    CONN_BOOL("/GrFl/enab", setEffectEnabled, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-    CONN_BOOL("/GrFl/Dthr", setDither, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-    CONN_BOOL("/GrFl/Rvrs", setReverse, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-    CONN_BOOL("/GrFl/Algn", setAlignWithLayer, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-    CONN_POINT("/GrFl/Ofst", setGradientOffset, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
-    CONN_GRADIENT("/GrFl/Grad", setGradient, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_COMPOSITE_OP("/GrFl/Md  ", setBlendMode, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_UNITF("/GrFl/Opct", "#Prc", setOpacity, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_UNITF("/GrFl/Scl ", "#Prc", setScale, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_UNITF("/GrFl/Angl", "#Ang", setAngle, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_BOOL("/GrFl/enab", setEffectEnabledFromFile, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_BOOL("/GrFl/present", setEffectPresent, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_BOOL("/GrFl/Dthr", setDither, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_BOOL("/GrFl/Rvrs", setReverse, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_BOOL("/GrFl/Algn", setAlignWithLayer, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_POINT("/GrFl/Ofst", setGradientOffset, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_GRADIENT("/GrFl/Grad", setGradient, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
 
 
-    QMap<QString, psd_gradient_style> gradientStyleMap;
-    gradientStyleMap.insert("Lnr ", psd_gradient_style_linear);
-    gradientStyleMap.insert("Rdl ", psd_gradient_style_radial);
-    gradientStyleMap.insert("Angl", psd_gradient_style_angle);
-    gradientStyleMap.insert("Rflc", psd_gradient_style_reflected);
-    gradientStyleMap.insert("Dmnd", psd_gradient_style_diamond);
-    CONN_ENUM("/GrFl/Type", "GrdT", setStyle, gradientStyleMap, psd_gradient_style, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_ENUM("/GrFl/Type", "GrdT", setStyle, gradientStyleMap, psd_gradient_style, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+        CONN_ENUM("/GrFl/gs99", "gradientInterpolationMethodType", setGradientMethod, gradientMethodMap, psd_gradient_method, gradientOverlay, psd_layer_effects_gradient_overlay, prefix);
+    };
+    connect_gradientOverlay(style->gradientOverlay(), prefix);
 
     psd_layer_effects_pattern_overlay *patternOverlay = style->patternOverlay();
 
-    CONN_BOOL("/patternFill/enab", setEffectEnabled, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
+    CONN_BOOL("/patternFill/enab", setEffectEnabledFromFile, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
+    CONN_BOOL("/patternFill/present", setEffectPresent, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
     CONN_COMPOSITE_OP("/patternFill/Md  ", setBlendMode, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
     CONN_UNITF("/patternFill/Opct", "#Prc", setOpacity, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
     CONN_PATTERN("/patternFill/Ptrn", setPattern, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
@@ -1145,48 +1279,52 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_BOOL("/patternFill/Algn", setAlignWithLayer, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
     CONN_POINT("/patternFill/phase", setPatternPhase, patternOverlay, psd_layer_effects_pattern_overlay, prefix);
 
-    psd_layer_effects_stroke *stroke = style->stroke();
+    auto connect_stroke = [&](psd_layer_effects_stroke *stroke, const QString &prefix) {
 
-    CONN_COMPOSITE_OP("/FrFX/Md  ", setBlendMode, stroke, psd_layer_effects_stroke, prefix);
-    CONN_BOOL("/FrFX/enab", setEffectEnabled, stroke, psd_layer_effects_stroke, prefix);
-    CONN_UNITF("/FrFX/Opct", "#Prc", setOpacity, stroke, psd_layer_effects_stroke, prefix);
-    CONN_UNITF("/FrFX/Sz  ", "#Pxl", setSize, stroke, psd_layer_effects_stroke, prefix);
+        CONN_COMPOSITE_OP("/FrFX/Md  ", setBlendMode, stroke, psd_layer_effects_stroke, prefix);
+        CONN_BOOL("/FrFX/enab", setEffectEnabledFromFile, stroke, psd_layer_effects_stroke, prefix);
+        CONN_BOOL("/FrFX/present", setEffectPresent, stroke, psd_layer_effects_stroke, prefix);
+        CONN_UNITF("/FrFX/Opct", "#Prc", setOpacity, stroke, psd_layer_effects_stroke, prefix);
+        CONN_UNITF("/FrFX/Sz  ", "#Pxl", setSize, stroke, psd_layer_effects_stroke, prefix);
 
-    QMap<QString, psd_stroke_position> strokeStyleMap;
-    strokeStyleMap.insert("OutF", psd_stroke_outside);
-    strokeStyleMap.insert("InsF", psd_stroke_inside);
-    strokeStyleMap.insert("CtrF", psd_stroke_center);
-    CONN_ENUM("/FrFX/Styl", "FStl", setPosition, strokeStyleMap, psd_stroke_position, stroke, psd_layer_effects_stroke, prefix);
+        QMap<QString, psd_stroke_position> strokeStyleMap;
+        strokeStyleMap.insert("OutF", psd_stroke_outside);
+        strokeStyleMap.insert("InsF", psd_stroke_inside);
+        strokeStyleMap.insert("CtrF", psd_stroke_center);
+        CONN_ENUM("/FrFX/Styl", "FStl", setPosition, strokeStyleMap, psd_stroke_position, stroke, psd_layer_effects_stroke, prefix);
 
-    QMap<QString, psd_fill_type> strokeFillType;
-    strokeFillType.insert("SClr", psd_fill_solid_color);
-    strokeFillType.insert("GrFl", psd_fill_gradient);
-    strokeFillType.insert("Ptrn", psd_fill_pattern);
-    CONN_ENUM("/FrFX/PntT", "FrFl", setFillType, strokeFillType, psd_fill_type, stroke, psd_layer_effects_stroke, prefix);
+        QMap<QString, psd_fill_type> strokeFillType;
+        strokeFillType.insert("SClr", psd_fill_solid_color);
+        strokeFillType.insert("GrFl", psd_fill_gradient);
+        strokeFillType.insert("Ptrn", psd_fill_pattern);
+        CONN_ENUM("/FrFX/PntT", "FrFl", setFillType, strokeFillType, psd_fill_type, stroke, psd_layer_effects_stroke, prefix);
 
-    // Color type
-    CONN_COLOR("/FrFX/Clr ", setColor, stroke, psd_layer_effects_stroke, prefix);
+        // Color type
+        CONN_COLOR("/FrFX/Clr ", setColor, stroke, psd_layer_effects_stroke, prefix);
 
-    // Gradient Type
-    CONN_GRADIENT("/FrFX/Grad", setGradient, stroke, psd_layer_effects_stroke, prefix);
-    CONN_UNITF("/FrFX/Angl", "#Ang", setAngle, stroke, psd_layer_effects_stroke, prefix);
-    CONN_UNITF("/FrFX/Scl ", "#Prc", setScale, stroke, psd_layer_effects_stroke, prefix);
-    CONN_ENUM("/FrFX/Type", "GrdT", setStyle, gradientStyleMap, psd_gradient_style, stroke, psd_layer_effects_stroke, prefix);
-    CONN_BOOL("/FrFX/Rvrs", setReverse, stroke, psd_layer_effects_stroke, prefix);
-    CONN_BOOL("/FrFX/Algn", setAlignWithLayer, stroke, psd_layer_effects_stroke, prefix);
-    CONN_POINT("/FrFX/Ofst", setGradientOffset, stroke, psd_layer_effects_stroke, prefix);
-    CONN_BOOL("/FrFX/Dthr", setDither, stroke, psd_layer_effects_stroke, prefix);
+        // Gradient Type
+        CONN_GRADIENT("/FrFX/Grad", setGradient, stroke, psd_layer_effects_stroke, prefix);
+        CONN_UNITF("/FrFX/Angl", "#Ang", setAngle, stroke, psd_layer_effects_stroke, prefix);
+        CONN_UNITF("/FrFX/Scl ", "#Prc", setScale, stroke, psd_layer_effects_stroke, prefix);
+        CONN_ENUM("/FrFX/Type", "GrdT", setStyle, gradientStyleMap, psd_gradient_style, stroke, psd_layer_effects_stroke, prefix);
+        CONN_ENUM("/FrFX/gs99", "gradientInterpolationMethodType", setGradientMethod, gradientMethodMap, psd_gradient_method, stroke, psd_layer_effects_stroke, prefix);
+        CONN_BOOL("/FrFX/Rvrs", setReverse, stroke, psd_layer_effects_stroke, prefix);
+        CONN_BOOL("/FrFX/Algn", setAlignWithLayer, stroke, psd_layer_effects_stroke, prefix);
+        CONN_POINT("/FrFX/Ofst", setGradientOffset, stroke, psd_layer_effects_stroke, prefix);
+        CONN_BOOL("/FrFX/Dthr", setDither, stroke, psd_layer_effects_stroke, prefix);
 
-    // Pattern type
+        // Pattern type
 
-    CONN_PATTERN("/FrFX/Ptrn", setPattern, stroke, psd_layer_effects_stroke, prefix);
-    CONN_BOOL("/FrFX/Lnkd", setAlignWithLayer, stroke, psd_layer_effects_stroke, prefix); // yes, we share the params...
-    CONN_POINT("/FrFX/phase", setPatternPhase, stroke, psd_layer_effects_stroke, prefix);
-
+        CONN_PATTERN("/FrFX/Ptrn", setPattern, stroke, psd_layer_effects_stroke, prefix);
+        CONN_BOOL("/FrFX/Lnkd", setAlignWithLayer, stroke, psd_layer_effects_stroke, prefix); // yes, we share the params...
+        CONN_POINT("/FrFX/phase", setPatternPhase, stroke, psd_layer_effects_stroke, prefix);
+    };
+    connect_stroke(style->stroke(), prefix);
 
     psd_layer_effects_bevel_emboss *bevelAndEmboss = style->bevelAndEmboss();
 
-    CONN_BOOL("/ebbl/enab", setEffectEnabled, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
+    CONN_BOOL("/ebbl/enab", setEffectEnabledFromFile, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
+    CONN_BOOL("/ebbl/present", setEffectPresent, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
 
     CONN_COMPOSITE_OP("/ebbl/hglM", setHighlightBlendMode, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
     CONN_COLOR("/ebbl/hglC", setHighlightColor, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
@@ -1247,6 +1385,147 @@ void KisAslLayerStyleSerializer::connectCatcherToStyle(KisPSDLayerStyle *style, 
     CONN_UNITF("/ebbl/textureDepth ", "#Prc", setTextureDepth, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
     CONN_PATTERN("/ebbl/Ptrn", setTexturePattern, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
     CONN_POINT("/ebbl/phase", setTexturePhase, bevelAndEmboss, psd_layer_effects_bevel_emboss, prefix);
+
+    // ImageStudio: copies 2..n of an effect. expandMultiEffectLists() moved
+    // them out of their "...Multi" list into "isMulti_<k>" descriptors.
+    for (int k = 1; k < maxEffectInstances; k++) {
+        const QString extraPrefix = prefix + QString("/isMulti_%1").arg(k);
+        connect_dropShadow(style->dropShadow(k), extraPrefix);
+        connect_innerShadow(style->innerShadow(k), extraPrefix);
+        connect_colorOverlay(style->colorOverlay(k), extraPrefix);
+        connect_gradientOverlay(style->gradientOverlay(k), extraPrefix);
+        connect_stroke(style->stroke(k), extraPrefix);
+    }
+
+    const QStringList multiKeys = {"DrSh", "IrSh", "SoFi", "GrFl", "FrFX"};
+    Q_FOREACH (const QString &key, multiKeys) {
+        m_catcher.subscribeInteger(prefix + "/isMultiCount_" + key,
+                                   [this, style, key] (int count) {
+                                       m_multiCounts[style][key] = count;
+                                   });
+    }
+}
+
+namespace {
+struct MultiEffectKey {
+    const char *listKey;
+    const char *singleKey;
+};
+
+const MultiEffectKey multiEffectKeys[] = {
+    {"dropShadowMulti", "DrSh"},
+    {"innerShadowMulti", "IrSh"},
+    {"solidFillMulti", "SoFi"},
+    {"gradientFillMulti", "GrFl"},
+    {"frameFXMulti", "FrFX"},
+};
+
+QString singleKeyForMultiList(const QString &listKey)
+{
+    for (const MultiEffectKey &k : multiEffectKeys) {
+        if (listKey == QLatin1String(k.listKey)) return QLatin1String(k.singleKey);
+    }
+    return QString();
+}
+
+QString multiListKeyForSingle(const QString &singleKey)
+{
+    for (const MultiEffectKey &k : multiEffectKeys) {
+        if (singleKey == QLatin1String(k.singleKey)) return QLatin1String(k.listKey);
+    }
+    return QString();
+}
+}
+
+void KisAslLayerStyleSerializer::expandMultiEffectLists(QDomDocument &doc)
+{
+    /**
+     * The classic editor stores repeatable effects as lists, e.g.
+     * "dropShadowMulti" holding one "DrSh" descriptor per copy. The catcher
+     * addresses values by path, so every list item would land on the same
+     * path. Rewrite the list into: the first copy as the plain "DrSh"
+     * descriptor, the others wrapped in "isMulti_<k>" descriptors, and an
+     * "isMultiCount_DrSh" integer holding the number of copies.
+     */
+    QVector<QDomElement> lists;
+    QDomNodeList allNodes = doc.elementsByTagName("node");
+    for (int i = 0; i < allNodes.size(); i++) {
+        QDomElement el = allNodes.at(i).toElement();
+        if (el.attribute("type") == "List" && !singleKeyForMultiList(el.attribute("key")).isEmpty()) {
+            lists << el;
+        }
+    }
+
+    Q_FOREACH (QDomElement list, lists) {
+        const QString singleKey = singleKeyForMultiList(list.attribute("key"));
+        QDomNode parent = list.parentNode();
+        if (parent.isNull()) continue;
+
+        QVector<QDomElement> items;
+        for (QDomNode n = list.firstChild(); !n.isNull(); n = n.nextSibling()) {
+            QDomElement item = n.toElement();
+            if (!item.isNull() && item.attribute("type") == "Descriptor") {
+                items << item;
+            }
+        }
+
+        if (!items.isEmpty()) {
+            // the list wins over a plain descriptor of the same effect
+            QVector<QDomNode> plain;
+            for (QDomNode n = parent.firstChild(); !n.isNull(); n = n.nextSibling()) {
+                if (n.toElement().attribute("key") == singleKey) plain << n;
+            }
+            Q_FOREACH (QDomNode n, plain) {
+                parent.removeChild(n);
+            }
+
+            const int count = qMin(int(items.size()), int(maxEffectInstances));
+
+            QDomElement countEl = doc.createElement("node");
+            countEl.setAttribute("type", "Integer");
+            countEl.setAttribute("key", "isMultiCount_" + singleKey);
+            countEl.setAttribute("value", QString::number(count));
+            parent.insertBefore(countEl, list);
+
+            for (int k = 0; k < count; k++) {
+                QDomElement copy = items[k].cloneNode(true).toElement();
+                copy.setAttribute("key", singleKey);
+
+                if (k == 0) {
+                    parent.insertBefore(copy, list);
+                } else {
+                    QDomElement wrapper = doc.createElement("node");
+                    wrapper.setAttribute("type", "Descriptor");
+                    wrapper.setAttribute("key", QString("isMulti_%1").arg(k));
+                    wrapper.setAttribute("classId", "isMulti");
+                    wrapper.setAttribute("name", "");
+                    wrapper.appendChild(copy);
+                    parent.insertBefore(wrapper, list);
+                }
+            }
+        }
+
+        parent.removeChild(list);
+    }
+}
+
+void KisAslLayerStyleSerializer::trimMultiEffectInstances()
+{
+    Q_FOREACH (KisPSDLayerStyleSP style, m_stylesVector) {
+        const QHash<QString, int> counts = m_multiCounts.value(style.data());
+
+        auto wanted = [&counts] (const QString &key) {
+            return qBound(1, counts.value(key, 1), int(maxEffectInstances));
+        };
+
+        while (style->dropShadowCount() > wanted("DrSh")) style->removeDropShadow(style->dropShadowCount() - 1);
+        while (style->innerShadowCount() > wanted("IrSh")) style->removeInnerShadow(style->innerShadowCount() - 1);
+        while (style->colorOverlayCount() > wanted("SoFi")) style->removeColorOverlay(style->colorOverlayCount() - 1);
+        while (style->gradientOverlayCount() > wanted("GrFl")) style->removeGradientOverlay(style->gradientOverlayCount() - 1);
+        while (style->strokeCount() > wanted("FrFX")) style->removeStroke(style->strokeCount() - 1);
+    }
+
+    m_multiCounts.clear();
 }
 
 void KisAslLayerStyleSerializer::newStyleStarted(bool isPsdStructure)
@@ -1367,7 +1646,7 @@ void KisAslLayerStyleSerializer::readFromDevice(QIODevice &device)
     m_catcher.subscribeNewStyleStarted(std::bind(&KisAslLayerStyleSerializer::newStyleStarted, this, false));
 
     KisAslReader reader;
-    const QDomDocument doc = reader.readFile(device);
+    QDomDocument doc = reader.readFile(device);
 
     if (doc.isNull()) {
         m_initialized = false;
@@ -1376,9 +1655,12 @@ void KisAslLayerStyleSerializer::readFromDevice(QIODevice &device)
 
     //dbgKrita << ppVar(doc.toString());
 
+    expandMultiEffectLists(doc);
+
     //KisAslObjectCatcher c2;
     KisAslXmlParser parser;
     parser.parseXML(doc, m_catcher);
+    trimMultiEffectInstances();
 
     QMultiHash<QString, KisPSDLayerStyleSP> allStyles;
     QHash<QString, KisPSDLayerStyleSP> cleanedStyles;
@@ -1441,9 +1723,13 @@ void KisAslLayerStyleSerializer::readFromPSDXML(const QDomDocument &doc)
     //m_catcher.subscribePattern("/Patterns/KisPattern", std::bind(&KisAslLayerStyleSerializer::registerPatternObject, this, _1));
     m_catcher.subscribeNewStyleStarted(std::bind(&KisAslLayerStyleSerializer::newStyleStarted, this, true));
 
+    QDomDocument expandedDoc = doc.cloneNode(true).toDocument();
+    expandMultiEffectLists(expandedDoc);
+
     //KisAslObjectCatcher c2;
     KisAslXmlParser parser;
-    parser.parseXML(doc, m_catcher);
+    parser.parseXML(expandedDoc, m_catcher);
+    trimMultiEffectInstances();
 
     // correct all the layer styles
     Q_FOREACH (KisPSDLayerStyleSP style, m_stylesVector) {

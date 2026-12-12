@@ -6,6 +6,8 @@
 
 #include "KoProgressBar.h"
 
+#include <QTimer>
+
 KoProgressBar::KoProgressBar(QWidget *parent)
  : QProgressBar(parent)
 {
@@ -28,12 +30,48 @@ void KoProgressBar::setValue(int value)
     if (minimum() == maximum() ||
         (value >= minimum() && value < maximum())) {
 
-        setVisible( true );
+        if (m_showDelay > 0 && !isVisible()) {
+            // ImageStudio: wait; slotShowDelayPassed() shows the bar if the
+            // operation is still running by then
+            if (!m_showTimer->isActive()) {
+                m_showTimer->start(m_showDelay);
+            }
+        } else {
+            setBarVisible(true);
+        }
 
     } else {
 
+        if (m_showTimer) m_showTimer->stop();
         Q_EMIT done();
-        setVisible( false );
+        setBarVisible(false);
+    }
+}
+
+void KoProgressBar::setShowDelay(int ms)
+{
+    m_showDelay = qMax(0, ms);
+    if (!m_showTimer) {
+        m_showTimer = new QTimer(this);
+        m_showTimer->setSingleShot(true);
+        connect(m_showTimer, SIGNAL(timeout()), SLOT(slotShowDelayPassed()));
+    }
+}
+
+void KoProgressBar::slotShowDelayPassed()
+{
+    const int v = value();
+    if (minimum() == maximum() || (v >= minimum() && v < maximum())) {
+        setBarVisible(true);
+    }
+}
+
+void KoProgressBar::setBarVisible(bool visible)
+{
+    const bool changed = isHidden() == visible;
+    setVisible(visible);
+    if (changed) {
+        Q_EMIT sigVisibilityChanged(visible);
     }
 }
 

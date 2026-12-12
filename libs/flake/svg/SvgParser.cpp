@@ -1759,10 +1759,10 @@ KoShape *SvgParser::parseTextElement(const QDomElement &e, KoSvgTextShape *merge
         static const KoID warning("warn_text_version_1",
                                   i18nc("warning while loading SVG text",
                                         "The document has vector text created "
-                                        "in Krita 4.x. When you save the document, "
+                                        "in an older version. When you save the document, "
                                         "the text object will be converted into "
-                                        "Krita 5 format that will no longer be "
-                                        "compatible with Krita 4.x"));
+                                        "the current format that will no longer be "
+                                        "compatible with older versions"));
 
         if (!m_warnings.contains(warning)) {
             m_warnings << warning;

@@ -6,6 +6,8 @@
 
 #include "inplace_transform_stroke_strategy.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QMutex>
 #include <QMutexLocker>
 #include <QElapsedTimer>
@@ -157,7 +159,8 @@ InplaceTransformStrokeStrategy::InplaceTransformStrokeStrategy(ToolTransformArgs
     m_d->mode = mode;
     m_d->filterId = filterId;
     m_d->forceReset = forceReset;
-    m_d->rootNodes = rootNodes;
+    // ImageStudio: a linked layer mask transforms with its layer
+    m_d->rootNodes = externalSource ? rootNodes : KisLayerMaskLink::mapRootsForTransform(rootNodes);
     m_d->selection = selection;
     m_d->externalSource = externalSource;
     m_d->updatesFacade = updatesFacade;
@@ -255,7 +258,11 @@ void InplaceTransformStrokeStrategy::doCanvasUpdate(bool forceUpdate)
     ToolTransformArgs args = *m_d->pendingUpdateArgs;
     m_d->pendingUpdateArgs = boost::none;
 
-    reapplyTransform(args, jobs, m_d->previewLevelOfDetail, false);
+    // ImageStudio: hold the canvas while the preview is redone, so the old
+    // frame stays on screen until the new one is complete. Without it the
+    // layer was erased and redrawn tile by tile on every pointer move, which
+    // showed as torn horizontal strips and a shaking layer.
+    reapplyTransform(args, jobs, m_d->previewLevelOfDetail, true);
 
     KritaUtils::addJobBarrier(jobs, [this, args]() {
         m_d->currentTransformArgs = args;
@@ -966,7 +973,7 @@ void InplaceTransformStrokeStrategy::reapplyTransform(ToolTransformArgs args,
         undoTransformCommands(levelOfDetail);
 
         if (useHoldUI) {
-            executeAndAddCommand(new KisHoldUIUpdatesCommand(m_d->updatesFacade, KisCommandUtils::FlipFlopCommand::INITIALIZING), commandGroup, KisStrokeJobData::BARRIER);
+            executeAndAddCommand(new KisHoldUIUpdatesCommand(m_d->updatesFacade, KisCommandUtils::FlipFlopCommand::INITIALIZING, levelOfDetail), commandGroup, KisStrokeJobData::BARRIER);
         }
 
         executeAndAddCommand(new KisDisableDirtyRequestsCommand(m_d->updatesFacade, KisUpdateCommandEx::INITIALIZING), commandGroup, KisStrokeJobData::BARRIER);
@@ -980,16 +987,12 @@ void InplaceTransformStrokeStrategy::reapplyTransform(ToolTransformArgs args,
     }
 
     KritaUtils::addJobBarrier(mutatedJobs, levelOfDetail,
-                              [this, levelOfDetail, updateData, useHoldUI, commandGroup]() {
+                              [this, levelOfDetail, updateData, commandGroup]() {
 
         fetchAllUpdateRequests(levelOfDetail, updateData);
 
         executeAndAddCommand(new KisDisableDirtyRequestsCommand(m_d->updatesFacade, KisUpdateCommandEx::FINALIZING), commandGroup, KisStrokeJobData::BARRIER);
         executeAndAddCommand(new KisUpdateCommandEx(m_d->updateDataForUndo, m_d->updatesFacade, KisUpdateCommandEx::FINALIZING, m_d->commandUpdatesBlockerCookie), commandGroup, KisStrokeJobData::BARRIER);
-
-        if (useHoldUI) {
-            executeAndAddCommand(new KisHoldUIUpdatesCommand(m_d->updatesFacade, KisCommandUtils::FlipFlopCommand::FINALIZING), commandGroup, KisStrokeJobData::BARRIER);
-        }
 
         /**
          * We also Q_EMIT the updates manually, because KisUpdateCommandEx is
@@ -1010,6 +1013,16 @@ void InplaceTransformStrokeStrategy::reapplyTransform(ToolTransformArgs args,
 
         }
     });
+
+    if (useHoldUI) {
+        // ImageStudio: release the canvas in a separate barrier. A barrier
+        // runs only once the update queue is empty, so the refreshes above
+        // have all finished and the canvas gets the new frame in one go.
+        KritaUtils::addJobBarrier(mutatedJobs, levelOfDetail,
+                                  [this, levelOfDetail, commandGroup]() {
+            executeAndAddCommand(new KisHoldUIUpdatesCommand(m_d->updatesFacade, KisCommandUtils::FlipFlopCommand::FINALIZING, levelOfDetail), commandGroup, KisStrokeJobData::BARRIER);
+        });
+    }
 }
 
 void InplaceTransformStrokeStrategy::finalizeStrokeImpl(QVector<KisStrokeJobData *> &mutatedJobs, bool saveCommands)

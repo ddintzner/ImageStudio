@@ -26,8 +26,10 @@ KoZoomTool::KoZoomTool(KoCanvasBase *canvas)
     QPixmap inPixmap, outPixmap;
     inPixmap.load(":/zoom_in_cursor.png");
     outPixmap.load(":/zoom_out_cursor.png");
-    m_inCursor = QCursor(inPixmap, 4, 4);
-    m_outCursor = QCursor(outPixmap, 4, 4);
+    // ImageStudio: Photoshop-style magnifier cursors (tools/icons/zoom_cursors.py);
+    // the click point is the middle of the lens, as in Photoshop.
+    m_inCursor = QCursor(inPixmap, 11, 11);
+    m_outCursor = QCursor(outPixmap, 11, 11);
 }
 
 void KoZoomTool::mouseReleaseEvent(KoPointerEvent *event)
@@ -37,7 +39,9 @@ void KoZoomTool::mouseReleaseEvent(KoPointerEvent *event)
 
 void KoZoomTool::mouseMoveEvent(KoPointerEvent *event)
 {
-    updateCursor(event->modifiers() & Qt::ControlModifier);
+    const QVariant barMode = property("imageStudioZoomIn");
+    if (barMode.isValid()) m_zoomInMode = barMode.toBool();
+    updateCursor(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
 
     KoInteractionTool::mouseMoveEvent(event);
 }
@@ -45,7 +49,7 @@ void KoZoomTool::mouseMoveEvent(KoPointerEvent *event)
 void KoZoomTool::keyPressEvent(QKeyEvent *event)
 {
     event->ignore();
-    updateCursor(event->modifiers() & Qt::ControlModifier);
+    updateCursor(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
 
     KoInteractionTool::keyPressEvent(event);
 }
@@ -53,7 +57,7 @@ void KoZoomTool::keyPressEvent(QKeyEvent *event)
 void KoZoomTool::keyReleaseEvent(QKeyEvent *event)
 {
     event->ignore();
-    updateCursor(event->modifiers() & Qt::ControlModifier);
+    updateCursor(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
 
     KoInteractionTool::keyReleaseEvent(event);
 }
@@ -71,9 +75,13 @@ void KoZoomTool::mouseDoubleClickEvent(KoPointerEvent *event)
 KoInteractionStrategy *KoZoomTool::createStrategy(KoPointerEvent *event)
 {
     KoZoomStrategy *zs = new KoZoomStrategy(this, m_controller, event->point);
+    // ImageStudio: the options bar's zoom in/out buttons set this property
+    const QVariant barMode = property("imageStudioZoomIn");
+    if (barMode.isValid()) m_zoomInMode = barMode.toBool();
     bool shouldZoomIn = m_zoomInMode;
+    // Alt zooms the other way, as in the classic editor; Ctrl as in Krita
     if (event->button() == Qt::RightButton ||
-        event->modifiers() == Qt::ControlModifier) {
+        event->modifiers() == Qt::ControlModifier || event->modifiers() == Qt::AltModifier) {
         shouldZoomIn = !shouldZoomIn;
     }
 

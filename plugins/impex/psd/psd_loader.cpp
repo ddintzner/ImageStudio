@@ -5,6 +5,8 @@
  */
 #include "psd_loader.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QApplication>
 
 #include <QStack>
@@ -29,6 +31,12 @@
 #include <KoProperties.h>
 
 #include <kis_annotation.h>
+#include <KisImagePaths.h>
+#include <KisAlphaChannels.h>
+#include <QtEndian>
+#include <kis_default_bounds.h>
+#include <kis_pixel_selection.h>
+#include <kis_selection_mask.h>
 #include <kis_types.h>
 #include <kis_paint_layer.h>
 #include <KisDocument.h>
@@ -52,6 +60,7 @@
 #include "psd_utils.h"
 #include "psd_resource_section.h"
 #include "psd_layer_section.h"
+#include "psd_artboard.h"
 #include "psd_resource_block.h"
 #include "psd_image_data.h"
 #include "KisEmbeddedResourceStorageProxy.h"
@@ -69,6 +78,42 @@ PSDLoader::PSDLoader(KisDocument *doc, KisImportUserFeedbackInterface *feedbackI
 
 PSDLoader::~PSDLoader()
 {
+}
+
+namespace {
+
+QStringList readPascalAlphaNames(const QByteArray &data)
+{
+    QStringList names;
+    int pos = 0;
+    while (pos < data.size()) {
+        const int len = quint8(data[pos++]);
+        if (len == 0 && pos >= data.size() - 1) break;     // pad byte
+        names << QString::fromLatin1(data.mid(pos, len));
+        pos += len;
+    }
+    return names;
+}
+
+QStringList readUnicodeAlphaNames(const QByteArray &data)
+{
+    QStringList names;
+    int pos = 0;
+    while (pos + 4 <= data.size()) {
+        const quint32 len = qFromBigEndian<quint32>(reinterpret_cast<const uchar *>(data.constData()) + pos);
+        pos += 4;
+        if (pos + qint64(len) * 2 > data.size()) break;
+        QString name;
+        for (quint32 i = 0; i < len; i++) {
+            const quint16 c = qFromBigEndian<quint16>(reinterpret_cast<const uchar *>(data.constData()) + pos);
+            pos += 2;
+            if (c) name.append(QChar(c));
+        }
+        names << name;
+    }
+    return names;
+}
+
 }
 
 KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
@@ -107,6 +152,9 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
         return ImportExportCodes::FileFormatIncorrect;
     }
     dbgFile << "Read layer/mask section. " << layerSection.nLayers << "layers. pos:" << io.pos();
+
+    // the image data section follows; its extra channels are alpha channels
+    const qint64 imageDataPos = io.pos();
 
     // Done reading, except possibly for the image data block, which is only relevant if there
     // are no layers.
@@ -173,9 +221,46 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
         }
     }
 
-    // Preserve all the annotations
+    // Alpha channel names; the blocks describing alpha channels are rebuilt on save
+    QStringList alphaNames;
+    if (resourceSection.resources.contains(PSDImageResourceSection::ALPHA_NAMES_UNI)) {
+        alphaNames = readUnicodeAlphaNames(resourceSection.resources[PSDImageResourceSection::ALPHA_NAMES_UNI]->data);
+    } else if (resourceSection.resources.contains(PSDImageResourceSection::ALPHA_NAMES)) {
+        alphaNames = readPascalAlphaNames(resourceSection.resources[PSDImageResourceSection::ALPHA_NAMES]->data);
+    }
+    Q_FOREACH (PSDImageResourceSection::PSDResourceID id,
+               QList<PSDImageResourceSection::PSDResourceID>({PSDImageResourceSection::ALPHA_NAMES,
+                                                             PSDImageResourceSection::ALPHA_NAMES_UNI,
+                                                             PSDImageResourceSection::ALPHA_ID,
+                                                             PSDImageResourceSection::DISPLAY_INFO,
+                                                             PSDImageResourceSection::CS3_DISPLAY_INFO})) {
+        delete resourceSection.resources.take(id);
+    }
+
+    // Paths become document paths (Paths panel); everything else is preserved
+    // as an annotation. The clipping path name block is dropped with them.
+    QList<KisImagePath> documentPaths;
     Q_FOREACH (PSDResourceBlock *resourceBlock, resourceSection.resources.values()) {
+        const quint16 id = resourceBlock->identifier;
+        if (id == PSDImageResourceSection::WORKING_PATH
+            || (id >= PSDImageResourceSection::PATH_INFO_FIRST && id < PSDImageResourceSection::PATH_INFO_LAST)) {
+            KisImagePath path;
+            path.isWorkPath = id == PSDImageResourceSection::WORKING_PATH;
+            path.name = path.isWorkPath ? i18n("Work Path") : resourceBlock->name;
+            path.path = KisImagePaths::fromPsdPathRecords(resourceBlock->data, m_image->size());
+            if (path.isWorkPath) documentPaths.prepend(path);
+            else documentPaths.append(path);
+            delete resourceBlock;
+            continue;
+        }
+        if (id == PSDImageResourceSection::CLIPPING_PATH) {
+            delete resourceBlock;
+            continue;
+        }
         m_image->addAnnotation(resourceBlock);
+    }
+    if (!documentPaths.isEmpty()) {
+        KisImagePaths::setPaths(m_image, documentPaths, KUndo2MagicString());
     }
 
     // Preserve the duotone colormode block for saving back to psd
@@ -224,6 +309,9 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
         imageData.read(io, layer->paintDevice());
 
         m_image->addNode(layer, m_image->rootLayer());
+
+        // no layers: every channel after the color channels is an alpha channel
+        loadAlphaChannels(io, header, imageDataPos, m_image->colorSpace()->colorChannelCount(), alphaNames);
 
         // Only one layer, the background layer, so we're done.
         return ImportExportCodes::OK;
@@ -313,6 +401,16 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
                 }
 
                 groupLayer->setCompositeOpId(compositeOp);
+                groupLayer->setFillOpacity(layerRecord->fillOpacity);
+
+                // ImageStudio: artboards are groups directly under the root
+                if (!layerRecord->infoBlocks.artboardData.isNull() &&
+                    groupLayer->parent() == m_image->root()) {
+                    const KisArtboardInfo artboard = PsdArtboard::fromAsl(layerRecord->infoBlocks.artboardData);
+                    if (artboard.isValid()) {
+                        groupLayer->setArtboardInfo(artboard);
+                    }
+                }
 
                 newLayer = groupLayer;
             } else {
@@ -548,6 +646,7 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
             layer->setCompositeOpId(psd_blendmode_to_composite_op(layerRecord->blendModeKey));
 
             layer->setColorLabelIndex(layerRecord->labelColor);
+            layer->setFillOpacity(layerRecord->fillOpacity);
 
             const QDomDocument &styleXml = layerRecord->infoBlocks.layerStyleXml;
 
@@ -602,6 +701,14 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
                             mask->selection()->updateProjection();
                         }
                         m_image->addNode(mask, newLayer);
+                        // ImageStudio: a disabled mask stays off, and an
+                        // unlinked one (mask flag bit 0) stays unlinked
+                        if (layerRecord->layerMask.disabled) {
+                            mask->setVisible(false);
+                        }
+                        if (layerRecord->layerMask.positionedRelativeToLayer) {
+                            newLayer->setNodeProperty(QString::fromLatin1(KisLayerMaskLink::propertyName), true);
+                        }
                     }
                 }
             }
@@ -653,7 +760,29 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
         }
     }
 
+    // with layers, the merged image's transparency (if any) comes before the alpha channels
+    loadAlphaChannels(io, header, imageDataPos,
+                      m_image->colorSpace()->colorChannelCount() + (layerSection.hasTransparency ? 1 : 0),
+                      alphaNames);
+
     return KritaUtils::workaroundUnsuitableImageColorSpace(m_image, m_feedbackInterface, lock);
+}
+
+void PSDLoader::loadAlphaChannels(QIODevice &io, const PSDHeader &header, qint64 imageDataPos,
+                                  int firstAlpha, const QStringList &names)
+{
+    if (header.nChannels <= firstAlpha || imageDataPos <= 0 || !io.seek(imageDataPos)) return;
+
+    const QVector<QByteArray> planes = PSDImageData::readExtraChannels(io, header, firstAlpha);
+    const QRect bounds = m_image->bounds();
+    for (int i = 0; i < planes.size(); i++) {
+        if (planes[i].size() != bounds.width() * bounds.height()) continue;
+        KisPixelSelectionSP pixels = new KisPixelSelection(new KisDefaultBounds(m_image));
+        pixels->writeBytes(reinterpret_cast<const quint8 *>(planes[i].constData()), bounds);
+        const QString name = i < names.size() && !names[i].isEmpty() ? names[i] : KisAlphaChannels::nextName(m_image);
+        KisSelectionMaskSP mask = KisAlphaChannels::create(m_image, name, pixels);
+        m_image->addNode(mask, m_image->rootLayer(), m_image->rootLayer()->lastChild());
+    }
 }
 
 KisImportExportErrorCode PSDLoader::buildImage(QIODevice &io)

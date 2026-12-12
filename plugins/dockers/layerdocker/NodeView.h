@@ -36,8 +36,26 @@ Q_SIGNALS:
      * contents of the context menu and show it.
      */
     void contextMenuRequested(const QPoint &globalPos, const QModelIndex &index);
+    /// ImageStudio: double-click on a layer's fx badge or effects stack
+    void sigOpenLayerStyle();
+    /// ImageStudio: double-click on a layer mask: show the Properties panel
+    void sigOpenProperties();
+    /// ImageStudio: double-click on a layer thumbnail (Layer Style, or the
+    /// Properties panel for an adjustment or fill layer)
+    void sigThumbnailDoubleClicked();
+    /// ImageStudio: a modifier-click on a layer mask (Qt::KeyboardModifiers)
+    void sigMaskClicked(int modifiers);
+    /// ImageStudio: Alt-click on a layer row
+    void sigFitLayerToScreen();
+    /// ImageStudio: Alt-click on the line between two layers
+    void sigToggleClipping();
     void selectionChanged(const QModelIndexList &);
 public:
+    /// ImageStudio: true if \p globalPos is on the layer thumbnail of \p index's row
+    bool isThumbnailAt(const QPoint &globalPos, const QModelIndex &index) const;
+    bool isMaskThumbnailAt(const QPoint &globalPos, const QModelIndex &index) const;
+    /// ImageStudio: see NodeDelegate::effectsRowAt()
+    int effectsRowAt(const QPoint &globalPos, const QModelIndex &index) const;
 
     enum ColumnIndex {
         DEFAULT_COL = 0,
@@ -118,6 +136,8 @@ public Q_SLOTS:
     void slotUpdateIcons();
     void slotScrollerStateChanged(QScroller::State state);
     void slotConfigurationChanged();
+    /// Puts the eye column first and sizes the columns to the viewport
+    void syncColumns();
 
 protected Q_SLOTS:
     void currentChanged(const QModelIndex &current, const QModelIndex &previous) override;

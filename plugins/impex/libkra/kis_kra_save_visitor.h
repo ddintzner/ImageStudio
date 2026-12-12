@@ -8,6 +8,7 @@
 #ifndef KIS_KRA_SAVE_VISITOR_H_
 #define KIS_KRA_SAVE_VISITOR_H_
 
+#include <QSet>
 #include <QStringList>
 
 #include "kis_types.h"
@@ -81,6 +82,7 @@ private:
     QMap<const KisNode*, QString> m_nodeFileNames;
     KisPaintDeviceWriter *m_writer;
     QStringList m_errorMessages;
+    QSet<QString> m_savedEmbeddedContents; // ImageStudio: contents ids already written
 };
 
 #endif // KIS_KRA_SAVE_VISITOR_H_

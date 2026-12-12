@@ -6,6 +6,8 @@
  */
 #include "psd_layer_record.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QtEndian>
 
 #include <KoColor.h>
@@ -511,6 +513,7 @@ bool PSDLayerRecord::readImpl(QIODevice &io)
         }
 
         labelColor = kritaColorLabelIndex(infoBlocks.labelColor);
+        fillOpacity = infoBlocks.fillOpacity;
     }
 
     return valid();
@@ -641,6 +644,15 @@ void PSDLayerRecord::writeImpl(QIODevice &io,
 
                 {
                     quint8 maskFlags = 0; // nothing serious
+                    // ImageStudio: bit 0 = the mask is unlinked from the
+                    // layer (moves on its own), bit 1 = the mask is disabled
+                    if (m_onlyTransparencyMask->parent() &&
+                        !KisLayerMaskLink::isLinked(m_onlyTransparencyMask->parent())) {
+                        maskFlags |= 1;
+                    }
+                    if (!m_onlyTransparencyMask->visible()) {
+                        maskFlags |= 2;
+                    }
                     if (!vectorMask.path.subPaths.isEmpty()) {
                         maskFlags |= 8; // bit 3 = indicates that the user mask actually came from rendering other data
                     }
@@ -670,14 +682,30 @@ void PSDLayerRecord::writeImpl(QIODevice &io,
 
             additionalInfoBlock.writeLclrBlockEx(io, psdLabelColor(labelColor));
 
+            // ImageStudio: Fill (interior) opacity
+            if (fillOpacity != 255) {
+                additionalInfoBlock.writeIOpaBlockEx(io, fillOpacity);
+            }
+
             // write 'lsct' data block
             if (sectionType != psd_other) {
                 additionalInfoBlock.writeLsctBlockEx(io, sectionType, isPassThrough, blendModeKey);
             }
 
+            // ImageStudio: artboard data on the group's header record
+            if (!artboardXml.isNull() &&
+                (sectionType == psd_open_folder || sectionType == psd_closed_folder)) {
+                additionalInfoBlock.writeArtbBlockEx(io, artboardXml);
+            }
+
             // write 'lfx2' data block
             if (!stylesXmlDoc.isNull()) {
                 additionalInfoBlock.writeLfx2BlockEx(io, stylesXmlDoc, useLfxsLayerStyleFormat);
+            }
+
+            // ImageStudio: write 'lmfx' when an effect has several copies
+            if (!stylesMultiXmlDoc.isNull()) {
+                additionalInfoBlock.writeLmfxBlockEx(io, stylesMultiXmlDoc);
             }
 
             // write SoCo, GdFl, PtFl data blocks.
@@ -755,6 +783,19 @@ quint16 PSDLayerRecord::psdLabelColor(int colorLabelIndex)
     case 8: // Grey
         color = 7;
         break;
+    // ImageStudio: the four newer classic colors
+    case 9: // Seafoam
+        color = 8;
+        break;
+    case 10: // Indigo
+        color = 9;
+        break;
+    case 11: // Magenta
+        color = 10;
+        break;
+    case 12: // Fuchsia
+        color = 11;
+        break;
     default:
         color = 0;
     }
@@ -788,6 +829,18 @@ int PSDLayerRecord::kritaColorLabelIndex(quint16 labelColor)
         break;
     case 7: // Grey
         color = 8;
+        break;
+    case 8: // Seafoam
+        color = 9;
+        break;
+    case 9: // Indigo
+        color = 10;
+        break;
+    case 10: // Magenta
+        color = 11;
+        break;
+    case 11: // Fuchsia
+        color = 12;
         break;
     default:
         color = 0;

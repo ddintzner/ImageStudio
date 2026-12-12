@@ -72,6 +72,14 @@ public:
         QRect updateRect;
         QRect cancelledLod0UpdateRect;
         QAtomicInt shouldIssueCancellationUpdates;
+
+        /**
+         * ImageStudio: 1 while the canvas is told to hold the previous
+         * preview on screen (KisCanvas2 batch update) until the new one
+         * is fully recomposited. Shared by consecutive preview strokes so
+         * a cancelled preview hands the open batch to its successor.
+         */
+        QAtomicInt uiBatchOpen;
     };
 
     using ExternalCancelUpdatesStorageSP = QSharedPointer<ExternalCancelUpdatesStorage>;
@@ -97,7 +105,18 @@ public:
 
     KisStrokeStrategy* createLodClone(int levelOfDetail) override;
 
+    /**
+     * ImageStudio: limit the processed area to \p rect (level-0 image
+     * pixels). Used by the filter dialog preview so that only the part
+     * of the layer visible on the canvas is filtered while the user drags
+     * sliders. An empty rect (the default) processes the whole layer.
+     */
+    void setPreviewRect(const QRect &rect);
+
 private:
+    void beginUiBatch();
+    void endUiBatch();
+
     struct Private;
     Private* const m_d;
 };

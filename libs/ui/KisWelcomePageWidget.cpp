@@ -402,6 +402,51 @@ void KisWelcomePageWidget::slotUpdateThemeColors()
         kritaWebsiteIcon->hide();
     }
 #endif
+
+    applyHomeLayout();
+}
+
+void KisWelcomePageWidget::applyHomeLayout()
+{
+    // Krita's community links, news, updater and support footer are not
+    // part of ImageStudio's Home screen.
+    const QList<QWidget *> hidden = {
+        startTitleLabel, devBuildIcon, devBuildLabel,
+        helpTitleLabel,
+        userManualIcon, manualLink,
+        supportKritaIcon, supportKritaLink,
+        kdeIcon, poweredByKDELink,
+        sourceCodeIcon, sourceCodeLink,
+        gettingStartedIcon, gettingStartedLink,
+        userCommunityIcon, userCommunityLink,
+        kritaWebsiteIcon, kritaWebsiteLink,
+        widgetRight, stkSupport, wdgAndroidSupportBanner,
+        newFileLinkShortcut, openFileShortcut,
+    };
+    Q_FOREACH (QWidget *w, hidden) {
+        if (w) w->hide();
+    }
+
+    recentDocumentsLabel->setText(i18nc("@title:group Home screen", "Recent"));
+
+    // two plain buttons at the top of the left column
+    const QColor accent = palette().color(QPalette::Highlight);
+    const QColor accentText = palette().color(QPalette::HighlightedText);
+    const QColor neutral = KisPaintingTweaks::blendColors(palette().color(QPalette::Button),
+                                                          palette().color(QPalette::Text), 0.85);
+    const QString buttonQss = QStringLiteral(
+        "QToolButton { background: %1; color: %2; border: none; border-radius: 3px;"
+        " padding: 7px 18px; min-width: 120px; font-weight: 600; }"
+        "QToolButton:hover { background: %3; }");
+    newFileLink->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    openFileLink->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    newFileLink->setText(i18nc("@action:button Home screen", "Create New..."));
+    openFileLink->setText(i18nc("@action:button Home screen", "Open..."));
+    newFileLink->setStyleSheet(buttonQss.arg(accent.name(), accentText.name(), accent.lighter(115).name()));
+    openFileLink->setStyleSheet(buttonQss.arg(neutral.name(), palette().color(QPalette::ButtonText).name(),
+                                              neutral.lighter(115).name()));
+    newFileLink->setCursor(Qt::PointingHandCursor);
+    openFileLink->setCursor(Qt::PointingHandCursor);
 }
 
 void KisWelcomePageWidget::dragEnterEvent(QDragEnterEvent *event)
@@ -620,7 +665,8 @@ void KisWelcomePageWidget::updateShortcutLink(QToolButton *button, QLabel *label
             label->setText(QStringLiteral("(%1)").arg(shortcutText));
         }
         button->show();
-        label->show();
+        // ImageStudio: the Home screen buttons don't show their shortcuts
+        label->hide();
     } else {
         button->hide();
         label->hide();

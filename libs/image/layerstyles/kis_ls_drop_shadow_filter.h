@@ -25,7 +25,8 @@ public:
         InnerGlow
     };
 
-    KisLsDropShadowFilter(Mode mode = DropShadow);
+    // ImageStudio: instance picks which copy of a repeatable effect to draw
+    KisLsDropShadowFilter(Mode mode = DropShadow, int instance = 0);
 
     KisLayerStyleFilter* clone() const override;
 
@@ -38,10 +39,16 @@ public:
 
     QRect neededRect(const QRect & rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const override;
     QRect changedRect(const QRect & rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const override;
+    bool isTranslationInvariant(KisPSDLayerStyleSP style) const override;
+    QString styleKey() const override;
+    ReuseVerdict canReuseResult(KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle, QPoint *shift) const override;
+    bool restyleResult(KisMultipleProjection *dst, KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle) const override;
 
 private:
     KisLsDropShadowFilter(const KisLsDropShadowFilter &rhs);
     const psd_layer_effects_shadow_base* getShadowStruct(KisPSDLayerStyleSP style) const;
+    // ImageStudio: null when the style has no such effect copy
+    const psd_layer_effects_shadow_base* getShadowStructChecked(KisPSDLayerStyleSP style) const;
 
     void applyDropShadow(KisPaintDeviceSP srcDevice,
                          KisMultipleProjection *dst,
@@ -52,6 +59,7 @@ private:
 
 private:
     const Mode m_mode;
+    const int m_instance;
 };
 
 #endif

@@ -42,13 +42,28 @@ public Q_SLOTS:
     void adjustSize();
 
 private:
-    void startApplyingFilter(KisFilterConfigurationSP config);
+    void startApplyingFilter(KisFilterConfigurationSP config, const QRect &previewRect = QRect());
+    //! ImageStudio: the canvas area the live preview is limited to (empty = whole layer)
+    QRect visiblePreviewRect() const;
     void setDialogTitle(KisFilterSP f);
+    //! ImageStudio: Photoshop layout (settings left; OK/Cancel/extras/Preview right)
+    void buildPsLayout();
+    //! moves the settings widget's PS side-column pieces and sets up the preset row
+    void arrangeForFilter();
+    void setAltReset(bool alt);
+    void savePreset();
+    void loadPreset();
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override;
+    void keyPressEvent(QKeyEvent *e) override;
+    void keyReleaseEvent(QKeyEvent *e) override;
 
 
 private Q_SLOTS:
     void slotFilterWidgetSizeChanged();
     void updatePreview();
+    void slotCanvasRegionChanged();
 
 private:
     struct Private;

@@ -198,6 +198,30 @@ void KisColorButton::paintEvent(QPaintEvent *)
     QPainter painter(this);
     QStyle *style = QWidget::style();
 
+    // ImageStudio: a flat color chip with a thin frame, as the classic editor
+    // shows colors in its dialogs (set with the "imagestudioSwatch" property)
+    if (property("imagestudioSwatch").toBool()) {
+        const QRect outer = rect().adjusted(0, 0, -1, -1);
+        const QColor fill = d->col.toQColor();
+        const QRect inner = outer.adjusted(2, 2, -1, -1);
+        if (fill.alpha() < 255) {
+            QPixmap chessboardPattern(8, 8);
+            chessboardPattern.fill(Qt::white);
+            QPainter patternPainter(&chessboardPattern);
+            patternPainter.fillRect(0, 0, 4, 4, Qt::lightGray);
+            patternPainter.fillRect(4, 4, 4, 4, Qt::lightGray);
+            patternPainter.end();
+            painter.fillRect(inner, QBrush(chessboardPattern));
+        }
+        painter.fillRect(inner, isEnabled() ? fill : palette().color(QPalette::Window));
+        QColor frame = palette().color(QPalette::Text);
+        frame.setAlphaF(hasFocus() || underMouse() ? 0.9 : 0.55);
+        painter.setPen(frame);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRect(outer);
+        return;
+    }
+
     //First, we need to draw the bevel.
     QStyleOptionButton butOpt;
     d->initStyleOption(&butOpt);
@@ -314,7 +338,7 @@ void KisColorButton::KisColorButtonPrivate::_k_chooseColor()
     if (!usePlatformDialog) {
         KisDlgInternalColorSelector::Config cfg;
         cfg.paletteBox = q->paletteViewEnabled();
-        KisDlgInternalColorSelector *dialog = new KisDlgInternalColorSelector(q, q->color(), cfg, i18n("Choose a color"));
+        KisDlgInternalColorSelector *dialog = new KisDlgInternalColorSelector(q, q->color(), cfg, i18n("Color Picker"));
         dialog->setPreviousColor(q->color());
         auto setColorFn = [this, dialog]() { q->setColor(dialog->getCurrentColor()); };
         connect(dialog, &KisDlgInternalColorSelector::signalForegroundColorChosen, setColorFn);

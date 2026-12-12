@@ -51,13 +51,15 @@
 #include <KisCursorOverrideLock.h>
 
 #include "kis_command_utils.h"
+#include <KoColorSpace.h>
+#include <KoMixColorsOp.h>
 
 KisToolSelectContiguous::KisToolSelectContiguous(KoCanvasBase *canvas)
     : KisToolSelect(
         canvas,
         KisCursor::load("tool_contiguous_selection_cursor.png", 6, 6),
         i18n("Contiguous Area Selection"))
-    , m_threshold(8)
+    , m_threshold(32)
     , m_opacitySpread(100)
     , m_useSelectionAsBoundary(false)
     , m_previousTime(0)
@@ -157,6 +159,8 @@ void KisToolSelectContiguous::beginPrimaryAction(KoPointerEvent *event)
     ContiguousSelectionMode contiguousSelectionMode = m_contiguousSelectionMode;
     KoColor contiguousSelectionBoundaryColor = m_contiguousSelectionBoundaryColor;
     int threshold = m_threshold;
+    const bool contiguous = m_contiguous;
+    const int sampleSize = m_sampleSize;
     int opacitySpread = m_opacitySpread;
     int closeGap = m_closeGap;
     bool useSelectionAsBoundary = m_useSelectionAsBoundary;
@@ -195,7 +199,30 @@ void KisToolSelectContiguous::beginPrimaryAction(KoPointerEvent *event)
                  selection,
                  pos,
                  sourceDevice,
-                 existingSelection]() mutable -> KUndo2Command * {
+                 existingSelection,
+                 contiguous,
+                 sampleSize]() mutable -> KUndo2Command * {
+                    // Sample Size: compare against the average of the
+                    // square around the click instead of one pixel
+                    KoColor reference = sourceDevice->pixel(pos);
+                    if (sampleSize > 1) {
+                        const int half = sampleSize / 2;
+                        const QRect area = QRect(pos.x() - half, pos.y() - half, sampleSize, sampleSize)
+                                               .intersected(rc);
+                        if (!area.isEmpty()) {
+                            const KoColorSpace *cs = sourceDevice->colorSpace();
+                            QVector<quint8> pixels(area.width() * area.height() * cs->pixelSize());
+                            sourceDevice->readBytes(pixels.data(), area);
+                            reference = KoColor(cs);
+                            cs->mixColorsOp()->mixColors(pixels.constData(), area.width() * area.height(),
+                                                         reference.data());
+                        }
+                        if (contiguous) {
+                            // the flood compares with the seed pixel: seed a copy with the average
+                            sourceDevice = new KisPaintDevice(*sourceDevice);
+                            sourceDevice->setPixel(pos.x(), pos.y(), reference);
+                        }
+                    }
                     KisFillPainter fillpainter(dev);
                     fillpainter.setHeight(rc.height());
                     fillpainter.setWidth(rc.width());
@@ -222,7 +249,12 @@ void KisToolSelectContiguous::beginPrimaryAction(KoPointerEvent *event)
                         existingSelection->pixel(pos).opacityU8() != OPACITY_TRANSPARENT_U8;
 
                     fillpainter.setUseSelectionAsBoundary(useSelectionAsBoundary);
-                    fillpainter.createFloodSelection(selection, pos.x(), pos.y(), sourceDevice, existingSelection);
+                    if (contiguous) {
+                        fillpainter.createFloodSelection(selection, pos.x(), pos.y(), sourceDevice, existingSelection);
+                    } else {
+                        // Contiguous off: every similar pixel in the image
+                        fillpainter.createSimilarColorsSelection(selection, reference, sourceDevice, rc, nullptr);
+                    }
 
                     selection->invalidateOutlineCache();
 
@@ -297,6 +329,18 @@ void KisToolSelectContiguous::slotSetCloseGap(int closeGap)
 {
     m_closeGap = closeGap;
     m_configGroup.writeEntry("closeGapAmount", closeGap);
+}
+
+void KisToolSelectContiguous::slotSetContiguous(bool contiguous)
+{
+    m_contiguous = contiguous;
+    m_configGroup.writeEntry("isContiguous", contiguous);
+}
+
+void KisToolSelectContiguous::slotSetSampleSize(int size)
+{
+    m_sampleSize = qBound(1, size, 101);
+    m_configGroup.writeEntry("isSampleSize", m_sampleSize);
 }
 
 void KisToolSelectContiguous::slotSetUseSelectionAsBoundary(bool useSelectionAsBoundary)
@@ -376,7 +420,7 @@ QWidget* KisToolSelectContiguous::createOptionWidget()
     sliderThreshold->setPrefix(i18nc(
         "The 'threshold' spinbox prefix in contiguous selection tool options",
         "Threshold: "));
-    sliderThreshold->setRange(1, 100);
+    sliderThreshold->setRange(0, 255);   // Tolerance 0-255
     KisSliderSpinBox *sliderSpread = new KisSliderSpinBox;
     sliderSpread->setRange(0, 100);
     KisSpinBoxI18nHelper::setText(
@@ -450,7 +494,7 @@ QWidget* KisToolSelectContiguous::createOptionWidget()
     m_contiguousSelectionBoundaryColor =
         loadContiguousSelectionBoundaryColorFromConfig();
     if (m_configGroup.hasKey("threshold")) {
-        m_threshold = m_configGroup.readEntry("threshold", 8);
+        m_threshold = m_configGroup.readEntry("threshold", 32);   // Tolerance 32, as in the classic editor
     } else {
         m_threshold = m_configGroup.readEntry("fuzziness", 8);
     }
@@ -458,6 +502,8 @@ QWidget* KisToolSelectContiguous::createOptionWidget()
     m_closeGap = m_configGroup.readEntry("closeGapAmount", 0);
     m_useSelectionAsBoundary =
         m_configGroup.readEntry("useSelectionAsBoundary", false);
+    m_contiguous = m_configGroup.readEntry("isContiguous", true);
+    m_sampleSize = m_configGroup.readEntry("isSampleSize", 1);
 
     if (m_contiguousSelectionMode == BoundaryFill) {
         buttonContiguousSelectionModeBoundaryFill->setChecked(true);

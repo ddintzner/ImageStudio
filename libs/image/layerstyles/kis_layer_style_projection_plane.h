@@ -36,6 +36,13 @@ public:
 
     KisPaintDeviceList getLodCapableDevices() const override;
 
+    /**
+     * ImageStudio: effects whose settings are the same in \p oldPlane's
+     * style take over its rendered results, so turning one effect off or
+     * changing one setting only renders the effects that changed.
+     */
+    void adoptUnchangedEffects(const KisLayerStyleProjectionPlane &oldPlane);
+
 
     // a method for registering on KisLayerStyleProjectionPlaneFactory
     static KisAbstractProjectionPlaneSP factoryObject(KisLayer *sourceLayer);

@@ -6,7 +6,12 @@
  */
 
 #include "kis_kra_savexml_visitor.h"
+
+#include <QVariant>
+#include <QColor>
+#include <KisLayerMaskLink.h>
 #include "kis_kra_tags.h"
+#include <KoColorSpaceConstants.h>
 #include "kis_kra_utils.h"
 #include "kis_layer_properties_icons.h"
 
@@ -34,6 +39,7 @@
 #include <kis_transparency_mask.h>
 #include <lazybrush/kis_colorize_mask.h>
 #include <kis_file_layer.h>
+#include <KisEmbeddedObjectLayer.h>
 #include <kis_psd_layer_style.h>
 #include <KisReferenceImage.h>
 #include <KisReferenceImagesLayer.h>
@@ -70,6 +76,17 @@ bool KisSaveXmlVisitor::visit(KisExternalLayer * layer)
     } else if (layer->inherits("KisShapeLayer")) {
         QDomElement layerElement = m_doc.createElement(LAYER);
         saveLayer(layerElement, SHAPE_LAYER, layer);
+        m_elem.appendChild(layerElement);
+        m_count++;
+        return saveMasks(layer, layerElement);
+    }
+    else if (KisEmbeddedObjectLayer *object = dynamic_cast<KisEmbeddedObjectLayer*>(layer)) {
+        // ImageStudio: the contents bytes are written by KisKraSaveVisitor
+        QDomElement layerElement = m_doc.createElement(LAYER);
+        saveLayer(layerElement, EMBEDDED_OBJECT_LAYER, layer);
+        layerElement.setAttribute("contentsid", object->contentsId());
+        layerElement.setAttribute("contentsname", object->contentsFileName());
+        layerElement.setAttribute(COLORSPACE_NAME, layer->original()->colorSpace()->id());
         m_elem.appendChild(layerElement);
         m_count++;
         return saveMasks(layer, layerElement);
@@ -160,6 +177,24 @@ bool KisSaveXmlVisitor::visit(KisGroupLayer *layer)
         layerElement = m_doc.createElement(LAYER);
         saveLayer(layerElement, GROUP_LAYER, layer);
         layerElement.setAttribute(PASS_THROUGH_MODE, layer->passThroughMode());
+        if (layer->isArtboard()) {
+            const KisArtboardInfo info = layer->artboardInfo();
+            layerElement.setAttribute(ARTBOARD_RECT, QString("%1 %2 %3 %4")
+                                      .arg(info.rect.x()).arg(info.rect.y())
+                                      .arg(info.rect.width()).arg(info.rect.height()));
+            layerElement.setAttribute(ARTBOARD_BACKGROUND, int(info.backgroundType));
+            layerElement.setAttribute(ARTBOARD_COLOR, info.color.name(QColor::HexArgb));
+            if (!info.presetName.isEmpty()) {
+                layerElement.setAttribute(ARTBOARD_PRESET, info.presetName);
+            }
+        }
+        if (layer->isFrame()) {
+            const KisFrameInfo frame = layer->frameInfo();
+            layerElement.setAttribute(FRAME_RECT, QString("%1 %2 %3 %4")
+                                      .arg(frame.rect.x()).arg(frame.rect.y())
+                                      .arg(frame.rect.width()).arg(frame.rect.height()));
+            layerElement.setAttribute(FRAME_SHAPE, int(frame.shape));
+        }
         layerElement.setAttribute(COLORSPACE_NAME, layer->colorSpace()->id());
         layerElement.setAttribute(PROFILE, layer->colorSpace()->profile()->name());
         m_elem.appendChild(layerElement);
@@ -312,6 +347,10 @@ void KisSaveXmlVisitor::loadLayerAttributes(const QDomElement &el, KisLayer *lay
         layer->setOpacity(el.attribute(OPACITY).toInt());
     }
 
+    if (el.hasAttribute(FILL_OPACITY)) {
+        layer->setFillOpacity(quint8(qBound(0, el.attribute(FILL_OPACITY).toInt(), 255)));
+    }
+
     if (el.hasAttribute(COMPOSITE_OP)) {
         layer->setCompositeOpId(el.attribute(COMPOSITE_OP));
     }
@@ -382,6 +421,9 @@ void KisSaveXmlVisitor::saveLayer(QDomElement & el, const QString & layerType, c
     el.setAttribute(CHANNEL_FLAGS, flagsToString(layer->channelFlags()));
     el.setAttribute(NAME, layer->name());
     el.setAttribute(OPACITY, layer->opacity());
+    if (layer->fillOpacity() != OPACITY_OPAQUE_U8) {
+        el.setAttribute(FILL_OPACITY, layer->fillOpacity());
+    }
     el.setAttribute(COMPOSITE_OP, layer->compositeOp()->id());
     el.setAttribute(VISIBLE, layer->visible());
     el.setAttribute(LOCKED, layer->userLocked());
@@ -392,6 +434,10 @@ void KisSaveXmlVisitor::saveLayer(QDomElement & el, const QString & layerType, c
     el.setAttribute(UUID, layer->uuid().toString());
     el.setAttribute(COLLAPSED, layer->collapsed());
     el.setAttribute(COLOR_LABEL, layer->colorLabelIndex());
+    // ImageStudio: a layer whose mask was unlinked from it
+    if (layer->nodeProperties().boolProperty(QString::fromLatin1(KisLayerMaskLink::propertyName), false)) {
+        el.setAttribute(QString::fromLatin1(KisLayerMaskLink::propertyName), 1);
+    }
     el.setAttribute(VISIBLE_IN_TIMELINE, layer->isPinnedToTimeline());
 
     if(layerType == SHAPE_LAYER) {
@@ -434,6 +480,17 @@ void KisSaveXmlVisitor::saveMask(QDomElement & el, const QString & maskType, con
     el.setAttribute(UUID, mask->uuid().toString());
     el.setAttribute(COLOR_LABEL, mask->colorLabelIndex());
     el.setAttribute(VISIBLE_IN_TIMELINE, mask->isPinnedToTimeline());
+
+    // ImageStudio: Mask Options (overlay used to view a layer mask)
+    {
+        QVariant v;
+        if (mask->nodeProperties().property(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty), v)) {
+            el.setAttribute(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty), v.value<QColor>().name());
+        }
+        if (mask->nodeProperties().property(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty), v)) {
+            el.setAttribute(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty), v.toInt());
+        }
+    }
 
     if (maskType == SELECTION_MASK) {
         el.setAttribute(ACTIVE, mask->nodeProperties().boolProperty("active"));

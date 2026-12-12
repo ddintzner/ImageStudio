@@ -17,6 +17,9 @@
 #include "kis_transaction.h"
 #include "kis_undo_adapter.h"
 #include "kis_transform_mask.h"
+#include "kis_group_layer.h"
+#include "commands/KisChangeArtboardCommand.h"
+#include "commands/KisChangeFrameCommand.h"
 #include "lazybrush/kis_colorize_mask.h"
 
 
@@ -62,6 +65,27 @@ void KisCropProcessingVisitor::visitNodeWithPaintDevice(KisNode *node, KisUndoAd
 {
     cropPaintDeviceImpl(node->paintDevice(), undoAdapter);
     moveNodeImpl(node, undoAdapter);
+}
+
+void KisCropProcessingVisitor::visit(KisGroupLayer *layer, KisUndoAdapter *undoAdapter)
+{
+    KisSimpleProcessingVisitor::visit(layer, undoAdapter);
+    if (!m_moveLayers) return;
+
+    const QPoint delta(-m_rect.x(), -m_rect.y());
+    if (layer->isArtboard()) {
+        KisArtboardInfo info = layer->artboardInfo();
+        const KisArtboardInfo oldInfo = info;
+        info.rect.translate(delta);
+        KUndo2Command *cmd = new KisChangeArtboardCommand(KisNodeSP(layer), oldInfo, info);
+        undoAdapter->addCommand(cmd);
+    } else if (layer->isFrame()) {
+        KisFrameInfo info = layer->frameInfo();
+        const KisFrameInfo oldInfo = info;
+        info.rect.translate(delta);
+        KUndo2Command *cmd = new KisChangeFrameCommand(KisNodeSP(layer), oldInfo, info);
+        undoAdapter->addCommand(cmd);
+    }
 }
 
 void KisCropProcessingVisitor::visit(KisTransformMask *node, KisUndoAdapter *undoAdapter)

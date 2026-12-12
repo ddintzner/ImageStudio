@@ -17,6 +17,8 @@
 #include <KisGlobalResourcesInterface.h>
 
 #include "ui_wdg_motion_blur.h"
+#include <klocalizedstring.h>
+#include <widgets/IsPsValueField.h>
 
 KisWdgMotionBlur::KisWdgMotionBlur(QWidget * parent) : KisConfigWidget(parent)
 {
@@ -28,6 +30,15 @@ KisWdgMotionBlur::KisWdgMotionBlur(QWidget * parent) : KisConfigWidget(parent)
 
     connect(m_widget->blurAngleSelector, SIGNAL(angleChanged(qreal)), SIGNAL(sigConfigurationItemChanged()));
     connect(m_widget->blurLength, SIGNAL(valueChanged(int)), SIGNAL(sigConfigurationItemChanged()));
+
+    // ImageStudio: PS's "Distance: ___ Pixels" (1-2000) with a slider under it
+    m_widget->label_2->hide();
+    m_widget->blurLength->hide();
+    m_distance = new IsPsValueField(i18n("Distance:"), i18n("Pixels"), 1, 2000, 0, 2.5, this);
+    m_distance->setLabelWidth(m_widget->label->sizeHint().width());
+    m_distance->setValue(10);
+    m_widget->verticalLayout->insertWidget(1, m_distance);
+    connect(m_distance, &IsPsValueField::valueChanged, this, &KisConfigWidget::sigConfigurationItemChanged);
 }
 
 KisWdgMotionBlur::~KisWdgMotionBlur()
@@ -39,7 +50,7 @@ KisPropertiesConfigurationSP KisWdgMotionBlur::configuration() const
 {
     KisFilterConfigurationSP config = new KisFilterConfiguration("motion blur", 1, KisGlobalResourcesInterface::instance());
     config->setProperty("blurAngle", static_cast<int>(m_widget->blurAngleSelector->angle()));
-    config->setProperty("blurLength", m_widget->blurLength->value());
+    config->setProperty("blurLength", qRound(m_distance->value()));
     return config;
 }
 
@@ -51,5 +62,6 @@ void KisWdgMotionBlur::setConfiguration(const KisPropertiesConfigurationSP confi
     }
     if (config->getProperty("blurLength", value)) {
         m_widget->blurLength->setValue(value.toInt());
+        m_distance->setValue(value.toInt());
     }
 }

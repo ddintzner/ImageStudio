@@ -10,6 +10,8 @@
  */
 
 #include "kis_tool_freehand.h"
+#include "KisBrushTipEdit.h"
+#include "KisImageStudioCursors.h"
 #include <QPainter>
 #include <QRect>
 #include <QThreadPool>
@@ -99,41 +101,26 @@ KisSmoothingOptionsSP KisToolFreehand::smoothingOptions() const
 
 void KisToolFreehand::resetCursorStyle()
 {
-    KisConfig cfg(true);
+    // ImageStudio: Preferences > Cursors (Painting Cursors), with Caps Lock
+    // switching to Precise while it is on
+    using namespace KisImageStudioCursors;
 
-    bool useSeparateEraserCursor = cfg.separateEraserCursor() && isEraser();
+    if (mode() == KisTool::PAINT_MODE && onlyCrosshairWhilePainting()) {
+        useCursor(KisCursor::crossCursor());
+        return;
+    }
 
-    switch (useSeparateEraserCursor ? cfg.eraserCursorStyle() : cfg.newCursorStyle()) {
-    case CURSOR_STYLE_NO_CURSOR:
-        useCursor(KisCursor::blankCursor());
+    switch (effectivePaintingCursor()) {
+    case Standard:
+        KisToolPaint::resetCursorStyle();
         break;
-    case CURSOR_STYLE_POINTER:
-        useCursor(KisCursor::arrowCursor());
-        break;
-    case CURSOR_STYLE_SMALL_ROUND:
-        useCursor(KisCursor::roundCursor());
-        break;
-    case CURSOR_STYLE_CROSSHAIR:
+    case Precise:
         useCursor(KisCursor::crossCursor());
         break;
-    case CURSOR_STYLE_TRIANGLE_RIGHTHANDED:
-        useCursor(KisCursor::triangleRightHandedCursor());
-        break;
-    case CURSOR_STYLE_TRIANGLE_LEFTHANDED:
-        useCursor(KisCursor::triangleLeftHandedCursor());
-        break;
-    case CURSOR_STYLE_BLACK_PIXEL:
-        useCursor(KisCursor::pixelBlackCursor());
-        break;
-    case CURSOR_STYLE_WHITE_PIXEL:
-        useCursor(KisCursor::pixelWhiteCursor());
-        break;
-    case CURSOR_STYLE_ERASER:
-        useCursor(KisCursor::eraserCursor());
-        break;
-    case CURSOR_STYLE_TOOLICON:
+    case NormalBrushTip:
+    case FullSizeBrushTip:
     default:
-        KisToolPaint::resetCursorStyle();
+        useCursor(crosshairInBrushTip() ? KisCursor::crossCursor() : KisCursor::blankCursor());
         break;
     }
 }
@@ -207,6 +194,11 @@ void KisToolFreehand::beginPrimaryAction(KoPointerEvent *event)
 
     requestUpdateOutline(event->point, event);
 
+    if (warnIfEmbeddedObject()) {
+        event->ignore();
+        return;
+    }
+
     NodePaintAbility paintability = nodePaintAbility();
     // XXX: move this to KisTool and make it work properly for clone layers: for clone layers, the shape paint tools don't work either
     if (!nodeEditable() || paintability != PAINT) {
@@ -228,6 +220,9 @@ void KisToolFreehand::beginPrimaryAction(KoPointerEvent *event)
     KIS_SAFE_ASSERT_RECOVER_RETURN(!m_helper->isRunning());
 
     setMode(KisTool::PAINT_MODE);
+    if (KisImageStudioCursors::onlyCrosshairWhilePainting()) {
+        resetCursorStyle();
+    }
 
     KisCanvas2 *canvas2 = dynamic_cast<KisCanvas2 *>(canvas());
     if (canvas2) {
@@ -266,6 +261,9 @@ void KisToolFreehand::endPrimaryAction(KoPointerEvent *event)
     }
 
     setMode(KisTool::HOVER_MODE);
+    if (KisImageStudioCursors::onlyCrosshairWhilePainting()) {
+        resetCursorStyle();
+    }
 }
 
 bool KisToolFreehand::trySampleByPaintOp(KoPointerEvent *event, AlternateAction action)
@@ -338,9 +336,13 @@ void KisToolFreehand::beginAlternateAction(KoPointerEvent *event, AlternateActio
 
     m_lastDocumentPoint = event->point;
     m_lastPaintOpSize = currentPaintOpPreset()->settings()->paintOpSize();
+    m_gestureStartSize = m_lastPaintOpSize;
+    // ImageStudio: vertical movement changes the hardness of a round tip
+    m_gestureStartHardness = KisBrushTipEdit::hardness(currentPaintOpPreset()->settings());
 
     m_beginAlternateActionEvent = event->deepCopyEvent();
     requestUpdateOutline(m_initialGestureDocPoint, &m_beginAlternateActionEvent->event);
+    updateGestureReadout();
 }
 
 void KisToolFreehand::continueAlternateAction(KoPointerEvent *event, AlternateAction action)
@@ -352,10 +354,11 @@ void KisToolFreehand::continueAlternateAction(KoPointerEvent *event, AlternateAc
         return;
     }
 
-    QPointF lastWidgetPosition = convertDocumentToWidget(m_lastDocumentPoint);
-    QPointF actualWidgetPosition = convertDocumentToWidget(event->point);
-
-    QPointF offset = actualWidgetPosition - lastWidgetPosition;
+    // measured from where the drag started, so size and hardness change
+    // together without drifting
+    const QPointF startWidgetPosition = convertDocumentToWidget(m_initialGestureDocPoint);
+    const QPointF actualWidgetPosition = convertDocumentToWidget(event->point);
+    const QPointF offset = actualWidgetPosition - startWidgetPosition;
 
     KisCanvas2 *canvas2 = dynamic_cast<KisCanvas2 *>(canvas());
     KIS_SAFE_ASSERT_RECOVER_RETURN(canvas2);
@@ -370,29 +373,54 @@ void KisToolFreehand::continueAlternateAction(KoPointerEvent *event, AlternateAc
     const qreal effectiveMaxBrushSize = qMin(maxBrushSize, effectiveMaxDragSize / scaleX);
 
     const qreal scaleCoeff = effectiveMaxBrushSize / effectiveMaxDragSize;
-    const qreal sizeDiff = scaleCoeff * offset.x() ;
+    const qreal sizeDiff = scaleCoeff * offset.x();
 
-    if (qAbs(sizeDiff) > 0.01) {
-        KisPaintOpSettingsSP settings = currentPaintOpPreset()->settings();
+    KisPaintOpSettingsSP settings = currentPaintOpPreset()->settings();
+    bool changed = false;
 
-        qreal newSize = m_lastPaintOpSize + sizeDiff;
-
+    {
+        qreal newSize = m_gestureStartSize + sizeDiff;
         if (action == ChangeSizeSnap) {
             newSize = qMax(qRound(newSize), 1);
         }
+        newSize = qBound(1.0, newSize, maxBrushSize);
+        if (qAbs(newSize - m_lastPaintOpSize) > 0.01) {
+            settings->setPaintOpSize(newSize);
+            m_lastPaintOpSize = newSize;
+            changed = true;
+        }
+    }
 
-        newSize = qBound(0.01, newSize, maxBrushSize);
+    if (m_gestureStartHardness >= 0.0) {
+        // dragging down makes the tip harder: 200 screen pixels for the whole range
+        const qreal hardness = qBound(0.0, m_gestureStartHardness + offset.y() / 200.0, 1.0);
+        const qreal current = KisBrushTipEdit::hardness(settings);
+        if (current >= 0.0 && qAbs(hardness - current) > 0.004) {
+            KisBrushTipEdit::setHardness(settings, hardness);
+            changed = true;
+        }
+    }
 
-        settings->setPaintOpSize(newSize);
-
+    if (changed) {
         requestUpdateOutline(
             m_initialGestureDocPoint,
             m_beginAlternateActionEvent.has_value() ? &m_beginAlternateActionEvent->event : nullptr);
-        //m_brushResizeCompressor.start(newSize);
-
-        m_lastDocumentPoint = event->point;
-        m_lastPaintOpSize = newSize;
+        updateGestureReadout();
     }
+
+    m_lastDocumentPoint = event->point;
+}
+
+void KisToolFreehand::updateGestureReadout()
+{
+    if (!currentPaintOpPreset() || !currentPaintOpPreset()->settings()) return;
+    KisPaintOpSettingsSP settings = currentPaintOpPreset()->settings();
+    QString text = i18n("Diameter : %1 px", qRound(settings->paintOpSize()));
+    const qreal hardness = KisBrushTipEdit::hardness(settings);
+    if (hardness >= 0.0) {
+        text += QLatin1Char('\n') + i18n("Hardness : %1%", qRound(hardness * 100.0));
+    }
+    setBrushReadout(text, m_initialGestureDocPoint);
 }
 
 void KisToolFreehand::endAlternateAction(KoPointerEvent *event, AlternateAction action)
@@ -415,6 +443,7 @@ void KisToolFreehand::endAlternateAction(KoPointerEvent *event, AlternateAction 
     }
 
     setMode(HOVER_MODE);
+    setBrushReadout(QString(), QPointF());
 
     m_beginAlternateActionEvent.reset();
 }

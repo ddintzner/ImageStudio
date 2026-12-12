@@ -6,6 +6,7 @@
  */
 
 #include "KoToolBoxButton_p.h"
+#include "KoToolBoxLook_p.h"
 
 #include <KoToolManager.h>
 #include <KoIcon.h>
@@ -20,14 +21,143 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPalette>
+#include <QProxyStyle>
 #include <QScreen>
 #include <QStyle>
+#include <QStyleOptionMenuItem>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QTimer>
 
 namespace
 {
 // How long the mouse has to stay down before the flyout opens.
 const int HOLD_DELAY_MS = 300;
+
+/**
+ * Draws the rows of a tool flyout the way the classic desktop editor does:
+ * a small square marks the current tool, then the tool's icon, its name and
+ * the letter of its group on the right.
+ *
+ * The application hides icons in menus and the platform style draws a radio
+ * bullet for checkable entries, which left the flyout as "bullet + name".
+ * This style paints the rows itself so they look the same on every platform.
+ */
+class FlyoutMenuStyle : public QProxyStyle
+{
+public:
+    FlyoutMenuStyle()
+        : QProxyStyle(nullptr)
+    {
+    }
+
+    static constexpr int MARKER_COLUMN = 14;
+    static constexpr int ICON_SIZE = 16;
+    static constexpr int GAP = 8;
+    static constexpr int SHORTCUT_GAP = 28;
+    static constexpr int VPAD = 4;
+    static constexpr int HPAD = 4;
+
+    QSize sizeFromContents(ContentsType type, const QStyleOption *option,
+                           const QSize &contentsSize, const QWidget *widget) const override
+    {
+        const QStyleOptionMenuItem *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
+        if (type != CT_MenuItem || !mi || mi->menuItemType == QStyleOptionMenuItem::Separator) {
+            return QProxyStyle::sizeFromContents(type, option, contentsSize, widget);
+        }
+        QString name = mi->text;
+        QString key;
+        splitText(mi->text, name, key);
+        const QFontMetrics fm(mi->font);
+        int w = HPAD + MARKER_COLUMN + ICON_SIZE + GAP + fm.horizontalAdvance(name) + HPAD;
+        if (!key.isEmpty()) {
+            w += SHORTCUT_GAP + fm.horizontalAdvance(key);
+        }
+        const int h = qMax(ICON_SIZE, fm.height()) + 2 * VPAD;
+        return QSize(w, h);
+    }
+
+    int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override
+    {
+        if (metric == PM_SmallIconSize && widget && widget->inherits("QMenu")) {
+            return ICON_SIZE;
+        }
+        return QProxyStyle::pixelMetric(metric, option, widget);
+    }
+
+    void drawControl(ControlElement element, const QStyleOption *option,
+                     QPainter *painter, const QWidget *widget) const override
+    {
+        const QStyleOptionMenuItem *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
+        if (element != CE_MenuItem || !mi || mi->menuItemType == QStyleOptionMenuItem::Separator) {
+            QProxyStyle::drawControl(element, option, painter, widget);
+            return;
+        }
+
+        const bool enabled = mi->state & State_Enabled;
+        const bool selected = (mi->state & State_Selected) && enabled;
+        const QPalette &pal = mi->palette;
+        const QRect r = mi->rect;
+
+        painter->save();
+        painter->fillRect(r, selected ? pal.brush(QPalette::Highlight) : pal.brush(QPalette::Window));
+
+        const QColor ink = pal.color(enabled ? QPalette::Active : QPalette::Disabled,
+                                     selected ? QPalette::HighlightedText : QPalette::WindowText);
+
+        int x = r.left() + HPAD;
+        // current tool marker
+        if (mi->checked) {
+            const int m = 4;
+            const QRect marker(x + (MARKER_COLUMN - m) / 2, r.center().y() - m / 2, m, m);
+            painter->fillRect(marker, ink);
+        }
+        x += MARKER_COLUMN;
+
+        if (!mi->icon.isNull()) {
+            const QIcon::Mode mode = !enabled ? QIcon::Disabled : (selected ? QIcon::Selected : QIcon::Normal);
+            const QRect iconRect(x, r.center().y() - ICON_SIZE / 2 + (ICON_SIZE % 2 ? 0 : 1) - 1, ICON_SIZE, ICON_SIZE);
+            mi->icon.paint(painter, iconRect, Qt::AlignCenter, mode);
+        }
+        x += ICON_SIZE + GAP;
+
+        QString name;
+        QString key;
+        splitText(mi->text, name, key);
+        painter->setPen(ink);
+        painter->setFont(mi->font);
+        const QRect textRect(x, r.top(), r.right() - HPAD - x, r.height());
+        painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, name);
+        if (!key.isEmpty()) {
+            painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignRight | Qt::TextSingleLine, key);
+        }
+        painter->restore();
+    }
+
+private:
+    static void splitText(const QString &text, QString &name, QString &key)
+    {
+        const int tab = text.indexOf(QLatin1Char('\t'));
+        name = tab < 0 ? text : text.left(tab);
+        key = tab < 0 ? QString() : text.mid(tab + 1);
+        name.remove(QLatin1Char('&'));
+    }
+};
+
+QStyle *flyoutMenuStyle()
+{
+    static QPointer<QStyle> style;
+    if (!style) {
+        style = new FlyoutMenuStyle();
+        style->setParent(qApp);
+    }
+    return style;
+}
+}
+
+void KoToolBoxButton::applyFlyoutStyle(QMenu *menu)
+{
+    menu->setStyle(flyoutMenuStyle());
 }
 
 KoToolBoxButton::KoToolBoxButton(QWidget *parent)
@@ -159,7 +289,7 @@ QString KoToolBoxButton::shortcutOf(const KoToolAction *tool) const
 void KoToolBoxButton::updateToolTip()
 {
     if (m_moreButton) {
-        setToolTip(i18n("Edit Toolbar and Extra Tools"));
+        setToolTip(i18n("Edit Toolbar..."));
         return;
     }
     KoToolAction *tool = currentTool();
@@ -173,16 +303,10 @@ void KoToolBoxButton::updateToolTip()
 
 void KoToolBoxButton::setHighlightColor()
 {
-    QPalette p = qApp->palette();
-    if (isChecked()) {
-        QPalette palette_highlight(p);
-        QColor c = p.color(QPalette::Highlight);
-        palette_highlight.setColor(QPalette::Button, c);
-        setPalette(palette_highlight);
-    }
-    else {
-        setPalette(p);
-    }
+    // The active tool gets a dark box drawn in paintEvent instead of the
+    // theme's highlight color; the button keeps the toolbox palette.
+    setPalette(QPalette());
+    update();
 }
 
 bool KoToolBoxButton::hasFlyout() const
@@ -197,7 +321,22 @@ void KoToolBoxButton::nextCheckState()
 
 void KoToolBoxButton::paintEvent(QPaintEvent *event)
 {
-    QToolButton::paintEvent(event);
+    Q_UNUSED(event);
+    {
+        QStylePainter sp(this);
+        QStyleOptionToolButton opt;
+        initStyleOption(&opt);
+        if (isChecked()) {
+            // the active tool sits in a flat dark box, without the style's
+            // pressed or hover panel on top
+            sp.setRenderHint(QPainter::Antialiasing, true);
+            sp.setPen(Qt::NoPen);
+            sp.setBrush(KoToolBoxLook::active(qApp->palette()));
+            sp.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 3, 3);
+            opt.state &= ~(QStyle::State_On | QStyle::State_Sunken | QStyle::State_MouseOver | QStyle::State_Raised);
+        }
+        sp.drawComplexControl(QStyle::CC_ToolButton, opt);
+    }
 
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
@@ -329,6 +468,7 @@ void KoToolBoxButton::showFlyout()
     }
     m_menu = new QMenu(this);
     m_menu->setAttribute(Qt::WA_DeleteOnClose);
+    applyFlyoutStyle(m_menu);
 
     QActionGroup *group = new QActionGroup(m_menu);
     group->setExclusive(true);
@@ -340,6 +480,8 @@ void KoToolBoxButton::showFlyout()
             text += QLatin1Char('\t') + shortcut;
         }
         QAction *action = m_menu->addAction(kisIcon(tool->iconName()), text);
+        // the application hides icons in menus; tool flyouts always show them
+        action->setIconVisibleInMenu(true);
         action->setEnabled(isEnabled());
         if (!m_moreButton) {
             action->setCheckable(true);

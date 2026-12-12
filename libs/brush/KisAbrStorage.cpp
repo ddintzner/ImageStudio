@@ -15,6 +15,45 @@ KIS_DECLARE_STATIC_INITIALIZER {
     KisStoragePluginRegistry::instance()->addStoragePluginFactory(KisResourceStorage::StorageType::AdobeBrushLibrary, new KisStoragePluginFactory<KisAbrStorage>());
 }
 
+namespace {
+
+/// resource type of an url served by this storage
+QString resourceTypeForUrl(const QString &url)
+{
+    if (url.endsWith(".kpp")) return ResourceType::PaintOpPresets;
+    if (url.endsWith(".pat")) return ResourceType::Patterns;
+    return ResourceType::Brushes;
+}
+
+bool isServedType(const QString &resourceType)
+{
+    return resourceType == ResourceType::Brushes
+        || resourceType == ResourceType::PaintOpPresets
+        || resourceType == ResourceType::Patterns;
+}
+
+QMap<QString, KoResourceSP> resourcesOfType(KisAbrBrushCollectionSP collection, const QString &resourceType)
+{
+    QMap<QString, KoResourceSP> result;
+    if (resourceType == ResourceType::Brushes) {
+        const QSharedPointer<QMap<QString, KisAbrBrushSP>> brushes = collection->brushesMap();
+        for (auto it = brushes->constBegin(); it != brushes->constEnd(); ++it) {
+            result.insert(it.key(), it.value());
+        }
+    } else if (resourceType == ResourceType::PaintOpPresets) {
+        result = *collection->presetsMap();
+    } else if (resourceType == ResourceType::Patterns) {
+        result = *collection->patternsMap();
+    }
+    return result;
+}
+
+}
+
+/**
+ * One tag per .abr file, so its brush tips and its presets show up as a
+ * group named after the file, like Photoshop's brush groups.
+ */
 class AbrTagIterator : public KisResourceStorage::TagIterator
 {
 public:
@@ -25,8 +64,13 @@ public:
     {}
 
     bool hasNext() const override {
-        if (m_resourceType != ResourceType::Brushes) return false;
-        return !m_taggingDone;
+        if (m_resourceType != ResourceType::Brushes && m_resourceType != ResourceType::PaintOpPresets) return false;
+        if (m_taggingDone) return false;
+
+        if (!m_brushCollection->isLoaded()) {
+            m_brushCollection->load();
+        }
+        return !resourcesOfType(m_brushCollection, m_resourceType).isEmpty();
     }
 
     void next() override { m_taggingDone = true; }
@@ -40,11 +84,7 @@ public:
         abrTag->setFilename(QFileInfo(m_location).fileName());
         abrTag->setResourceType(m_resourceType);
         abrTag->setValid(true);
-        QStringList brushes;
-        Q_FOREACH(const KisAbrBrushSP brush, m_brushCollection->brushes()) {
-            brushes << brush->filename();
-        }
-        abrTag->setDefaultResources(brushes);
+        abrTag->setDefaultResources(resourcesOfType(m_brushCollection, m_resourceType).keys());
 
         return abrTag;
     }
@@ -61,9 +101,9 @@ class AbrIterator : public KisResourceStorage::ResourceIterator
 {
 public:
     KisAbrBrushCollectionSP m_brushCollection;
-    QSharedPointer<QMap<QString, KisAbrBrushSP>> m_brushesMap;
-    QMap<QString, KisAbrBrushSP>::const_iterator m_brushCollectionIterator;
-    KisAbrBrushSP m_currentResource;
+    QMap<QString, KoResourceSP> m_resources;
+    QMap<QString, KoResourceSP>::const_iterator m_iterator;
+    KoResourceSP m_currentResource;
     bool isLoaded;
     QString m_currentUrl;
     QString m_resourceType;
@@ -78,39 +118,37 @@ public:
 
     bool hasNext() const override
     {
-        if (m_resourceType != ResourceType::Brushes) {
+        if (!isServedType(m_resourceType)) {
             return false;
         }
 
         if (!isLoaded) {
-            bool success = m_brushCollection->load();
-            Q_UNUSED(success); // brush collection will be empty
-            const_cast<AbrIterator*>(this)->m_brushesMap = m_brushCollection->brushesMap();
-            const_cast<AbrIterator*>(this)->m_brushCollectionIterator = m_brushesMap->constBegin();
-            const_cast<AbrIterator*>(this)->isLoaded = true;
+            if (!m_brushCollection->isLoaded()) {
+                bool success = m_brushCollection->load();
+                Q_UNUSED(success); // brush collection will be empty
+            }
+            AbrIterator *self = const_cast<AbrIterator*>(this);
+            self->m_resources = resourcesOfType(m_brushCollection, m_resourceType);
+            self->m_iterator = self->m_resources.constBegin();
+            self->isLoaded = true;
         }
 
-        if (m_brushCollectionIterator == m_brushesMap->constEnd()) {
-            return false;
-        }
-
-        bool hasNext = (m_brushCollectionIterator != m_brushesMap->constEnd());
-        return hasNext;
+        return m_iterator != m_resources.constEnd();
     }
 
     void next() override
     {
-        if (m_resourceType != ResourceType::Brushes) {
+        if (!isServedType(m_resourceType)) {
             return;
         }
-        KIS_SAFE_ASSERT_RECOVER_RETURN(m_brushCollectionIterator != m_brushesMap->constEnd());
-        m_currentResource = m_brushCollectionIterator.value();
-        m_currentUrl = m_brushCollectionIterator.key();
-        m_brushCollectionIterator++;
+        KIS_SAFE_ASSERT_RECOVER_RETURN(m_iterator != m_resources.constEnd());
+        m_currentResource = m_iterator.value();
+        m_currentUrl = m_iterator.key();
+        m_iterator++;
     }
 
     QString url() const override { return m_currentUrl; }
-    QString type() const override { return ResourceType::Brushes; }
+    QString type() const override { return m_resourceType; }
     QDateTime lastModified() const override { return m_brushCollection->lastModified(); }
 
     KoResourceSP resourceImpl() const override
@@ -134,13 +172,13 @@ KisResourceStorage::ResourceItem KisAbrStorage::resourceItem(const QString &url)
 {
     KisResourceStorage::ResourceItem item;
     item.url = url;
+    item.resourceType = resourceTypeForUrl(url);
     // last "_" with index is the suffix added by abr_collection
     int indexOfUnderscore = url.lastIndexOf("_");
     QString filenameUrl = url;
     // filenameUrl contains the name of the collection (filename without .abr, brush name without index)
     filenameUrl.remove(indexOfUnderscore, url.length() - indexOfUnderscore);
     item.folder = filenameUrl;
-    item.resourceType = ResourceType::Brushes;
     item.lastModified = QFileInfo(m_brushCollection->filename()).lastModified();
     return item;
 }
@@ -151,7 +189,12 @@ KoResourceSP KisAbrStorage::resource(const QString &url)
     if (!m_brushCollection->isLoaded()) {
         m_brushCollection->load();
     }
-    return m_brushCollection->brushByName(QFileInfo(url).fileName());
+    const QString name = QFileInfo(url).fileName();
+    const QString resourceType = resourceTypeForUrl(name);
+    if (resourceType == ResourceType::Brushes) {
+        return m_brushCollection->brushByName(name);
+    }
+    return resourcesOfType(m_brushCollection, resourceType).value(name);
 }
 
 bool KisAbrStorage::loadVersionedResource(KoResourceSP /*resource*/)

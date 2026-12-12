@@ -32,6 +32,23 @@ public:
     void setAcceptedLabels(const QSet<int> &value);
     void setTextFilter(const QString &text);
 
+    /// Layer kinds for the Layers panel's "Kind" filter
+    enum NodeKind {
+        PixelKind      = 0x01, ///< paint layers
+        AdjustmentKind = 0x02, ///< adjustment (filter) and fill layers
+        TypeKind       = 0x04, ///< vector layers holding text
+        ShapeKind      = 0x08, ///< other vector layers
+        EmbeddedKind   = 0x10  ///< file layers ("Embedded Objects")
+    };
+    /// Show only layers of the given kinds (a NodeKind mask); 0 shows all.
+    void setAcceptedKinds(int kinds);
+    static int kindOfNode(KisNodeSP node);
+
+    /// ImageStudio: Select > Isolate Layers (the "Selected" filter type).
+    /// Only these layers, their contents and the groups holding them are
+    /// listed; an empty list turns the filter off. The image is not changed.
+    void setIsolatedNodes(const KisNodeList &nodes);
+
     KisNodeSP nodeFromIndex(const QModelIndex &index) const;
     QModelIndex indexFromNode(KisNodeSP node) const;
 

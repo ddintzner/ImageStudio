@@ -56,7 +56,7 @@ KisFilterConfigurationSP KisUnsharpFilter::defaultConfiguration(KisResourcesInte
     config->setProperty("halfSize", 1);
     config->setProperty("amount", 0.5);
     config->setProperty("threshold", 0);
-    config->setProperty("lightnessOnly", true);
+    config->setProperty("lightnessOnly", false);  // ImageStudio: PS sharpens every channel
     return config;
 }
 
@@ -162,37 +162,85 @@ void KisUnsharpFilter::processLightnessOnly(KisPaintDeviceSP device,
     const KoColorSpace *cs = device->colorSpace();
     const int pixelSize = cs->pixelSize();
 
-    quint16 labColorSrc[4];
-    quint16 labColorDst[4];
-
     const int posL = 0;
     const int posAlpha = 3;
 
     const qreal factorInv = 1.0 / factor;
 
+    /**
+     * ImageStudio: convert whole runs of pixels to Lab at once. The old
+     * code converted every pixel on its own (three color-transform calls
+     * per pixel), which made Unsharp Mask several times slower than a
+     * blur of the same size.
+     */
+    QVector<quint16> labOld;
+    QVector<quint16> labBlurred;
+    QVector<quint8> keepOld;
+
     KisSequentialIteratorProgress dstIt(device, rect, progressUpdater);
 
-    while (dstIt.nextPixel()) {
-        quint8 diff = cs->differenceA(dstIt.oldRawData(), dstIt.rawDataConst());
-        if (diff >= threshold) {
-            cs->toLabA16(dstIt.oldRawData(), (quint8*)labColorSrc, 1);
-            cs->toLabA16(dstIt.rawDataConst(), (quint8*)labColorDst, 1);
+    int numConseqPixels = dstIt.nConseqPixels();
+    while (dstIt.nextPixels(numConseqPixels)) {
+        numConseqPixels = dstIt.nConseqPixels();
 
-            qint32 valueL = (labColorSrc[posL] * weights[0] + labColorDst[posL] * weights[1]) * factorInv;
-            labColorSrc[posL] = CLAMP(valueL,
-                                      KoColorSpaceMathsTraits<quint16>::min,
-                                      KoColorSpaceMathsTraits<quint16>::max);
+        const quint8 *oldPtr = dstIt.oldRawData();
+        quint8 *dstPtr = dstIt.rawData();
 
-            qint32 valueAlpha = (labColorSrc[posAlpha] * weights[0] + labColorDst[posAlpha] * weights[1]) * factorInv;
-            labColorSrc[posAlpha] = CLAMP(valueAlpha,
-                                          KoColorSpaceMathsTraits<quint16>::min,
-                                          KoColorSpaceMathsTraits<quint16>::max);
+        if (labOld.size() < numConseqPixels * 4) {
+            labOld.resize(numConseqPixels * 4);
+            labBlurred.resize(numConseqPixels * 4);
+            keepOld.resize(numConseqPixels);
+        }
 
-            cs->fromLabA16((quint8*)labColorSrc, dstIt.rawData(), 1);
-        } else {
-            memcpy(dstIt.rawData(), dstIt.oldRawData(), pixelSize);
+        cs->toLabA16(oldPtr, reinterpret_cast<quint8*>(labOld.data()), numConseqPixels);
+        cs->toLabA16(dstPtr, reinterpret_cast<quint8*>(labBlurred.data()), numConseqPixels);
+
+        bool anyKept = false;
+        for (int i = 0; i < numConseqPixels; i++) {
+            const bool keep = threshold > 0 &&
+                cs->differenceA(oldPtr + i * pixelSize, dstPtr + i * pixelSize) < threshold;
+            keepOld[i] = keep;
+            anyKept |= keep;
+            if (keep) continue;
+
+            quint16 *src = labOld.data() + 4 * i;
+            const quint16 *blurred = labBlurred.data() + 4 * i;
+
+            qint32 valueL = (src[posL] * weights[0] + blurred[posL] * weights[1]) * factorInv;
+            src[posL] = CLAMP(valueL,
+                              KoColorSpaceMathsTraits<quint16>::min,
+                              KoColorSpaceMathsTraits<quint16>::max);
+
+            qint32 valueAlpha = (src[posAlpha] * weights[0] + blurred[posAlpha] * weights[1]) * factorInv;
+            src[posAlpha] = CLAMP(valueAlpha,
+                                  KoColorSpaceMathsTraits<quint16>::min,
+                                  KoColorSpaceMathsTraits<quint16>::max);
+        }
+
+        cs->fromLabA16(reinterpret_cast<const quint8*>(labOld.data()), dstPtr, numConseqPixels);
+
+        if (anyKept) {
+            // pixels under the threshold keep their exact old bytes
+            for (int i = 0; i < numConseqPixels; i++) {
+                if (keepOld[i]) {
+                    memcpy(dstPtr + i * pixelSize, oldPtr + i * pixelSize, pixelSize);
+                }
+            }
         }
     }
+}
+
+bool KisUnsharpFilter::supportsLevelOfDetail(const KisFilterConfigurationSP config, int lod) const
+{
+    /**
+     * ImageStudio: allow the fast low-resolution preview when the radius
+     * still covers at least two pixels at that resolution. The artifacts
+     * mentioned in the constructor only show up for tiny radii.
+     */
+    if (!config) return false;
+    QVariant value;
+    const qreal halfSize = config->getProperty("halfSize", value) ? value.toDouble() : 1.0;
+    return KisLodTransformScalar(lod).scale(halfSize) >= 2.0;
 }
 
 QRect KisUnsharpFilter::neededRect(const QRect & rect, const KisFilterConfigurationSP config, int lod) const

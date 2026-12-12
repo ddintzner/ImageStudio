@@ -52,7 +52,8 @@ public:
         None = 0,
         Import = 0x1,
         BatchMode = 0x2,
-        RecoveryFile = 0x4
+        RecoveryFile = 0x4,
+        SkipAutosaveCheck = 0x8 ///< ImageStudio: File > Revert reloads the saved file silently
     };
     Q_DECLARE_FLAGS(OpenFlags, OpenFlag)
 
@@ -384,6 +385,16 @@ private Q_SLOTS:
      */
     void slotExportFile();
 
+    /// ImageStudio: File > Save a Copy (Photoshop): save under a new name without renaming the open document.
+    void slotSaveCopy();
+
+    /// ImageStudio: File > Revert (Photoshop F12): reopen the last saved version of the file.
+    void slotRevert();
+    /// ImageStudio: Edit > Toggle Last State (Alt+Ctrl+Z)
+    void slotToggleLastState();
+    /// ImageStudio: Edit > Purge > Histories
+    void slotPurgeHistories();
+
     void slotExportAdvance();
 
     /**
@@ -463,6 +474,8 @@ private:
      */
     QDockWidget* createDockWidget(KoDockFactoryBase* factory);
 
+    /// ImageStudio: loads the brushes of an .abr file into the Brushes panel
+    bool importBrushFile(const QString &path, OpenFlags flags);
     bool openDocumentInternal(const QString &path, KisMainWindow::OpenFlags f = KisMainWindow::OpenFlags());
 
     void saveWindowSettings();
@@ -479,6 +492,7 @@ private:
 
     void setMainWindowLayoutForCurrentMainWidget(int widgetIndex, bool widgetIndexChanged);
     void adjustLayoutForWelcomePage();
+    void ensureOptionsBarVisible();
     void applyActionIconOverridesFromLocalXML();
 
 private:

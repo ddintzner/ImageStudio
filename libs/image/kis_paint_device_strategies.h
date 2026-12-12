@@ -28,7 +28,8 @@ public:
     virtual void move(const QPoint& pt) {
         m_d->setX(pt.x());
         m_d->setY(pt.y());
-        m_d->cache()->invalidate();
+        // ImageStudio: a move keeps the content sequence number
+        m_d->cache()->invalidateAfterMove();
     }
 
     virtual QRect extent() const {

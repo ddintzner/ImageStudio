@@ -6,7 +6,30 @@
 
 #include "kis_ls_drop_shadow_filter.h"
 
+#include <KisOpenTiming.h>
+#include <QElapsedTimer>
+
+namespace {
+/// ImageStudio: stage times of slow shadow/glow renders, CI speed test log only
+struct StageTimer {
+    QElapsedTimer total, stage;
+    QByteArray line;
+    StageTimer() { if (KisOpenTiming::enabled()) { total.start(); stage.start(); } }
+    void mark(const char *name) {
+        if (!stage.isValid()) return;
+        line += QByteArray(" ") + name + "=" + QByteArray::number(stage.restart());
+    }
+    void finish(const QRect &rc) {
+        if (!total.isValid() || total.elapsed() < 100) return;
+        KisOpenTiming::printLine("fx-stages shadow/glow " + QByteArray::number(rc.width()) + "x" +
+                                 QByteArray::number(rc.height()) + line + " total=" +
+                                 QByteArray::number(total.elapsed()));
+    }
+};
+}
+
 #include <cstdlib>
+#include <cstring>
 
 
 #include <KoUpdater.h>
@@ -21,6 +44,7 @@
 #include "kis_pixel_selection.h"
 #include "kis_fill_painter.h"
 #include "kis_iterator_ng.h"
+#include "kis_sequential_iterator.h"
 #include "kis_random_accessor_ng.h"
 
 #include "kis_psd_layer_style.h"
@@ -32,15 +56,17 @@
 
 
 
-KisLsDropShadowFilter::KisLsDropShadowFilter(Mode mode)
+KisLsDropShadowFilter::KisLsDropShadowFilter(Mode mode, int instance)
     : KisLayerStyleFilter(KoID("lsdropshadow", i18n("Drop Shadow (style)")))
     , m_mode(mode)
+    , m_instance(instance)
 {
 }
 
 KisLsDropShadowFilter::KisLsDropShadowFilter(const KisLsDropShadowFilter &rhs)
     : KisLayerStyleFilter(rhs),
-      m_mode(rhs.m_mode)
+      m_mode(rhs.m_mode),
+      m_instance(rhs.m_instance)
 {
 }
 
@@ -74,11 +100,13 @@ struct ShadowRectsData
         noiseNeedRect = shadow->noise() > 0 ?
             kisGrowRect(srcRect, KisLsUtils::noiseNeedBorder) : srcRect;
 
+        // ImageStudio: classic-editor blur width (see psBlurRadius)
         blurNeedRect = blur_size ?
-            KisLsUtils::growRectFromRadius(noiseNeedRect, blur_size) : noiseNeedRect;
+            KisLsUtils::growRectFromRadius(noiseNeedRect, KisLsUtils::psBlurRadius(blur_size)) : noiseNeedRect;
 
+        // Spread/Choke grows the shape by exactly spread_size pixels
         spreadNeedRect = spread_size ?
-            KisLsUtils::growRectFromRadius(blurNeedRect, spread_size) : blurNeedRect;
+            kisGrowRect(blurNeedRect, spread_size + 2) : blurNeedRect;
 
         // dbgKrita << ppVar(dstRect);
         // dbgKrita << ppVar(srcRect);
@@ -118,12 +146,14 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
     if (applyRect.isEmpty()) return;
 
     ShadowRectsData d(applyRect, context, shadow, ShadowRectsData::NEED_RECT);
+    StageTimer timing;
 
     KisCachedSelection::Guard s1(*env->cachedSelection());
     KisSelectionSP baseSelection = s1.selection();
     KisLsUtils::selectionFromAlphaChannel(srcDevice, baseSelection, d.spreadNeedRect);
 
     KisPixelSelectionSP selection = baseSelection->pixelSelection();
+    timing.mark("alpha");
 
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("0_selection_initial.png");
 
@@ -140,6 +170,7 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
         knockOutSelection = s2.selection()->pixelSelection();
         knockOutSelection->makeCloneFromRough(selection, selection->selectedRect());
     }
+    timing.mark("knockout-copy");
 
     if (shadow->technique() == psd_technique_precise) {
         KisLsUtils::findEdge(selection, d.blurNeedRect, true);
@@ -149,18 +180,29 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
      * Spread and blur the selection
      */
     if (d.spread_size) {
-        KisLsUtils::applyGaussianWithTransaction(selection, d.blurNeedRect, d.spread_size);
-
-        // TODO: find out why in libpsd we pass false here. If we do so,
-        //       the result is fully black, which is not expected
-        KisLsUtils::findEdge(selection, d.blurNeedRect, true /*shadow->edgeHidden()*/);
+        // ImageStudio: the classic editor grows the shape by Spread% of Size
+        // (a hard dilation) and blurs only the rest. Krita blurred by the
+        // spread and then thresholded at about 9% alpha, which grew the
+        // shape by well under half the requested distance. Soft edges count
+        // as solid from about 6% alpha, as in the classic editor's renders.
+        {
+            KisSequentialIterator it(selection, d.spreadNeedRect);
+            while (it.nextPixel()) {
+                quint8 *p = it.rawData();
+                *p = quint8(qMin(255, int(*p) * 16));
+            }
+        }
+        // the dilate kernel is fully on up to radius - 1
+        KisGaussianKernel::applyDilate(selection, d.blurNeedRect, d.spread_size + 1, QBitArray(), 0, true);
     }
+    timing.mark("spread");
 
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("1_selection_spread.png");
 
     if (d.blur_size) {
-        KisLsUtils::applyGaussianWithTransaction(selection, d.noiseNeedRect, d.blur_size);
+        KisLsUtils::applyGaussianWithTransaction(selection, d.noiseNeedRect, KisLsUtils::psBlurRadius(d.blur_size));
     }
+    timing.mark("blur");
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("2_selection_blur.png");
 
     if (shadow->range() != KisLsUtils::FULL_PERCENT_RANGE) {
@@ -182,8 +224,14 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
                                        d.noiseNeedRect,
                                        shadow->contourLookupTable(),
                                        shadow->antiAliased(),
-                                       shadow->edgeHidden());
+                                       // ImageStudio: libpsd's extra edge
+                                       // curve faded the outer 9% of every
+                                       // shadow and glow to nothing; the
+                                       // classic editor applies the contour
+                                       // alone (Linear = unchanged)
+                                       false);
 
+    timing.mark("range+contour");
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("3_selection_contour.png");
 
     /**
@@ -217,6 +265,7 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
         gc.setCompositeOpId(COMPOSITE_ERASE);
         gc.bitBlt(knockOutRect.topLeft(), knockOutSelection, knockOutRect);
     }
+    timing.mark("noise+knockout");
     //selection->convertToQImage(0, QRect(0,0,300,300)).save("5_selection_knockout.png");
 
     KisLsUtils::applyFinalSelection(KisMultipleProjection::defaultProjectionId(),
@@ -229,6 +278,8 @@ void KisLsDropShadowFilter::applyDropShadow(KisPaintDeviceSP srcDevice,
                                     shadow,
                                     resourcesInterface,
                                     env);
+    timing.mark("fill");
+    timing.finish(applyRect);
 }
 
 const psd_layer_effects_shadow_base*
@@ -237,9 +288,9 @@ KisLsDropShadowFilter::getShadowStruct(KisPSDLayerStyleSP style) const
     const psd_layer_effects_shadow_base *config = 0;
 
     if (m_mode == DropShadow) {
-        config = style->dropShadow();
+        config = style->dropShadow(m_instance);
     } else if (m_mode == InnerShadow) {
-        config = style->innerShadow();
+        config = style->innerShadow(m_instance);
     } else if (m_mode == OuterGlow) {
         config = style->outerGlow();
     } else if (m_mode == InnerGlow) {
@@ -285,4 +336,100 @@ QRect KisLsDropShadowFilter::changedRect(const QRect &rect, KisPSDLayerStyleSP s
     ShadowRectsData d(rect, style->context(), w.config, ShadowRectsData::CHANGE_RECT);
     return style->context()->keep_original ?
         d.finalChangeRect() : rect | d.finalChangeRect();
+}
+
+bool KisLsDropShadowFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
+{
+    // noise and jitter are random per canvas pixel
+    const psd_layer_effects_shadow_base *config = getShadowStruct(style);
+    return config && config->noise() == 0 && config->jitter() == 0;
+}
+
+QString KisLsDropShadowFilter::styleKey() const
+{
+    switch (m_mode) {
+    case DropShadow: return QStringLiteral("DrSh");
+    case InnerShadow: return QStringLiteral("IrSh");
+    case OuterGlow: return QStringLiteral("OrGl");
+    case InnerGlow: return QStringLiteral("IrGl");
+    }
+    return QString();
+}
+
+const psd_layer_effects_shadow_base*
+KisLsDropShadowFilter::getShadowStructChecked(KisPSDLayerStyleSP style) const
+{
+    if (!style) return 0;
+
+    if (m_mode == DropShadow) {
+        return m_instance >= 0 && m_instance < style->dropShadowCount() ? style->dropShadow(m_instance) : 0;
+    } else if (m_mode == InnerShadow) {
+        return m_instance >= 0 && m_instance < style->innerShadowCount() ? style->innerShadow(m_instance) : 0;
+    }
+    return getShadowStruct(style);
+}
+
+KisLayerStyleFilter::ReuseVerdict
+KisLsDropShadowFilter::canReuseResult(KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle, QPoint *shift) const
+{
+    const psd_layer_effects_shadow_base *o = getShadowStructChecked(oldStyle);
+    const psd_layer_effects_shadow_base *n = getShadowStructChecked(newStyle);
+    if (!o || !n) return ReuseNo;
+
+    // switched on/off: the plane is freed or filled by a render
+    if (!o->effectEnabled() || !n->effectEnabled()) return ReuseNo;
+
+    // everything that shapes the shadow/glow mask
+    if (o->spread() != n->spread() ||
+        o->size() != n->size() ||
+        o->antiAliased() != n->antiAliased() ||
+        o->noise() != n->noise() ||
+        o->knocksOut() != n->knocksOut() ||
+        o->invertsSelection() != n->invertsSelection() ||
+        o->edgeHidden() != n->edgeHidden() ||
+        o->technique() != n->technique() ||
+        o->range() != n->range() ||
+        o->jitter() != n->jitter() ||
+        o->fillType() != psd_fill_solid_color ||
+        n->fillType() != psd_fill_solid_color ||
+        memcmp(o->contourLookupTable(), n->contourLookupTable(), PSD_LOOKUP_TABLE_SIZE) != 0) {
+
+        return ReuseNo;
+    }
+
+    if (oldStyle->context()->keep_original != newStyle->context()->keep_original) {
+        return ReuseNo;
+    }
+
+    const QPoint oldOffset = o->calculateOffset(oldStyle->context());
+    const QPoint newOffset = n->calculateOffset(newStyle->context());
+
+    if (oldOffset != newOffset) {
+        /**
+         * Only a plain Drop Shadow moves as a whole with its offset: with
+         * "Layer Knocks Out Drop Shadow" the layer's own shape is cut out at
+         * a fixed place, and noise is tied to the canvas.
+         */
+        if (m_mode != DropShadow || n->knocksOut() || n->noise() > 0 || n->jitter() > 0) {
+            return ReuseNo;
+        }
+    }
+
+    *shift = newOffset - oldOffset;
+    return ReuseYes;
+}
+
+bool KisLsDropShadowFilter::restyleResult(KisMultipleProjection *dst, KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle) const
+{
+    const psd_layer_effects_shadow_base *o = getShadowStructChecked(oldStyle);
+    const psd_layer_effects_shadow_base *n = getShadowStructChecked(newStyle);
+    if (!o || !n) return false;
+
+    const quint8 opacityU8 = quint8(qRound(255.0 / 100.0 * n->opacity()));
+    const KoColor newColor = n->color();
+    const bool colorChanged = !(o->color() == newColor);
+
+    return dst->restyle(KisMultipleProjection::defaultProjectionId(),
+                        n->blendMode(), opacityU8,
+                        colorChanged ? &newColor : 0);
 }

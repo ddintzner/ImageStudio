@@ -6,6 +6,8 @@
 
 #include "kis_kra_loader.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QApplication>
 #include <QStringList>
 
@@ -55,6 +57,7 @@
 #include <kis_transparency_mask.h>
 #include <kis_layer_composition.h>
 #include <kis_file_layer.h>
+#include <KisEmbeddedObjectLayer.h>
 #include <kis_psd_layer_style.h>
 #include <kis_asl_layer_style_serializer.h>
 #include "kis_keyframe_channel.h"
@@ -984,6 +987,12 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
         node = loadColorizeMask(image, element, colorSpace);
     else if (nodeType == FILE_LAYER)
         node = loadFileLayer(element, image, name, opacity, colorSpace);
+    else if (nodeType == EMBEDDED_OBJECT_LAYER) {
+        // ImageStudio: the contents bytes are read by KisKraLoadVisitor
+        KisEmbeddedObjectLayer *object = new KisEmbeddedObjectLayer(image, element.attribute("contentsid"), QString(), name, opacity, colorSpace);
+        object->setStoredContentsName(element.attribute("contentsname", QStringLiteral("Contents.kra")));
+        node = object;
+    }
     else if (nodeType == REFERENCE_IMAGES_LAYER)
         node = loadReferenceImagesLayer(element, image);
     else {
@@ -1001,7 +1010,22 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
     node->setVisible(visible, true);
     node->setUserLocked(locked);
     node->setCollapsed(collapsed);
+    if (element.hasAttribute(FILL_OPACITY)) {
+        node->setFillOpacity(quint8(qBound(0, element.attribute(FILL_OPACITY).toInt(), 255)));
+    }
     node->setColorLabelIndex(colorLabelIndex);
+    // ImageStudio: a layer whose mask was unlinked from it
+    if (element.attribute(QString::fromLatin1(KisLayerMaskLink::propertyName), "0") == "1") {
+        node->setNodeProperty(QString::fromLatin1(KisLayerMaskLink::propertyName), true);
+    }
+    if (element.hasAttribute(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty))) {
+        node->setNodeProperty(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty),
+                              QColor(element.attribute(QString::fromLatin1(KisLayerMaskLink::overlayColorProperty))));
+    }
+    if (element.hasAttribute(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty))) {
+        node->setNodeProperty(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty),
+                              element.attribute(QString::fromLatin1(KisLayerMaskLink::overlayOpacityProperty)).toInt());
+    }
     node->setX(x);
     node->setY(y);
     node->setName(name);
@@ -1019,9 +1043,9 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
 
             m_d->warningMessages <<
                 i18n("Layer \"%1\" has blending mode \"%2\" that has changed its "
-                    "behavior for CMYK color in Krita 5.2. Please check the "
+                    "behavior for CMYK color in newer versions. Please check the "
                     "result and consider enabling legacy \"Additive\" algorithm in "
-                    "Settings->Configure Krita->General->Tools->CMYK blending mode",
+                    "Edit > Preferences > Configure ImageStudio > General > Tools > CMYK blending mode",
                     name, KoCompositeOpRegistry::instance().getKoID(compositeOpName).name());
         }
     }
@@ -1050,6 +1074,31 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
 
             KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
             group->setPassThroughMode(value);
+        }
+        if (element.hasAttribute(ARTBOARD_RECT)) {
+            const QStringList parts = element.attribute(ARTBOARD_RECT).split(' ', Qt::SkipEmptyParts);
+            if (parts.size() == 4) {
+                KisArtboardInfo info;
+                info.rect = QRect(parts[0].toInt(), parts[1].toInt(), parts[2].toInt(), parts[3].toInt());
+                const int bg = element.attribute(ARTBOARD_BACKGROUND, "1").toInt();
+                info.backgroundType = (bg >= KisArtboardInfo::White && bg <= KisArtboardInfo::Other)
+                    ? KisArtboardInfo::BackgroundType(bg) : KisArtboardInfo::White;
+                info.color = QColor(element.attribute(ARTBOARD_COLOR, "#ffffffff"));
+                info.presetName = element.attribute(ARTBOARD_PRESET);
+                KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+                group->setArtboardInfo(info);
+            }
+        }
+        if (element.hasAttribute(FRAME_RECT)) {
+            const QStringList parts = element.attribute(FRAME_RECT).split(' ', Qt::SkipEmptyParts);
+            if (parts.size() == 4) {
+                KisFrameInfo frame;
+                frame.rect = QRect(parts[0].toInt(), parts[1].toInt(), parts[2].toInt(), parts[3].toInt());
+                frame.shape = element.attribute(FRAME_SHAPE, "0").toInt() == 1
+                    ? KisFrameInfo::Ellipse : KisFrameInfo::Rectangle;
+                KisGroupLayer *group = qobject_cast<KisGroupLayer*>(node.data());
+                group->setFrameInfo(frame);
+            }
         }
     }
 

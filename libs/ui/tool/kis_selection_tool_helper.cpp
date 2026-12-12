@@ -35,6 +35,8 @@
 #include "kis_action_manager.h"
 #include "kis_action.h"
 #include <QMenu>
+#include <QToolButton>
+#include <QPointer>
 
 
 KisSelectionToolHelper::KisSelectionToolHelper(KisCanvas2* canvas, const KUndo2MagicString& name)
@@ -351,59 +353,78 @@ bool KisSelectionToolHelper::tryDeselectCurrentSelection(const QRectF selectionV
 
 QMenu* KisSelectionToolHelper::getSelectionContextMenu(KisCanvas2* canvas)
 {
-    QMenu *m_contextMenu = new QMenu();
+    // ImageStudio: the selection tools' right-click menu in the classic
+    // editor's order and names.
+    QMenu *menu = new QMenu();
 
     KisKActionCollection *actionCollection = canvas->viewManager()->actionCollection();
-
-    m_contextMenu->addSection(i18n("Selection Actions"));
-    m_contextMenu->addSeparator();
-
-    m_contextMenu->addAction(actionCollection->action("select_all"));
-    m_contextMenu->addAction(actionCollection->action("deselect"));
-    m_contextMenu->addAction(actionCollection->action("reselect"));
-    m_contextMenu->addAction(actionCollection->action("invert_selection"));
-
-
-    m_contextMenu->addSeparator();
-
-    m_contextMenu->addAction(actionCollection->action("cut_selection_to_new_layer"));
-    m_contextMenu->addAction(actionCollection->action("copy_selection_to_new_layer"));
-
-    m_contextMenu->addSeparator();
+    auto add = [menu, actionCollection](const char *name, const QString &text = QString()) {
+        QAction *action = actionCollection->action(QString::fromLatin1(name));
+        if (!action) return;
+        if (text.isEmpty()) {
+            menu->addAction(action);
+        } else {
+            // same command, the classic editor's wording in this menu
+            QAction *item = menu->addAction(action->icon(), text);
+            item->setEnabled(action->isEnabled());
+            QObject::connect(item, &QAction::triggered, action, &QAction::trigger);
+        }
+    };
 
     KisSelectionSP selection = canvas->viewManager()->selection();
-    if (selection && canvas->viewManager()->selectionEditable()) {
-        m_contextMenu->addAction(actionCollection->action("edit_selection"));
 
-        if (!selection->hasShapeSelection()) {
-            m_contextMenu->addAction(actionCollection->action("convert_to_vector_selection"));
-        } else {
-            m_contextMenu->addAction(actionCollection->action("convert_to_raster_selection"));
-        }
-
-        m_contextMenu->addAction(actionCollection->action("convert_selection_to_shape"));
-
-        QMenu *transformMenu = m_contextMenu->addMenu(i18n("Transform"));
-        transformMenu->addAction(actionCollection->action("KisToolTransform"));
-        transformMenu->addAction(actionCollection->action("selectionscale"));
-        transformMenu->addAction(actionCollection->action("growselection"));
-        transformMenu->addAction(actionCollection->action("shrinkselection"));
-        transformMenu->addAction(actionCollection->action("borderselection"));
-        transformMenu->addAction(actionCollection->action("smoothselection"));
-        transformMenu->addAction(actionCollection->action("featherselection"));
-        transformMenu->addAction(actionCollection->action("stroke_selection"));
-
-        m_contextMenu->addSeparator();
+    if (!selection) {
+        add("select_all");
+        add("reselect");
+        return menu;
     }
 
-    m_contextMenu->addAction(actionCollection->action("resizeimagetoselection"));
+    add("deselect");
+    add("invert_selection", i18n("Select Inverse"));
+    add("featherselection", i18n("Feather..."));
+    add("is_planned_select_and_mask", i18n("Select and Mask..."));
+    menu->addSeparator();
+    add("is_save_selection", i18n("Save Selection..."));
+    {
+        // Make Work Path lives on the Paths panel's bar
+        QWidget *mainWindow = canvas->viewManager()->mainWindowAsQWidget();
+        QToolButton *pathButton = nullptr;
+        if (mainWindow) {
+            const QString tip = i18n("Make work path from selection");
+            Q_FOREACH (QToolButton *b, mainWindow->findChildren<QToolButton *>()) {
+                if (b->toolTip() == tip) {
+                    pathButton = b;
+                    break;
+                }
+            }
+        }
+        QAction *item = menu->addAction(i18n("Make Work Path..."));
+        item->setEnabled(pathButton && pathButton->isEnabled());
+        if (pathButton) {
+            QPointer<QToolButton> guard(pathButton);
+            QObject::connect(item, &QAction::triggered, [guard]() {
+                if (guard) guard->click();
+            });
+        }
+    }
+    menu->addSeparator();
+    add("copy_selection_to_new_layer", i18n("Layer Via Copy"));
+    add("cut_selection_to_new_layer", i18n("Layer Via Cut"));
+    add("is_new_layer", i18n("New Layer..."));
+    menu->addSeparator();
+    add("KisToolTransform", i18n("Free Transform"));
+    add("selectionscale", i18n("Transform Selection"));
+    menu->addSeparator();
+    add("is_planned_fill", i18n("Fill..."));
+    add("stroke_selection", i18n("Stroke..."));
+    // not built yet: shown greyed so the menu keeps the classic layout
+    menu->addAction(i18n("Content-Aware Fill..."))->setEnabled(false);
+    menu->addAction(i18n("Delete and Fill Selection"))->setEnabled(false);
+    menu->addSeparator();
+    add("filter_apply_again", i18n("Last Filter"));
+    add("is_planned_fade", i18n("Fade..."));
 
-    m_contextMenu->addSeparator();
-
-    m_contextMenu->addAction(actionCollection->action("toggle_display_selection"));
-    m_contextMenu->addAction(actionCollection->action("show-global-selection-mask"));
-
-    return m_contextMenu;
+    return menu;
 }
 
 SelectionMode KisSelectionToolHelper::tryOverrideSelectionMode(KisSelectionSP activeSelection, SelectionMode currentMode, SelectionAction currentAction) const
