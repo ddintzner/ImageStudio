@@ -103,8 +103,9 @@ IsDevelop::Settings loadSettings(const QString &raw)
         return IsRawDevelopDialog::fromText(QString::fromUtf8(side.readAll()), true);
     }
     const QFileInfo fi(raw);
-    for (const QString &xmpName : {fi.path() + QLatin1Char('/') + fi.completeBaseName() + QStringLiteral(".xmp"),
-                                   raw + QStringLiteral(".xmp")}) {
+    const QStringList xmpNames {QString(fi.path() + QLatin1Char('/') + fi.completeBaseName() + QStringLiteral(".xmp")),
+                                QString(raw + QStringLiteral(".xmp"))};
+    for (const QString &xmpName : xmpNames) {
         QFile xmp(xmpName);
         if (xmp.open(QIODevice::ReadOnly)) {
             IsDevelop::Settings s = IsRawDevelopDialog::savedDefaults(true);
