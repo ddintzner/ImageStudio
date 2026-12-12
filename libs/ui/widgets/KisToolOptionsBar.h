@@ -129,6 +129,8 @@ private:
     void buildHand();
     void buildZoom();
     void buildRotateView();
+    void buildArtboard();
+    void buildFrame();
     void buildMagnetic();
     void buildExtra();
     void pathButtons(bool shapeMenus);
