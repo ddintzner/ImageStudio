@@ -62,6 +62,9 @@ set(kritaui_LIB_SRCS
     dialogs/kis_dlg_adjustment_layer.cc
     dialogs/kis_dlg_filter.cpp
     dialogs/IsFilterPreviewBox.cpp
+    dialogs/IsDevelopEngine.cpp
+    dialogs/IsRawDevelopWidgets.cpp
+    dialogs/IsRawDevelopDialog.cpp
     dialogs/IsDuplicateLayerDialog.cpp
     dialogs/IsDlgStroke.cpp
     dialogs/IsFileInfoDialog.cpp

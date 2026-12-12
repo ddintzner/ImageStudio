@@ -41,6 +41,7 @@
 #include "kis_action_manager.h"
 #include "kis_canvas_resource_provider.h"
 #include "dialogs/kis_dlg_filter.h"
+#include "dialogs/IsRawDevelopDialog.h"
 #include "strokes/kis_filter_stroke_strategy.h"
 #include "krita_utils.h"
 #include "kis_icon_utils.h"
@@ -249,6 +250,22 @@ void KisFilterManager::showFilterDialog(const QString &filterId, KisFilterConfig
                                      QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok)
                     != QMessageBox::Ok) return;
         }
+    }
+
+    // ImageStudio: Raw Develop (our Camera Raw filter) is a full workspace
+    // window with its own preview; the result is applied as one filter run.
+    if (filterId == QLatin1String("is_raw_develop")) {
+        IsDevelop::Settings settings = overrideDefaultConfig
+            ? IsRawDevelopDialog::fromConfiguration(overrideDefaultConfig.data())
+            : IsRawDevelopDialog::savedDefaults(false);
+        if (!IsRawDevelopDialog::runFilter(d->view->mainWindow(), dev, d->view->image()->bounds(), settings)) {
+            return;
+        }
+        KisFilterConfigurationSP config = filter->factoryConfiguration(KisGlobalResourcesInterface::instance());
+        IsRawDevelopDialog::toConfiguration(settings, config.data());
+        apply(config);
+        finish();
+        return;
     }
 
     if (filter->showConfigurationWidget()) {

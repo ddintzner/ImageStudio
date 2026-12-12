@@ -51,7 +51,6 @@ dual=none
 duplicatelayer=none
 edit_copy=Ctrl+C
 edit_cut=Ctrl+X
-edit_deselect_all=Ctrl+Shift+A
 EditLayerMetaData=none
 edit_paste=Ctrl+V
 edit_paste_text=none

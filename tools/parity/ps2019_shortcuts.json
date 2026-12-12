@@ -76,6 +76,7 @@
  ["Select","Select and Mask","Ctrl+Alt+R","is_planned_select_and_mask"],
  ["Select","Feather","Shift+F6","featherselection"],
  ["Filter","Last Filter","Ctrl+Alt+F","filter_apply_again"],
+ ["Filter","Raw Develop Filter","Ctrl+Shift+A","krita_filter_is_raw_develop"],
  ["Filter","Lens Correction","Ctrl+Shift+R","krita_filter_is_lens_correction"],
  ["Filter","Push Warp","Ctrl+Shift+X","KisToolTransformLiquify"],
  ["Filter","Perspective Plane","Ctrl+Alt+V","is_planned_perspective_plane"],

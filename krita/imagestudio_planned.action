@@ -197,18 +197,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_camera_raw_filter">
-      <icon/>
-      <text>Camera &amp;Raw Filter...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Camera Raw Filter...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_check_spelling">
       <icon/>
       <text>Check Spelling...</text>

@@ -1396,7 +1396,7 @@
       <iconText>Deselect</iconText>
       <activationFlags>1100000000</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Shift+A</shortcut>
+      <shortcut>Ctrl+D</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>

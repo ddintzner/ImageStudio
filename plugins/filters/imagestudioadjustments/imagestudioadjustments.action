@@ -806,6 +806,18 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="krita_filter_is_raw_develop">
+      <icon/>
+      <text>Raw &amp;Develop Filter...</text>
+      <whatsThis></whatsThis>
+      <toolTip>Raw Develop Filter</toolTip>
+      <iconText>Raw Develop Filter</iconText>
+      <activationFlags>10000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Shift+A</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="krita_filter_is_lens_correction">
       <icon/>
       <text>Le&amp;ns Correction...</text>
