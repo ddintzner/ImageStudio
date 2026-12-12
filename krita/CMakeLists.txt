@@ -148,12 +148,17 @@ endif()
 # 568: Filter wave G1: Oil Paint, Lens Blur, Lens Correction (Ctrl+Shift+R).
 # 569: Filter wave G2: Shake Reduction, Render > Flame, Picture Frame, Tree.
 # 570: Isolate Layers (Layers panel filter switch / Select > Isolate Layers) merged with 569.
-# 576: Filter > Raw Develop Filter... (Shift+Ctrl+A) replaces the Camera Raw placeholder (above batch 17's 575).
+# 571: File > Export in PS 2019 order (Quick Export, Export As, Export Preferences), Layer > Copy CSS/SVG, Quick Export/Export As.
+# 572: Layer > Embedded Objects (convert, via copy, edit/replace/export contents, convert to layers, rasterize).
+# 573: Filter > Perspective Plane (Ctrl+Alt+V), Adaptive Wide Angle (Ctrl+Alt+Shift+A), Liquify (Shift+Ctrl+X) as its own window.
+# 574: 571-573 merged for batch 17.
+# 575: Layer > New: Artboard, Artboard from Group/Layers, Frame from Layers, Convert to Frame.
+# 576: Filter > Raw Develop Filter... (Shift+Ctrl+A) replaces the Camera Raw placeholder.
 set(KRITA5_XMLGUI_VERSION 576)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.
-set(krita5_xmlgui_hash_expected "995a27c85038a188d03e4e2a68d192bb")
+set(krita5_xmlgui_hash_expected "84c7f37f61a0f62908c8a1b6d8920a1f")
 
 # You can stop reading now, the stuff that follows doesn't need to be modified.
 # ==============================================================================

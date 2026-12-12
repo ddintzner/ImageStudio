@@ -12,9 +12,8 @@
 /**
  * Filter > Raw Develop Filter... (Shift+Ctrl+A), our Camera Raw filter.
  *
- * The workspace window (IsRawDevelopDialog, libs/ui) is opened by the filter
- * manager instead of the usual filter dialog. This class applies the
- * finished settings: the whole layer is analysed once (the same analysis
+ * It opens the workspace window (IsRawDevelopDialog, libs/ui) instead of
+ * the usual filter dialog, and applies the finished settings: the whole layer is analysed once (the same analysis
  * the window's preview used) and the area is rendered with IsDevelopEngine.
  */
 class IsRawDevelopFilter : public IsPlaneFilter
@@ -24,6 +23,8 @@ public:
     static KoID id() { return KoID("is_raw_develop", i18n("Raw Develop Filter")); }
 
     KisFilterConfigurationSP defaultConfiguration(KisResourcesInterfaceSP resourcesInterface) const override;
+    bool hasWorkspace() const override { return true; }
+    KisFilterConfigurationSP execWorkspace(WorkspaceContext &context) const override;
 
 protected:
     int border(const KisFilterConfigurationSP) const override { return 0; }

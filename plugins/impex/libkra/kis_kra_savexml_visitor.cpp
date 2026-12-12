@@ -39,6 +39,7 @@
 #include <kis_transparency_mask.h>
 #include <lazybrush/kis_colorize_mask.h>
 #include <kis_file_layer.h>
+#include <KisEmbeddedObjectLayer.h>
 #include <kis_psd_layer_style.h>
 #include <KisReferenceImage.h>
 #include <KisReferenceImagesLayer.h>
@@ -75,6 +76,17 @@ bool KisSaveXmlVisitor::visit(KisExternalLayer * layer)
     } else if (layer->inherits("KisShapeLayer")) {
         QDomElement layerElement = m_doc.createElement(LAYER);
         saveLayer(layerElement, SHAPE_LAYER, layer);
+        m_elem.appendChild(layerElement);
+        m_count++;
+        return saveMasks(layer, layerElement);
+    }
+    else if (KisEmbeddedObjectLayer *object = dynamic_cast<KisEmbeddedObjectLayer*>(layer)) {
+        // ImageStudio: the contents bytes are written by KisKraSaveVisitor
+        QDomElement layerElement = m_doc.createElement(LAYER);
+        saveLayer(layerElement, EMBEDDED_OBJECT_LAYER, layer);
+        layerElement.setAttribute("contentsid", object->contentsId());
+        layerElement.setAttribute("contentsname", object->contentsFileName());
+        layerElement.setAttribute(COLORSPACE_NAME, layer->original()->colorSpace()->id());
         m_elem.appendChild(layerElement);
         m_count++;
         return saveMasks(layer, layerElement);
@@ -165,6 +177,24 @@ bool KisSaveXmlVisitor::visit(KisGroupLayer *layer)
         layerElement = m_doc.createElement(LAYER);
         saveLayer(layerElement, GROUP_LAYER, layer);
         layerElement.setAttribute(PASS_THROUGH_MODE, layer->passThroughMode());
+        if (layer->isArtboard()) {
+            const KisArtboardInfo info = layer->artboardInfo();
+            layerElement.setAttribute(ARTBOARD_RECT, QString("%1 %2 %3 %4")
+                                      .arg(info.rect.x()).arg(info.rect.y())
+                                      .arg(info.rect.width()).arg(info.rect.height()));
+            layerElement.setAttribute(ARTBOARD_BACKGROUND, int(info.backgroundType));
+            layerElement.setAttribute(ARTBOARD_COLOR, info.color.name(QColor::HexArgb));
+            if (!info.presetName.isEmpty()) {
+                layerElement.setAttribute(ARTBOARD_PRESET, info.presetName);
+            }
+        }
+        if (layer->isFrame()) {
+            const KisFrameInfo frame = layer->frameInfo();
+            layerElement.setAttribute(FRAME_RECT, QString("%1 %2 %3 %4")
+                                      .arg(frame.rect.x()).arg(frame.rect.y())
+                                      .arg(frame.rect.width()).arg(frame.rect.height()));
+            layerElement.setAttribute(FRAME_SHAPE, int(frame.shape));
+        }
         layerElement.setAttribute(COLORSPACE_NAME, layer->colorSpace()->id());
         layerElement.setAttribute(PROFILE, layer->colorSpace()->profile()->name());
         m_elem.appendChild(layerElement);

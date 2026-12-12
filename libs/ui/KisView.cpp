@@ -7,6 +7,7 @@
 
 #include "canvas/KisPaintSymmetryDecoration.h"
 #include "canvas/KisLayerMaskOverlayDecoration.h"
+#include "canvas/KisArtboardDecoration.h"
 #include "KisView.h"
 
 #include "KisView_p.h"
@@ -253,6 +254,9 @@ KisView::KisView(KisDocument *document, KisViewManager *viewManager, QWidget *pa
 
     // the layer mask overlay of the \ key
     d->canvas.addDecoration(new KisLayerMaskOverlayDecoration(this));
+
+    // artboard matte, borders and names, empty frame placeholders
+    d->canvas.addDecoration(new KisArtboardDecoration(this));
 
     d->showFloatingMessage = cfg.showCanvasMessages();
     slotScreenOrResolutionChanged();

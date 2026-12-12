@@ -63,6 +63,8 @@ private:
     void rebuild();
     QWidget *buildDocument(QWidget *parent);
     QWidget *buildLayer(QWidget *parent);
+    /// ImageStudio: W/H/X/Y, preset and background of an artboard
+    QWidget *buildArtboard(QWidget *parent);
     QWidget *buildAdjustment(QWidget *parent);
     QWidget *buildMask(QWidget *parent, bool adjustmentMask = false);
     QWidget *section(QWidget *parent, const QString &key, const QString &title, QWidget *body);

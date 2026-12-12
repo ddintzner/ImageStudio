@@ -75,6 +75,14 @@ void KisGaussianBlurFilter::processImpl(KisPaintDeviceSP device,
         channelFlags = QBitArray(device->colorSpace()->channelCount(), true);
     }
 
+    // ImageStudio: layer masks, selections and grayscale layers take a
+    // box-blur path whose cost doesn't grow with the radius
+    if (KisGaussianKernel::applyGaussianGray8Fast(device, rect,
+                                                  horizontalRadius, verticalRadius,
+                                                  channelFlags)) {
+        return;
+    }
+
     KisGaussianKernel::applyGaussian(device, rect,
                                      horizontalRadius, verticalRadius,
                                      channelFlags, progressUpdater);

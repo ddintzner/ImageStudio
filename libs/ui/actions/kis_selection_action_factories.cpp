@@ -6,6 +6,7 @@
 
 #include "kis_selection_action_factories.h"
 #include "KisLayerMaskEditing.h"
+#include "KisLayerMaskLink.h"
 
 #include <QMimeData>
 
@@ -314,6 +315,13 @@ void KisCutCopyActionFactory::run(Flags flags, KisViewManager *view)
             view->selectionManager()->haveShapesSelected();
 
     KisSelectionSP selection = view->selection();
+
+    // ImageStudio: with a layer mask as the edit target, Cut/Copy work only
+    // on a selection, as in the classic editor. Without one, Krita's
+    // fallback below would cut or copy the whole layer (the selected row).
+    if (!selection && KisLayerMaskLink::isLayerMask(view->activeNode())) {
+        return;
+    }
 
     const bool skipShapes = selection && !currentToolHasSelection;
 

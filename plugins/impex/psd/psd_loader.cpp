@@ -60,6 +60,7 @@
 #include "psd_utils.h"
 #include "psd_resource_section.h"
 #include "psd_layer_section.h"
+#include "psd_artboard.h"
 #include "psd_resource_block.h"
 #include "psd_image_data.h"
 #include "KisEmbeddedResourceStorageProxy.h"
@@ -401,6 +402,15 @@ KisImportExportErrorCode PSDLoader::decode(QIODevice &io)
 
                 groupLayer->setCompositeOpId(compositeOp);
                 groupLayer->setFillOpacity(layerRecord->fillOpacity);
+
+                // ImageStudio: artboards are groups directly under the root
+                if (!layerRecord->infoBlocks.artboardData.isNull() &&
+                    groupLayer->parent() == m_image->root()) {
+                    const KisArtboardInfo artboard = PsdArtboard::fromAsl(layerRecord->infoBlocks.artboardData);
+                    if (artboard.isValid()) {
+                        groupLayer->setArtboardInfo(artboard);
+                    }
+                }
 
                 newLayer = groupLayer;
             } else {

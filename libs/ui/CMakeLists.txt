@@ -142,6 +142,8 @@ set(kritaui_LIB_SRCS
     kis_paint_ops_model.cpp
     kis_custom_pattern.cc
     kis_file_layer.cpp
+    KisEmbeddedObjectLayer.cpp
+    KisEmbeddedObjectActions.cpp
     kis_change_file_layer_command.h
     kis_safe_document_loader.cpp
     kis_splash_screen.cpp
@@ -457,8 +459,16 @@ set(kritaui_LIB_SRCS
     canvas/kis_mirror_axis.cpp
     canvas/KisPaintSymmetryDecoration.cpp
     canvas/KisLayerMaskOverlayDecoration.cpp
+    canvas/KisArtboardDecoration.cpp
+    artboards/IsArtboards.cpp
+    artboards/IsArtboardDialog.cpp
+    artboards/IsArtboardActions.cpp
 
     imagesize/imagesize.cc
+    export/IsExportCore.cpp
+    export/IsExportAsDialog.cpp
+    export/IsExportActions.cpp
+    export/IsExportPrefsPage.cpp
     imagesize/dlg_canvassize.cc
     imagesize/dlg_imagesize.cc
     imagesize/wdg_imagesize.cc

@@ -130,6 +130,12 @@ void KisToolFill::deactivate()
 
 void KisToolFill::beginPrimaryAction(KoPointerEvent *event)
 {
+    // ImageStudio: the classic alert on an Embedded Object
+    if (warnIfEmbeddedObject()) {
+        event->ignore();
+        return;
+    }
+
     // cannot use fill tool on non-painting layers.
     // this logic triggers with multiple layer types like vector layer, clone layer, file layer, group layer
     if (currentNode().isNull() || currentNode()->inherits("KisShapeLayer") || nodePaintAbility()!=NodePaintAbility::PAINT ) {

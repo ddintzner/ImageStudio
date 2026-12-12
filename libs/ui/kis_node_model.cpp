@@ -688,6 +688,12 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
     case IsGroupRole: {
         return bool(node->inherits("KisGroupLayer"));
     }
+    case GroupKindRole: {
+        KisGroupLayer *group = qobject_cast<KisGroupLayer *>(node.data());
+        if (group && group->isArtboard()) return QStringLiteral("artboard");
+        if (group && group->isFrame()) return QStringLiteral("frame");
+        return QString();
+    }
     case InlineMaskRole: {
         return bool(inlineMaskOf(node)) || adjustmentWithOwnMask(node);
     }
@@ -699,6 +705,10 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
     }
     case TypeLayerRole:
         return KisTypeLayerUtils::isTypeLayer(node);
+    case EmbeddedObjectRole:
+        if (node->inherits("KisEmbeddedObjectLayer")) return 1;
+        if (node->inherits("KisFileLayer")) return 2;
+        return 0;
     case ShapeLayerFillRole:
         if (!KisShapeLayerUtils::isShapeLayer(node)) return QVariant();
         return QVariant::fromValue(KisShapeLayerUtils::thumbnailColor(node));
@@ -745,13 +755,25 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
             KisSelectionSP sel = adj->internalSelection();
             KisImageSP image = m_d->image.toStrongRef();
             if (!sel || !image) return QVariant();
+            // a filter dialog previewing on the mask (Gaussian Blur...)
+            const QImage preview = m_d->thumbnalCache.filterPreviewMaskThumbnail(node);
+            if (!preview.isNull()) return preview;
+
             KisPixelSelectionSP pix = sel->pixelSelection();
             Private::AdjMaskThumb &t = m_d->adjMaskThumbs[node.data()];
-            if (t.sequence != pix->sequenceNumber() || t.image.isNull()) {
+            /**
+             * Always the full-resolution pixels: with Instant Preview a
+             * filter or brush works on a low-resolution copy, and reading
+             * while its jobs ran gave that copy's sequence number and its
+             * scaled-down pixels, so the thumbnail flickered and shrank
+             * into a corner.
+             */
+            const int sequence = pix->fullResSequenceNumber();
+            if (t.sequence != sequence || t.image.isNull()) {
                 // over the whole canvas, at its aspect ratio, like the
                 // other thumbnails; an empty selection is all white
-                t.image = pix->createThumbnailUncached(160, 96, image->bounds());
-                t.sequence = pix->sequenceNumber();
+                t.image = pix->createThumbnailUncachedFullRes(160, 96, image->bounds());
+                t.sequence = sequence;
             }
             return t.image;
         }
@@ -825,6 +847,7 @@ QHash<int, QByteArray> KisNodeModel::roleNames() const
     names.insert(ActiveRole, "active");
     names.insert(PropertiesRole, "properties");
     names.insert(IsGroupRole, "isGroup");
+    names.insert(GroupKindRole, "groupKind");
     names.insert(InlineMaskRole, "inlineMask");
     names.insert(InlineMaskActiveRole, "inlineMaskActive");
     names.insert(InlineMaskThumbnailRole, "inlineMaskThumbnail"); // ImageStudio: speed test
@@ -834,6 +857,7 @@ QHash<int, QByteArray> KisNodeModel::roleNames() const
     names.insert(LayerEffectsExpandedRole, "layerEffectsExpanded");
     names.insert(AdjustmentFilterIdRole, "adjustmentFilterId");
     names.insert(TypeLayerRole, "typeLayer");
+    names.insert(EmbeddedObjectRole, "embeddedObject");
     names.insert(ShapeLayerFillRole, "shapeLayerFill");
     return names;
 }

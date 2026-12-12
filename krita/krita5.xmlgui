@@ -24,12 +24,24 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="file_export_menu">
         <text>&amp;Export</text>
-        <Action name="is_planned_quick_export"/>
-        <Action name="file_export_file"/>
-        <Action name="is_planned_export_for_web"/>
+        <Action name="is_quick_export"/>
+        <Action name="is_export_as"/>
         <Separator/>
-        <Action name="file_export_advanced"/>
+        <Action name="is_export_preferences"/>
+        <Separator/>
+        <Action name="is_planned_save_for_web"/>
+        <Separator/>
+        <Action name="is_planned_artboards_to_files"/>
+        <Action name="is_planned_artboards_to_pdf"/>
+        <Action name="is_planned_layer_comps_to_files"/>
+        <Action name="is_planned_layer_comps_to_pdf"/>
+        <Action name="export_layers"/>
+        <Action name="is_planned_color_lookup_tables"/>
+        <Separator/>
+        <Action name="is_planned_data_sets_as_files"/>
+        <Action name="is_planned_paths_to_illustrator"/>
         <Action name="render_animation"/>
+        <Action name="is_planned_zoomify"/>
       </Menu>
       <Separator/>
       <Action name="import_layer_from_file"/>
@@ -47,9 +59,6 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="is_planned_delete_empty_layers"/>
         <Action name="is_planned_flatten_layer_effects"/>
         <Action name="is_planned_flatten_masks"/>
-        <Separator/>
-        <Action name="is_planned_layer_comps_to_files"/>
-        <Action name="export_layers"/>
         <Separator/>
         <Action name="is_planned_script_events_manager"/>
         <Separator/>
@@ -311,6 +320,11 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="is_planned_background_from_layer"/>
         <Action name="add_new_group_layer"/>
         <Action name="create_quick_group"/>
+        <Action name="is_new_artboard"/>
+        <Action name="is_artboard_from_group"/>
+        <Action name="is_artboard_from_layers"/>
+        <Action name="is_frame_from_layers"/>
+        <Action name="is_convert_to_frame"/>
         <Separator/>
         <Action name="copy_selection_to_new_layer"/>
         <Action name="cut_selection_to_new_layer"/>
@@ -320,12 +334,17 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="add_new_file_layer"/>
         <Action name="new_from_visible"/>
       </Menu>
+      <Action name="is_copy_css"/>
+      <Action name="is_copy_svg"/>
       <Action name="is_duplicate_layer"/>
       <Menu name="layer_delete">
         <text>De&amp;lete</text>
         <Action name="remove_layer"/>
         <Action name="is_planned_delete_hidden_layers"/>
       </Menu>
+      <Separator/>
+      <Action name="is_layer_quick_export"/>
+      <Action name="is_layer_export_as"/>
       <Separator/>
       <Action name="RenameCurrentLayer"/>
       <Action name="layer_properties"/>
@@ -367,8 +386,24 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Menu name="layer_embedded_objects">
         <text>Embedded Ob&amp;jects</text>
-        <Action name="is_planned_convert_to_embedded_object"/>
-        <Action name="is_planned_edit_embedded_contents"/>
+        <Action name="is_convert_to_embedded_object"/>
+        <Action name="is_new_embedded_via_copy"/>
+        <Action name="is_edit_embedded_contents"/>
+        <Action name="is_planned_embedded_reset_transform"/>
+        <Action name="is_planned_embedded_relink"/>
+        <Action name="is_replace_embedded_contents"/>
+        <Action name="is_export_embedded_contents"/>
+        <Separator/>
+        <Action name="is_planned_embedded_embed_linked"/>
+        <Action name="is_planned_embedded_embed_all_linked"/>
+        <Action name="is_planned_embedded_convert_to_linked"/>
+        <Separator/>
+        <Action name="is_planned_embedded_update_modified"/>
+        <Action name="is_planned_embedded_update_all_modified"/>
+        <Action name="is_planned_embedded_resolve_broken"/>
+        <Separator/>
+        <Action name="is_embedded_convert_to_layers"/>
+        <Action name="is_embedded_rasterize"/>
       </Menu>
       <Menu name="layer_rasterize">
         <text>Rasteri&amp;ze</text>
@@ -566,11 +601,11 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="is_planned_convert_smart_filters"/>
       <Separator/>
       <Action name="krita_filter_is_filter_gallery"/>
-      <Action name="is_planned_adaptive_wide_angle"/>
+      <Action name="krita_filter_is_adaptive_wide_angle"/>
       <Action name="krita_filter_is_raw_develop"/>
       <Action name="krita_filter_is_lens_correction"/>
-      <Action name="KisToolTransformLiquify"/>
-      <Action name="is_planned_perspective_plane"/>
+      <Action name="krita_filter_is_liquify"/>
+      <Action name="krita_filter_is_perspective_plane"/>
       <Separator/>
       <Menu name="filter_3d">
         <text>&amp;3D</text>

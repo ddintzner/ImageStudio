@@ -9,6 +9,7 @@
 #include "KisShapeLayerUtils.h"
 #include "kis_config.h"
 #include "NodeDelegate.h"
+#include <QPainterPath>
 
 #include <KisImageStudioAdjustments.h>
 #include "kis_node_model.h"
@@ -196,10 +197,12 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
         if (index.column() == NodeView::SELECTED_COL) {
             drawSelectedButton(p, option, index, style);
         } else if (index.column() == NodeView::VISIBILITY_COL) {
+            // ImageStudio: a layer color fills the eye cell, down through
+            // its effects stack, like the classic editor
+            drawColorLabel(p, fullOption, index);
             drawVisibilityIcon(p, option, index); // TODO hide when dragging
         } else {
             p->setFont(option.font);
-            drawColorLabel(p, option, index);
             drawThumbnail(p, option, index);
             drawText(p, option, index); // BUG: Creating group moves things around (RTL-layout alignment)
             drawIcons(p, option, index);
@@ -420,17 +423,14 @@ void NodeDelegate::drawBranches(QPainter *p, const QStyleOptionViewItem &option,
 
 void NodeDelegate::drawColorLabel(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
+    // \p option is the whole item (row + open effects stack) of the eye column
     KisNodeViewColorScheme scm;
     const int label = index.data(KisNodeModel::ColorLabelIndexRole).toInt();
-    QColor color = scm.colorFromLabelIndex(label);
+    const QColor color = scm.rowColorFromLabelIndex(label);
     if (color.alpha() <= 0) return;
 
-    QColor bgColor = qApp->palette().color(QPalette::Base);
-    color = KisPaintingTweaks::blendColors(color, bgColor, 0.3);
-
-    QRect optionRect = (option.state & QStyle::State_Selected) ? iconsRect(option, index) : option.rect;
-
-    p->fillRect(optionRect, color);
+    // the same muted shade on selected rows; the row gap stays dark
+    p->fillRect(option.rect.adjusted(0, 0, 0, -ROW_GAP), color);
 }
 
 void NodeDelegate::drawFrame(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -600,8 +600,12 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
     const QRect thumbRect = thumbnailClickRect(option, index);
 
     if (isGroupRow(index)) {
-        // ImageStudio: a group shows a folder, not a thumbnail
-        drawRowIcon("layer_row_folder", thumbRect, ROW_ICON_SIZE);
+        // ImageStudio: a group shows a folder, not a thumbnail; artboards
+        // and frames show their own icon
+        const QString kind = index.data(KisNodeModel::GroupKindRole).toString();
+        drawRowIcon(kind == QLatin1String("artboard") ? "layer_row_artboard"
+                    : kind == QLatin1String("frame") ? "layer_row_frame" : "layer_row_folder",
+                    thumbRect, ROW_ICON_SIZE);
     } else if (!index.data(KisNodeModel::AdjustmentFilterIdRole).toString().isEmpty()) {
         // ImageStudio: an adjustment layer shows its adjustment's icon in
         // place of a thumbnail, framed while the adjustment (not its mask)
@@ -664,6 +668,41 @@ void NodeDelegate::drawThumbnail(QPainter *p, const QStyleOptionViewItem &option
         const int thumbSizeHighRes = KisNodeViewColorScheme::instance()->thumbnailWidth()*devicePixelRatio;
         QImage img = index.data(int(KisNodeModel::BeginThumbnailRole) + thumbSizeHighRes).value<QImage>();
         drawImage(img, thumbRect, isActiveRow && !maskIsActive);
+
+        // ImageStudio: Embedded Objects carry a small badge in the
+        // thumbnail's lower-right corner (a box; a chain when linked), like
+        // the classic editor's smart object badge but our own art
+        const int objectKind = index.data(KisNodeModel::EmbeddedObjectRole).toInt();
+        if (objectKind > 0) {
+            const QRect box = kisGrowRect(thumbRect, -(scm.thumbnailMargin() + scm.border()));
+            const int bs = qBound(9, box.height() / 2, 13);
+            const QRectF b(box.right() + 1 - bs + 1, box.bottom() + 1 - bs + 1, bs, bs);
+            p->save();
+            if (!enabled) p->setOpacity(0.35);
+            p->setRenderHint(QPainter::Antialiasing, true);
+            p->fillRect(b, QColor(58, 58, 58));
+            p->setPen(QPen(QColor(30, 30, 30), 1.0));
+            p->drawRect(b.adjusted(0.5, 0.5, -0.5, -0.5));
+            p->setPen(QPen(QColor(238, 238, 238), qMax(1.0, bs / 10.0)));
+            p->setBrush(Qt::NoBrush);
+            const qreal u = bs / 11.0;
+            if (objectKind == 1) {
+                // two overlapping pages
+                p->drawRect(QRectF(b.left() + 2 * u, b.top() + 4 * u, 5 * u, 5 * u));
+                QPainterPath back;
+                back.moveTo(b.left() + 4 * u, b.top() + 4 * u);
+                back.lineTo(b.left() + 4 * u, b.top() + 2 * u);
+                back.lineTo(b.left() + 9 * u, b.top() + 2 * u);
+                back.lineTo(b.left() + 9 * u, b.top() + 7 * u);
+                back.lineTo(b.left() + 7 * u, b.top() + 7 * u);
+                p->drawPath(back);
+            } else {
+                // two chain links
+                p->drawRoundedRect(QRectF(b.left() + 1 * u, b.top() + 4 * u, 5 * u, 3.4 * u), 1.7 * u, 1.7 * u);
+                p->drawRoundedRect(QRectF(b.left() + 5 * u, b.top() + 4 * u, 5 * u, 3.4 * u), 1.7 * u, 1.7 * u);
+            }
+            p->restore();
+        }
     }
 
     // ImageStudio: the layer mask, on the layer's own row after a link icon
@@ -764,6 +803,12 @@ void NodeDelegate::drawText(QPainter *p, const QStyleOptionViewItem &option, con
         QFont italic = p->font();
         italic.setItalic(true);
         p->setFont(italic);
+    }
+    // ImageStudio: artboard names are bold, as in the classic editor
+    if (index.data(KisNodeModel::GroupKindRole).toString() == QLatin1String("artboard")) {
+        QFont bold = p->font();
+        bold.setBold(true);
+        p->setFont(bold);
     }
     const QString elided = p->fontMetrics().elidedText(text, Qt::ElideRight, rc.width());
     KisConfig cfg(true);

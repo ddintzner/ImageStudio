@@ -5,18 +5,6 @@
 <ActionCollection version="2" name="Krita">
   <Actions category="Planned">
     <text>Coming Later</text>
-    <Action name="is_planned_adaptive_wide_angle">
-      <icon/>
-      <text>&amp;Adaptive Wide Angle...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Adaptive Wide Angle...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_align_bottom">
       <icon/>
       <text>&amp;Bottom Edges</text>
@@ -95,6 +83,30 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Apply Image...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_artboards_to_files">
+      <icon/>
+      <text>Artboards to Files...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Artboards to Files...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_artboards_to_pdf">
+      <icon/>
+      <text>Artboards to PDF...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Artboards to PDF...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -245,6 +257,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_planned_color_lookup_tables">
+      <icon/>
+      <text>Color Lookup Tables...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Color Lookup Tables...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_planned_color_settings">
       <icon/>
       <text>Color Settings...</text>
@@ -269,24 +293,24 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_convert_to_embedded_object">
-      <icon/>
-      <text>&amp;Convert to Embedded Object</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Convert to Embedded Object</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_crop_straighten">
       <icon/>
       <text>Crop and Straighten Photos</text>
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Crop and Straighten Photos</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_data_sets_as_files">
+      <icon/>
+      <text>Data Sets as Files...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Data Sets as Files...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -437,12 +461,96 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_edit_embedded_contents">
+    <Action name="is_planned_embedded_convert_to_linked">
       <icon/>
-      <text>&amp;Edit Contents</text>
+      <text>Convert to Lin&amp;ked...</text>
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
-      <iconText>Edit Contents</iconText>
+      <iconText>Convert to Linked...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_embed_all_linked">
+      <icon/>
+      <text>Embed All Linked</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Embed All Linked</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_embed_linked">
+      <icon/>
+      <text>E&amp;mbed Linked</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Embed Linked</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_relink">
+      <icon/>
+      <text>Relin&amp;k to File...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Relink to File...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_reset_transform">
+      <icon/>
+      <text>Reset &amp;Transform</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Reset Transform</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_resolve_broken">
+      <icon/>
+      <text>Resolve Broken Link...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Resolve Broken Link...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_update_all_modified">
+      <icon/>
+      <text>Update All Modified Content</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Update All Modified Content</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_embedded_update_modified">
+      <icon/>
+      <text>&amp;Update Modified Content</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Update Modified Content</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -458,18 +566,6 @@
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
-    <Action name="is_planned_export_for_web">
-      <icon/>
-      <text>Export for &amp;Web...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Export for Web...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Alt+Shift+S</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -635,6 +731,18 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>Layer Comps to Files...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_layer_comps_to_pdf">
+      <icon/>
+      <text>Layer Comps to PDF...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Layer Comps to PDF...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
@@ -941,15 +1049,15 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_perspective_plane">
+    <Action name="is_planned_paths_to_illustrator">
       <icon/>
-      <text>Perspective P&amp;lane...</text>
+      <text>Paths to Illustrator...</text>
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
-      <iconText>Perspective Plane...</iconText>
+      <iconText>Paths to Illustrator...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Alt+V</shortcut>
+      <shortcut/>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -1025,18 +1133,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_quick_export">
-      <icon/>
-      <text>Quick Export as PNG</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Quick Export as PNG</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut/>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_remove_black_matte">
       <icon/>
       <text>Remove &amp;Black Matte</text>
@@ -1082,6 +1178,18 @@
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_save_for_web">
+      <icon/>
+      <text>Save for &amp;Web (Legacy)...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Save for Web (Legacy)...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+Shift+S</shortcut>
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
@@ -1211,6 +1319,18 @@
       <whatsThis/>
       <toolTip>Not available yet</toolTip>
       <iconText>200%</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="is_planned_zoomify">
+      <icon/>
+      <text>Zoomify...</text>
+      <whatsThis/>
+      <toolTip>Not available yet</toolTip>
+      <iconText>Zoomify...</iconText>
       <activationFlags>0</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>

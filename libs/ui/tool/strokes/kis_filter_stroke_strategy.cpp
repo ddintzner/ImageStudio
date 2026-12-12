@@ -5,6 +5,7 @@
  */
 
 #include "kis_filter_stroke_strategy.h"
+#include "KisLayerThumbnailCache.h"
 
 #include <filter/kis_filter.h>
 #include <filter/kis_filter_configuration.h>
@@ -336,7 +337,12 @@ void KisFilterStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
 
         // A BARRIER job only runs once every pending projection update
         // has finished, so the canvas shows the whole new preview at once.
-        addJobBarrier(jobs, [this](){ endUiBatch(); });
+        addJobBarrier(jobs, [this](){
+            endUiBatch();
+            // the Layers thumbnail follows the preview; nothing writes the
+            // pixels during a barrier, so it can't catch them half done
+            KisLayerThumbnailCache::notifyFilterPreviewReady(m_d->node, m_d->levelOfDetail);
+        });
 
         runnableJobsInterface()->addRunnableJobs(jobs);
 

@@ -11,6 +11,7 @@
 
 #include <filter/kis_filter_category_ids.h>
 #include <filter/kis_filter_configuration.h>
+#include <KisGlobalResourcesInterface.h>
 
 #include <dialogs/IsDevelopEngine.h>
 #include <dialogs/IsRawDevelopDialog.h>
@@ -30,6 +31,20 @@ KisFilterConfigurationSP IsRawDevelopFilter::defaultConfiguration(KisResourcesIn
     KisFilterConfigurationSP c = factoryConfiguration(resourcesInterface);
     IsRawDevelopDialog::toConfiguration(IsDevelop::Settings(false), c.data());
     return c;
+}
+
+KisFilterConfigurationSP IsRawDevelopFilter::execWorkspace(WorkspaceContext &context) const
+{
+    // starts from the last settings used on this filter (Ctrl+Alt+F), else the saved defaults
+    IsDevelop::Settings settings = context.lastConfiguration
+        ? IsRawDevelopDialog::fromConfiguration(context.lastConfiguration.data())
+        : IsRawDevelopDialog::savedDefaults(false);
+    if (!IsRawDevelopDialog::runFilter(context.parent, context.device, context.imageBounds, settings)) {
+        return KisFilterConfigurationSP();
+    }
+    KisFilterConfigurationSP config = factoryConfiguration(KisGlobalResourcesInterface::instance());
+    IsRawDevelopDialog::toConfiguration(settings, config.data());
+    return config;
 }
 
 QRect IsRawDevelopFilter::inputRect(const QRect &applyRect, const QRect &canvas, const KisFilterConfigurationSP, int) const

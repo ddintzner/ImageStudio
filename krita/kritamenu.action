@@ -981,7 +981,7 @@
       <iconText>Show Grid</iconText>
       <activationFlags>1000</activationFlags>
       <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Shift+'</shortcut>
+      <shortcut>Ctrl+'</shortcut>
       <isCheckable>true</isCheckable>
       <statusTip></statusTip>
     </Action>

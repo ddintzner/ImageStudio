@@ -95,6 +95,8 @@ set(kritaimage_LIB_SRCS
    commands/KisReselectActiveSelectionCommand.cpp
    commands/kis_set_global_selection_command.cpp
    commands/KisNodeRenameCommand.cpp
+   commands/KisChangeArtboardCommand.cpp
+   commands/KisChangeFrameCommand.cpp
    commands/KisChangeDeselectedMaskCommand.cpp
    commands/KisNotifySelectionChangedCommand.cpp
    commands/KisBatchUpdateLayerModificationCommand.cpp

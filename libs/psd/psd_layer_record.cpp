@@ -692,6 +692,12 @@ void PSDLayerRecord::writeImpl(QIODevice &io,
                 additionalInfoBlock.writeLsctBlockEx(io, sectionType, isPassThrough, blendModeKey);
             }
 
+            // ImageStudio: artboard data on the group's header record
+            if (!artboardXml.isNull() &&
+                (sectionType == psd_open_folder || sectionType == psd_closed_folder)) {
+                additionalInfoBlock.writeArtbBlockEx(io, artboardXml);
+            }
+
             // write 'lfx2' data block
             if (!stylesXmlDoc.isNull()) {
                 additionalInfoBlock.writeLfx2BlockEx(io, stylesXmlDoc, useLfxsLayerStyleFormat);
@@ -777,6 +783,19 @@ quint16 PSDLayerRecord::psdLabelColor(int colorLabelIndex)
     case 8: // Grey
         color = 7;
         break;
+    // ImageStudio: the four newer classic colors
+    case 9: // Seafoam
+        color = 8;
+        break;
+    case 10: // Indigo
+        color = 9;
+        break;
+    case 11: // Magenta
+        color = 10;
+        break;
+    case 12: // Fuchsia
+        color = 11;
+        break;
     default:
         color = 0;
     }
@@ -810,6 +829,18 @@ int PSDLayerRecord::kritaColorLabelIndex(quint16 labelColor)
         break;
     case 7: // Grey
         color = 8;
+        break;
+    case 8: // Seafoam
+        color = 9;
+        break;
+    case 9: // Indigo
+        color = 10;
+        break;
+    case 10: // Magenta
+        color = 11;
+        break;
+    case 11: // Fuchsia
+        color = 12;
         break;
     default:
         color = 0;

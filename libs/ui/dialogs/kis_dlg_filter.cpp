@@ -82,6 +82,9 @@ struct KisDlgFilter::Private {
     QVBoxLayout *sideBottom = nullptr;   // Colorize etc. above Preview
     QPointer<QToolButton> gear;
     IsFilterPreviewBox *previewBox = nullptr;
+    IsFilterDiagram *diagram = nullptr;
+    //! PS legacy filters: preview only in the box, the layer is untouched until OK
+    bool dialogOnly = false;
     QList<QPointer<QWidget>> movedWidgets;
     bool altReset = false;
 };
@@ -238,7 +241,7 @@ QRect KisDlgFilter::visiblePreviewRect() const
 
 void KisDlgFilter::slotCanvasRegionChanged()
 {
-    if (d->uiFilterDialog.checkBoxPreview->isChecked() && d->filterManager->isPreviewPartial()) {
+    if (!d->dialogOnly && d->uiFilterDialog.checkBoxPreview->isChecked() && d->filterManager->isPreviewPartial()) {
         d->updateCompressor.start();
     }
 }
@@ -266,8 +269,14 @@ void KisDlgFilter::updatePreview()
     if (d->previewBox && d->previewBox->isVisible()) {
         d->previewBox->setConfiguration(config);
     }
+    if (d->diagram && d->diagram->isVisible()) {
+        d->diagram->setFilter(d->currentFilter, config);
+    }
 
-    if (d->uiFilterDialog.checkBoxPreview->isChecked()) {
+    // PS's legacy filters (Twirl, Wave, Mosaic, Wind...) never touch the
+    // layer while the dialog is open: re-filtering the whole layer and
+    // recompositing the document on every slider tick is what made them lag
+    if (!d->dialogOnly && d->uiFilterDialog.checkBoxPreview->isChecked()) {
         KisFilterConfigurationSP config(d->uiFilterDialog.filterSelection->configuration());
         startApplyingFilter(config, visiblePreviewRect());
     }
@@ -417,6 +426,9 @@ void KisDlgFilter::buildPsLayout()
     d->sideBottom = new QVBoxLayout();
     d->sideBottom->setSpacing(8);
     col->addLayout(d->sideBottom);
+    d->diagram = new IsFilterDiagram(this);
+    d->diagram->hide();
+    col->addWidget(d->diagram, 0, Qt::AlignHCenter);
     col->addWidget(ui.checkBoxPreview);
 
     // Alt turns Cancel into Reset, as in PS
@@ -448,6 +460,17 @@ void KisDlgFilter::arrangeForFilter()
         d->previewBox->setVisible(box);
         d->previewBox->setFilter(box ? sel->currentFilter() : KisFilterSP(),
                                  box ? sel->configuration() : KisFilterConfigurationSP());
+    }
+    d->dialogOnly = IsFilterPreviewBox::previewsInDialogOnly(sel->currentFilter());
+    if (d->previewBox) d->previewBox->setWide(d->dialogOnly);
+    ui.checkBoxPreview->setVisible(!d->dialogOnly);
+    if (d->dialogOnly && d->filterManager->isStrokeRunning()) {
+        d->filterManager->cancelRunningStroke();
+    }
+    if (d->diagram) {
+        const bool diagram = IsFilterDiagram::wantsDiagram(sel->currentFilter());
+        d->diagram->setVisible(diagram);
+        if (diagram) d->diagram->setFilter(sel->currentFilter(), sel->configuration());
     }
 
     const bool presetRow = psHasPresetRow(id);

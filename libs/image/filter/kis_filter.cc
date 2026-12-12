@@ -147,3 +147,14 @@ bool KisFilter::supportsPartialPreview() const
 {
     return supportsThreading();
 }
+
+bool KisFilter::hasWorkspace() const
+{
+    return false;
+}
+
+KisFilterConfigurationSP KisFilter::execWorkspace(WorkspaceContext &context) const
+{
+    Q_UNUSED(context);
+    return KisFilterConfigurationSP();
+}

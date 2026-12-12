@@ -5,8 +5,13 @@
  */
 
 #include "kis_node_manager.h"
+#include "artboards/IsArtboardActions.h"
+
+#include <algorithm>
 
 #include "KisLayerMaskActions.h"
+#include "export/IsExportActions.h"
+#include "KisEmbeddedObjectActions.h"
 #include "canvas/KisLayerMaskOverlayDecoration.h"
 #include <KisLayerMaskLink.h>
 
@@ -291,6 +296,9 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
     m_d->layerManager.setup(actionManager);
     m_d->maskManager.setup(actionCollection, actionManager);
 
+    // ImageStudio: Layer > New > Artboard / Frame items
+    new IsArtboardActions(m_d->view, actionManager, this);
+
     KisAction * action = 0;
 
     action = actionManager->createAction("mirrorNodeX");
@@ -319,6 +327,9 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
 
     action = actionManager->createAction("switchToPreviouslyActiveNode");
     connect(action, SIGNAL(triggered()), this, SLOT(switchToPreviouslyActiveNode()));
+
+    // Quick Export / Export As / Copy CSS / Copy SVG (File > Export and Layer menus)
+    IsExportActions::setup(m_d->view, actionManager);
 
     action  = actionManager->createAction("save_node_as_image");
     connect(action, SIGNAL(triggered()), this, SLOT(saveNodeAsImage()));
@@ -394,6 +405,45 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
     connect(action, &QAction::triggered, this, [this]() {
         KisLayerMaskActions::toggleLinked(m_d->view, KisLayerMaskActions::targetLayer(m_d->view));
     });
+
+    // ImageStudio: Layer > Embedded Objects (the classic Smart Objects menu)
+    {
+        const QStringList objectOnly = QStringList() << QStringLiteral("KisEmbeddedObjectLayer");
+        action = actionManager->createAction("is_convert_to_embedded_object");
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::convertToEmbeddedObject(m_d->view);
+        });
+        action = actionManager->createAction("is_new_embedded_via_copy");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::newObjectViaCopy(m_d->view);
+        });
+        action = actionManager->createAction("is_edit_embedded_contents");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::editContents(m_d->view);
+        });
+        action = actionManager->createAction("is_replace_embedded_contents");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::replaceContents(m_d->view);
+        });
+        action = actionManager->createAction("is_export_embedded_contents");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::exportContents(m_d->view);
+        });
+        action = actionManager->createAction("is_embedded_convert_to_layers");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::convertToLayers(m_d->view);
+        });
+        action = actionManager->createAction("is_embedded_rasterize");
+        action->setRequiredNodeTypes(objectOnly);
+        connect(action, &QAction::triggered, this, [this]() {
+            KisEmbeddedObjectActions::rasterize(m_d->view);
+        });
+    }
 
     // ImageStudio: \ shows the layer mask over the image
     action = actionManager->createAction("is_toggle_mask_overlay");
@@ -1779,14 +1829,13 @@ void KisNodeManager::cutLayersToClipboard()
     KisNodeList nodes = this->selectedNodes();
     if (nodes.isEmpty()) return;
 
-    KisNodeList::Iterator it = nodes.begin();
-    while (it != nodes.end()) {
-        // make sure the deleted nodes aren't referenced here again
-        if (!it->data()->parent()) {
-            nodes.erase(it);
-        }
-        it++;
-    }
+    // make sure the deleted nodes aren't referenced here again
+    // (ImageStudio: the old loop erased and then advanced the dead iterator,
+    // a crash when a removed node was still listed)
+    nodes.erase(std::remove_if(nodes.begin(), nodes.end(),
+                               [](const KisNodeSP &node) { return !node || !node->parent(); }),
+                nodes.end());
+    if (nodes.isEmpty()) return;
 
     KisClipboard::instance()->setLayers(nodes, m_d->view->image(), false);
 
@@ -1801,6 +1850,10 @@ void KisNodeManager::cutLayersToClipboard()
 void KisNodeManager::copyLayersToClipboard()
 {
     KisNodeList nodes = this->selectedNodes();
+    nodes.erase(std::remove_if(nodes.begin(), nodes.end(),
+                               [](const KisNodeSP &node) { return !node || !node->parent(); }),
+                nodes.end());
+    if (nodes.isEmpty()) return;
     KisClipboard::instance()->setLayers(nodes, m_d->view->image(), true);
 }
 

@@ -113,6 +113,9 @@ public:
         // ImageStudio: whether the item is a group (shown with a folder icon)
         IsGroupRole,
 
+        // ImageStudio: "artboard" or "frame" for those special groups, else empty
+        GroupKindRole,
+
         // ImageStudio: whether the item is a layer whose layer mask is shown
         // on the layer's own row (see inlineMaskOf()); the mask has no row
         InlineMaskRole,
@@ -162,6 +165,10 @@ public:
         // ImageStudio: whether the layer's inline mask is switched on; a
         // disabled mask is drawn with a red X
         InlineMaskEnabledRole,
+
+        // ImageStudio: 1 for an Embedded Object, 2 for a linked one (a file
+        // layer), 0 otherwise; the thumbnail gets a box or chain badge
+        EmbeddedObjectRole,
 
         /// This is to ensure that we can extend the data role in the future, since it's not possible to add a role after BeginThumbnailRole (due to "Hack")
         ReservedRole = Qt::UserRole + 99,

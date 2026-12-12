@@ -18,6 +18,11 @@
 #include "kis_signal_auto_connection.h"
 
 #include <QElapsedTimer>
+#include <QGlobalStatic>
+
+#include "kis_selection_based_layer.h"
+#include "kis_pixel_selection.h"
+#include "kis_lod_transform.h"
 
 #include "KisRunnableStrokeJobUtils.h"
 #include "KisRunnableStrokeJobsInterface.h"
@@ -61,9 +66,49 @@ QImage createCanvasThumbnail(KisNodeSP node, int maxSize, const QRect &canvasRec
     }
     QSize size = canvasRect.size().scaled(maxSize, maxSize, Qt::KeepAspectRatio);
     size = size.expandedTo(QSize(1, 1));
-    return device->createThumbnailUncached(size.width(), size.height(), canvasRect);
+    // ImageStudio: always the full-resolution pixels, see
+    // KisPaintDevice::createThumbnailUncachedFullRes()
+    return device->createThumbnailUncachedFullRes(size.width(), size.height(), canvasRect);
+}
+
+/**
+ * The sequence number a thumbnail is made from. For a mask it is read from
+ * the full-resolution pixels: the regular number belongs to whichever copy
+ * (full or low resolution) the strokes are working on at that moment, so
+ * it changed back and forth during an Instant Preview and every change
+ * made a new, wrong thumbnail.
+ */
+int fullResSeqNo(KisNodeSP node)
+{
+    if (dynamic_cast<KisMask*>(node.data())) {
+        KisPaintDeviceSP device = canvasThumbnailSource(node);
+        return device ? device->fullResSequenceNumber() : -1;
+    }
+    return node->thumbnailSeqNo();
+}
+
+bool clipThumbnailsToDocument()
+{
+    return KisConfig(true).readEntry("ImageStudioLayerThumbnailClipToDocument", true);
 }
 } // namespace
+
+/// GUI-thread hub for the filter preview notifications, see
+/// KisLayerThumbnailCache::notifyFilterPreviewStarted()
+class KisThumbnailPreviewNotifier : public QObject
+{
+    Q_OBJECT
+public:
+    void emitStarted(KisNodeSP node) { Q_EMIT sigStarted(node); }
+    void emitThumbnail(KisNodeSP node, int lod, int seqNo, const QImage &thumb) { Q_EMIT sigThumbnail(node, lod, seqNo, thumb); }
+    void emitEnded(KisNodeSP node, bool committed) { Q_EMIT sigEnded(node, committed); }
+Q_SIGNALS:
+    void sigStarted(KisNodeSP node);
+    void sigThumbnail(KisNodeSP node, int lod, int seqNo, const QImage &thumb);
+    void sigEnded(KisNodeSP node, bool committed);
+};
+
+Q_GLOBAL_STATIC(KisThumbnailPreviewNotifier, s_previewNotifier)
 
 struct ThumbnailsStroke : KisIdleTaskStrokeStrategy
 {
@@ -102,7 +147,7 @@ public:
             if (it != m_cache.end()) {
                 ThumbnailRecord rec = *it;
 
-                if (rec.seqNo != node->thumbnailSeqNo() ||
+                if (rec.seqNo != fullResSeqNo(node) ||
                     rec.maxSize != m_maxSize) {
 
                     shouldRegenerateThumbnail = true;
@@ -118,7 +163,7 @@ public:
                     // ImageStudio: the sequence number is read before the
                     // pixels; read after, a change made meanwhile was marked
                     // as shown and the thumbnail stayed stale
-                    const int seqNo = node->thumbnailSeqNo();
+                    const int seqNo = fullResSeqNo(node);
                     QElapsedTimer timer;
                     timer.start();
                     QImage image = createCanvasThumbnail(node, m_maxSize, m_canvasRect);
@@ -169,6 +214,15 @@ struct KisLayerThumbnailCache::Private
     KisSignalAutoConnectionsStore imageConnections;
     QList<KisNodeWSP> addedNodes; // not in the cache yet
 
+    // ImageStudio: nodes a filter dialog is previewing on, see
+    // notifyFilterPreviewStarted()
+    struct PreviewState {
+        QImage image;          // adjustment layers: their mask's thumbnail
+        bool committed = false;
+        bool adjustmentMask = false;
+    };
+    QMap<KisNodeWSP, PreviewState> previews;
+
     void cleanupDeletedNodes();
     QRect currentCanvasRect(KisImageSP image) const;
 };
@@ -184,6 +238,14 @@ KisLayerThumbnailCache::KisLayerThumbnailCache()
     : m_d(new Private())
 {
     connect(&m_d->fastUpdateCompressor, SIGNAL(timeout()), SLOT(slotFastUpdate()));
+
+    // the thumbnail comes from a stroke's worker thread: queued
+    connect(s_previewNotifier, &KisThumbnailPreviewNotifier::sigStarted,
+            this, &KisLayerThumbnailCache::slotPreviewStarted);
+    connect(s_previewNotifier, &KisThumbnailPreviewNotifier::sigThumbnail,
+            this, &KisLayerThumbnailCache::slotPreviewThumbnail, Qt::QueuedConnection);
+    connect(s_previewNotifier, &KisThumbnailPreviewNotifier::sigEnded,
+            this, &KisLayerThumbnailCache::slotPreviewEnded);
 }
 
 KisLayerThumbnailCache::~KisLayerThumbnailCache() = default;
@@ -213,6 +275,7 @@ void KisLayerThumbnailCache::setImage(KisImageSP image)
     m_d->image = image;
     m_d->cache.clear();
     m_d->addedNodes.clear();
+    m_d->previews.clear();
 
     m_d->imageConnections.clear();
     m_d->fastUpdateCompressor.stop();
@@ -296,6 +359,13 @@ void KisLayerThumbnailCache::Private::cleanupDeletedNodes()
             ++it;
         }
     }
+    for (auto it = previews.begin(); it != previews.end();) {
+        if (!it.key()) {
+            it = previews.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void KisLayerThumbnailCache::notifyNodeRemoved(KisNodeSP node)
@@ -324,6 +394,7 @@ void KisLayerThumbnailCache::clear()
 {
     m_d->cache.clear();
     m_d->addedNodes.clear();
+    m_d->previews.clear();
 }
 
 void KisLayerThumbnailCache::slotThumbnailGenerated(KisNodeSP node, int seqNo, int maxSize, const QImage &thumb)
@@ -332,6 +403,9 @@ void KisLayerThumbnailCache::slotThumbnailGenerated(KisNodeSP node, int seqNo, i
         qWarning() << "KisLayerThumbnailCache::slotThumbnailGenerated: node does not belong to the attached image anymore!" << ppVar(node) << ppVar(m_d->image);
         return;
     }
+
+    // a filter preview owns this row's thumbnail until it ends
+    if (m_d->previews.contains(node)) return;
 
     // the GUI-thread pass may already hold a newer thumbnail than this one,
     // which the idle task began making from an older copy of the cache
@@ -378,6 +452,29 @@ void KisLayerThumbnailCache::slotFastUpdate()
         m_d->canvasRect = canvasRect;
     }
 
+    // a committed filter is done once all its strokes have run: the
+    // full-resolution pixels are final, show them
+    {
+        KisNodeList released;
+        bool waiting = false;
+        for (auto it = m_d->previews.constBegin(); it != m_d->previews.constEnd(); ++it) {
+            if (!it->committed) continue;
+            KisNodeSP node = it.key().toStrongRef();
+            if (!node) continue;
+            if (image->isIdle(true)) {
+                released << node;
+            } else {
+                waiting = true;
+            }
+        }
+        Q_FOREACH (KisNodeSP node, released) {
+            releasePreview(node);
+        }
+        if (waiting) {
+            m_d->fastUpdateCompressor.start();
+        }
+    }
+
     const int maxSize = m_d->maxSize;
     QElapsedTimer budget;
     budget.start();
@@ -402,6 +499,9 @@ void KisLayerThumbnailCache::slotFastUpdate()
         // groups and filter/adjustment layers show a projection that is
         // still being recomposited; the idle task makes those
         if (!dynamic_cast<KisPaintLayer*>(node.data()) && !dynamic_cast<KisMask*>(node.data())) continue;
+        // a filter preview shows its own thumbnail; the pixels may be
+        // half filtered right now
+        if (m_d->previews.contains(node)) continue;
         if (updatesRunning && !dynamic_cast<KisMask*>(node.data())) {
             if (!m_d->cache.contains(node)) m_d->addedNodes << node;
             deferred = true;
@@ -409,14 +509,14 @@ void KisLayerThumbnailCache::slotFastUpdate()
         }
         if (budget.elapsed() > 25) break; // the rest wait for the idle task
 
-        const int seqNo = node->thumbnailSeqNo();
+        const int seqNo = fullResSeqNo(node);
         auto it = m_d->cache.constFind(node);
         if (it != m_d->cache.constEnd() && it->seqNo == seqNo && it->maxSize == maxSize) continue;
 
         const QImage thumb = createCanvasThumbnail(node, maxSize, canvasRect);
         // a worker switched to the low-resolution copy, or changed the
         // pixels, while the thumbnail was being made: try again later
-        if (image->currentLevelOfDetail() != 0 || node->thumbnailSeqNo() != seqNo) {
+        if (image->currentLevelOfDetail() != 0 || fullResSeqNo(node) != seqNo) {
             m_d->fastUpdateCompressor.start();
             break;
         }
@@ -431,6 +531,131 @@ void KisLayerThumbnailCache::slotFastUpdate()
     Q_FOREACH (KisNodeSP node, updated) {
         Q_EMIT sigLayerThumbnailUpdated(node);
     }
+}
+
+void KisLayerThumbnailCache::notifyFilterPreviewStarted(KisNodeSP node)
+{
+    if (node) s_previewNotifier->emitStarted(node);
+}
+
+void KisLayerThumbnailCache::notifyFilterPreviewReady(KisNodeSP node, int levelOfDetail)
+{
+    if (!node) return;
+    KisImageSP image = node->image().toStrongRef();
+    if (!image || !clipThumbnailsToDocument()) return;
+
+    // runs inside one of the filter stroke's jobs, so the accessors work on
+    // the copy (full or low resolution) the stroke filtered
+    if (image->currentLevelOfDetail() != levelOfDetail) return;
+
+    KisPaintDeviceSP device;
+    QSize size;
+    const QRect canvasRect = image->bounds();
+    if (KisSelectionBasedLayer *adj = dynamic_cast<KisSelectionBasedLayer*>(node.data())) {
+        KisSelectionSP selection = adj->internalSelection();
+        if (!selection) return;
+        device = selection->pixelSelection();
+        size = QSize(160, 96); // what KisNodeModel makes for these masks
+    } else if (dynamic_cast<KisMask*>(node.data()) || dynamic_cast<KisPaintLayer*>(node.data())) {
+        device = canvasThumbnailSource(node);
+        size = canvasRect.size().scaled(256, 256, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+    }
+    if (!device || canvasRect.isEmpty()) return;
+
+    const QRect sourceRect = KisLodTransform(levelOfDetail).map(canvasRect);
+    const QImage thumb = device->createThumbnailUncached(size.width(), size.height(), sourceRect);
+    const int seqNo = levelOfDetail == 0 ? fullResSeqNo(node) : -1;
+
+    s_previewNotifier->emitThumbnail(node, levelOfDetail, seqNo, thumb);
+}
+
+void KisLayerThumbnailCache::notifyFilterPreviewEnded(KisNodeSP node, bool committed)
+{
+    if (node) s_previewNotifier->emitEnded(node, committed);
+}
+
+QImage KisLayerThumbnailCache::filterPreviewMaskThumbnail(KisNodeSP node) const
+{
+    auto it = m_d->previews.constFind(node);
+    if (it == m_d->previews.constEnd() || !it->adjustmentMask) return QImage();
+    return it->image;
+}
+
+void KisLayerThumbnailCache::slotPreviewStarted(KisNodeSP node)
+{
+    KisImageSP image = m_d->image;
+    if (!image || node->image().toStrongRef() != image) return;
+    if (!clipThumbnailsToDocument()) return;
+
+    auto it = m_d->previews.find(node);
+    if (it == m_d->previews.end()) {
+        Private::PreviewState state;
+        state.adjustmentMask = bool(dynamic_cast<KisSelectionBasedLayer*>(node.data()));
+        m_d->previews.insert(node, state);
+    } else {
+        // OK re-runs a partial preview on the whole layer
+        it->committed = false;
+    }
+}
+
+void KisLayerThumbnailCache::slotPreviewThumbnail(KisNodeSP node, int levelOfDetail, int seqNo, const QImage &thumb)
+{
+    auto it = m_d->previews.find(node);
+    if (it == m_d->previews.end() || thumb.isNull()) return; // cancelled meanwhile
+
+    if (it->adjustmentMask) {
+        it->image = thumb;
+    } else {
+        const int maxSize = m_d->maxSize;
+        QImage image = thumb;
+        if (image.width() > maxSize || image.height() > maxSize) {
+            image = image.scaled(maxSize, maxSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        }
+        m_d->cache[node] = {image, levelOfDetail == 0 ? seqNo : -1, maxSize};
+    }
+
+    if (it->committed && levelOfDetail == 0) {
+        // the full-resolution result of OK: from now on the regular
+        // thumbnails show it
+        m_d->previews.erase(it);
+    }
+
+    Q_EMIT sigLayerThumbnailUpdated(node);
+}
+
+void KisLayerThumbnailCache::slotPreviewEnded(KisNodeSP node, bool committed)
+{
+    auto it = m_d->previews.find(node);
+    if (it == m_d->previews.end()) return;
+
+    if (committed) {
+        // with Instant Preview the full-resolution filter runs only now;
+        // keep the preview until its result arrives (or all is done)
+        it->committed = true;
+        m_d->fastUpdateCompressor.start();
+    } else {
+        releasePreview(node);
+    }
+}
+
+void KisLayerThumbnailCache::releasePreview(KisNodeSP node)
+{
+    m_d->previews.remove(node);
+
+    // make the regular thumbnail again from the full-resolution pixels
+    auto it = m_d->cache.find(node);
+    if (it != m_d->cache.end()) {
+        it->seqNo = -1;
+    }
+    if (!m_d->addedNodes.contains(KisNodeWSP(node))) {
+        m_d->addedNodes << node;
+    }
+    m_d->fastUpdateCompressor.start();
+    if (m_d->image && m_d->taskGuard.isValid()) {
+        m_d->taskGuard.trigger();
+    }
+
+    Q_EMIT sigLayerThumbnailUpdated(node);
 }
 
 #include "KisLayerThumbnailCache.moc"

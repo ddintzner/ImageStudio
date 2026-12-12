@@ -1368,6 +1368,8 @@ public:
     void writeLmfxBlockEx(QIODevice &io, const QDomDocument &stylesXmlDoc);
     void writePattBlockEx(QIODevice &io, const QDomDocument &patternsXmlDoc);
     void writeLclrBlockEx(QIODevice &io, const quint16 &labelColor);
+    /// ImageStudio: per-layer artboard descriptor ('artb')
+    void writeArtbBlockEx(QIODevice &io, const QDomDocument &artboardXml);
 
     void writeFillLayerBlockEx(QIODevice &io, const QDomDocument &fillConfig, psd_fill_type type);
     void writeVmskBlockEx(QIODevice &io, psd_vector_mask mask);
@@ -1391,6 +1393,8 @@ public:
     QVariantHash txt2Data;
 
     quint16 labelColor{0}; // layer color.
+
+    QDomDocument artboardData; // ImageStudio: 'artb', 'artd' or 'abdd'
 
     QDomDocument fillConfig;
     psd_fill_type fillType {psd_fill_solid_color};
@@ -1428,6 +1432,9 @@ private:
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writeLclrBlockExImpl(QIODevice &io, const quint16 &lclr);
+
+    template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
+    void writeArtbBlockExImpl(QIODevice &io, const QDomDocument &artboardXml);
 
     template<psd_byte_order byteOrder = psd_byte_order::psdBigEndian>
     void writeFillLayerBlockExImpl(QIODevice &io, const QDomDocument &fillConfig, psd_fill_type type);

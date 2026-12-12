@@ -30,6 +30,7 @@
 #include "kis_tool_pencil.h"
 #include "kis_tool_pan.h"
 #include "kis_tool_rotate_view.h"
+#include "kis_tool_artboard.h"
 #include "KisToolMagicEraser.h"
 #include "kis_tool_ps_shapes.h"
 
@@ -70,6 +71,8 @@ DefaultTools::DefaultTools(QObject *parent, const QVariantList &)
     KoToolRegistry::instance()->add(new KisToolPencilFactory());
     KoToolRegistry::instance()->add(new KisToolPanFactory());
     KoToolRegistry::instance()->add(new KisToolRotateViewFactory());
+    KoToolRegistry::instance()->add(new KisToolArtboardFactory());
+    KoToolRegistry::instance()->add(new KisToolFrameFactory());
 }
 
 DefaultTools::~DefaultTools()

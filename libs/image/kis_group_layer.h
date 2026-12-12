@@ -9,6 +9,8 @@
 
 #include "kis_layer.h"
 #include "kis_types.h"
+#include "KisArtboardInfo.h"
+#include "KisFrameInfo.h"
 
 class KoColorSpace;
 
@@ -100,12 +102,38 @@ public:
     QRect extent() const override;
     QRect exactBounds() const override;
 
+    /**
+     * Artboards: a group with valid artboard info clips its children to
+     * the artboard rect and paints the artboard background under them.
+     * Setting an invalid (empty) info turns the artboard back into a
+     * plain group. Use KisChangeArtboardCommand for undoable changes.
+     */
+    bool isArtboard() const;
+    KisArtboardInfo artboardInfo() const;
+    /// @p update false: the caller repaints (e.g. a move stroke)
+    void setArtboardInfo(const KisArtboardInfo &info, bool update = true);
+
+    /**
+     * Frames: a group with valid frame info clips its content to the
+     * frame's rectangle or ellipse. A group is never both an artboard and
+     * a frame. Use KisChangeFrameCommand for undoable changes.
+     */
+    bool isFrame() const;
+    KisFrameInfo frameInfo() const;
+    void setFrameInfo(const KisFrameInfo &info, bool update = true);
+
+    bool needProjection() const override;
+
     bool projectionIsValid() const;
 
     QRect calculateChildrenTightUserVisibleBounds() const;
     QRect calculateChildrenLooseUserVisibleBounds() const;
 
 protected:
+    void copyOriginalToProjection(const KisPaintDeviceSP original,
+                                  KisPaintDeviceSP projection,
+                                  const QRect& rect) const override;
+
     KisLayer* onlyMeaningfulChild() const;
     KisPaintDeviceSP tryObligeChild() const;
     std::tuple<KisPaintDeviceSP, bool> originalImpl() const;

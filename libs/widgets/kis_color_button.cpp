@@ -338,7 +338,7 @@ void KisColorButton::KisColorButtonPrivate::_k_chooseColor()
     if (!usePlatformDialog) {
         KisDlgInternalColorSelector::Config cfg;
         cfg.paletteBox = q->paletteViewEnabled();
-        KisDlgInternalColorSelector *dialog = new KisDlgInternalColorSelector(q, q->color(), cfg, i18n("Choose a color"));
+        KisDlgInternalColorSelector *dialog = new KisDlgInternalColorSelector(q, q->color(), cfg, i18n("Color Picker"));
         dialog->setPreviousColor(q->color());
         auto setColorFn = [this, dialog]() { q->setColor(dialog->getCurrentColor()); };
         connect(dialog, &KisDlgInternalColorSelector::signalForegroundColorChosen, setColorFn);

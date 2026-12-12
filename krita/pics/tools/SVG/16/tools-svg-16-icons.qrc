@@ -335,6 +335,22 @@
         <file>light_layer_mask.svg</file>
         <file>light_layer_new.svg</file>
         <file>dark_layer_row_folder.svg</file>
+        <file>dark_layer_row_artboard.svg</file>
+        <file>light_layer_row_artboard.svg</file>
+        <file>dark_layer_row_frame.svg</file>
+        <file>light_layer_row_frame.svg</file>
+        <file>dark_tool_artboard.svg</file>
+        <file>light_tool_artboard.svg</file>
+        <file>dark_tool_frame.svg</file>
+        <file>light_tool_frame.svg</file>
+        <file>dark_frame_ellipse.svg</file>
+        <file>light_frame_ellipse.svg</file>
+        <file>dark_artboard_portrait.svg</file>
+        <file>light_artboard_portrait.svg</file>
+        <file>dark_artboard_landscape.svg</file>
+        <file>light_artboard_landscape.svg</file>
+        <file>dark_artboard_add.svg</file>
+        <file>light_artboard_add.svg</file>
         <file>light_layer_row_folder.svg</file>
         <file>dark_layer_row_mask_link.svg</file>
         <file>light_layer_row_mask_link.svg</file>

@@ -41,6 +41,7 @@
 #include "psd.h"
 #include "psd_header.h"
 #include "psd_utils.h"
+#include "psd_artboard.h"
 
 #include "compression.h"
 
@@ -982,6 +983,12 @@ void PSDLayerMaskSection::writePsdImpl(QIODevice &io, KisNodeSP rootLayer, psd_c
                 layerRecord->isPassThrough = nodeIsPassThrough;
                 layerRecord->opacity = nodeOpacity;
                 layerRecord->fillOpacity = node->fillOpacity();
+                if (sectionType == psd_open_folder || sectionType == psd_closed_folder) {
+                    KisGroupLayer *artboardGroup = qobject_cast<KisGroupLayer*>(node.data());
+                    if (artboardGroup && artboardGroup->isArtboard()) {
+                        layerRecord->artboardXml = PsdArtboard::toAsl(artboardGroup->artboardInfo());
+                    }
+                }
                 layerRecord->clipping = nodeClipping;
 
                 layerRecord->labelColor = nodeLabelColor;
@@ -1163,6 +1170,12 @@ void PSDLayerMaskSection::writeTiffImpl(QIODevice &io, KisNodeSP rootLayer, psd_
                 layerRecord->isPassThrough = nodeIsPassThrough;
                 layerRecord->opacity = nodeOpacity;
                 layerRecord->fillOpacity = node->fillOpacity();
+                if (sectionType == psd_open_folder || sectionType == psd_closed_folder) {
+                    KisGroupLayer *artboardGroup = qobject_cast<KisGroupLayer*>(node.data());
+                    if (artboardGroup && artboardGroup->isArtboard()) {
+                        layerRecord->artboardXml = PsdArtboard::toAsl(artboardGroup->artboardInfo());
+                    }
+                }
                 layerRecord->clipping = nodeClipping;
 
                 layerRecord->transparencyProtected = alphaLocked;
