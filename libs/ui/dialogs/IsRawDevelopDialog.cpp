@@ -80,7 +80,12 @@ const char kStyle[] =
     "QPushButton[role='seg']:checked{background:#262626;color:white;}"
     "QScrollArea{border:none;background:transparent;}"
     "QListWidget{background:#2e2e2e;border:1px solid #262626;}"
-    "QCheckBox,QRadioButton{spacing:6px;}";
+    "QCheckBox,QRadioButton{spacing:6px;}"
+    "QCheckBox::indicator{width:12px;height:12px;border:1px solid #8a8a8a;background:#2e2e2e;border-radius:2px;}"
+    "QCheckBox::indicator:checked{background:#5b84c4;border-color:#8fb0e0;}"
+    "QCheckBox::indicator:disabled{border-color:#555;}"
+    "QRadioButton::indicator{width:11px;height:11px;border:1px solid #8a8a8a;background:#2e2e2e;border-radius:6px;}"
+    "QRadioButton::indicator:checked{background:qradialgradient(cx:0.5,cy:0.5,radius:0.5,fx:0.5,fy:0.5,stop:0 #e6e6e6,stop:0.45 #e6e6e6,stop:0.55 #2e2e2e,stop:1 #2e2e2e);}";
 
 QFrame *separator()
 {

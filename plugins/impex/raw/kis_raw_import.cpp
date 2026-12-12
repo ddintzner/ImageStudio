@@ -22,7 +22,6 @@
 #include <KoColorSpace.h>
 #include <KoColorSpaceRegistry.h>
 #include <KoColorSpaceTraits.h>
-#include <KoDialog.h>
 #include <KoUpdater.h>
 #include <kis_debug.h>
 #include <kis_group_layer.h>
@@ -34,6 +33,19 @@
 #include <kis_paint_layer.h>
 #include <kis_random_accessor_ng.h>
 #include <kis_transaction.h>
+
+#include <QFile>
+#include <QFileInfo>
+#include <QTextStream>
+
+#include <algorithm>
+#include <memory>
+
+#include <kconfiggroup.h>
+#include <ksharedconfig.h>
+
+#include <dialogs/IsDevelopEngine.h>
+#include <dialogs/IsRawDevelopDialog.h>
 
 using namespace KDcrawIface;
 
@@ -59,23 +71,11 @@ K_PLUGIN_FACTORY_WITH_JSON(KisRawImportFactory, "krita_raw_import.json", registe
 
 KisRawImport::KisRawImport(QObject *parent, const QVariantList &)
     : KisImportExportFilter(parent)
-    , m_dialog(new KoDialog())
-    , m_rawWidget(new WdgRawImport())
 {
-    m_dialog->setButtons(KoDialog::Ok | KoDialog::Cancel | KoDialog::Apply);
-    m_dialog->setDefaultButton(KoDialog::Ok);
-
-    m_dialog->setMainWidget(m_rawWidget);
-    connect(m_dialog, &KoDialog::applyClicked, this, &KisRawImport::slotUpdatePreview);
-    connect(m_rawWidget, &WdgRawImport::paint, this, &KisRawImport::slotUpdatePreview);
-    connect(m_rawWidget->rawSettings, &DcrawSettingsWidget::signalSettingsChanged, [&]() {
-        m_dialog->enableButtonApply(true);
-    });
 }
 
 KisRawImport::~KisRawImport()
 {
-    delete m_dialog;
 }
 
 inline quint16 correctIndian(quint16 v)
@@ -87,141 +87,223 @@ inline quint16 correctIndian(quint16 v)
 #endif
 }
 
+namespace
+{
+
+QString sidecarPath(const QString &raw)
+{
+    return raw + QStringLiteral(".isdev");
+}
+
+/// develop settings saved for this file: our sidecar, else an .xmp sidecar, else the raw defaults
+IsDevelop::Settings loadSettings(const QString &raw)
+{
+    QFile side(sidecarPath(raw));
+    if (side.open(QIODevice::ReadOnly)) {
+        return IsRawDevelopDialog::fromText(QString::fromUtf8(side.readAll()), true);
+    }
+    const QFileInfo fi(raw);
+    for (const QString &xmpName : {fi.path() + QLatin1Char('/') + fi.completeBaseName() + QStringLiteral(".xmp"),
+                                   raw + QStringLiteral(".xmp")}) {
+        QFile xmp(xmpName);
+        if (xmp.open(QIODevice::ReadOnly)) {
+            IsDevelop::Settings s = IsRawDevelopDialog::savedDefaults(true);
+            if (IsDevelop::readXmpSettings(xmp.readAll().toStdString(), s)) return s;
+        }
+    }
+    return IsRawDevelopDialog::savedDefaults(true);
+}
+
+void saveSettings(const QString &raw, const IsDevelop::Settings &s)
+{
+    QFile side(sidecarPath(raw));
+    if (side.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        side.write(IsRawDevelopDialog::toText(s).toUtf8());
+    }
+}
+
+QString cameraInfo(const DcrawInfoContainer &id)
+{
+    QString cam = id.make.trimmed();
+    const QString model = id.model.trimmed();
+    if (!model.isEmpty()) cam = model.startsWith(cam, Qt::CaseInsensitive) || cam.isEmpty() ? model : cam + QLatin1Char(' ') + model;
+    return cam;
+}
+
+QString shotInfo(const DcrawInfoContainer &id)
+{
+    QStringList parts;
+    if (id.aperture > 0) parts << QStringLiteral("f/%1").arg(double(id.aperture), 0, 'f', id.aperture < 10 ? 1 : 0);
+    if (id.exposureTime > 0) {
+        parts << (id.exposureTime >= 0.5f ? QStringLiteral("%1 s").arg(double(id.exposureTime), 0, 'g', 3)
+                                          : QStringLiteral("1/%1 s").arg(qRound(1.0 / double(id.exposureTime))));
+    }
+    if (id.sensitivity > 0) parts << QStringLiteral("ISO %1").arg(qRound(double(id.sensitivity)));
+    if (id.focalLength > 0) parts << QStringLiteral("%1 mm").arg(qRound(double(id.focalLength)));
+    return parts.join(QStringLiteral("  "));
+}
+
+KConfigGroup rawConfig()
+{
+    return KSharedConfig::openConfig()->group(QStringLiteral("RawDevelop"));
+}
+
+} // namespace
+
 KisImportExportErrorCode
 KisRawImport::convert(KisDocument *document, QIODevice * /*io*/, KisPropertiesConfigurationSP /*configuration*/)
 {
-#if KDCRAW_VERSION < 0x010200
-    m_rawWidget->rawSettings->setDefaultSettings();
-#else
-    m_rawWidget->rawSettings->resetToDefault();
-#endif
+    using Pixels = IsRawDevelopDialog::Pixels;
 
-    int r = QDialog::Accepted;
-    if (!batchMode()) {
-        r = m_dialog->exec();
-    }
+    // ---- decode with fixed settings: the develop settings do the rest
+    RawDecodingSettings settings;
+    settings.sixteenBitsImage = true;
+    settings.outputColorSpace = RawDecodingSettings::SRGB;
+    settings.whiteBalance = RawDecodingSettings::CAMERA;
+    settings.RAWQuality = RawDecodingSettings::AHD;
 
-    if (r == QDialog::Accepted) {
+    auto full = std::make_shared<Pixels>();
+    {
         KisCursorOverrideLock cursorLock(Qt::WaitCursor);
-
-        // Do the decoding
         QByteArray imageData;
-        RawDecodingSettings settings = rawDecodingSettings();
-        settings.sixteenBitsImage = true;
         int width = 0;
         int height = 0;
         int rgbmax = 0;
         MyKDcraw dcraw(updater());
         if (!dcraw.decodeRAWImage(filename(), settings, imageData, width, height, rgbmax))
             return ImportExportCodes::FileFormatIncorrect;
+        if (width <= 0 || height <= 0 || imageData.size() < qint64(width) * height * 6)
+            return ImportExportCodes::FileFormatIncorrect;
 
-        const KoColorProfile *profile = nullptr;
+        // R,G,B 16-bit -> B,G,R,A
+        full->w = width;
+        full->h = height;
+        full->bgra.resize(size_t(width) * height * 4);
+        const auto *src = reinterpret_cast<const quint16 *>(imageData.constData());
+        quint16 *dst = full->bgra.data();
+        const size_t n = size_t(width) * height;
+        for (size_t i = 0; i < n; ++i, src += 3, dst += 4) {
+            dst[0] = correctIndian(src[2]);
+            dst[1] = correctIndian(src[1]);
+            dst[2] = correctIndian(src[0]);
+            dst[3] = 0xFFFF;
+        }
+    }
+    const int width = full->w;
+    const int height = full->h;
 
-        switch (settings.outputColorSpace) {
-        case RawDecodingSettings::RAWCOLOR:
-        case RawDecodingSettings::SRGB:
-            profile = KoColorSpaceRegistry::instance()->p709SRGBProfile();
-            break;
-        case RawDecodingSettings::ADOBERGB:
-            profile = KoColorSpaceRegistry::instance()->profileByName("ClayRGB-elle-V2-g22.icc");
-            break;
-        case RawDecodingSettings::WIDEGAMMUT:
-            profile = KoColorSpaceRegistry::instance()->profileByName("WideRGB-elle-V2-g22.icc");
-            break;
-        case RawDecodingSettings::PROPHOTO:
-            profile = KoColorSpaceRegistry::instance()->profileByName("LargeRGB-elle-V2-g22.icc");
-            break;
-        case RawDecodingSettings::CUSTOMOUTPUTCS:
-            QFileInfo info(settings.outputProfile);
+    IsDevelop::Settings develop = loadSettings(filename());
+    bool sixteen = rawConfig().readEntry("SixteenBit", true);
 
-            if (!info.exists()) {
-                qWarning() << "WARNING: couldn't find custom profile" << settings.outputProfile;
-                profile = KoColorSpaceRegistry::instance()->p709SRGBProfile();
-            } else {
-                QFile profileFile(settings.outputProfile);
-
-                if (profileFile.open(QFile::ReadOnly)) {
-                    profile = KoColorSpaceRegistry::instance()->createColorProfile(RGBAColorModelID.id(),
-                                                                                   Integer16BitsColorDepthID.id(),
-                                                                                   profileFile.readAll());
-                } else {
-                    qWarning() << "WARNING: couldn't open custom profile file" << settings.outputProfile;
-                }
-            }
-
-            if (!profile) {
-                qWarning() << "WARNING: reset profile to sRGB";
-                profile = KoColorSpaceRegistry::instance()->p709SRGBProfile();
-            }
-
-            break;
+    if (!batchMode()) {
+        DcrawInfoContainer ident;
+        IsRawDevelopDialog::Info info;
+        info.fileName = filename();
+        if (KDcraw::rawFileIdentify(ident, filename())) {
+            info.camera = cameraInfo(ident);
+            info.shot = shotInfo(ident);
         }
 
-        // Init the image
-        const KoColorSpace *cs = KoColorSpaceRegistry::instance()->rgb16(profile);
-        KisImageSP image = new KisImage(document->createUndoStore(), width, height, cs, filename());
-        KIS_ASSERT_RECOVER_RETURN_VALUE(!image.isNull(), ImportExportCodes::InternalError);
-
-        KisPaintLayerSP layer = new KisPaintLayer(image, image->nextLayerName(), quint8_MAX);
-
-        image->addNode(layer, image->rootLayer());
-        KIS_ASSERT_RECOVER_RETURN_VALUE(!layer.isNull(), ImportExportCodes::InternalError);
-
-        KisPaintDeviceSP device = layer->paintDevice();
-        KIS_ASSERT_RECOVER_RETURN_VALUE(!device.isNull(), ImportExportCodes::InternalError);
-
-        const auto readLayer = [](KisLayerSP layer,
-                                  const QByteArray &imageData,
-                                  int width,
-                                  int height,
-                                  const QPointer<KoUpdater> &updater) -> void {
-            const float original = static_cast<float>(updater->progress());
-            // Leave 10% for the metadata
-            const float step = (static_cast<float>(updater->maximum() * 0.9) - original) / (float)height;
-            // Copy the data
-            KisRandomAccessorSP it = layer->paintDevice()->createRandomAccessorNG();
-
-            for (int y = 0; y < height;) {
-                const int numContiguousRows = qMin(it->numContiguousRows(y), height - y);
-                for (int x = 0; x < width;) {
-                    const int numContiguousColumns = qMin(it->numContiguousColumns(x), width - x);
-
-                    it->moveTo(x, y);
-
-                    const int rowStride = it->rowStride(x, y);
-
-                    quint8 *d = it->rawData();
-
-                    for (int i = 0; i < numContiguousRows; i++) {
-                        const auto *ptr =
-                            reinterpret_cast<const typename KoBgrU16Traits::channels_type *>(imageData.data())
-                            + static_cast<ptrdiff_t>(((y + i) * width + x) * 3);
-
-                        for (int j = 0; j < numContiguousColumns; j++) {
-                            auto *pixel = reinterpret_cast<typename KoBgrU16Traits::Pixel *>(d) + j;
-#if KDCRAW_VERSION < 0x000400
-                            pixel->red = correctIndian(ptr[2]);
-                            pixel->green = correctIndian(ptr[1]);
-                            pixel->blue = correctIndian(ptr[0]);
-                            pixel->alpha = 0xFFFF;
-#else
-                            *pixel = {correctIndian(ptr[2]), correctIndian(ptr[1]), correctIndian(ptr[0]), 0xFFFF};
-#endif
-                            ptr += 3;
-                        }
-
-                        d += rowStride;
-                    }
-
-                    x += numContiguousColumns;
-                }
-
-                y += numContiguousRows;
-                updater->setProgress(static_cast<int>(original + step * float(y)));
+        // zoomed-in areas come straight from the decoded pixels
+        IsRawDevelopDialog::RegionProvider provider = [full](const QRect &r, double scale, Pixels &out) -> bool {
+            const QRect area = r.intersected(QRect(0, 0, full->w, full->h));
+            if (area.isEmpty()) return false;
+            Pixels part;
+            part.w = area.width();
+            part.h = area.height();
+            part.bgra.resize(size_t(part.w) * part.h * 4);
+            for (int y = 0; y < part.h; ++y) {
+                const quint16 *s = full->bgra.data() + (size_t(area.y() + y) * full->w + area.x()) * 4;
+                std::copy(s, s + size_t(part.w) * 4, part.bgra.data() + size_t(y) * part.w * 4);
             }
+            if (scale >= 0.999) {
+                out = std::move(part);
+                return true;
+            }
+            const int side = std::max(1, int(std::ceil(std::max(part.w, part.h) * scale)));
+            out = IsRawDevelopDialog::scaled(part.bgra.data(), part.w, part.h, side);
+            return true;
         };
 
-        readLayer(layer, imageData, width, height, updater());
+        Pixels proxy = IsRawDevelopDialog::scaled(full->bgra.data(), width, height, 2048);
+        IsRawDevelopDialog dlg(IsRawDevelopDialog::OpenMode);
+        dlg.setImage(QSize(width, height), std::move(proxy), provider);
+        dlg.setInfo(info);
+        dlg.setSixteenBit(sixteen);
+        dlg.setSettings(develop);
+        dlg.exec();
+
+        const IsRawDevelopDialog::OpenResult result = dlg.openResult();
+        if (result == IsRawDevelopDialog::Cancelled) {
+            return ImportExportCodes::Cancelled;
+        }
+        develop = dlg.settings();
+        sixteen = dlg.sixteenBit();
+        rawConfig().writeEntry("SixteenBit", sixteen);
+        saveSettings(filename(), develop);
+        IsRawDevelopDialog::rememberPrevious(develop);
+        if (result == IsRawDevelopDialog::Done) {
+            // settings saved, nothing to open (like PS's Done)
+            return ImportExportCodes::Cancelled;
+        }
+    }
+
+    KisCursorOverrideLock cursorLock(Qt::WaitCursor);
+
+    // ---- render the develop settings at full size
+    std::vector<quint16> developed(size_t(width) * height * 4);
+    {
+        IsDevelop::SourceView view;
+        view.w = width;
+        view.h = height;
+        for (int c = 0; c < 4; ++c) view.ch[c] = full->bgra.data() + c;
+        view.pixStep = 4;
+        view.rowStride = (long long)width * 4;
+        const IsDevelop::Analysis a = IsDevelop::analyse(view);
+        const IsDevelop::Prepared p = IsDevelop::prepare(develop, a);
+        IsDevelop::Frame f;
+        f.imageW = width;
+        f.imageH = height;
+        f.scale = 1.0;
+        IsDevelop::render(view, a, p, f, 0, 0, width, height, [&](int y, const float *row, int n) {
+            if (y < 0 || y >= height) return;
+            quint16 *o = developed.data() + size_t(y) * width * 4;
+            for (int x = 0; x < std::min(n, width); ++x) {
+                for (int c = 0; c < 3; ++c) {
+                    // R,G,B -> B,G,R
+                    o[x * 4 + 2 - c] = quint16(std::lround(std::clamp(row[x * 4 + c], 0.f, 1.f) * 65535.f));
+                }
+                o[x * 4 + 3] = 0xFFFF;
+            }
+        });
+    }
+    full.reset();
+    if (updater()) updater()->setProgress(80);
+
+    // Init the image (develop output is sRGB, 8 or 16 bits per channel)
+    const KoColorProfile *profile = KoColorSpaceRegistry::instance()->p709SRGBProfile();
+    const KoColorSpace *cs = sixteen ? KoColorSpaceRegistry::instance()->rgb16(profile)
+                                     : KoColorSpaceRegistry::instance()->rgb8(profile);
+    KisImageSP image = new KisImage(document->createUndoStore(), width, height, cs, filename());
+    KIS_ASSERT_RECOVER_RETURN_VALUE(!image.isNull(), ImportExportCodes::InternalError);
+
+    KisPaintLayerSP layer = new KisPaintLayer(image, image->nextLayerName(), quint8_MAX);
+    KIS_ASSERT_RECOVER_RETURN_VALUE(!layer.isNull(), ImportExportCodes::InternalError);
+    image->addNode(layer, image->rootLayer());
+
+    KisPaintDeviceSP device = layer->paintDevice();
+    KIS_ASSERT_RECOVER_RETURN_VALUE(!device.isNull(), ImportExportCodes::InternalError);
+
+    if (sixteen) {
+        device->writeBytes(reinterpret_cast<const quint8 *>(developed.data()), 0, 0, width, height);
+    } else {
+        std::vector<quint8> eight(developed.size());
+        for (size_t i = 0; i < developed.size(); ++i) eight[i] = quint8((developed[i] * 255u + 32767u) / 65535u);
+        device->writeBytes(eight.data(), 0, 0, width, height);
+    }
+    developed.clear();
+    developed.shrink_to_fit();
+    if (updater()) updater()->setProgress(90);
 
         {
             // HACK!! Externally parse the Exif metadata
@@ -297,71 +379,9 @@ KisRawImport::convert(KisDocument *document, QIODevice * /*io*/, KisPropertiesCo
             }
         }
 
-        document->setCurrentImage(image);
-        updater()->setProgress(updater()->maximum());
-        return ImportExportCodes::OK;
-    }
-
-    return ImportExportCodes::Cancelled;
-}
-
-void KisRawImport::slotUpdatePreview()
-{
-    QByteArray imageData;
-    RawDecodingSettings settings = rawDecodingSettings();
-    settings.sixteenBitsImage = false;
-    int width = 0;
-    int height = 0;
-    int rgbmax = 0;
-    KDcraw dcraw;
-    if (dcraw.decodeHalfRAWImage(filename(), settings, imageData, width, height, rgbmax)) {
-        QImage image(width, height, QImage::Format_RGB32);
-        quint8 *ptr = reinterpret_cast<quint8 *>(imageData.data());
-        for (int y = 0; y < height; ++y) {
-            QRgb *pixel = reinterpret_cast<QRgb *>(image.scanLine(y));
-            for (int x = 0; x < width; ++x) {
-                pixel[x] = qRgb(ptr[0], ptr[1], ptr[2]);
-                ptr += 3;
-            }
-        }
-        const QSize previewSize = m_rawWidget->preview->size() * m_rawWidget->preview->devicePixelRatioF();
-        QPixmap img = QPixmap::fromImage(image).scaled(previewSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        img.setDevicePixelRatio(m_rawWidget->preview->devicePixelRatioF());
-        m_rawWidget->preview->setPixmap(img);
-    }
-
-    m_dialog->enableButtonApply(false);
-}
-
-RawDecodingSettings KisRawImport::rawDecodingSettings()
-{
-#if KDCRAW_VERSION < 0x010200
-    RawDecodingSettings settings;
-    settings.sixteenBitsImage = true;
-    settings.brightness = m_rawWidget->rawSettings->brightness();
-    settings.RAWQuality = m_rawWidget->rawSettings->quality();
-    settings.outputColorSpace = m_rawWidget->rawSettings->outputColorSpace();
-    settings.RGBInterpolate4Colors = m_rawWidget->rawSettings->useFourColor();
-    settings.DontStretchPixels = m_rawWidget->rawSettings->useDontStretchPixels();
-    settings.unclipColors = m_rawWidget->rawSettings->unclipColor();
-    settings.whiteBalance = m_rawWidget->rawSettings->whiteBalance();
-    settings.customWhiteBalance = m_rawWidget->rawSettings->customWhiteBalance();
-    settings.customWhiteBalanceGreen = m_rawWidget->rawSettings->customWhiteBalanceGreen();
-
-    settings.enableBlackPoint = m_rawWidget->rawSettings->useBlackPoint();
-    settings.blackPoint = m_rawWidget->rawSettings->blackPoint();
-
-    settings.enableNoiseReduction = m_rawWidget->rawSettings->useNoiseReduction();
-    settings.NRThreshold = m_rawWidget->rawSettings->NRThreshold();
-
-    settings.enableCACorrection = m_rawWidget->rawSettings->useCACorrection();
-    settings.caMultiplier[0] = m_rawWidget->rawSettings->caRedMultiplier();
-    settings.caMultiplier[1] = m_rawWidget->rawSettings->caBlueMultiplier();
-
-    return settings;
-#else
-    return m_rawWidget->rawSettings->settings();
-#endif
+    document->setCurrentImage(image);
+    if (updater()) updater()->setProgress(updater()->maximum());
+    return ImportExportCodes::OK;
 }
 
 #include "kis_raw_import.moc"
