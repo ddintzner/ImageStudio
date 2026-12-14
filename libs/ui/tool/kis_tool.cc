@@ -868,6 +868,50 @@ void KisTool::paintClassicTransformBox(QPainter &gc,
     // current painter coordinates -> device pixels
     const QTransform toDevice = gc.transform() * QTransform::fromScale(dpr, dpr);
 
+    // ImageStudio: the classic editor draws two looks. With its graphics
+    // processor on (the default) the box is a thin solid blue line with
+    // white, blue-edged square handles; with the graphics processor off it
+    // falls back to a grey dotted line with hollow handles. We follow it:
+    // the GPU (OpenGL) canvas gets the blue box, the software canvas the
+    // dotted one. Blue measured from DDintzner's screenshots (Dec 2026).
+    if (dynamic_cast<KisOpenGLCanvas2*>(device)) {
+        static const QColor boxBlue(55, 142, 240);
+        const int handleSize = 6 * scale;
+        QPolygonF deviceQuad;
+        Q_FOREACH (const QPointF &pt, quad) deviceQuad << toDevice.map(pt);
+        bool axisAligned = true;
+        for (int i = 0; i < deviceQuad.size(); ++i) {
+            const QPointF d = deviceQuad[(i + 1) % deviceQuad.size()] - deviceQuad[i];
+            if (qAbs(d.x()) > 0.01 && qAbs(d.y()) > 0.01) axisAligned = false;
+        }
+
+        gc.save();
+        gc.setTransform(QTransform::fromScale(1.0 / dpr, 1.0 / dpr));
+        gc.setRenderHint(QPainter::Antialiasing, !axisAligned);
+        QPen pen(boxBlue);
+        pen.setWidth(1);
+        pen.setCosmetic(true);
+        gc.setPen(pen);
+        gc.setBrush(Qt::NoBrush);
+        if (axisAligned) {
+            // land the 1 px line on whole device pixels
+            QPolygonF snapped;
+            Q_FOREACH (const QPointF &pt, deviceQuad) snapped << QPointF(qFloor(pt.x()) + 0.5, qFloor(pt.y()) + 0.5);
+            gc.drawPolygon(snapped);
+        } else {
+            gc.drawPolygon(deviceQuad);
+        }
+        gc.setRenderHint(QPainter::Antialiasing, false);
+        Q_FOREACH (const QPointF &pt, handles) {
+            const QPointF c = toDevice.map(pt);
+            const QRect hr(qFloor(c.x()) - handleSize / 2, qFloor(c.y()) - handleSize / 2, handleSize, handleSize);
+            gc.fillRect(hr, boxBlue);
+            gc.fillRect(hr.adjusted(border, border, -border, -border), Qt::white);
+        }
+        gc.restore();
+        return;
+    }
+
     QVector<QRect> handleRects;
     Q_FOREACH (const QPointF &pt, handles) {
         handleRects << classicHandleDeviceRect(toDevice.map(pt), scale);
