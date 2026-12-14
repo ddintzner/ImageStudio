@@ -51,14 +51,15 @@ class KRITAUI_EXPORT IsSaveForWebDialog : public QDialog
     Q_OBJECT
 public:
     /// The document's frames at @p size, resampled with @p resample
-    /// (IsSfw::Resample). Called from a worker thread.
-    using Resizer = std::function<QVector<IsSfw::Frame>(const QSize &size, int resample)>;
+    /// (IsSfw::Resample), in sRGB or (@p srgb false) the document's own
+    /// profile. Called from a worker thread.
+    using Resizer = std::function<QVector<IsSfw::Frame>(const QSize &size, int resample, bool srgb)>;
     /// Asks for a colour (the app's Color Picker); returns invalid when cancelled
     using ColorPicker = std::function<QColor(const QColor &start, const QString &title, QWidget *parent)>;
 
     struct Source {
         QString documentName;           ///< "poster.psd": the Original view's label and the file name
-        QVector<IsSfw::Frame> frames;   ///< at the document size; more than one = animation
+        QVector<IsSfw::Frame> frames;   ///< at the document size, sRGB; more than one = animation
         Resizer resizer;                ///< may be empty: Qt scaling is used then
         QMap<QString, QString> metadata;
         QColor eyedropperColor {Qt::black};
@@ -162,6 +163,7 @@ private:
     QVector<IsSfw::Frame> m_frames;        ///< at the output size
     QSize m_outputSize;
     int m_resample {IsSfw::Bicubic};
+    bool m_framesSrgb {true};
     int m_resizeGeneration {0};
     QFutureWatcher<QVector<IsSfw::Frame>> *m_resizeWatcher {nullptr};
 

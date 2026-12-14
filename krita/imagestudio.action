@@ -897,6 +897,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="is_save_for_web">
+      <icon/>
+      <text>Save for &amp;Web (Legacy)...</text>
+      <whatsThis/>
+      <toolTip>Optimize the image for the web as GIF, JPEG, PNG-8, PNG-24 or WBMP, including animated GIFs</toolTip>
+      <iconText>Save for Web (Legacy)</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Ctrl+Alt+Shift+S</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="is_export_preferences">
       <icon/>
       <text>Export Preferences...</text>

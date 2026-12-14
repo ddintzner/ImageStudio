@@ -21,6 +21,7 @@ class KisViewManager;
  *   File > Export > Quick Export as PNG   (is_quick_export, Shift+Ctrl+')
  *   File > Export > Export As...          (is_export_as, Alt+Shift+Ctrl+')
  *   File > Export > Export Preferences... (is_export_preferences)
+ *   File > Export > Save for Web (Legacy)... (is_save_for_web, Alt+Shift+Ctrl+S)
  *   Layer > Quick Export as PNG / Export As... (is_layer_quick_export,
  *       is_layer_export_as: the selected layers, one file each)
  *   Layer > Copy CSS / Copy SVG           (is_copy_css, is_copy_svg)
@@ -45,6 +46,7 @@ KRITAUI_EXPORT void setQuickExportPrefs(const QuickExportPrefs &prefs);
 
 KRITAUI_EXPORT void quickExport(KisViewManager *view, bool selectedLayers);
 KRITAUI_EXPORT void exportAs(KisViewManager *view, bool selectedLayers);
+KRITAUI_EXPORT void saveForWeb(KisViewManager *view);
 KRITAUI_EXPORT void copyCss(KisViewManager *view);
 KRITAUI_EXPORT void copySvg(KisViewManager *view);
 

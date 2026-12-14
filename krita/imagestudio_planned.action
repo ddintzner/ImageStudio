@@ -1181,18 +1181,6 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
-    <Action name="is_planned_save_for_web">
-      <icon/>
-      <text>Save for &amp;Web (Legacy)...</text>
-      <whatsThis/>
-      <toolTip>Not available yet</toolTip>
-      <iconText>Save for Web (Legacy)...</iconText>
-      <activationFlags>0</activationFlags>
-      <activationConditions>0</activationConditions>
-      <shortcut>Ctrl+Alt+Shift+S</shortcut>
-      <isCheckable>false</isCheckable>
-      <statusTip/>
-    </Action>
     <Action name="is_planned_script_events_manager">
       <icon/>
       <text>Script Events Manager...</text>

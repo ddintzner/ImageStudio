@@ -37,6 +37,8 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
+#include <QSet>
+#include <QHash>
 #include <QSlider>
 #include <QStandardPaths>
 #include <QTabBar>
@@ -1690,6 +1692,11 @@ void IsSaveForWebDialog::slotSettingsEdited()
 {
     if (m_updatingUi) return;
     m_paneSettings[m_currentPane] = readSettings();
+    if (m_paneSettings[m_currentPane].convertToSrgb != m_framesSrgb && m_source.resizer) {
+        // the pixels come again from the document, in sRGB or its own profile
+        for (int i = 1; i < 4; ++i) m_paneSettings[i].convertToSrgb = m_paneSettings[m_currentPane].convertToSrgb;
+        startResize();
+    }
     updateVisibility();
     updatePresetLabel();
     m_paneDirty[m_currentPane] = true;
@@ -1757,11 +1764,13 @@ void IsSaveForWebDialog::startResize()
     const QSize size = m_outputSize;
     const int resample = m_resample;
     const Resizer resizer = m_source.resizer;
+    const bool srgb = m_paneSettings[m_currentPane].convertToSrgb;
+    m_framesSrgb = srgb;
     for (int i = 1; i < 4; ++i) { m_paneDirty[i] = true; updatePaneInfo(i); }
     m_resizeWatcher->setProperty("generation", gen);
-    m_resizeWatcher->setFuture(QtConcurrent::run([src, size, resample, resizer]() {
-        if (src.first().image.size() == size) return src;
-        return resizer ? resizer(size, resample) : qtResize(src, size, resample);
+    m_resizeWatcher->setFuture(QtConcurrent::run([src, size, resample, resizer, srgb]() {
+        if (src.first().image.size() == size && (srgb || !resizer)) return src;
+        return resizer ? resizer(size, resample, srgb) : qtResize(src, size, resample);
     }));
     m_width->setText(QString::number(size.width()));
     m_height->setText(QString::number(size.height()));
