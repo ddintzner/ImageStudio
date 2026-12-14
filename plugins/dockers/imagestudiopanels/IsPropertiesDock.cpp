@@ -196,18 +196,12 @@ public:
         setFixedSize(81, 26);
 
         m_menu = new QMenu(this);
-        // like the classic editor on Windows, list pop-ups are the light
-        // system menu, not the dark panel theme (see the bible, Patterns)
-        m_menu->setStyleSheet(QStringLiteral(
-            "QMenu { background: #f0f0f0; color: #000000; border: 1px solid #a0a0a0; padding: 2px 0px; }"
-            "QMenu::item { background: transparent; color: #000000; padding: 3px 24px 3px 6px; }"
-            "QMenu::item:selected { background: #91c9f7; color: #000000; }"
-            "QMenu::icon { padding-left: 6px; }"
-            "QMenu::separator { height: 1px; background: #c0c0c0; margin: 3px 2px 3px 30px; }"));
+        // light like the classic editor: drawn by the app-wide IsPopupStyle
         const int presets[] = {-180, -150, -120, -90, -60, -45, -30, 0, 30, 45, 60, 90, 120, 150, 180};
         for (int deg : presets) {
             if (deg == 0 || deg == 30) m_menu->addSeparator();
             QAction *a = m_menu->addAction(QString::number(deg) + QString::fromUtf8("°"));
+            a->setCheckable(true);
             a->setData(deg);
             QObject::connect(a, &QAction::triggered, this, [this, deg]() {
                 setValue(deg);
@@ -242,23 +236,8 @@ public:
 
     void showPresets()
     {
-        // a black tick beside the current value, as the system menu draws it
-        static const QIcon tick = []() {
-            const qreal dpr = qApp->devicePixelRatio();
-            QPixmap pm(QSize(16, 16) * dpr);
-            pm.fill(Qt::transparent);
-            pm.setDevicePixelRatio(dpr);
-            QPainter p(&pm);
-            p.setRenderHint(QPainter::Antialiasing);
-            p.setPen(QPen(Qt::black, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            p.drawPolyline(QPolygonF({QPointF(3.5, 8.5), QPointF(6.5, 11.5), QPointF(12.5, 4.5)}));
-            return QIcon(pm);
-        }();
         for (QAction *a : m_menu->actions()) {
-            if (a->isSeparator()) continue;
-            const bool current = qFuzzyCompare(a->data().toReal() + 1000.0, m_value + 1000.0);
-            a->setIcon(current ? tick : QIcon());
-            a->setIconVisibleInMenu(true);
+            if (!a->isSeparator()) a->setChecked(qFuzzyCompare(a->data().toReal() + 1000.0, m_value + 1000.0));
         }
         // the system menu animation (a slow slide/fade on Windows) is read
         // when the menu pops up; switch it off for this one and fade in fast
