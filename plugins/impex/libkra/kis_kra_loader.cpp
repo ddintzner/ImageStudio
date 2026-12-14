@@ -991,6 +991,12 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
         // ImageStudio: the contents bytes are read by KisKraLoadVisitor
         KisEmbeddedObjectLayer *object = new KisEmbeddedObjectLayer(image, element.attribute("contentsid"), QString(), name, opacity, colorSpace);
         object->setStoredContentsName(element.attribute("contentsname", QStringLiteral("Contents.kra")));
+        const QStringList tf = element.attribute("objecttransform").split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (tf.size() == 6) {
+            object->setStoredObjectTransform(QTransform(tf[0].toDouble(), tf[1].toDouble(),
+                                                        tf[2].toDouble(), tf[3].toDouble(), 0, 0),
+                                             QPointF(tf[4].toDouble(), tf[5].toDouble()));
+        }
         node = object;
     }
     else if (nodeType == REFERENCE_IMAGES_LAYER)

@@ -1099,7 +1099,8 @@ void KisToolTransform::startStroke(ToolTransformArgs::TransformMode mode, bool f
 
         // some layer types cannot be transformed. Give a message and return if a user tries it
         if (currentNode->inherits("KisColorizeMask") ||
-            currentNode->inherits("KisFileLayer") ||
+            // ImageStudio: Embedded Objects keep a non-destructive transform
+            (currentNode->inherits("KisFileLayer") && !currentNode->inherits("KisEmbeddedObjectLayer")) ||
             currentNode->inherits("KisCloneLayer")) {
 
             if(currentNode->inherits("KisColorizeMask")){

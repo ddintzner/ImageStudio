@@ -86,6 +86,13 @@ bool KisSaveXmlVisitor::visit(KisExternalLayer * layer)
         saveLayer(layerElement, EMBEDDED_OBJECT_LAYER, layer);
         layerElement.setAttribute("contentsid", object->contentsId());
         layerElement.setAttribute("contentsname", object->contentsFileName());
+        // the non-destructive transform: matrix + where the contents' corner sits
+        const QTransform t = object->objectTransform();
+        const QPointF o = object->objectOrigin();
+        layerElement.setAttribute("objecttransform", QStringLiteral("%1 %2 %3 %4 %5 %6")
+                                  .arg(t.m11(), 0, 'g', 17).arg(t.m12(), 0, 'g', 17)
+                                  .arg(t.m21(), 0, 'g', 17).arg(t.m22(), 0, 'g', 17)
+                                  .arg(o.x(), 0, 'g', 17).arg(o.y(), 0, 'g', 17));
         layerElement.setAttribute(COLORSPACE_NAME, layer->original()->colorSpace()->id());
         m_elem.appendChild(layerElement);
         m_count++;

@@ -33,6 +33,12 @@
 #include <QToolTip>
 #include <functional>
 #include <QtMath>
+#include <QPointer>
+#include <QThreadPool>
+#include <QVariantAnimation>
+#include <QApplication>
+#include <QKeyEvent>
+#include <kis_processing_applicator.h>
 
 #include <klocalizedstring.h>
 
@@ -97,9 +103,14 @@ private:
 
 QWidget *hline(QWidget *parent)
 {
+    // a palette fill, not a style sheet: every style sheet makes Qt
+    // re-polish the widget, and Properties makes a dozen of these per rebuild
     QWidget *w = new QWidget(parent);
     w->setFixedHeight(1);
-    w->setStyleSheet("background-color: rgba(0, 0, 0, 55);");
+    w->setAutoFillBackground(true);
+    QPalette pal = w->palette();
+    pal.setColor(QPalette::Window, QColor(0, 0, 0, 55));
+    w->setPalette(pal);
     return w;
 }
 
@@ -153,6 +164,124 @@ public:
 };
 
 } // namespace
+
+/**
+ * ImageStudio: the classic editor's angle field: an editable "0.00°" box
+ * with its own arrow box beside it. The arrow opens the preset list
+ * (-180..-30 | 0 | 30..180, the current value checked) at once, with a
+ * very short fade instead of the system's slow menu animation.
+ */
+class IsAngleField : public QWidget
+{
+public:
+    IsAngleField(QWidget *parent, std::function<void(qreal)> apply)
+        : QWidget(parent), m_apply(std::move(apply))
+    {
+        m_edit = new QLineEdit(this);
+        m_edit->setGeometry(0, 0, 60, 26);
+        m_edit->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        m_edit->installEventFilter(this);
+        m_arrow = new QToolButton(this);
+        m_arrow->setGeometry(59, 0, 22, 26);
+        m_arrow->setIcon(IsPanel::icon("chev", this));
+        m_arrow->setIconSize(QSize(14, 14));
+        m_arrow->setFocusPolicy(Qt::NoFocus);
+        m_arrow->setToolTip(i18n("Angle of rotation"));
+        m_arrow->setStyleSheet(QStringLiteral(
+            "QToolButton { border: 1px solid rgba(0,0,0,110); background: rgba(0,0,0,45); border-radius: 0px; padding: 0px; }"
+            "QToolButton:hover { background: rgba(255,255,255,18); }"
+            "QToolButton:pressed { background: rgba(0,0,0,70); }"));
+        setFixedSize(81, 26);
+
+        m_menu = new QMenu(this);
+        const int presets[] = {-180, -150, -120, -90, -60, -45, -30, 0, 30, 45, 60, 90, 120, 150, 180};
+        for (int deg : presets) {
+            if (deg == 0 || deg == 30) m_menu->addSeparator();
+            QAction *a = m_menu->addAction(QString::number(deg) + QString::fromUtf8("°"));
+            a->setCheckable(true);
+            a->setData(deg);
+            QObject::connect(a, &QAction::triggered, this, [this, deg]() {
+                setValue(deg);
+                m_apply(deg);
+            });
+        }
+        QObject::connect(m_arrow, &QToolButton::pressed, this, [this]() { showPresets(); });
+        QObject::connect(m_edit, &QLineEdit::editingFinished, this, [this]() {
+            if (m_updating) return;
+            QString t = m_edit->text();
+            t.remove(QString::fromUtf8("°"));
+            bool ok = false;
+            const qreal deg = t.trimmed().toDouble(&ok);
+            if (ok && !qFuzzyCompare(deg + 1000.0, m_value + 1000.0)) {
+                m_value = deg;
+                m_apply(deg);
+            }
+            setValue(m_value);
+        });
+        setValue(0.0);
+    }
+
+    void setValue(qreal deg)
+    {
+        m_value = deg;
+        m_updating = true;
+        if (!m_edit->hasFocus()) m_edit->setText(QString::number(deg, 'f', 2) + QString::fromUtf8("°"));
+        m_updating = false;
+    }
+
+    qreal value() const { return m_value; }
+
+    void showPresets()
+    {
+        for (QAction *a : m_menu->actions()) {
+            if (!a->isSeparator()) a->setChecked(qFuzzyCompare(a->data().toReal() + 1000.0, m_value + 1000.0));
+        }
+        // the system menu animation (a slow slide/fade on Windows) is read
+        // when the menu pops up; switch it off for this one and fade in fast
+        const bool animate = QApplication::isEffectEnabled(Qt::UI_AnimateMenu);
+        QApplication::setEffectEnabled(Qt::UI_AnimateMenu, false);
+        m_menu->setWindowOpacity(0.0);
+        m_menu->popup(m_edit->mapToGlobal(QPoint(0, m_edit->height())));
+        QApplication::setEffectEnabled(Qt::UI_AnimateMenu, animate);
+        QVariantAnimation *fade = new QVariantAnimation(m_menu);
+        fade->setStartValue(0.0);
+        fade->setEndValue(1.0);
+        fade->setDuration(70);
+        QPointer<QMenu> menu(m_menu);
+        QObject::connect(fade, &QVariantAnimation::valueChanged, m_menu, [menu](const QVariant &v) {
+            if (menu) menu->setWindowOpacity(v.toReal());
+        });
+        fade->start(QAbstractAnimation::DeleteWhenStopped);
+        // the arrow button stays "pressed" until the menu closes otherwise
+        m_arrow->setDown(false);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == m_edit) {
+            if (event->type() == QEvent::FocusIn) {
+                // like the classic editor: clicking in selects the whole value
+                QTimer::singleShot(0, m_edit, [e = m_edit]() { e->selectAll(); });
+            } else if (event->type() == QEvent::KeyPress) {
+                QKeyEvent *k = static_cast<QKeyEvent *>(event);
+                if (k->key() == Qt::Key_Down && (k->modifiers() & Qt::AltModifier)) {
+                    showPresets();
+                    return true;
+                }
+            }
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void(qreal)> m_apply;
+    QLineEdit *m_edit;
+    QToolButton *m_arrow;
+    QMenu *m_menu;
+    qreal m_value = 0.0;
+    bool m_updating = false;
+};
 
 IsPropertiesDock::IsPropertiesDock()
     : QDockWidget(i18n("Properties"))
@@ -219,7 +348,8 @@ IsPropertiesDock::IsPropertiesDock()
     connect(&m_commitTimer, SIGNAL(timeout()), SLOT(slotCommitFilterChange()));
 
     m_refreshTimer.setSingleShot(true);
-    m_refreshTimer.setInterval(150);
+    // short: coalesces bursts of image signals without a visible lag
+    m_refreshTimer.setInterval(50);
     connect(&m_refreshTimer, SIGNAL(timeout()), SLOT(slotRefreshValues()));
 
     rebuild();
@@ -289,9 +419,16 @@ void IsPropertiesDock::slotNodeActivated(KisNodeSP node)
         return;
     }
     slotCommitFilterChange();
+    const QString oldKey = m_content ? layoutKey(m_node) : QString();
     if (m_node) m_node->removeEventFilter(this);
     m_node = node;
     if (m_node) m_node->installEventFilter(this);
+    if (!oldKey.isEmpty() && oldKey == layoutKey(m_node)) {
+        // same kind of layer: keep the widgets (no flicker, no scroll
+        // jump) and just read the new layer's values
+        slotRefreshValues();
+        return;
+    }
     rebuild();
 }
 
@@ -389,6 +526,8 @@ void IsPropertiesDock::rebuild()
     m_canvasW = m_canvasH = nullptr;
     m_link = nullptr;
     m_angle = nullptr;
+    m_resetTransform = nullptr;
+    m_boundsGeneration++;
     m_mode = m_depth = nullptr;
     m_resolution = nullptr;
     m_alignButtons.clear();
@@ -485,7 +624,8 @@ void IsPropertiesDock::rebuild()
     slotRefreshValues();
 }
 
-QWidget *IsPropertiesDock::section(QWidget *parent, const QString &key, const QString &title, QWidget *body)
+QWidget *IsPropertiesDock::section(QWidget *parent, const QString &key, const QString &title, QWidget *body,
+                                   QWidget *headerExtra)
 {
     QWidget *w = new QWidget(parent);
     QVBoxLayout *v = new QVBoxLayout(w);
@@ -498,7 +638,18 @@ QWidget *IsPropertiesDock::section(QWidget *parent, const QString &key, const QS
     h->setArrowType(collapsed ? Qt::RightArrow : Qt::DownArrow);
     body->setParent(w);
     body->setVisible(!collapsed);
-    v->addWidget(h);
+    if (headerExtra) {
+        // a button on the title row, at its right (Transform's Reset Transform)
+        QHBoxLayout *hr = new QHBoxLayout();
+        hr->setContentsMargins(0, 0, 0, 0);
+        hr->setSpacing(0);
+        hr->addWidget(h, 1);
+        headerExtra->setParent(w);
+        hr->addWidget(headerExtra, 0, Qt::AlignVCenter);
+        v->addLayout(hr);
+    } else {
+        v->addWidget(h);
+    }
     v->addWidget(body);
     connect(h, &QToolButton::toggled, w, [h, body, cfgKey](bool c) {
         body->setVisible(!c);
@@ -846,11 +997,8 @@ QWidget *IsPropertiesDock::buildLayer(QWidget *parent)
         angIcon->setGeometry(ox + 55, 86, 20, 20);
         angIcon->setToolTip(i18n("Angle of rotation"));
 
-        m_angle = new QComboBox(body);
-        m_angle->setEditable(true);
-        m_angle->addItems({QString::fromUtf8("0.00°"), QString::fromUtf8("90.00°"), QString::fromUtf8("-90.00°"), QString::fromUtf8("180.00°")});
-        m_angle->setGeometry(ox + 85, 83, 81, 26);
-        m_angle->setInsertPolicy(QComboBox::NoInsert);
+        m_angle = new IsAngleField(body, [this](qreal deg) { applyAngle(deg); });
+        m_angle->move(ox + 85, 83);
 
         QToolButton *fh = iconButton(body, "fliph", i18n("Flip Horizontal"), 24);
         QToolButton *fv = iconButton(body, "flipv", i18n("Flip Vertical"), 24);
@@ -863,10 +1011,17 @@ QWidget *IsPropertiesDock::buildLayer(QWidget *parent)
         connect(m_h, SIGNAL(valueChanged(int)), SLOT(slotTransformEdited()));
         connect(m_x, SIGNAL(valueChanged(int)), SLOT(slotTransformEdited()));
         connect(m_y, SIGNAL(valueChanged(int)), SLOT(slotTransformEdited()));
-        connect(m_angle->lineEdit(), SIGNAL(editingFinished()), SLOT(slotAngleEdited()));
-        connect(m_angle, QOverload<int>::of(&QComboBox::activated), this, [this]() { slotAngleEdited(); });
 
-        v->addWidget(section(box, "transform", i18n("Transform"), body));
+        // the classic editor shows Reset Transform on the Transform title row
+        // of an Embedded Object (pixel layers keep no transform to reset)
+        QToolButton *reset = nullptr;
+        if (dynamic_cast<KisEmbeddedObjectLayer *>(m_node.data())) {
+            reset = iconButton(nullptr, "resettf", i18n("Reset Transform"), 20);
+            reset->setFixedSize(28, 24);
+            connect(reset, &QToolButton::clicked, this, [this]() { resetObjectTransform(); });
+            m_resetTransform = reset;
+        }
+        v->addWidget(section(box, "transform", i18n("Transform"), body, reset));
     }
 
     if (KisFileLayer *fileLayer = dynamic_cast<KisFileLayer *>(m_node.data())) {
@@ -1020,19 +1175,34 @@ void IsPropertiesDock::slotTransformEdited()
     slotRequestRefresh();
 }
 
-void IsPropertiesDock::slotAngleEdited()
+void IsPropertiesDock::applyAngle(qreal deg)
 {
-    if (m_updating || !m_angle) return;
-    QString t = m_angle->currentText();
-    t.remove(QString::fromUtf8("°"));
-    bool ok = false;
-    const qreal deg = t.trimmed().toDouble(&ok);
-    m_updating = true;
-    m_angle->setEditText(QString::fromUtf8("0.00°"));
-    m_updating = false;
+    if (m_updating) return;
+    KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
+    if (!image) return;
+    if (KisEmbeddedObjectLayer *object = dynamic_cast<KisEmbeddedObjectLayer *>(m_node.data())) {
+        // an Embedded Object keeps its angle: the field sets it
+        if (KUndo2Command *cmd = object->createSetAngleCommand(deg)) {
+            KisProcessingApplicator::runSingleCommandStroke(image, cmd);
+        }
+        slotRequestRefresh();
+        return;
+    }
     // Like Photoshop, a pixel layer does not remember its angle: the
     // value rotates the layer and the field returns to 0.
-    if (ok && !qFuzzyIsNull(deg)) IsPanel::rotateNodes(view(), targetNodes(), deg);
+    if (m_angle) m_angle->setValue(0.0);
+    if (!qFuzzyIsNull(deg)) IsPanel::rotateNodes(view(), targetNodes(), deg);
+    slotRequestRefresh();
+}
+
+void IsPropertiesDock::resetObjectTransform()
+{
+    KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
+    KisEmbeddedObjectLayer *object = dynamic_cast<KisEmbeddedObjectLayer *>(m_node.data());
+    if (!image || !object) return;
+    if (KUndo2Command *cmd = object->createResetTransformCommand()) {
+        KisProcessingApplicator::runSingleCommandStroke(image, cmd);
+    }
     slotRequestRefresh();
 }
 
@@ -1312,6 +1482,53 @@ QWidget *IsPropertiesDock::buildMask(QWidget *parent, bool adjustmentMask)
 
 // -------------------------------------------------------------- values
 
+void IsPropertiesDock::requestBounds(const KisNodeList &nodes)
+{
+    const int generation = ++m_boundsGeneration;
+    QPointer<IsPropertiesDock> self(this);
+    QThreadPool::globalInstance()->start([self, nodes, generation]() {
+        const QRect r = IsPanel::nodesBounds(nodes);
+        QMetaObject::invokeMethod(qApp, [self, r, generation]() {
+            if (self) self->applyBounds(r, generation);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void IsPropertiesDock::applyBounds(const QRect &bounds, int generation)
+{
+    if (generation != m_boundsGeneration || !m_w) return;
+    const bool wasUpdating = m_updating;
+    m_updating = true;
+    m_bounds = bounds;
+    const bool has = !bounds.isEmpty();
+    for (QSpinBox *s : {m_w, m_h, m_x, m_y}) s->setEnabled(has);
+    if (has) {
+        m_w->setValue(bounds.width());
+        m_h->setValue(bounds.height());
+        m_x->setValue(bounds.x());
+        m_y->setValue(bounds.y());
+    }
+    m_updating = wasUpdating;
+}
+
+QString IsPropertiesDock::layoutKey(KisNodeSP node) const
+{
+    // which panel layout a node needs; the same non-empty key means the
+    // widgets can stay and only the values change. Layouts that hold
+    // per-node widgets (type, shape, adjustment settings, masks, objects,
+    // artboards) always rebuild.
+    KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
+    if (!image) return QStringLiteral("none");
+    if (!node || node == image->root()) return QStringLiteral("doc");
+    if (dynamic_cast<KisMask *>(node.data()) || dynamic_cast<KisAdjustmentLayer *>(node.data())) return QString();
+    if (node->inherits("KisFileLayer")) return QString();
+    if (KisTypeLayerUtils::isTypeLayer(node) || KisShapeLayerUtils::isShapeLayer(node)) return QString();
+    if (IsArtboards::asArtboard(node)) return QString();
+    if (IsArtboards::asFrame(node)) return QStringLiteral("layer:frame");
+    if (dynamic_cast<KisGroupLayer *>(node.data())) return QStringLiteral("layer:group");
+    return QStringLiteral("layer:") + QString::fromLatin1(node->metaObject()->className());
+}
+
 void IsPropertiesDock::slotRefreshValues()
 {
     KisImageSP image = m_canvas ? m_canvas->image().toStrongRef() : KisImageSP();
@@ -1365,17 +1582,19 @@ void IsPropertiesDock::slotRefreshValues()
 
     if (m_context == Layer && m_w) {
         const KisNodeList nodes = targetNodes();
-        m_bounds = IsPanel::nodesBounds(nodes);
-        const bool has = !m_bounds.isEmpty();
-        for (QSpinBox *s : {m_w, m_h, m_x, m_y}) s->setEnabled(has);
-        if (has) {
-            m_w->setValue(m_bounds.width());
-            m_h->setValue(m_bounds.height());
-            m_x->setValue(m_bounds.x());
-            m_y->setValue(m_bounds.y());
+        // exact bounds scan every pixel of the layers (a group scans its
+        // whole projection); do it off the UI thread so the panel never
+        // stalls after a stroke or a layer click, and fill in when ready
+        requestBounds(nodes);
+        if (KisEmbeddedObjectLayer *object = dynamic_cast<KisEmbeddedObjectLayer *>(m_node.data())) {
+            if (m_angle) m_angle->setValue(object->objectAngle());
+            if (m_resetTransform) m_resetTransform->setEnabled(object->hasObjectTransform());
         }
-        bool alignEnabled = false;
-        alignReference(view(), nodes, &alignEnabled);
+        // enabled state only: a selection or 2+ layers. No pixel scans here
+        // (align() measures exactly when clicked)
+        KisImageSP img = view() ? view()->image().toStrongRef() : KisImageSP();
+        const bool alignEnabled = nodes.size() > 1 ||
+            (img && img->globalSelection() && !img->globalSelection()->selectedRect().isEmpty());
         for (int i = 0; i < m_alignButtons.size(); i++) {
             // the "..." distribute menu needs three or more layers
             const bool last = i == m_alignButtons.size() - 1;
