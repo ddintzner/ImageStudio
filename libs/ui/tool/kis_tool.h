@@ -329,11 +329,11 @@ public:
 
 protected:
     /// Start a measure-tag label with one of these to get a drawn glyph in
-    /// front of it: horizontal distance (right arrow onto a bar) and
-    /// vertical distance (down arrow onto a bar), as on the classic Move
-    /// readout.
-    static QString measureTagGlyphDX();
-    static QString measureTagGlyphDY();
+    /// front of it: horizontal distance (arrow onto a bar, pointing right,
+    /// or left when @p negative) and vertical distance (pointing down, or
+    /// up when @p negative), as on the classic Move readout.
+    static QString measureTagGlyphDX(bool negative = false);
+    static QString measureTagGlyphDY(bool negative = false);
 
     /// The rect paintMeasureTag() would cover, for canvas updates
     QRectF measureTagRect(const QPointF &viewAnchor,

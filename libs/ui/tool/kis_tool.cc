@@ -673,6 +673,8 @@ int measureGlyphKind(const QString &label)
 {
     if (label.startsWith(QChar(0xE001))) return 1;
     if (label.startsWith(QChar(0xE002))) return 2;
+    if (label.startsWith(QChar(0xE003))) return 3;
+    if (label.startsWith(QChar(0xE004))) return 4;
     return 0;
 }
 
@@ -710,6 +712,20 @@ void paintMeasureGlyph(QPainter *painter, int kind, const QRectF &cell)
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->drawLine(o + QPointF(s / 2, s - 3), o + QPointF(s / 2 - 3, s - 6));
         painter->drawLine(o + QPointF(s / 2, s - 3), o + QPointF(s / 2 + 3, s - 6));
+    } else if (kind == 3) {
+        // bar on the left, arrow pointing left onto it
+        painter->drawLine(o + QPointF(0, 1), o + QPointF(0, s - 1));
+        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(s - 1, s / 2));
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(5, s / 2 - 3));
+        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(5, s / 2 + 3));
+    } else if (kind == 4) {
+        // arrow pointing up onto a bar
+        painter->drawLine(o + QPointF(1, 0), o + QPointF(s - 1, 0));
+        painter->drawLine(o + QPointF(s / 2, 2), o + QPointF(s / 2, s - 1));
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->drawLine(o + QPointF(s / 2, 2), o + QPointF(s / 2 - 3, 5));
+        painter->drawLine(o + QPointF(s / 2, 2), o + QPointF(s / 2 + 3, 5));
     }
     painter->restore();
 }
@@ -746,14 +762,14 @@ bool KisTool::takePendingTransformGrab(QPointF *docPoint, Qt::KeyboardModifiers 
     return true;
 }
 
-QString KisTool::measureTagGlyphDX()
+QString KisTool::measureTagGlyphDX(bool negative)
 {
-    return QString(QChar(0xE001));
+    return QString(QChar(negative ? 0xE003 : 0xE001));
 }
 
-QString KisTool::measureTagGlyphDY()
+QString KisTool::measureTagGlyphDY(bool negative)
 {
-    return QString(QChar(0xE002));
+    return QString(QChar(negative ? 0xE004 : 0xE002));
 }
 
 QRectF KisTool::measureTagRect(const QPointF &viewAnchor,

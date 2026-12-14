@@ -548,12 +548,13 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
     // ImageStudio: X/Y readout above-right of the pointer while dragging,
     // like the classic editor's Move tool ("->| : 33 px" / "down : 210 px").
     // The values are this drag's offset from where the button went down,
-    // in image pixels, negative to the left and up.
+    // in image pixels; the arrows show the direction (left/up flip them).
     if (m_strokeId && mode() == KisTool::PAINT_MODE) {
         const QPoint d = m_dragPos - m_dragStart;
         QList<QPair<QString, QString>> rows;
-        rows << qMakePair(measureTagGlyphDX() + QStringLiteral(":"), QString("%1 px").arg(d.x()));
-        rows << qMakePair(measureTagGlyphDY() + QStringLiteral(":"), QString("%1 px").arg(d.y()));
+        // the arrows point the way the layer went; the numbers are distances
+        rows << qMakePair(measureTagGlyphDX(d.x() < 0) + QStringLiteral(":"), QString("%1 px").arg(qAbs(d.x())));
+        rows << qMakePair(measureTagGlyphDY(d.y() < 0) + QStringLiteral(":"), QString("%1 px").arg(qAbs(d.y())));
         paintMeasureTag(&gc, m_dragViewPos, rows, MeasureTagAboveRight);
     }
 
