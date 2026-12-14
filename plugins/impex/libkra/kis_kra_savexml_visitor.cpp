@@ -39,6 +39,7 @@
 #include <kis_transparency_mask.h>
 #include <lazybrush/kis_colorize_mask.h>
 #include <kis_file_layer.h>
+#include <KisPositionLock.h>
 #include <KisEmbeddedObjectLayer.h>
 #include <kis_psd_layer_style.h>
 #include <KisReferenceImage.h>
@@ -441,6 +442,10 @@ void KisSaveXmlVisitor::saveLayer(QDomElement & el, const QString & layerType, c
     el.setAttribute(UUID, layer->uuid().toString());
     el.setAttribute(COLLAPSED, layer->collapsed());
     el.setAttribute(COLOR_LABEL, layer->colorLabelIndex());
+    // ImageStudio: Lock position
+    if (KisPositionLock::isLocked(layer)) {
+        el.setAttribute(QString::fromLatin1(KisPositionLock::propertyName), 1);
+    }
     // ImageStudio: a layer whose mask was unlinked from it
     if (layer->nodeProperties().boolProperty(QString::fromLatin1(KisLayerMaskLink::propertyName), false)) {
         el.setAttribute(QString::fromLatin1(KisLayerMaskLink::propertyName), 1);

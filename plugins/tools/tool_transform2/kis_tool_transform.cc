@@ -9,6 +9,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <KisPositionLock.h>
 #include <QTimer>
 #include <KoToolManager.h>
 #include "kis_tool_transform.h"
@@ -1094,6 +1095,12 @@ void KisToolTransform::startStroke(ToolTransformArgs::TransformMode mode, bool f
                         koIcon("object-locked"), 4000, KisFloatingMessage::High);
             }
 
+            return;
+        }
+
+        // ImageStudio: Lock position, like the classic editor
+        if (KisPositionLock::isLocked(currentNode)) {
+            KisPositionLock::warnLocked(i18n("Free Transform command"));
             return;
         }
 

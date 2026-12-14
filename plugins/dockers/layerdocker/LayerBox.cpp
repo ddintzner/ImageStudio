@@ -10,6 +10,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <KisPositionLock.h>
 #include "KisTypeLayerUtils.h"
 #include "LayerBox.h"
 #include <artboards/IsArtboards.h>
@@ -3042,13 +3043,16 @@ void LayerBox::updateLockRow()
     const bool locked = node && node->userLocked();
     const bool alphaLocked = isPaintLayer && KisLayerPropertiesIcons::nodeProperty(node, KisLayerPropertiesIcons::alphaLocked, false).toBool();
 
-    KisSignalsBlocker b(m_lockTransparent, m_lockAll);
+    KisSignalsBlocker b(m_lockTransparent, m_lockAll, m_lockPosition);
     m_lockTransparent->setEnabled(isPaintLayer && !locked);
     m_lockTransparent->setChecked(alphaLocked || locked);
     m_lockAll->setEnabled(bool(node));
     m_lockAll->setChecked(locked);
     m_lockPixels->setEnabled(false);
-    m_lockPosition->setEnabled(false);
+    // ImageStudio: Lock position (any layer; Lock all implies it)
+    const bool isLayer = node && node->inherits("KisLayer");
+    m_lockPosition->setEnabled(isLayer && !locked);
+    m_lockPosition->setChecked(isLayer && (locked || KisPositionLock::isLocked(node)));
 }
 
 void LayerBox::slotLockButtonClicked()
@@ -3059,6 +3063,8 @@ void LayerBox::slotLockButtonClicked()
 
     if (b == m_lockAll) {
         KisLayerPropertiesIcons::setNodePropertyAutoUndo(node, KisLayerPropertiesIcons::locked, b->isChecked(), m_image);
+    } else if (b == m_lockPosition && node->inherits("KisLayer")) {
+        KisPositionLock::setLocked(node, b->isChecked());
     } else if (b == m_lockTransparent && node->inherits("KisPaintLayer")) {
         KisLayerPropertiesIcons::setNodePropertyAutoUndo(node, KisLayerPropertiesIcons::alphaLocked, b->isChecked(), m_image);
     }

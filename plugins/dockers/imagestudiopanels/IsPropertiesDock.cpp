@@ -10,6 +10,7 @@
 #include "IsPropertiesDock.h"
 #include <kis_file_layer.h>
 #include <KisEmbeddedObjectLayer.h>
+#include <KisPositionLock.h>
 #include "IsPanelCommon.h"
 
 #include <QAction>
@@ -1538,7 +1539,11 @@ void IsPropertiesDock::applyBounds(const QRect &bounds, int generation)
     m_updating = true;
     m_bounds = bounds;
     const bool has = !bounds.isEmpty();
-    for (QSpinBox *s : {m_w, m_h, m_x, m_y}) s->setEnabled(has);
+    // ImageStudio: Lock position greys the placement fields, as in PS
+    const bool positionLocked = KisPositionLock::anyLocked(targetNodes());
+    for (QSpinBox *s : {m_w, m_h, m_x, m_y}) s->setEnabled(has && !positionLocked);
+    if (m_angle) m_angle->setEnabled(!positionLocked);
+    if (m_resetTransform && positionLocked) m_resetTransform->setEnabled(false);
     if (has) {
         m_w->setValue(bounds.width());
         m_h->setValue(bounds.height());

@@ -57,6 +57,7 @@
 #include <kis_transparency_mask.h>
 #include <kis_layer_composition.h>
 #include <kis_file_layer.h>
+#include <KisPositionLock.h>
 #include <KisEmbeddedObjectLayer.h>
 #include <kis_psd_layer_style.h>
 #include <kis_asl_layer_style_serializer.h>
@@ -1021,6 +1022,9 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
     }
     node->setColorLabelIndex(colorLabelIndex);
     // ImageStudio: a layer whose mask was unlinked from it
+    if (element.attribute(QString::fromLatin1(KisPositionLock::propertyName), "0") == "1") {
+        node->setNodeProperty(QString::fromLatin1(KisPositionLock::propertyName), true);
+    }
     if (element.attribute(QString::fromLatin1(KisLayerMaskLink::propertyName), "0") == "1") {
         node->setNodeProperty(QString::fromLatin1(KisLayerMaskLink::propertyName), true);
     }

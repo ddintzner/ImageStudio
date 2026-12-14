@@ -4,6 +4,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <KisPositionLock.h>
 #include "move_stroke_strategy.h"
 
 #include <KisLayerMaskLink.h>
@@ -340,7 +341,8 @@ void MoveStrokeStrategy::initStrokeCallback()
 
             return !isEmptyFilterMask &&
                 !KisLayerUtils::checkIsCloneOf(node, m_nodes) &&
-                node->isEditable(false); // ImageStudio: hidden layers move too
+                node->isEditable(false) && // ImageStudio: hidden layers move too
+                !KisPositionLock::isLocked(node); // ImageStudio: Lock position
         });
         Q_FOREACH(KisNodeSP subtree, m_nodes) {
             KisLayerUtils::recursiveApplyNodes(
@@ -348,6 +350,8 @@ void MoveStrokeStrategy::initStrokeCallback()
                         [this](KisNodeSP node) {
                 if (KisLayerUtils::checkIsCloneOf(node, m_nodes) ||
                         !node->isEditable(false) ||
+                        // ImageStudio: a position-locked layer stays put
+                        KisPositionLock::isLocked(node) ||
                         // ImageStudio: an unlinked mask stays put
                         KisLayerMaskLink::isUnlinkedMaskToSkip(node, m_nodes) ||
                         (dynamic_cast<KisTransformMask*>(node.data()) &&
