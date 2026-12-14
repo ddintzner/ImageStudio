@@ -212,6 +212,10 @@ protected:
             sp.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 3, 3);
             opt.state &= ~(QStyle::State_On | QStyle::State_Sunken | QStyle::State_Raised);
         }
+        // a greyed lock (e.g. transparent/image pixels on an Embedded
+        // Object) must read as clearly off, like the classic editor; the
+        // style's generated disabled icon is barely dimmer on dark themes
+        if (!isEnabled()) sp.setOpacity(0.35);
         sp.drawComplexControl(QStyle::CC_ToolButton, opt);
     }
 };

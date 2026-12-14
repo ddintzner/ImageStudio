@@ -994,42 +994,73 @@ QWidget *IsPropertiesDock::buildLayer(QWidget *parent)
     // the panel's left edge; the section body starts 10px in).
     {
         QWidget *body = new QWidget();
-        body->setFixedHeight(110);
         body->setMinimumWidth(290);
         const int ox = -10;
-        m_link = iconButton(body, "link", i18n("Link width and height"), 24);
-        m_link->setCheckable(true);
-        m_link->setChecked(KisConfig(true).readEntry<bool>("ImageStudioProperties/LinkWH", false));
-        m_link->setGeometry(ox + 14, 19, 30, 30);
-        connect(m_link, &QToolButton::toggled, this, [](bool on) {
-            KisConfig(false).writeEntry<bool>("ImageStudioProperties/LinkWH", on);
-        });
+        const bool object = dynamic_cast<KisEmbeddedObjectLayer *>(m_node.data()) != nullptr;
+        if (object) {
+            // the classic editor's Embedded Object layout: W/H read-only text
+            // (size changes go through Free Transform), X/Y fields beneath,
+            // the angle row, no link and no flip buttons
+            body->setFixedHeight(104);
+            QLabel *lw = fieldLabel("W:", body); lw->move(0, 0);
+            QLabel *lh = fieldLabel("H:", body); lh->move(126, 0);
+            QLabel *lx = fieldLabel("X:", body); lx->move(0, 34);
+            QLabel *ly = fieldLabel("Y:", body); ly->move(126, 34);
+            m_w = pxField(body); m_w->move(24, 0);
+            m_h = pxField(body); m_h->move(150, 0);
+            m_x = pxField(body); m_x->move(24, 34);
+            m_y = pxField(body); m_y->move(150, 34);
+            for (QSpinBox *t : {m_w, m_h}) {
+                t->setReadOnly(true);
+                t->setFrame(false);
+                t->setFocusPolicy(Qt::NoFocus);
+                t->setAttribute(Qt::WA_TransparentForMouseEvents);
+                QPalette pal = t->palette();
+                pal.setColor(QPalette::Base, Qt::transparent);
+                t->setPalette(pal);
+            }
+            QLabel *angIcon = new QLabel(body);
+            angIcon->setPixmap(IsPanel::icon("ang", this).pixmap(20, 20));
+            angIcon->setGeometry(0, 79, 20, 20);
+            angIcon->setToolTip(i18n("Angle of rotation"));
+            m_angle = new IsAngleField(body, [this](qreal deg) { applyAngle(deg); });
+            m_angle->move(24, 76);
+        } else {
+            body->setFixedHeight(110);
+            m_link = iconButton(body, "link", i18n("Link width and height"), 24);
+            m_link->setCheckable(true);
+            m_link->setChecked(KisConfig(true).readEntry<bool>("ImageStudioProperties/LinkWH", false));
+            m_link->setGeometry(ox + 14, 19, 30, 30);
+            connect(m_link, &QToolButton::toggled, this, [](bool on) {
+                KisConfig(false).writeEntry<bool>("ImageStudioProperties/LinkWH", on);
+            });
 
-        QLabel *lw = fieldLabel("W", body); lw->move(ox + 58, 0);
-        QLabel *lh = fieldLabel("H", body); lh->move(ox + 58, 38);
-        QLabel *lx = fieldLabel("X", body); lx->move(ox + 184, 0);
-        QLabel *ly = fieldLabel("Y", body); ly->move(ox + 184, 38);
-        m_w = pxField(body); m_w->move(ox + 85, 0);
-        m_h = pxField(body); m_h->move(ox + 85, 38);
-        m_x = pxField(body); m_x->move(ox + 210, 0);
-        m_y = pxField(body); m_y->move(ox + 210, 38);
+            QLabel *lw = fieldLabel("W", body); lw->move(ox + 58, 0);
+            QLabel *lh = fieldLabel("H", body); lh->move(ox + 58, 38);
+            QLabel *lx = fieldLabel("X", body); lx->move(ox + 184, 0);
+            QLabel *ly = fieldLabel("Y", body); ly->move(ox + 184, 38);
+            m_w = pxField(body); m_w->move(ox + 85, 0);
+            m_h = pxField(body); m_h->move(ox + 85, 38);
+            m_x = pxField(body); m_x->move(ox + 210, 0);
+            m_y = pxField(body); m_y->move(ox + 210, 38);
+
+            QLabel *angIcon = new QLabel(body);
+            angIcon->setPixmap(IsPanel::icon("ang", this).pixmap(20, 20));
+            angIcon->setGeometry(ox + 55, 86, 20, 20);
+            angIcon->setToolTip(i18n("Angle of rotation"));
+
+            m_angle = new IsAngleField(body, [this](qreal deg) { applyAngle(deg); });
+            m_angle->move(ox + 85, 83);
+
+            QToolButton *fh = iconButton(body, "fliph", i18n("Flip Horizontal"), 24);
+            QToolButton *fv = iconButton(body, "flipv", i18n("Flip Vertical"), 24);
+            fh->setGeometry(ox + 213, 82, 30, 30);
+            fv->setGeometry(ox + 256, 82, 30, 30);
+            connect(fh, &QToolButton::clicked, this, [this]() { triggerAction("mirrorNodeX"); });
+            connect(fv, &QToolButton::clicked, this, [this]() { triggerAction("mirrorNodeY"); });
+        }
         m_w->setMinimum(1);
         m_h->setMinimum(1);
-
-        QLabel *angIcon = new QLabel(body);
-        angIcon->setPixmap(IsPanel::icon("ang", this).pixmap(20, 20));
-        angIcon->setGeometry(ox + 55, 86, 20, 20);
-        angIcon->setToolTip(i18n("Angle of rotation"));
-
-        m_angle = new IsAngleField(body, [this](qreal deg) { applyAngle(deg); });
-        m_angle->move(ox + 85, 83);
-
-        QToolButton *fh = iconButton(body, "fliph", i18n("Flip Horizontal"), 24);
-        QToolButton *fv = iconButton(body, "flipv", i18n("Flip Vertical"), 24);
-        fh->setGeometry(ox + 213, 82, 30, 30);
-        fv->setGeometry(ox + 256, 82, 30, 30);
-        connect(fh, &QToolButton::clicked, this, [this]() { triggerAction("mirrorNodeX"); });
-        connect(fv, &QToolButton::clicked, this, [this]() { triggerAction("mirrorNodeY"); });
 
         connect(m_w, SIGNAL(valueChanged(int)), SLOT(slotTransformEdited()));
         connect(m_h, SIGNAL(valueChanged(int)), SLOT(slotTransformEdited()));
@@ -1056,41 +1087,44 @@ QWidget *IsPropertiesDock::buildLayer(QWidget *parent)
         QVBoxLayout *bv = new QVBoxLayout(body);
         bv->setContentsMargins(10, 10, 10, 12);
         bv->setSpacing(8);
+        // the classic editor: the contents' file name as plain text, the
+        // layer comp list (greyed: no layer comps yet), then the buttons
+        // stacked and centred
         QLabel *where = new QLabel(body);
         where->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        where->setFrameShape(QFrame::StyledPanel);
-        where->setContentsMargins(6, 3, 6, 3);
         if (object) {
-            where->setText(i18nc("Properties panel, Embedded Object contents", "%1 (embedded)", object->contentsFileName()));
+            where->setText(object->contentsFileName());
         } else {
             where->setText(fileLayer->path());
         }
         where->setToolTip(where->text());
         bv->addWidget(where);
+        QComboBox *comps = new QComboBox(body);
+        comps->addItem(i18n("Don't Apply Layer Comp"));
+        comps->setEnabled(false);
+        bv->addWidget(comps);
+        bv->addSpacing(6);
 
-        QGridLayout *buttons = new QGridLayout();
-        buttons->setHorizontalSpacing(6);
-        buttons->setVerticalSpacing(6);
-        auto addButton = [this, body, buttons](const QString &text, const QString &actionName, int row, int col) {
+        auto addButton = [this, body, bv](const QString &text, const QString &actionName) {
             QPushButton *b = new QPushButton(text, body);
+            b->setFixedWidth(150);
             if (actionName.isEmpty()) {
                 b->setEnabled(false);
                 b->setToolTip(i18n("Not available yet"));
             } else {
                 connect(b, &QPushButton::clicked, this, [this, actionName]() { triggerAction(actionName); });
             }
-            buttons->addWidget(b, row, col);
+            bv->addWidget(b, 0, Qt::AlignHCenter);
         };
         if (object) {
-            addButton(i18n("Edit Contents"), QStringLiteral("is_edit_embedded_contents"), 0, 0);
-            addButton(i18n("Convert to Linked..."), QString(), 0, 1);
-            addButton(i18n("Convert to Layers"), QStringLiteral("is_embedded_convert_to_layers"), 1, 0);
+            addButton(i18n("Edit Contents"), QStringLiteral("is_edit_embedded_contents"));
+            addButton(i18n("Convert to Linked..."), QString());
+            addButton(i18n("Convert to Layers"), QStringLiteral("is_embedded_convert_to_layers"));
         } else {
-            addButton(i18n("Edit Contents"), QString(), 0, 0);
-            addButton(i18n("Embed"), QString(), 0, 1);
-            addButton(i18n("Convert to Layers"), QString(), 1, 0);
+            addButton(i18n("Edit Contents"), QString());
+            addButton(i18n("Embed"), QString());
+            addButton(i18n("Convert to Layers"), QString());
         }
-        bv->addLayout(buttons);
         v->addWidget(body);
         v->addWidget(hline(box));
     }
