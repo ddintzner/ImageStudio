@@ -60,6 +60,10 @@ Q_SIGNALS:
 
     void sigUiNeedChangeSelectedNodes(const QList<KisNodeSP> &nodes);
 
+    /// ImageStudio: the layer whose Layers panel row is under the pointer
+    /// changed (null when none)
+    void sigLayersPanelHoverNodeChanged(KisNodeSP node);
+
 public:
 
     void setup(KisKActionCollection * collection, KisActionManager* actionManager);
@@ -114,6 +118,11 @@ public:
 
     bool canMoveLayers(KisNodeList nodes, bool showWarning = true);
     bool canMoveLayer(KisNodeSP node, bool showWarning = true);
+
+public:
+    /// ImageStudio: set by the Layers panel as the pointer moves over its rows
+    void setLayersPanelHoverNode(KisNodeSP node);
+    KisNodeSP layersPanelHoverNode() const;
 
 public Q_SLOTS:
 

@@ -36,6 +36,7 @@
 #include <KisDocument.h>
 
 #include "kis_node_manager.h"
+#include "kis_config.h"
 #include "kis_selection_manager.h"
 #include "kis_signals_blocker.h"
 #include "KisAnimAutoKey.h"
@@ -51,6 +52,11 @@
 namespace {
 /// visible layers (not groups or adjustment layers) with a pixel at
 /// @p point, top of the stack first
+// gear menu settings, shared with the options bar (KisPaintopBox)
+const char MoveHoverBoundsKey[] = "ImageStudioMoveHoverBounds";
+const char MoveExpandGroupKey[] = "ImageStudioMoveExpandGroup";
+const char MovePanelHoverBoundsKey[] = "ImageStudioMovePanelHoverBounds";
+
 void collectLayersAt(KisNodeSP parent, const QPoint &point, KisNodeList &found)
 {
     for (KisNodeSP node = parent->lastChild(); node; node = node->prevSibling()) {
@@ -94,7 +100,9 @@ KisToolMove::KisToolMove(KoCanvasBase *canvas)
     , m_updateCursorCompressor(100, KisSignalCompressor::FIRST_ACTIVE)
     , m_handlesRectUpdateCompressor(250, KisSignalCompressor::POSTPONE)
     , m_nudgeStrokeEndCompressor(500, KisSignalCompressor::POSTPONE)
+    , m_hoverBoundsCompressor(40, KisSignalCompressor::FIRST_ACTIVE)
 {
+    connect(&m_hoverBoundsCompressor, &KisSignalCompressor::timeout, this, [this]() { updateHoverBounds(); });
     setObjectName("tool_move");
 
     m_showCoordinatesAction = action("movetool-show-coordinates");
@@ -496,6 +504,13 @@ void KisToolMove::activate(const QSet<KoShape*> &shapes)
 
     m_canvasConnections.addUniqueConnection(qobject_cast<KisCanvas2*>(canvas())->viewManager()->nodeManager(), SIGNAL(sigUiNeedChangeSelectedNodes(KisNodeList)), this, SLOT(slotNodeChanged(KisNodeList)));
     m_canvasConnections.addUniqueConnection(qobject_cast<KisCanvas2*>(canvas())->viewManager()->selectionManager(), SIGNAL(currentSelectionChanged()), this, SLOT(slotSelectionChanged()));
+    // ImageStudio: outline the layer whose Layers panel row is under the pointer
+    m_canvasConnections.addConnection(qobject_cast<KisCanvas2*>(canvas())->viewManager()->nodeManager(),
+                                      &KisNodeManager::sigLayersPanelHoverNodeChanged, this, [this](KisNodeSP node) {
+        KisConfig cfg(true);
+        const bool on = cfg.readEntry(MovePanelHoverBoundsKey, true);
+        setHoverRect(&m_panelHoverRect, (on && node && mode() != KisTool::PAINT_MODE) ? node->exactBounds() : QRect());
+    });
     // ImageStudio: the transform controls follow the layer's content as it
     // is painted on, filtered, undone...
     if (KisImageSP image = this->image()) {
@@ -540,6 +555,23 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
         rows << qMakePair(measureTagGlyphDX() + QStringLiteral(":"), QString("%1 px").arg(d.x()));
         rows << qMakePair(measureTagGlyphDY() + QStringLiteral(":"), QString("%1 px").arg(d.y()));
         paintMeasureTag(&gc, m_dragViewPos, rows, MeasureTagAboveRight);
+    }
+
+    // ImageStudio: hover outlines (gear menu options), thin blue like the
+    // classic editor's; not while dragging
+    if (mode() != KisTool::PAINT_MODE) {
+        for (const QRect &r : {m_hoverBoundsRect, m_panelHoverRect}) {
+            if (r.isEmpty()) continue;
+            gc.save();
+            gc.setRenderHint(QPainter::Antialiasing, false);
+            QPen pen(QColor(85, 142, 240));
+            pen.setCosmetic(true);
+            pen.setWidthF(decorationThickness());
+            gc.setPen(pen);
+            gc.setBrush(Qt::NoBrush);
+            gc.drawRect(pixelToView(QRectF(r)));
+            gc.restore();
+        }
     }
 
     // The layer under the right-click menu's highlighted item
@@ -694,6 +726,53 @@ bool KisToolMove::hitsRotateZone(const QPointF &viewPoint) const
     return viewBox.adjusted(-reach, -reach, reach, reach).contains(viewPoint);
 }
 
+void KisToolMove::setHoverRect(QRect *target, const QRect &rect)
+{
+    if (*target == rect) return;
+    *target = rect;
+    if (KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas())) kisCanvas->updateCanvas();
+}
+
+void KisToolMove::updateHoverBounds()
+{
+    if (!isActive() || mode() != KisTool::HOVER_MODE || moveToolMode() == MoveSelectedLayer) {
+        setHoverRect(&m_hoverBoundsRect, QRect());
+        return;
+    }
+    KisConfig cfg(true);
+    if (!cfg.readEntry(MoveHoverBoundsKey, true) || !image() || !image()->bounds().contains(m_lastCursorPos)) {
+        setHoverRect(&m_hoverBoundsRect, QRect());
+        return;
+    }
+    // the layer (or group) a click here would pick
+    KisNodeSelectionRecipe recipe(moveTargets(), (KisNodeSelectionRecipe::SelectionMode)moveToolMode(), m_lastCursorPos);
+    const KisNodeList picked = recipe.selectNodesToProcess();
+    setHoverRect(&m_hoverBoundsRect, picked.isEmpty() ? QRect() : picked.first()->exactBounds());
+}
+
+void KisToolMove::activateAutoSelectedNode(MoveToolMode mode, const QPoint &pos)
+{
+    KisCanvas2 *kisCanvas = qobject_cast<KisCanvas2*>(canvas());
+    if (!kisCanvas || !image() || !image()->bounds().contains(pos)) return;
+    // a selection moves the active layer's pixels, whatever is under it
+    if (KisSelectionSP selection = kisCanvas->viewManager()->selection()) {
+        if (!selection->selectedExactRect().isEmpty()) return;
+    }
+    KisNodeSelectionRecipe recipe(moveTargets(), (KisNodeSelectionRecipe::SelectionMode)mode, pos);
+    const KisNodeList picked = recipe.selectNodesToProcess();
+    if (picked.isEmpty()) return;
+    KisNodeSP node = picked.first();
+    if (node == currentNode()) return;
+
+    KisConfig cfg(true);
+    if (cfg.readEntry(MoveExpandGroupKey, true)) {
+        for (KisNodeSP p = node->parent(); p; p = p->parent()) {
+            if (dynamic_cast<KisGroupLayer*>(p.data()) && p->collapsed()) p->setCollapsed(false);
+        }
+    }
+    kisCanvas->viewManager()->nodeManager()->slotNonUiActivatedNode(node);
+}
+
 bool KisToolMove::showTransformControls() const
 {
     return !m_optionsWidget || m_optionsWidget->showTransformControls();
@@ -719,6 +798,9 @@ void KisToolMove::slotShowTransformControlsChanged()
 void KisToolMove::deactivate()
 {
     m_hoverHandle = -1;
+    m_hoverBoundsCompressor.stop();
+    m_hoverBoundsRect = QRect();
+    m_panelHoverRect = QRect();
     m_handlesRectUpdateCompressor.stop();
     m_nudgeStrokeEndCompressor.stop();
     m_actionConnections.clear();
@@ -826,6 +908,12 @@ void KisToolMove::mouseMoveEvent(KoPointerEvent *event)
     m_lastCursorPos = convertToPixelCoord(event).toPoint();
     KisTool::mouseMoveEvent(event);
 
+    if (mode() == KisTool::HOVER_MODE && moveToolMode() != MoveSelectedLayer) {
+        m_hoverBoundsCompressor.start();
+    } else if (!m_hoverBoundsRect.isEmpty()) {
+        setHoverRect(&m_hoverBoundsRect, QRect());
+    }
+
     // Resize cursors over the box handles and the rotate cursor just
     // outside its corners, as in the classic editor
     if (mode() == KisTool::HOVER_MODE) {
@@ -896,6 +984,12 @@ void KisToolMove::startAction(KoPointerEvent *event, MoveToolMode mode)
     m_dragStart = pos;
     m_dragPos = pos;
     m_dragViewPos = pixelToView(convertToPixelCoord(event));
+
+    setHoverRect(&m_hoverBoundsRect, QRect());
+    setHoverRect(&m_panelHoverRect, QRect());
+    if (mode != MoveSelectedLayer && !m_strokeId) {
+        activateAutoSelectedNode(mode, convertToPixelCoord(event).toPoint());
+    }
 
     if (startStrokeImpl(mode, &pos)) {
         setMode(KisTool::PAINT_MODE);

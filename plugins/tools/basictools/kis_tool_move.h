@@ -218,6 +218,18 @@ private:
     KisNodeList m_layerPickNodes;
     /// outline of the layer under the menu's highlighted item (image pixels)
     QRect m_layerPickHoverRect;
+
+    /// ImageStudio: gear menu "Show layer bounds on hover" (Auto-Select on)
+    /// and "Show hover bounds from Layers": thin outlines, image pixels
+    KisSignalCompressor m_hoverBoundsCompressor;
+    QRect m_hoverBoundsRect;
+    QRect m_panelHoverRect;
+    void updateHoverBounds();
+    void setHoverRect(QRect *target, const QRect &rect);
+    /// Auto-Select: the picked layer becomes the active one, as in the
+    /// classic editor (its group opens in the Layers panel when the gear
+    /// menu's "Expand layer group on click" is on)
+    void activateAutoSelectedNode(MoveToolMode mode, const QPoint &pos);
 };
 
 

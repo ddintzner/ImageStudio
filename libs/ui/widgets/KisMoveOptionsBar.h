@@ -23,7 +23,8 @@ class QAction;
  *   align top/middle/bottom, distribute horizontally | ... | gear
  *
  * "..." opens the Align and Distribute pop-up (all twelve align and
- * distribute buttons, Distribute Spacing, Align To). Plain Qt so a harness
+ * distribute buttons, Distribute Spacing, Align To); the gear holds the
+ * hover/click settings (see GearOption). Plain Qt so a harness
  * can preview it. KisPaintopBox shows it in place of the painting controls
  * while the Move tool is active, wires it to the tool's option widget by
  * property name and the align buttons to KisLayerAlign.
@@ -45,6 +46,11 @@ public:
     /// Align To in the ... pop-up: false = selection (or the layers), true = canvas
     void setAlignToCanvas(bool canvas);
 
+    /// gear menu: 0 Show layer bounds on hover, 1 Expand layer group on
+    /// click, 2 Show hover bounds from Layers
+    enum GearOption { HoverBounds = 0, ExpandGroup = 1, PanelHoverBounds = 2 };
+    void setGearOption(int option, bool on);
+
 public Q_SLOTS:
     /// sets the Auto-Select box and its target from the tool's mode
     void setMoveMode(int mode);
@@ -58,13 +64,14 @@ Q_SIGNALS:
     void distributeRequested(int edge);
     void distributeSpacingRequested(bool horizontal);
     void alignToCanvasChanged(bool canvas);
+    void gearOptionChanged(int option, bool on);
 
 private:
     QCheckBox *m_autoSelect;
     QComboBox *m_target;
     QCheckBox *m_transformControls;
     QComboBox *m_alignTo {nullptr};
-    QAction *m_gearTransformControls {nullptr};
+    QAction *m_gearOptions[3] {nullptr, nullptr, nullptr};
 };
 
 #endif

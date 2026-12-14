@@ -394,6 +394,13 @@ LayerBox::LayerBox()
     connect(m_wdgLayerBox->listLayers,
             SIGNAL(contextMenuRequested(QPoint,QModelIndex)),
             this, SLOT(slotContextMenuRequested(QPoint,QModelIndex)));
+    // ImageStudio: the Move tool outlines the layer whose row is under the
+    // pointer ("Show hover bounds from Layers")
+    connect(m_wdgLayerBox->listLayers, &NodeView::sigHoveredIndexChanged, this, [this](const QModelIndex &index) {
+        if (!m_nodeManager) return;
+        KisNodeSP node = (index.isValid() && m_filteringModel) ? m_filteringModel->nodeFromIndex(index) : KisNodeSP();
+        m_nodeManager->setLayersPanelHoverNode(node);
+    });
     connect(m_wdgLayerBox->listLayers,
             SIGNAL(collapsed(QModelIndex)), SLOT(slotCollapsed(QModelIndex)));
     connect(m_wdgLayerBox->listLayers,

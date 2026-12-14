@@ -295,6 +295,7 @@ bool NodeView::viewportEvent(QEvent *e)
             QEvent e(QEvent::Leave);
             d->delegate.editorEvent(&e, model(), optionForIndex(d->hovered), d->hovered);
             d->hovered = QModelIndex();
+            Q_EMIT sigHoveredIndexChanged(QModelIndex());
         } break;
         case QEvent::MouseMove: {
 #ifdef DRAG_WHILE_DRAG_WORKAROUND
@@ -315,6 +316,7 @@ bool NodeView::viewportEvent(QEvent *e)
                     d->delegate.editorEvent(&e, model(), optionForIndex(hovered), hovered);
                 }
                 d->hovered = hovered;
+                Q_EMIT sigHoveredIndexChanged(hovered);
                 // ImageStudio: a pointing hand over the layer rows, the arrow
                 // over the empty space below them, as in the classic editor
                 if (hovered.isValid()) {

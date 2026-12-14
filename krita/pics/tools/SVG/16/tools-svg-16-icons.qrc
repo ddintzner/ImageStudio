@@ -239,6 +239,12 @@
         <file>dark_optionsbar_distribute_vertical.svg</file>
         <file>dark_optionsbar_distribute_horizontal.svg</file>
         <file>dark_optionsbar_more.svg</file>
+        <file>dark_optionsbar_distribute_top.svg</file>
+        <file>dark_optionsbar_distribute_vcenter.svg</file>
+        <file>dark_optionsbar_distribute_bottom.svg</file>
+        <file>dark_optionsbar_distribute_left.svg</file>
+        <file>dark_optionsbar_distribute_hcenter.svg</file>
+        <file>dark_optionsbar_distribute_right.svg</file>
         <file>dark_symmetry_circle.svg</file>
         <file>dark_symmetry_diagonal.svg</file>
         <file>dark_symmetry_dual_axis.svg</file>
@@ -330,6 +336,12 @@
         <file>light_optionsbar_distribute_vertical.svg</file>
         <file>light_optionsbar_distribute_horizontal.svg</file>
         <file>light_optionsbar_more.svg</file>
+        <file>light_optionsbar_distribute_top.svg</file>
+        <file>light_optionsbar_distribute_vcenter.svg</file>
+        <file>light_optionsbar_distribute_bottom.svg</file>
+        <file>light_optionsbar_distribute_left.svg</file>
+        <file>light_optionsbar_distribute_hcenter.svg</file>
+        <file>light_optionsbar_distribute_right.svg</file>
         <file>light_layer_row_locked.svg</file>
         <file>light_layer_row_unlocked.svg</file>
         <file>light_channel_load_selection.svg</file>

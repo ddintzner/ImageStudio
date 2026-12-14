@@ -36,6 +36,9 @@ Q_SIGNALS:
      * contents of the context menu and show it.
      */
     void contextMenuRequested(const QPoint &globalPos, const QModelIndex &index);
+    /// ImageStudio: the row under the pointer changed (invalid when none),
+    /// for the Move tool's "Show hover bounds from Layers"
+    void sigHoveredIndexChanged(const QModelIndex &index);
     /// ImageStudio: double-click on a layer's fx badge or effects stack
     void sigOpenLayerStyle();
     /// ImageStudio: double-click on a layer mask: show the Properties panel

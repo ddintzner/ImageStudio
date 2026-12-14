@@ -2117,6 +2117,17 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     connect(m_obMove, &KisMoveOptionsBar::alignToCanvasChanged, this, [](bool canvas) {
         KisLayerAlign::setAlignToCanvas(canvas);
     });
+    {
+        // the gear menu's settings; the Move tool reads the same keys
+        const char *keys[3] = {"ImageStudioMoveHoverBounds", "ImageStudioMoveExpandGroup", "ImageStudioMovePanelHoverBounds"};
+        KisConfig cfg(true);
+        for (int i = 0; i < 3; ++i) m_obMove->setGearOption(i, cfg.readEntry(keys[i], true));
+        connect(m_obMove, &KisMoveOptionsBar::gearOptionChanged, this, [keys](int option, bool on) {
+            if (option < 0 || option > 2) return;
+            KisConfig cfg(false);
+            cfg.writeEntry(keys[option], on);
+        });
+    }
     layout->addWidget(m_obMove);
     // the Type tool's bar, in the same place
     m_obType = new KisTypeOptionsBar(this);

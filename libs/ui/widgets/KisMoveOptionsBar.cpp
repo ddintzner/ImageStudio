@@ -15,7 +15,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QToolButton>
-#include <QVBoxLayout>
+#include <QFrame>
 #include <QWidgetAction>
 
 #include <klocalizedstring.h>
@@ -95,49 +95,60 @@ KisMoveOptionsBar::KisMoveOptionsBar(QWidget *parent)
 
     separator();
 
-    // "...": the Align and Distribute pop-up
+    // "...": the Align and Distribute pop-up, laid out like the classic one
     QToolButton *more = iconButton(this, "optionsbar_more", i18n("Align and Distribute"));
     more->setPopupMode(QToolButton::InstantPopup);
     more->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0; }"));
     {
         QMenu *menu = new QMenu(more);
         QWidget *panel = new QWidget(menu);
-        QVBoxLayout *v = new QVBoxLayout(panel);
-        v->setContentsMargins(12, 10, 12, 10);
-        v->setSpacing(6);
-        auto row = [panel, v](const QString &title) {
-            QLabel *label = new QLabel(title, panel);
-            v->addWidget(label);
+        QGridLayout *grid = new QGridLayout(panel);
+        grid->setContentsMargins(10, 8, 10, 10);
+        grid->setHorizontalSpacing(4);
+        grid->setVerticalSpacing(6);
+        auto rule = [panel]() {
+            QFrame *f = new QFrame(panel);
+            f->setFrameShape(QFrame::HLine);
+            f->setFrameShadow(QFrame::Plain);
+            f->setStyleSheet(QStringLiteral("color: palette(dark);"));
+            return f;
+        };
+        auto buttonRow = [this, panel, menu](const char *const icons[6], const QString tips[6], bool distribute) {
             QHBoxLayout *h = new QHBoxLayout();
-            h->setSpacing(2);
-            v->addLayout(h);
+            h->setSpacing(10);
+            for (int i = 0; i < 6; ++i) {
+                if (i == 3) h->addSpacing(28);
+                QToolButton *b = iconButton(panel, icons[i], tips[i]);
+                // the edges, in KisLayerAlign order (left, centers, right, top, middles, bottom)
+                const int edge = distribute ? (i < 3 ? i + 3 : i - 3) : i;
+                connect(b, &QToolButton::clicked, this, [this, menu, edge, distribute]() {
+                    menu->close();
+                    if (distribute) Q_EMIT distributeRequested(edge); else Q_EMIT alignRequested(edge);
+                });
+                h->addWidget(b);
+            }
+            h->addStretch(1);
             return h;
         };
-        QHBoxLayout *alignRow = row(i18n("Align:"));
-        for (int i = 0; i < 6; ++i) {
-            if (i == 3) alignRow->addSpacing(10);
-            QToolButton *b = iconButton(panel, AlignIcons[i], alignTips[i]);
-            connect(b, &QToolButton::clicked, this, [this, menu, i]() { menu->close(); Q_EMIT alignRequested(i); });
-            alignRow->addWidget(b);
-        }
-        alignRow->addStretch(1);
 
-        // the classic pop-up lists vertical edges first, then horizontal
-        const int distributeOrder[6] = {3, 4, 5, 0, 1, 2};
-        const QString distributeTips[6] = {i18n("Distribute left edges"), i18n("Distribute horizontal centers"),
-                                           i18n("Distribute right edges"), i18n("Distribute top edges"),
-                                           i18n("Distribute vertical centers"), i18n("Distribute bottom edges")};
-        QHBoxLayout *distRow = row(i18n("Distribute:"));
-        for (int k = 0; k < 6; ++k) {
-            const int i = distributeOrder[k];
-            if (k == 3) distRow->addSpacing(10);
-            QToolButton *b = iconButton(panel, AlignIcons[i], distributeTips[i]);
-            connect(b, &QToolButton::clicked, this, [this, menu, i]() { menu->close(); Q_EMIT distributeRequested(i); });
-            distRow->addWidget(b);
-        }
-        distRow->addStretch(1);
+        grid->addWidget(new QLabel(i18n("Align:"), panel), 0, 0, 1, 2);
+        grid->addLayout(buttonRow(AlignIcons, alignTips, false), 1, 0, 1, 2);
+        grid->addWidget(rule(), 2, 0, 1, 2);
 
-        QHBoxLayout *spacingRow = row(i18n("Distribute Spacing:"));
+        // the classic pop-up lists the vertical edges first, then the horizontal ones
+        const char *const distributeIcons[6] = {"optionsbar_distribute_top", "optionsbar_distribute_vcenter", "optionsbar_distribute_bottom",
+                                                "optionsbar_distribute_left", "optionsbar_distribute_hcenter", "optionsbar_distribute_right"};
+        const QString distributeTips[6] = {i18n("Distribute top edges"), i18n("Distribute vertical centers"), i18n("Distribute bottom edges"),
+                                           i18n("Distribute left edges"), i18n("Distribute horizontal centers"), i18n("Distribute right edges")};
+        grid->addWidget(new QLabel(i18n("Distribute:"), panel), 3, 0, 1, 2);
+        grid->addLayout(buttonRow(distributeIcons, distributeTips, true), 4, 0, 1, 2);
+        grid->addWidget(rule(), 5, 0, 1, 2);
+
+        // Distribute Spacing on the left, Align To on the right
+        grid->addWidget(new QLabel(i18n("Distribute Spacing:"), panel), 6, 0);
+        grid->addWidget(new QLabel(i18n("Align To:"), panel), 6, 1);
+        QHBoxLayout *spacingRow = new QHBoxLayout();
+        spacingRow->setSpacing(10);
         QToolButton *spaceV = iconButton(panel, "optionsbar_distribute_vertical", i18n("Distribute vertical spacing"));
         connect(spaceV, &QToolButton::clicked, this, [this, menu]() { menu->close(); Q_EMIT distributeSpacingRequested(false); });
         spacingRow->addWidget(spaceV);
@@ -145,18 +156,15 @@ KisMoveOptionsBar::KisMoveOptionsBar(QWidget *parent)
         connect(spaceH, &QToolButton::clicked, this, [this, menu]() { menu->close(); Q_EMIT distributeSpacingRequested(true); });
         spacingRow->addWidget(spaceH);
         spacingRow->addStretch(1);
-
-        QHBoxLayout *toRow = new QHBoxLayout();
-        toRow->addWidget(new QLabel(i18n("Align To:"), panel));
+        grid->addLayout(spacingRow, 7, 0);
         m_alignTo = new QComboBox(panel);
         m_alignTo->addItem(i18n("Selection"));
         m_alignTo->addItem(i18n("Canvas"));
+        m_alignTo->setMinimumWidth(120);
         m_alignTo->setToolTip(i18n("With no selection, Selection lines the layers up with each other"));
         connect(m_alignTo, qOverload<int>(&QComboBox::activated), this, [this](int i) { Q_EMIT alignToCanvasChanged(i == 1); });
-        toRow->addWidget(m_alignTo);
-        toRow->addStretch(1);
-        v->addSpacing(4);
-        v->addLayout(toRow);
+        grid->addWidget(m_alignTo, 7, 1);
+        grid->setColumnMinimumWidth(0, 170);
 
         QWidgetAction *wa = new QWidgetAction(menu);
         wa->setDefaultWidget(panel);
@@ -167,22 +175,20 @@ KisMoveOptionsBar::KisMoveOptionsBar(QWidget *parent)
 
     separator();
 
-    // gear: more Move tool settings
+    // gear: hover and click settings, as in the classic editor (all on)
     QToolButton *gear = iconButton(this, "optionsbar_settings", i18n("Set additional Move tool options"));
     gear->setPopupMode(QToolButton::InstantPopup);
     {
         QMenu *menu = new QMenu(gear);
-        m_gearTransformControls = menu->addAction(i18n("Show Transform Controls"));
-        m_gearTransformControls->setCheckable(true);
-        m_gearTransformControls->setChecked(true);
-        connect(m_gearTransformControls, &QAction::triggered, this, [this](bool on) {
-            m_transformControls->setChecked(on);
-            Q_EMIT showTransformControlsChanged(on);
-        });
-        QAction *hover = menu->addAction(i18n("Highlight Layer on Hover"));
-        hover->setCheckable(true);
-        hover->setEnabled(false);
-        hover->setToolTip(i18n("Not available yet"));
+        const QString texts[3] = {i18n("Show layer bounds on hover"), i18n("Expand layer group on click"),
+                                  i18n("Show hover bounds from Layers")};
+        for (int i = 0; i < 3; ++i) {
+            QAction *a = menu->addAction(texts[i]);
+            a->setCheckable(true);
+            a->setChecked(true);
+            connect(a, &QAction::triggered, this, [this, i](bool on) { Q_EMIT gearOptionChanged(i, on); });
+            m_gearOptions[i] = a;
+        }
         gear->setMenu(menu);
     }
     layout->addWidget(gear);
@@ -193,10 +199,7 @@ KisMoveOptionsBar::KisMoveOptionsBar(QWidget *parent)
     auto emitMode = [this]() { Q_EMIT moveModeChanged(moveMode()); };
     connect(m_autoSelect, &QCheckBox::clicked, this, emitMode);
     connect(m_target, qOverload<int>(&QComboBox::activated), this, emitMode);
-    connect(m_transformControls, &QCheckBox::clicked, this, [this](bool on) {
-        m_gearTransformControls->setChecked(on);
-        Q_EMIT showTransformControlsChanged(on);
-    });
+    connect(m_transformControls, &QCheckBox::clicked, this, &KisMoveOptionsBar::showTransformControlsChanged);
 }
 
 int KisMoveOptionsBar::moveMode() const
@@ -231,5 +234,9 @@ void KisMoveOptionsBar::setAlignToCanvas(bool canvas)
 void KisMoveOptionsBar::setShowTransformControls(bool on)
 {
     m_transformControls->setChecked(on);
-    if (m_gearTransformControls) m_gearTransformControls->setChecked(on);
+}
+
+void KisMoveOptionsBar::setGearOption(int option, bool on)
+{
+    if (option >= 0 && option < 3 && m_gearOptions[option]) m_gearOptions[option]->setChecked(on);
 }

@@ -1010,6 +1010,22 @@ void KisNodeManager::slotSomethingActivatedNodeImpl(KisNodeSP node)
     }
 }
 
+namespace {
+KisNodeWSP s_layersPanelHoverNode;
+}
+
+void KisNodeManager::setLayersPanelHoverNode(KisNodeSP node)
+{
+    if (s_layersPanelHoverNode.toStrongRef() == node) return;
+    s_layersPanelHoverNode = node;
+    Q_EMIT sigLayersPanelHoverNodeChanged(node);
+}
+
+KisNodeSP KisNodeManager::layersPanelHoverNode() const
+{
+    return s_layersPanelHoverNode.toStrongRef();
+}
+
 void KisNodeManager::slotNonUiActivatedNode(KisNodeSP node)
 {
     // the node must still be in the graph, some asynchronous
