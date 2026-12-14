@@ -297,8 +297,13 @@ protected:
      * "W :" / "328 px"). Drawn below-right of @p viewAnchor, flipped to stay
      * on the canvas. Returns the rect it covers, in view coordinates.
      */
+    enum MeasureTagPlacement {
+        MeasureTagBelowRight,   ///< marquee and resize readouts
+        MeasureTagAboveRight    ///< the Move readout, clear of the arrow cursor
+    };
     QRectF paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
-                           const QList<QPair<QString, QString>> &rows);
+                           const QList<QPair<QString, QString>> &rows,
+                           MeasureTagPlacement placement = MeasureTagBelowRight);
 
 public:
     /**
@@ -324,14 +329,30 @@ public:
 
 protected:
     /// Start a measure-tag label with one of these to get a drawn glyph in
-    /// front of it: horizontal distance (bar + left arrow) and vertical
-    /// distance (down arrow onto a bar), as on the classic Move readout.
+    /// front of it: horizontal distance (right arrow onto a bar) and
+    /// vertical distance (down arrow onto a bar), as on the classic Move
+    /// readout.
     static QString measureTagGlyphDX();
     static QString measureTagGlyphDY();
 
     /// The rect paintMeasureTag() would cover, for canvas updates
     QRectF measureTagRect(const QPointF &viewAnchor,
-                          const QList<QPair<QString, QString>> &rows) const;
+                          const QList<QPair<QString, QString>> &rows,
+                          MeasureTagPlacement placement = MeasureTagBelowRight) const;
+
+public:
+    /**
+     * ImageStudio: one-gesture hand-off from the Move tool's transform
+     * controls to Free Transform. The Move tool stores the press (document
+     * point and keys) here and switches tools; the transform tool takes it
+     * on activation and replays the press as soon as its box is ready, so
+     * the same drag scales or rotates. The tools live in different plugins,
+     * hence a static in their common base.
+     */
+    static void setPendingTransformGrab(const QPointF &docPoint, Qt::KeyboardModifiers modifiers);
+    static bool takePendingTransformGrab(QPointF *docPoint, Qt::KeyboardModifiers *modifiers);
+
+protected:
 
     /// Checks checks if the current node is editable
     bool nodeEditable(bool checkVisibility = true);

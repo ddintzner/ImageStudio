@@ -19,6 +19,7 @@
 class KisPopupSliderField;
 class QSlider;
 class QMenu;
+class QComboBox;
 class QPainter;
 
 /**
@@ -42,6 +43,15 @@ KRITAUI_EXPORT QToolButton *makeButton(QWidget *parent, const QIcon &icon, const
 
 /// A thin vertical rule between groups of controls
 KRITAUI_EXPORT QFrame *makeSeparator(QWidget *parent);
+
+/**
+ * Makes the drop-down lists under @p root open below their box, as in the
+ * classic editor (above it only when there is no room below). Qt's Fusion
+ * style instead pops the list up over the box so the current item sits on
+ * it, which pushed a list whose current item is last (Auto-Select: Layer)
+ * up over the menu bar. Safe to call again for lists added later.
+ */
+KRITAUI_EXPORT void makeListsDropDown(QWidget *root);
 
 /// Paints the brush preset picker: tip thumbnail, size under it, chevron
 KRITAUI_EXPORT void paintBrushTipButton(QPainter &p, QToolButton *button, const QImage &thumbnail, qreal size);

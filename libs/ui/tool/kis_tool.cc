@@ -697,12 +697,12 @@ void paintMeasureGlyph(QPainter *painter, int kind, const QRectF &cell)
     painter->setPen(pen);
     painter->setRenderHint(QPainter::Antialiasing, false);
     if (kind == 1) {
-        // bar on the left, arrow pointing to it
-        painter->drawLine(o + QPointF(0, 1), o + QPointF(0, s - 1));
-        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(s - 1, s / 2));
+        // arrow pointing right onto a bar, as the classic editor draws it
+        painter->drawLine(o + QPointF(s - 1, 1), o + QPointF(s - 1, s - 1));
+        painter->drawLine(o + QPointF(0, s / 2), o + QPointF(s - 3, s / 2));
         painter->setRenderHint(QPainter::Antialiasing, true);
-        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(5, s / 2 - 3));
-        painter->drawLine(o + QPointF(2, s / 2), o + QPointF(5, s / 2 + 3));
+        painter->drawLine(o + QPointF(s - 3, s / 2), o + QPointF(s - 6, s / 2 - 3));
+        painter->drawLine(o + QPointF(s - 3, s / 2), o + QPointF(s - 6, s / 2 + 3));
     } else if (kind == 2) {
         // arrow pointing down onto a bar
         painter->drawLine(o + QPointF(s / 2, 0), o + QPointF(s / 2, s - 3));
@@ -713,6 +713,37 @@ void paintMeasureGlyph(QPainter *painter, int kind, const QRectF &cell)
     }
     painter->restore();
 }
+}
+
+namespace {
+struct PendingTransformGrab {
+    bool valid = false;
+    QPointF docPoint;
+    Qt::KeyboardModifiers modifiers;
+};
+PendingTransformGrab &pendingTransformGrab()
+{
+    static PendingTransformGrab grab;
+    return grab;
+}
+}
+
+void KisTool::setPendingTransformGrab(const QPointF &docPoint, Qt::KeyboardModifiers modifiers)
+{
+    PendingTransformGrab &g = pendingTransformGrab();
+    g.valid = true;
+    g.docPoint = docPoint;
+    g.modifiers = modifiers;
+}
+
+bool KisTool::takePendingTransformGrab(QPointF *docPoint, Qt::KeyboardModifiers *modifiers)
+{
+    PendingTransformGrab &g = pendingTransformGrab();
+    if (!g.valid) return false;
+    g.valid = false;
+    if (docPoint) *docPoint = g.docPoint;
+    if (modifiers) *modifiers = g.modifiers;
+    return true;
 }
 
 QString KisTool::measureTagGlyphDX()
@@ -726,7 +757,8 @@ QString KisTool::measureTagGlyphDY()
 }
 
 QRectF KisTool::measureTagRect(const QPointF &viewAnchor,
-                               const QList<QPair<QString, QString>> &rows) const
+                               const QList<QPair<QString, QString>> &rows,
+                               MeasureTagPlacement placement) const
 {
     const QFontMetricsF fm(measureTagFont());
     qreal labelWidth = 0;
@@ -743,6 +775,12 @@ QRectF KisTool::measureTagRect(const QPointF &viewAnchor,
 
     const qreal offset = 16.0;
     QRectF rect(viewAnchor + QPointF(offset, offset), size);
+    if (placement == MeasureTagAboveRight) {
+        // the classic Move readout: its lower-left corner 11 px right of
+        // and 17 px above the pointer tip, clear of the arrow cursor
+        // (measured on the classic editor at 150% display scale)
+        rect.moveBottomLeft(viewAnchor + QPointF(11.0, -17.0));
+    }
 
     const QWidget *widget = canvas() ? canvas()->canvasWidget() : nullptr;
     if (widget) {
@@ -752,6 +790,9 @@ QRectF KisTool::measureTagRect(const QPointF &viewAnchor,
         }
         if (rect.bottom() > bounds.bottom() - 2) {
             rect.moveBottom(viewAnchor.y() - offset);
+        }
+        if (rect.top() < bounds.top() + 2) {
+            rect.moveTop(viewAnchor.y() + offset + 8.0);
         }
     }
     return rect;
@@ -905,11 +946,12 @@ void KisTool::paintClassicTransformBox(QPainter &gc,
 }
 
 QRectF KisTool::paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
-                                const QList<QPair<QString, QString>> &rows)
+                                const QList<QPair<QString, QString>> &rows,
+                                MeasureTagPlacement placement)
 {
     if (rows.isEmpty()) return QRectF();
 
-    const QRectF rect = measureTagRect(viewAnchor, rows);
+    const QRectF rect = measureTagRect(viewAnchor, rows, placement);
     const QFont font = measureTagFont();
     const QFontMetricsF fm(font);
     qreal labelWidth = 0;
@@ -940,7 +982,8 @@ QRectF KisTool::paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
         }
         const QRectF valueRect(labelRect.right() + 4.0, y,
                                rect.right() - 7.0 - labelRect.right() - 4.0, fm.height());
-        painter->drawText(valueRect, Qt::AlignLeft | Qt::AlignVCenter, row.second);
+        // values line up on their right edge, as in the classic editor
+        painter->drawText(valueRect, Qt::AlignRight | Qt::AlignVCenter, row.second);
         y += fm.height();
     }
     painter->restore();

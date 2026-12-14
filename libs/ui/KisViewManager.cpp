@@ -15,6 +15,7 @@
 
 
 #include "KisViewManager.h"
+#include "KisLayerAlign.h"
 #include "KisLayerMaskEditing.h"
 #include <QCheckBox>
 #include <QDialog>
@@ -248,6 +249,7 @@ public:
     KisIdleTasksManager idleTasksManager;
     KisTextPropertiesManager textPropertyManager;
     KisLayerMaskEditing::GreySwatches *greySwatches {nullptr};
+    KisLayerAlign *layerAlign {nullptr};
 
     KisSignalAutoConnectionsStore viewConnections;
     KSelectAction *actionAuthor {nullptr}; // Select action for author profile.
@@ -886,6 +888,15 @@ void KisViewManager::setupManagers()
     d->canvasControlsManager.setup(actionManager());
 
     d->mirrorManager.setup(actionCollection());
+
+    // ImageStudio: Layer > Align / Distribute and the Move bar's buttons
+    d->layerAlign = new KisLayerAlign(this, this);
+    d->layerAlign->setup(actionManager());
+}
+
+KisLayerAlign *KisViewManager::layerAlign() const
+{
+    return d->layerAlign;
 }
 
 void KisViewManager::updateGUI()

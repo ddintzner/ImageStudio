@@ -69,6 +69,7 @@
 #include "kis_canvas2.h"
 #include "kis_node_manager.h"
 #include "KisViewManager.h"
+#include "KisLayerAlign.h"
 #include "kis_canvas_resource_provider.h"
 #include "KisResourceServerProvider.h"
 #include "kis_favorite_resource_manager.h"
@@ -1445,6 +1446,7 @@ void KisPaintopBox::slotToolChanged(KoCanvasController* canvas)
         restoreToolMemory(m_memoryToolId);
     }
     syncToolOptions(id);
+    enforceOwnBarHidesPainting();
 
     setSliderValue("opacity", m_resourceProvider->opacity());
 
@@ -1523,6 +1525,22 @@ void applyMarqueeStyle(KisToolRectangleBase *tool, int style, qreal width, qreal
 }
 }
 
+void KisPaintopBox::enforceOwnBarHidesPainting()
+{
+    if (!m_obSelectionShown) return;
+    // whatever a sync on the way showed again goes back into hiding, and
+    // is remembered so it returns with the painting controls
+    auto hide = [this](QWidget *w) {
+        if (!w || w->isHidden()) return;
+        w->hide();
+        if (!m_obHiddenForSelection.contains(w)) m_obHiddenForSelection << w;
+    };
+    for (const QPointer<QWidget> &w : qAsConst(m_obPaintingWidgets)) hide(w);
+    for (QWidget *w : qAsConst(m_obBrushOnly)) hide(w);
+    for (QWidget *w : {static_cast<QWidget *>(m_obCloneGroup), static_cast<QWidget *>(m_obPatternGroup)}) hide(w);
+    KisOptionsBar::makeListsDropDown(this);
+}
+
 void KisPaintopBox::updateSelectionOptionsBar()
 {
     if (!m_obSelection || !m_viewManager->canvasBase()) return;
@@ -1562,6 +1580,7 @@ void KisPaintopBox::updateSelectionOptionsBar()
             if (w) w->show();
         }
         m_obHiddenForSelection.clear();
+        m_obSelectionShown = false;
         syncStampOptions();
     }
     m_obSelectionShown = ownBar;
@@ -2085,6 +2104,19 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
     // the Move tool's bar, in the same place
     m_obMove = new KisMoveOptionsBar(this);
     m_obMove->hide();
+    m_obMove->setAlignToCanvas(KisLayerAlign::alignToCanvas());
+    connect(m_obMove, &KisMoveOptionsBar::alignRequested, this, [this](int edge) {
+        if (KisLayerAlign *a = m_viewManager->layerAlign()) a->align(edge);
+    });
+    connect(m_obMove, &KisMoveOptionsBar::distributeRequested, this, [this](int edge) {
+        if (KisLayerAlign *a = m_viewManager->layerAlign()) a->distribute(edge);
+    });
+    connect(m_obMove, &KisMoveOptionsBar::distributeSpacingRequested, this, [this](bool horizontal) {
+        if (KisLayerAlign *a = m_viewManager->layerAlign()) a->distributeSpacing(horizontal);
+    });
+    connect(m_obMove, &KisMoveOptionsBar::alignToCanvasChanged, this, [](bool canvas) {
+        KisLayerAlign::setAlignToCanvas(canvas);
+    });
     layout->addWidget(m_obMove);
     // the Type tool's bar, in the same place
     m_obType = new KisTypeOptionsBar(this);
@@ -2487,6 +2519,7 @@ void KisPaintopBox::buildOptionsBar(QHBoxLayout *layout)
             m_obPaintingWidgets << w;
         }
     }
+    KisOptionsBar::makeListsDropDown(this);
 }
 
 void KisPaintopBox::syncOptionsBar()
@@ -2706,7 +2739,7 @@ void KisPaintopBox::syncStampOptions()
 {
     if (!m_obCloneGroup) return;
     // a tool with its own bar keeps the painting controls hidden
-    if (m_obActiveToolBar) return;
+    if (m_obActiveToolBar || m_obSelectionShown) return;
     const bool clone = m_stampTool == CloneStampToolId;
     const bool pattern = m_stampTool == PatternStampToolId;
     m_obCloneGroup->setVisible(clone);
@@ -3282,6 +3315,8 @@ void KisPaintopBox::enterToolOptionsBar(const QString &toolId)
     m_obActiveToolBar = bar;
     lendModeControls(bar);
     bar->show();
+    // the bar's lists drop down below their box, as in the classic editor
+    KisOptionsBar::makeListsDropDown(bar);
     connectToolOptionsBar(toolId, bar);
 }
 
@@ -3756,6 +3791,9 @@ void KisPaintopBox::connectToolOptionsBar(const QString &toolId, KisToolOptionsB
 void KisPaintopBox::syncToolOptions(const QString &toolId)
 {
     if (!m_obEraserMode) return;
+    // Move, the selection tools and Type have their own bar: the brush
+    // controls stay hidden (they used to come back here: Normal, ...)
+    if (m_obSelectionShown) return;
     const bool eraser = toolId == EraserToolId;
     KisConfig cfg(true);
 

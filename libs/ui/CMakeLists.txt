@@ -153,6 +153,7 @@ set(kritaui_LIB_SRCS
     kis_image_view_converter.cpp
     kis_import_catcher.cc
     kis_layer_manager.cc
+    KisLayerAlign.cpp
     KisImageStudioAdjustments.cpp
     KisTypeLayerUtils.cpp
     KisShapeLayerUtils.cpp

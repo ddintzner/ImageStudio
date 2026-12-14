@@ -277,6 +277,27 @@ void KisFreeTransformStrategy::setTransformFunction(const QPointF &mousePos, boo
 
     m_d->function = handleChooser.function();
 
+    // ImageStudio: anywhere along an edge (not only its middle handle)
+    // scales that side, as in the classic editor. Ctrl turns it into a
+    // skew below.
+    if (m_d->function == ROTATE || m_d->function == MOVE) {
+        const QRectF bounds = m_d->bounds;
+        const QPointF t = boundsFullTransform.inverted().map(mousePos);
+        // the grab radius is in image pixels; measure it in box units
+        const qreal sx = qMax(std::hypot(boundsFullTransform.m11(), boundsFullTransform.m12()), 1e-6);
+        const qreal sy = qMax(std::hypot(boundsFullTransform.m21(), boundsFullTransform.m22()), 1e-6);
+        const qreal rx = 0.6 * handleRadius / sx;
+        const qreal ry = 0.6 * handleRadius / sy;
+        if (t.x() >= bounds.left() && t.x() <= bounds.right()) {
+            if (fabs(t.y() - bounds.top()) <= ry) m_d->function = TOPSCALE;
+            else if (fabs(t.y() - bounds.bottom()) <= ry) m_d->function = BOTTOMSCALE;
+        }
+        if (t.y() >= bounds.top() && t.y() <= bounds.bottom()) {
+            if (fabs(t.x() - bounds.left()) <= rx) m_d->function = LEFTSCALE;
+            else if (fabs(t.x() - bounds.right()) <= rx) m_d->function = RIGHTSCALE;
+        }
+    }
+
     if (m_d->restriction == ScaleOnly) {
         // Scale: handles scale, inside moves, nothing else
         if (m_d->function == ROTATE || m_d->function == ROTATEBOUNDS) {

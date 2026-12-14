@@ -290,6 +290,16 @@ private:
 
     bool m_actuallyMoveWhileSelected {false}; // true <=> selection has been moved while clicked
 
+    // ImageStudio: a press handed over from the Move tool's transform
+    // controls, replayed once the box is ready (one-gesture scale/rotate)
+    bool m_pendingGrab {false};
+    QPointF m_pendingGrabPoint;
+    Qt::KeyboardModifiers m_pendingGrabModifiers;
+    bool m_pendingGrabHasMove {false};
+    QPointF m_pendingGrabMovePoint;
+    Qt::KeyboardModifiers m_pendingGrabMoveModifiers;
+    void replayPendingGrab();
+
     KisPaintDeviceSP m_selectedPortionCache;
     KisStrokeId m_strokeId;
     void *m_strokeStrategyCookie {0};

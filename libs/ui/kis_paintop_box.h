@@ -226,6 +226,8 @@ private Q_SLOTS:
     void syncOptionsBar();
     /// ImageStudio: show the selection tools' bar instead of the painting
     /// controls while a selection tool is active, wired to that tool
+    /// keeps the brush controls hidden while a tool shows its own bar
+    void enforceOwnBarHidesPainting();
     void updateSelectionOptionsBar();
     /// ImageStudio: wire the Move tool's bar (Auto-Select, Show Transform Controls)
     void connectMoveOptionsBar(const QString &toolId);

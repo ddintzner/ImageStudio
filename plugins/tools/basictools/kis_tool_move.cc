@@ -140,6 +140,11 @@ KisToolMove::~KisToolMove()
 void KisToolMove::resetCursorStyle()
 {
     if (!isActive()) return;
+    // while dragging: the plain arrow (see startAction)
+    if (mode() == KisTool::PAINT_MODE) {
+        useCursor(KisClassicCursors::arrow());
+        return;
+    }
     // over a transform handle the resize cursor stays (see mouseMoveEvent)
     if (m_hoverHandle >= 0 && mode() == KisTool::HOVER_MODE) return;
 
@@ -176,14 +181,13 @@ void KisToolMove::resetCursorStyle()
         if (canUseSelectionMode) {
             canMove = (m_currentMode == MoveSelectedLayer ? paintLayer->isEditable(false) : true);
         } else {
-            KisNodeSelectionRecipe nodeSelection =
-                    KisNodeSelectionRecipe(
-                        moveTargets(),
-                        (KisNodeSelectionRecipe::SelectionMode)moveToolMode(),
-                        m_lastCursorPos);
-
-            if (nodeSelection.selectNodesToProcess().isEmpty()) {
-                canMove = false;
+            // ImageStudio: the classic editor never shows a no-entry
+            // cursor for empty space (Auto-Select over nothing, the edge
+            // of the box, the pasteboard): only a locked active layer,
+            // with Auto-Select off, gets it.
+            if (moveToolMode() == MoveSelectedLayer) {
+                KisNodeSP node = currentNode();
+                canMove = node && node->isEditable(false);
             }
         }
     }
@@ -215,8 +219,10 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
             !selection->selectedExactRect().isEmpty();
 
     if (pos) {
-        // finish stroke by clicking outside image bounds
-        if (m_strokeId && !image->bounds().contains(*pos)) {
+        // finish a floating selection move by clicking outside image
+        // bounds; a layer moves from anywhere, the pasteboard included,
+        // as in the classic editor (its content may hang off the canvas)
+        if (m_strokeId && m_currentlyUsingSelection && !image->bounds().contains(*pos)) {
             endStroke();
             return false;
         }
@@ -423,9 +429,12 @@ void KisToolMove::slotStrokeStartedEmpty()
 
 void KisToolMove::slotStrokePickedLayers(const KisNodeList &nodes)
 {
-    if (nodes.isEmpty()) {
-        useCursor(Qt::ForbiddenCursor);
-    } else {
+    // nothing under the pointer still shows the move cursor, as in the
+    // classic editor (no no-entry sign over empty space)
+    Q_UNUSED(nodes);
+    if (mode() == KisTool::PAINT_MODE) {
+        useCursor(KisClassicCursors::arrow());
+    } else if (m_hoverHandle < 0) {
         KisTool::resetCursorStyle();
     }
 }
@@ -521,15 +530,16 @@ void KisToolMove::paint(QPainter& gc, const KoViewConverter &converter)
         paintSelectionAnts(&gc, pixelToView(m_foundPixelsOutline.translated(currentOffset())));
     }
 
-    // ImageStudio: X/Y readout next to the pointer while dragging, like the
-    // classic editor's Move tool ("|<- : 411 px" / "down : 102 px"). The
-    // values are this drag's offset from where the button went down.
+    // ImageStudio: X/Y readout above-right of the pointer while dragging,
+    // like the classic editor's Move tool ("->| : 33 px" / "down : 210 px").
+    // The values are this drag's offset from where the button went down,
+    // in image pixels, negative to the left and up.
     if (m_strokeId && mode() == KisTool::PAINT_MODE) {
         const QPoint d = m_dragPos - m_dragStart;
         QList<QPair<QString, QString>> rows;
         rows << qMakePair(measureTagGlyphDX() + QStringLiteral(":"), QString("%1 px").arg(d.x()));
         rows << qMakePair(measureTagGlyphDY() + QStringLiteral(":"), QString("%1 px").arg(d.y()));
-        paintMeasureTag(&gc, m_dragViewPos, rows);
+        paintMeasureTag(&gc, m_dragViewPos, rows, MeasureTagAboveRight);
     }
 
     // The layer under the right-click menu's highlighted item
@@ -653,13 +663,23 @@ int KisToolMove::transformHandleAt(const QPointF &viewPoint) const
             return i;
         }
     }
+
+    // ImageStudio: anywhere along an edge scales that side, as in the
+    // classic editor, not only its middle handle
+    const qreal edge = 4.0 * decorationThickness();
+    const bool withinX = viewPoint.x() >= viewBox.left() && viewPoint.x() <= viewBox.right();
+    const bool withinY = viewPoint.y() >= viewBox.top() && viewPoint.y() <= viewBox.bottom();
+    if (withinX && qAbs(viewPoint.y() - viewBox.top()) <= edge) return 1;
+    if (withinY && qAbs(viewPoint.x() - viewBox.right()) <= edge) return 3;
+    if (withinX && qAbs(viewPoint.y() - viewBox.bottom()) <= edge) return 5;
+    if (withinY && qAbs(viewPoint.x() - viewBox.left()) <= edge) return 7;
     return -1;
 }
 
 bool KisToolMove::hitsRotateZone(const QPointF &viewPoint) const
 {
-    // ImageStudio: just outside a corner of the box, as in the classic
-    // editor, the pointer turns into the rotate arrow
+    // ImageStudio: just outside the box, as in the classic editor, the
+    // pointer turns into the rotate arrow
     if (!showTransformControls()) return false;
     const QRectF box = currentHandlesRect();
     if (box.isEmpty()) return false;
@@ -667,16 +687,11 @@ bool KisToolMove::hitsRotateZone(const QPointF &viewPoint) const
     const QRectF viewBox = pixelToView(box);
     if (viewBox.contains(viewPoint)) return false;
 
-    const qreal reach = 24.0; // logical px out from the corner
-    const QPointF corners[4] = {viewBox.topLeft(), viewBox.topRight(),
-                                viewBox.bottomRight(), viewBox.bottomLeft()};
-    for (int i = 0; i < 4; ++i) {
-        if (qAbs(viewPoint.x() - corners[i].x()) <= reach &&
-            qAbs(viewPoint.y() - corners[i].y()) <= reach) {
-            return true;
-        }
-    }
-    return false;
+    // A band all around the box, not only at the corners: the classic
+    // editor rotates up to about 43 logical px out from an edge (measured
+    // at 150% display scale); farther out the pointer moves the layer.
+    const qreal reach = 48.0;
+    return viewBox.adjusted(-reach, -reach, reach, reach).contains(viewPoint);
 }
 
 bool KisToolMove::showTransformControls() const
@@ -751,10 +766,14 @@ void KisToolMove::beginPrimaryAction(KoPointerEvent *event)
     // A handle of the box enters Free Transform on what is being moved,
     // as in the classic editor. The toolbox keeps Move highlighted, and
     // Enter or Esc comes back here.
+    // The press is handed to Free Transform and replayed there as soon as
+    // its box is ready, so this same drag scales or rotates (the rest of
+    // the drag goes to the new tool, which is now the active one).
     const QPointF pressView = canvas()->viewConverter()->documentToView(event->point);
     if (hitsTransformHandle(pressView) || hitsRotateZone(pressView)) {
         endStroke();
-        event->ignore();
+        m_hoverHandle = -1;
+        KisTool::setPendingTransformGrab(event->point, event->modifiers());
         KoToolManager::instance()->switchToolRequested("KisToolTransform");
         return;
     }
@@ -880,6 +899,10 @@ void KisToolMove::startAction(KoPointerEvent *event, MoveToolMode mode)
 
     if (startStrokeImpl(mode, &pos)) {
         setMode(KisTool::PAINT_MODE);
+        // the classic editor drops the move badge while the button is
+        // down: a plain arrow, so it does not cover the readout
+        m_hoverHandle = -1;
+        useCursor(KisClassicCursors::arrow());
 
         if (m_currentlyUsingSelection) {
             KisImageSP image = currentImage();
@@ -916,6 +939,8 @@ void KisToolMove::endAction(KoPointerEvent *event)
 {
     CHECK_MODE_SANITY_OR_RETURN(KisTool::PAINT_MODE);
     setMode(KisTool::HOVER_MODE);
+    // back to the hover cursor (move badge, or a handle's cursor)
+    resetCursorStyle();
     if (!m_strokeId) return;
 
     QPoint pos = convertToPixelCoordAndSnap(event).toPoint();

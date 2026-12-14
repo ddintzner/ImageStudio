@@ -6,7 +6,12 @@
 #include "KisOptionsBarWidgets.h"
 #include "KisPopupSliderField.h"
 
+#include <QApplication>
+#include <QComboBox>
 #include <QHBoxLayout>
+#include <QAbstractItemView>
+#include <QPointer>
+#include <QScreen>
 #include <QPainter>
 #include <QStyle>
 #include <QStyleOptionToolButton>
@@ -23,6 +28,56 @@ QToolButton *KisOptionsBar::makeButton(QWidget *parent, const QIcon &icon, const
     b->setCheckable(checkable);
     b->setFocusPolicy(Qt::NoFocus);
     return b;
+}
+
+namespace {
+/**
+ * Moves a drop-down list's pop-up under its box when it is shown. Done on
+ * the pop-up window rather than through the style (SH_ComboBox_Popup), so
+ * it also holds for lists that have their own style sheet.
+ */
+class DropDownBelowFilter : public QObject
+{
+public:
+    DropDownBelowFilter(QComboBox *combo) : QObject(combo), m_combo(combo) {}
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::Show) {
+            QWidget *popup = qobject_cast<QWidget *>(watched);
+            if (popup && m_combo) {
+                QPoint pos = m_combo->mapToGlobal(QPoint(0, m_combo->height()));
+                const QScreen *screen = m_combo->screen();
+                if (screen) {
+                    const QRect avail = screen->availableGeometry();
+                    // no room below: open above the box instead
+                    if (pos.y() + popup->height() > avail.bottom()) {
+                        pos.setY(m_combo->mapToGlobal(QPoint(0, 0)).y() - popup->height());
+                    }
+                    pos.setX(qBound(avail.left(), pos.x(), avail.right() - popup->width()));
+                }
+                popup->move(pos);
+            }
+        }
+        return false;
+    }
+
+private:
+    QPointer<QComboBox> m_combo;
+};
+}
+
+void KisOptionsBar::makeListsDropDown(QWidget *root)
+{
+    if (!root) return;
+    for (QComboBox *combo : root->findChildren<QComboBox *>()) {
+        if (combo->property("isListDropsDown").toBool()) continue;
+        // the pop-up window is the list view's top-level parent
+        QWidget *popup = combo->view() ? combo->view()->window() : nullptr;
+        if (!popup || popup == combo->window()) continue;
+        combo->setProperty("isListDropsDown", true);
+        popup->installEventFilter(new DropDownBelowFilter(combo));
+    }
 }
 
 QFrame *KisOptionsBar::makeSeparator(QWidget *parent)

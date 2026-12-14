@@ -1,8 +1,9 @@
 <!DOCTYPE kpartgui SYSTEM "kpartgui.dtd">
-<kpartgui library="kritadbexplorer" version="8" translationDomain="krita">
+<kpartgui library="kritadbexplorer" version="9" translationDomain="krita">
+    <!-- ImageStudio: this was Krita's Tools menu, which ImageStudio does not
+         have. Merging it made an empty "No text" menu after Window. The
+         resource database explorer is a developer tool; it stays reachable
+         through Keyboard Shortcuts. -->
     <MenuBar>
-        <Menu name="Tools">
-            <Action name="dbexplorer"/>
-        </Menu>
     </MenuBar>
 </kpartgui>

@@ -30,6 +30,7 @@
 #include <klocalizedstring.h>
 
 #include <KoPointerEvent.h>
+#include <QMouseEvent>
 #include <KoID.h>
 #include <KoCanvasBase.h>
 #include <KoViewConverter.h>
@@ -483,17 +484,63 @@ QMenu* KisToolTransform::popupActionsMenu()
 
 void KisToolTransform::beginPrimaryAction(KoPointerEvent *event)
 {
+    m_pendingGrab = false;
     beginActionImpl(event, true, KisTool::NONE);
 }
 
 void KisToolTransform::continuePrimaryAction(KoPointerEvent *event)
 {
+    if (m_pendingGrab) {
+        // the drag started on the Move tool's box: keep the latest point
+        // until the box is ready, then replay the press and this point
+        m_pendingGrabHasMove = true;
+        m_pendingGrabMovePoint = event->point;
+        m_pendingGrabMoveModifiers = event->modifiers();
+        if (!m_transaction.rootNodes().isEmpty()) replayPendingGrab();
+        return;
+    }
     continueActionImpl(event, true, KisTool::NONE);
 }
 
 void KisToolTransform::endPrimaryAction(KoPointerEvent *event)
 {
+    if (m_pendingGrab) {
+        // released before the box was ready: it was a click, which just
+        // leaves Free Transform on, as before
+        m_pendingGrab = false;
+        return;
+    }
     endActionImpl(event, true, KisTool::NONE);
+}
+
+void KisToolTransform::replayPendingGrab()
+{
+    if (!m_pendingGrab) return;
+    m_pendingGrab = false;
+    if (m_transaction.rootNodes().isEmpty()) return;
+
+    KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
+    if (!kisCanvas) return;
+    const KisCoordinatesConverter *converter = kisCanvas->coordinatesConverter();
+
+    auto makeEvent = [converter](QEvent::Type type, const QPointF &docPoint, Qt::KeyboardModifiers mods) {
+        return QMouseEvent(type, converter->documentToWidget(docPoint),
+                           Qt::LeftButton, Qt::LeftButton, mods);
+    };
+
+    QMouseEvent press = makeEvent(QEvent::MouseButtonPress, m_pendingGrabPoint, m_pendingGrabModifiers);
+    KoPointerEvent pressEvent(&press, m_pendingGrabPoint);
+    // pick the handle, edge or rotate zone under the press, then press
+    currentStrategy()->hoverActionCommon(&pressEvent);
+    setFunctionalCursor();
+    beginActionImpl(&pressEvent, true, KisTool::NONE);
+
+    if (m_pendingGrabHasMove && mode() == KisTool::PAINT_MODE) {
+        QMouseEvent move = makeEvent(QEvent::MouseMove, m_pendingGrabMovePoint, m_pendingGrabMoveModifiers);
+        KoPointerEvent moveEvent(&move, m_pendingGrabMovePoint);
+        continueActionImpl(&moveEvent, true, KisTool::NONE);
+    }
+    m_pendingGrabHasMove = false;
 }
 
 void KisToolTransform::activatePrimaryAction()
@@ -964,12 +1011,18 @@ void KisToolTransform::activate(const QSet<KoShape*> &shapes)
     nextActivationClassicKind = ClassicFree;
     applyClassicKindToStrategies();
 
+    // a press on the Move tool's box that switched to this tool: it is
+    // replayed when the box is ready (slotTransactionGenerated)
+    m_pendingGrabHasMove = false;
+    m_pendingGrab = takePendingTransformGrab(&m_pendingGrabPoint, &m_pendingGrabModifiers);
+
     startStroke(toArgsMode(nextActivationTransformMode), false);
     nextActivationTransformMode = KisToolTransform::FreeTransformMode;
 }
 
 void KisToolTransform::deactivate()
 {
+    m_pendingGrab = false;
     endStroke();
     m_canvas->updateCanvas();
     m_actionConnections.clear();
@@ -1233,6 +1286,7 @@ void KisToolTransform::slotTransactionGenerated(TransformTransactionProperties t
                       "Cannot transform empty layer "),
                 QIcon(), 1000, KisFloatingMessage::Medium);
 
+        m_pendingGrab = false;
         cancelStroke();
         return;
     }
@@ -1249,6 +1303,11 @@ void KisToolTransform::slotTransactionGenerated(TransformTransactionProperties t
     commitChanges();
 
     initGuiAfterTransformMode();
+
+    // the same drag that started on the Move tool's box goes on here
+    if (m_pendingGrab) {
+        replayPendingGrab();
+    }
 
     if (m_transaction.hasInvisibleNodes()) {
         KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
