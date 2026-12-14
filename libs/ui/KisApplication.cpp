@@ -146,6 +146,8 @@
 
 #endif /* KRITA_USE_SURFACE_COLOR_MANAGEMENT_API */
 
+#include <IsPopupStyle.h>
+
 #ifdef Q_OS_ANDROID
 #include <KisAndroidUtils.h>
 #if KRITA_QT_HAS_ANDROID_QPLATFORMSCREEN_DENSITY_ADJUSTMENT
@@ -306,6 +308,10 @@ KisApplication::KisApplication(const QString &key, int &argc, char **argv)
     {
         d->extendedModifiersPluginInterface.reset(KisPlatformPluginInterfaceFactory::instance()->createExtendedModifiersMapper());
     }
+
+    // ImageStudio: pop-up menus and drop-down lists are light, like the
+    // classic editor on Windows (IsPopupStyle wraps the style chosen above)
+    IsPopupStyle::installOnApplication();
 
     // store the style name
     qApp->setProperty(currentUnderlyingStyleNameProperty, style()->objectName());

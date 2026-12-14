@@ -48,6 +48,7 @@ set(kritawidgetutils_LIB_SRCS
     KisOptionButtonStrip.cpp
     KisRepaintDebugger.cpp
     KisMenuStyleDontCloseOnAlt.cpp
+    IsPopupStyle.cpp
     KisSpinBoxI18nHelper.cpp
     KisScreenMigrationTracker.cpp
     KisRootSurfaceTrackerBase.cpp

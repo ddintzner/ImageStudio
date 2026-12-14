@@ -32,6 +32,7 @@
 #include <klocalizedstring.h>
 
 #include "KisRecentFilesManager.h"
+#include "IsPopupStyle.h"
 
 class KRecentFilesIconProxyStyle : public QProxyStyle
 {
@@ -108,7 +109,8 @@ void KRecentFilesActionPrivate::init()
         // work well with QProxyStyle, may result in small icons.
         baseStyleName = QStringLiteral("fusion");
     }
-    QStyle *baseStyle = QStyleFactory::create(baseStyleName);
+    // ImageStudio: keep the light menu look of the File menu
+    QStyle *baseStyle = IsPopupStyle::createWrapped(baseStyleName);
     QStyle *newStyle = new KRecentFilesIconProxyStyle(baseStyle);
     newStyle->setParent(q->menu());
     q->menu()->setStyle(newStyle);
