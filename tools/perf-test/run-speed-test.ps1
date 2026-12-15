@@ -95,8 +95,10 @@ if ($proc.ExitCode -ne 0) {
     $crashLog = Join-Path $env:LOCALAPPDATA 'imagestudiocrash.log'
     if (Test-Path $crashLog) {
         Copy-Item $crashLog (Join-Path $OutDir 'imagestudiocrash.log') -ErrorAction SilentlyContinue
-        Write-Host "---- crash report ($crashLog), last 150 lines ----"
-        Get-Content $crashLog -Tail 150 | ForEach-Object { Write-Host $_ }
+        # the stack comes first; the long module list after it is left out
+        Write-Host "---- crash report ($crashLog), without the module list ----"
+        Get-Content $crashLog | Where-Object { $_ -notmatch '^[0-9A-Fa-f]{16}-[0-9A-Fa-f]{16} ' } |
+            Select-Object -First 250 | ForEach-Object { Write-Host $_ }
     } else {
         Write-Host "No crash report at $crashLog"
     }
