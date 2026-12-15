@@ -54,7 +54,7 @@ FILE = M("file", "&File", [
         SEP,
         A("is_export_preferences"),
         SEP,
-        P("save_for_web", "Save for &Web (Legacy)...", "Ctrl+Alt+Shift+S"),
+        A("is_save_for_web"),
         SEP,
         P("artboards_to_files", "Artboards to Files..."),
         P("artboards_to_pdf", "Artboards to PDF..."),
