@@ -212,7 +212,20 @@ struct KisLayerThumbnailCache::Private
     // nearest-pixel sample of about 150x40 pixels, well under 1 ms.
     KisSignalCompressor fastUpdateCompressor {200, KisSignalCompressor::FIRST_ACTIVE};
     KisSignalAutoConnectionsStore imageConnections;
-    QList<KisNodeWSP> addedNodes; // not in the cache yet
+    QList<KisNodeSP> addedNodes; // not in the cache yet
+
+    // ImageStudio: the nodes the Layers model shows, held strongly from
+    // notifyNodeAdded() (or a row asking for its thumbnail) until
+    // notifyNodeRemoved(). The GUI-thread pass used to revive the cache's
+    // weak keys, but a KisWeakSharedPtr stays "valid" until ~KisShared, the
+    // last base destructor: a layer removed by undo and being destroyed on
+    // a stroke thread was revived here and deleted a second time (crash in
+    // ~KisLayer after duplicate + undo). Nodes are never revived from weak
+    // pointers on this pass now.
+    QList<KisNodeSP> knownNodes;
+    void addKnown(KisNodeSP node) {
+        if (node && !knownNodes.contains(node)) knownNodes << node;
+    }
 
     // ImageStudio: nodes a filter dialog is previewing on, see
     // notifyFilterPreviewStarted()
@@ -275,6 +288,7 @@ void KisLayerThumbnailCache::setImage(KisImageSP image)
     m_d->image = image;
     m_d->cache.clear();
     m_d->addedNodes.clear();
+    m_d->knownNodes.clear();
     m_d->previews.clear();
 
     m_d->imageConnections.clear();
@@ -341,7 +355,8 @@ QImage KisLayerThumbnailCache::thumbnail(KisNodeSP node) const
          * document could take very long. A row asking for a missing
          * thumbnail now queues its node for the fast pass.
          */
-        if (node && m_d->image && !m_d->addedNodes.contains(KisNodeWSP(node))) {
+        if (node && m_d->image && !m_d->addedNodes.contains(node)) {
+            m_d->addKnown(node);
             m_d->addedNodes << node;
             m_d->fastUpdateCompressor.start();
         }
@@ -370,7 +385,12 @@ void KisLayerThumbnailCache::Private::cleanupDeletedNodes()
 
 void KisLayerThumbnailCache::notifyNodeRemoved(KisNodeSP node)
 {
-    Q_UNUSED(node);
+    if (node) {
+        m_d->knownNodes.removeAll(node);
+        m_d->addedNodes.removeAll(node);
+        m_d->cache.remove(KisNodeWSP(node));
+        m_d->previews.remove(KisNodeWSP(node));
+    }
     m_d->cleanupDeletedNodes();
 }
 
@@ -381,6 +401,7 @@ void KisLayerThumbnailCache::notifyNodeAdded(KisNodeSP node)
 
     // a duplicated or pasted layer already has its pixels: show them now
     if (node) {
+        m_d->addKnown(node);
         m_d->addedNodes << node;
         m_d->fastUpdateCompressor.start();
     }
@@ -394,6 +415,7 @@ void KisLayerThumbnailCache::clear()
 {
     m_d->cache.clear();
     m_d->addedNodes.clear();
+    m_d->knownNodes.clear();
     m_d->previews.clear();
 }
 
@@ -457,10 +479,9 @@ void KisLayerThumbnailCache::slotFastUpdate()
     {
         KisNodeList released;
         bool waiting = false;
-        for (auto it = m_d->previews.constBegin(); it != m_d->previews.constEnd(); ++it) {
-            if (!it->committed) continue;
-            KisNodeSP node = it.key().toStrongRef();
-            if (!node) continue;
+        Q_FOREACH (KisNodeSP node, m_d->knownNodes) {
+            auto it = m_d->previews.constFind(KisNodeWSP(node));
+            if (it == m_d->previews.constEnd() || !it->committed) continue;
             if (image->isIdle(true)) {
                 released << node;
             } else {
@@ -484,11 +505,10 @@ void KisLayerThumbnailCache::slotFastUpdate()
     // not a walk of the image graph, which strokes may be changing on
     // other threads
     KisNodeList candidates;
-    for (auto it = m_d->cache.constBegin(); it != m_d->cache.constEnd(); ++it) {
-        if (KisNodeSP node = it.key().toStrongRef()) candidates << node;
+    Q_FOREACH (KisNodeSP node, m_d->knownNodes) {
+        if (m_d->cache.contains(KisNodeWSP(node))) candidates << node;
     }
-    Q_FOREACH (const KisNodeWSP &weak, m_d->addedNodes) {
-        KisNodeSP node = weak.toStrongRef();
+    Q_FOREACH (KisNodeSP node, m_d->addedNodes) {
         if (node && !candidates.contains(node)) candidates << node;
     }
     m_d->addedNodes.clear();
@@ -647,7 +667,8 @@ void KisLayerThumbnailCache::releasePreview(KisNodeSP node)
     if (it != m_d->cache.end()) {
         it->seqNo = -1;
     }
-    if (!m_d->addedNodes.contains(KisNodeWSP(node))) {
+    if (node && !m_d->addedNodes.contains(node)) {
+        m_d->addKnown(node);
         m_d->addedNodes << node;
     }
     m_d->fastUpdateCompressor.start();
