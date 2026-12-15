@@ -22,6 +22,8 @@
 #include <QStyleOptionComboBox>
 #include <QToolButton>
 #include <QtMath>
+#include <QApplication>
+#include <IsPopupStyle.h>
 
 #include <kis_icon_utils.h>
 
@@ -518,7 +520,10 @@ void KisPopupSliderField::updateIcons()
 // ---------------------------------------------------------------------------
 
 KisPanelComboStyle::KisPanelComboStyle(QObject *parent)
-    : QProxyStyle()
+    // on top of the app style (a bare QProxyStyle() would wrap the native
+    // Windows style), so the drop-down list is the light list like the
+    // rest of the app
+    : QProxyStyle(IsPopupStyle::createWrapped(QApplication::style()->objectName()))
 {
     setParent(parent);
 }

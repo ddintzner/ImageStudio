@@ -158,6 +158,8 @@ QStyle *flyoutMenuStyle()
 void KoToolBoxButton::applyFlyoutStyle(QMenu *menu)
 {
     menu->setStyle(flyoutMenuStyle());
+    // tool flyouts stay dark with icons, like the classic editor's
+    menu->setProperty("isDarkMenu", true);
 }
 
 KoToolBoxButton::KoToolBoxButton(QWidget *parent)

@@ -1664,7 +1664,10 @@ void LayerBox::addColorLabelActions(QMenu *menu)
     // the classic editor's twelve entries and swatches; the numbers are label ids
     const QVector<QColor> labelColors = KisNodeViewColorScheme::instance()->allColorLabels();
     const int current = activeNode ? activeNode->colorLabelIndex() : -1;
-    const QColor text = menu->palette().color(QPalette::Text);
+    // the menu is light (IsPopupStyle); its swatches are the one place a
+    // light menu shows icons, as in the classic editor
+    menu->setProperty("isMenuIcons", true);
+    const QColor text = Qt::black;
     for (const auto &c : KisNodeViewColorScheme::classicColorLabels()) {
         QAction *a = menu->addAction(c.first);
         a->setCheckable(true);
@@ -2849,7 +2852,8 @@ void LayerBox::setupPhotoshopLayout()
     {
         // the classic editor's colors and order; item data = color label id
         const QVector<QColor> colors = KisNodeViewColorScheme::instance()->allColorLabels();
-        const QColor text = m_colorFilterCombo->palette().color(QPalette::Text);
+        // grey reads on the dark field and on the light drop-down list
+        const QColor text(0x80, 0x80, 0x80);
         for (const auto &c : KisNodeViewColorScheme::classicColorLabels(true)) {
             m_colorFilterCombo->addItem(colorLabelSwatch(c.second > 0 && c.second < colors.size()
                                                          ? colors[c.second] : QColor(), text),

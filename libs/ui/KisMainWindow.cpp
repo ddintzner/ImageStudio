@@ -10,6 +10,7 @@
 #include "KisMainWindow.h"
 #include <KisOpenTiming.h>
 #include <KisPerfRecorder.h>
+#include <IsPopupStyle.h>
 #include "KisPerfReport.h"
 #include "kis_action_registry.h"
 
@@ -3609,6 +3610,7 @@ void KisMainWindow::slotUpdateWidgetStyle()
             cfg.setWidgetStyle(key);
             qApp->setProperty(currentUnderlyingStyleNameProperty, key);
             qApp->setStyle(key);
+            IsPopupStyle::installOnApplication();
 
             // When switching to a style that uses system colors, reset the theme
 #ifndef Q_OS_HAIKU
