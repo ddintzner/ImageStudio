@@ -39,6 +39,7 @@
 #include <kis_transparency_mask.h>
 #include <lazybrush/kis_colorize_mask.h>
 #include <kis_file_layer.h>
+#include <KisPositionLock.h>
 #include <KisEmbeddedObjectLayer.h>
 #include <kis_psd_layer_style.h>
 #include <KisReferenceImage.h>
@@ -86,6 +87,13 @@ bool KisSaveXmlVisitor::visit(KisExternalLayer * layer)
         saveLayer(layerElement, EMBEDDED_OBJECT_LAYER, layer);
         layerElement.setAttribute("contentsid", object->contentsId());
         layerElement.setAttribute("contentsname", object->contentsFileName());
+        // the non-destructive transform: matrix + where the contents' corner sits
+        const QTransform t = object->objectTransform();
+        const QPointF o = object->objectOrigin();
+        layerElement.setAttribute("objecttransform", QStringLiteral("%1 %2 %3 %4 %5 %6")
+                                  .arg(t.m11(), 0, 'g', 17).arg(t.m12(), 0, 'g', 17)
+                                  .arg(t.m21(), 0, 'g', 17).arg(t.m22(), 0, 'g', 17)
+                                  .arg(o.x(), 0, 'g', 17).arg(o.y(), 0, 'g', 17));
         layerElement.setAttribute(COLORSPACE_NAME, layer->original()->colorSpace()->id());
         m_elem.appendChild(layerElement);
         m_count++;
@@ -434,6 +442,10 @@ void KisSaveXmlVisitor::saveLayer(QDomElement & el, const QString & layerType, c
     el.setAttribute(UUID, layer->uuid().toString());
     el.setAttribute(COLLAPSED, layer->collapsed());
     el.setAttribute(COLOR_LABEL, layer->colorLabelIndex());
+    // ImageStudio: Lock position
+    if (KisPositionLock::isLocked(layer)) {
+        el.setAttribute(QString::fromLatin1(KisPositionLock::propertyName), 1);
+    }
     // ImageStudio: a layer whose mask was unlinked from it
     if (layer->nodeProperties().boolProperty(QString::fromLatin1(KisLayerMaskLink::propertyName), false)) {
         el.setAttribute(QString::fromLatin1(KisLayerMaskLink::propertyName), 1);

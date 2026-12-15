@@ -81,11 +81,20 @@ QIcon icon(const QString &name, const QWidget *forWidget)
     const QColor dis = pal.color(QPalette::Disabled, QPalette::WindowText);
     const QColor bg = pal.color(QPalette::Active, QPalette::Window);
 
+    // ImageStudio: every Properties rebuild asks for ~20 icons; rendering
+    // 12 SVG pixmaps for each one made switching layers feel slow, so keep
+    // one QIcon per name and colours (the palette changes only with themes)
+    static QHash<QString, QIcon> cache;
+    const QString key = name + QLatin1Char('|') + fg.name() + dis.name() + bg.name() + QString::number(dpr);
+    auto it = cache.constFind(key);
+    if (it != cache.constEnd()) return it.value();
+
     QIcon result;
     for (int size : {16, 20, 22, 24, 26, 32}) {
         result.addPixmap(renderIcon(svg, fg, bg, size, dpr), QIcon::Normal);
         result.addPixmap(renderIcon(svg, dis, bg, size, dpr), QIcon::Disabled);
     }
+    cache.insert(key, result);
     return result;
 }
 

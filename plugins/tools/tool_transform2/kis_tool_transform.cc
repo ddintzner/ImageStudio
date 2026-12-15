@@ -9,6 +9,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <KisPositionLock.h>
 #include <QTimer>
 #include <KoToolManager.h>
 #include "kis_tool_transform.h"
@@ -1150,9 +1151,16 @@ void KisToolTransform::startStroke(ToolTransformArgs::TransformMode mode, bool f
             return;
         }
 
+        // ImageStudio: Lock position, like the classic editor
+        if (KisPositionLock::isLocked(currentNode)) {
+            KisPositionLock::warnLocked(i18n("Free Transform command"));
+            return;
+        }
+
         // some layer types cannot be transformed. Give a message and return if a user tries it
         if (currentNode->inherits("KisColorizeMask") ||
-            currentNode->inherits("KisFileLayer") ||
+            // ImageStudio: Embedded Objects keep a non-destructive transform
+            (currentNode->inherits("KisFileLayer") && !currentNode->inherits("KisEmbeddedObjectLayer")) ||
             currentNode->inherits("KisCloneLayer")) {
 
             if(currentNode->inherits("KisColorizeMask")){

@@ -719,7 +719,10 @@ QList<KisNodeSP> KisTransformUtils::fetchNodesList(ToolTransformArgs::TransformM
                     // ImageStudio: an unlinked layer mask stays put
                     !KisLayerMaskLink::isUnlinkedMaskToSkip(node, rootNodes) &&
                     (!node->inherits("KisShapeLayer") || mode == ToolTransformArgs::FREE_TRANSFORM) &&
-                    !node->inherits("KisFileLayer") &&
+                    // ImageStudio: an Embedded Object folds Free Transform
+                    // into its own transform (KisEmbeddedObjectLayer::transform)
+                    (!node->inherits("KisFileLayer") ||
+                     (node->inherits("KisEmbeddedObjectLayer") && mode == ToolTransformArgs::FREE_TRANSFORM)) &&
                     !node->inherits("KisColorizeMask") &&
                     (!node->inherits("KisTransformMask") || node == root) &&
                     (!selectionNode || node != selectionNode)) {

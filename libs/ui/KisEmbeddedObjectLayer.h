@@ -7,6 +7,9 @@
 #define KIS_EMBEDDED_OBJECT_LAYER_H
 
 #include "kis_file_layer.h"
+
+#include <QPointF>
+#include <QTransform>
 #include "kritaui_export.h"
 
 /**
@@ -55,6 +58,32 @@ public:
     /// pixel size of the contents (before any transform)
     QSize contentsSize() const;
 
+    // ----- non-destructive transform (the classic editor's smart object
+    // transform): the contents are kept untouched and re-rendered through
+    // a scale/rotate/skew matrix, so scaling down and up again loses
+    // nothing and Reset Transform brings back the original pixels.
+
+    /// scale/rotate/skew of the contents (no translation)
+    QTransform objectTransform() const;
+    /// image position of the contents' top-left corner after the transform
+    QPointF objectOrigin() const;
+    /// true when the contents are scaled, rotated or skewed
+    bool hasObjectTransform() const;
+    /// rotation of the contents in degrees (-180..180), as Properties shows it
+    qreal objectAngle() const;
+
+    /// transform applied by Free Transform, Image > Rotate, Properties W/H/angle...
+    KUndo2Command *transform(const QTransform &transform) override;
+    /// Reset Transform: original size and no rotation, centred where the object is
+    KUndo2Command *createResetTransformCommand();
+    /// sets the object's angle (degrees) by rotating around its centre
+    KUndo2Command *createSetAngleCommand(qreal degrees);
+
+    /// used by the transform commands: sets the state and re-renders
+    void applyObjectTransform(const QTransform &linear, const QPointF &origin);
+    /// used while loading a .kra, before the contents are read
+    void setStoredObjectTransform(const QTransform &linear, const QPointF &origin);
+
     /// reads the contents file (for saving into the .kra or Export Contents)
     QByteArray contentsBytes() const;
 
@@ -83,11 +112,25 @@ public:
 
 protected:
     void contentsReloaded() override;
+    void placeLoadedContents(KisPaintDeviceSP device, qint32 oldX, qint32 oldY) override;
 
 private:
     QString m_contentsId;
     QString m_storedContentsName;
     bool m_editRequested {false};
+
+    void renderObject(const QPointF &origin);
+    QRectF objectRect() const;
+
+    /// the contents as loaded, untransformed, at offset 0,0
+    KisPaintDeviceSP m_contents;
+    QTransform m_linear;
+    /// device offset produced by the transform worker for origin 0,0
+    QPoint m_renderOffset;
+    /// sub-pixel part of the origin (the device offset is whole pixels)
+    QPointF m_originFrac;
+    bool m_hasStoredOrigin {false};
+    QPointF m_storedOrigin;
 };
 
 typedef KisSharedPtr<KisEmbeddedObjectLayer> KisEmbeddedObjectLayerSP;

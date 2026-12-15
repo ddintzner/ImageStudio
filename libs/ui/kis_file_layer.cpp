@@ -305,8 +305,7 @@ void KisFileLayer::slotLoadingFinished(KisPaintDeviceSP projection,
         m_generatedForYRes = image->yRes();
     }
 
-    m_paintDevice->setX(oldX);
-    m_paintDevice->setY(oldY);
+    placeLoadedContents(m_paintDevice, oldX, oldY);
 
     changeState(FileLoaded);
     setDirty(m_paintDevice->extent() | oldLayerExtent);
@@ -349,6 +348,12 @@ KUndo2Command* KisFileLayer::crop(const QRect & rect)
     QPoint newPos = oldPos - rect.topLeft();
 
     return new KisNodeMoveCommand2(this, oldPos, newPos);
+}
+
+void KisFileLayer::placeLoadedContents(KisPaintDeviceSP device, qint32 oldX, qint32 oldY)
+{
+    device->setX(oldX);
+    device->setY(oldY);
 }
 
 KUndo2Command* KisFileLayer::transform(const QTransform &/*transform*/)

@@ -8,6 +8,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <KisPositionLock.h>
 #include "kis_tool_move.h"
 
 #include <KisLayerMaskLink.h>
@@ -250,6 +251,13 @@ bool KisToolMove::startStrokeImpl(MoveToolMode mode, const QPoint *pos)
 
     if (m_strokeId) return true;
 
+    // ImageStudio: Lock position, like the classic editor: moving the
+    // targeted layer (or its selected pixels) is refused with an alert
+    if ((canUseSelectionMode || mode == MoveSelectedLayer) &&
+            KisPositionLock::anyLocked(canUseSelectionMode ? KisNodeList({currentNode()}) : moveTargets())) {
+        KisPositionLock::warnLocked(i18n("move tool"));
+        return false;
+    }
 
     if (canUseSelectionMode && !nodeEditable(false)) {
         // if there is a selection, it would only use the current layer anyway
@@ -437,9 +445,12 @@ void KisToolMove::slotStrokeStartedEmpty()
 
 void KisToolMove::slotStrokePickedLayers(const KisNodeList &nodes)
 {
+    // ImageStudio: Auto-Select picked a position-locked layer
+    if (KisPositionLock::anyLocked(nodes)) {
+        KisPositionLock::warnLocked(i18n("move tool"));
+    }
     // nothing under the pointer still shows the move cursor, as in the
     // classic editor (no no-entry sign over empty space)
-    Q_UNUSED(nodes);
     if (mode() == KisTool::PAINT_MODE) {
         useCursor(KisClassicCursors::arrow());
     } else if (m_hoverHandle < 0) {

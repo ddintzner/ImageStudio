@@ -31,6 +31,7 @@ class QVBoxLayout;
 class KisConfigWidget;
 class IsTypeProperties;
 class IsShapeProperties;
+class IsAngleField;
 
 class IsPropertiesDock : public QDockWidget, public KisMainwindowObserver
 {
@@ -51,7 +52,6 @@ private Q_SLOTS:
     void slotFilterConfigChanged();
     void slotCommitFilterChange();
     void slotTransformEdited();
-    void slotAngleEdited();
     void slotCanvasSizeEdited();
 
 protected:
@@ -67,7 +67,17 @@ private:
     QWidget *buildArtboard(QWidget *parent);
     QWidget *buildAdjustment(QWidget *parent);
     QWidget *buildMask(QWidget *parent, bool adjustmentMask = false);
-    QWidget *section(QWidget *parent, const QString &key, const QString &title, QWidget *body);
+    QWidget *section(QWidget *parent, const QString &key, const QString &title, QWidget *body,
+                     QWidget *headerExtra = nullptr);
+    /// ImageStudio: the angle field (rotates a pixel layer, sets an object's angle)
+    void applyAngle(qreal degrees);
+    /// ImageStudio: Reset Transform of an Embedded Object
+    void resetObjectTransform();
+    /// ImageStudio: exact layer bounds measured off the UI thread
+    void requestBounds(const KisNodeList &nodes);
+    void applyBounds(const QRect &bounds, int generation);
+    /// ImageStudio: same key = the panel's widgets can be reused for the node
+    QString layoutKey(KisNodeSP node) const;
     QWidget *bottomBar(QWidget *parent, const QList<QToolButton *> &buttons);
     QToolButton *barButton(QWidget *parent, const QString &icon, const QString &tip);
     void setHeader(const QString &icon, const QString &title);
@@ -99,7 +109,9 @@ private:
     // Layer: transform
     QSpinBox *m_w = nullptr, *m_h = nullptr, *m_x = nullptr, *m_y = nullptr;
     QToolButton *m_link = nullptr;
-    QComboBox *m_angle = nullptr;
+    IsAngleField *m_angle = nullptr;
+    QToolButton *m_resetTransform = nullptr;
+    int m_boundsGeneration = 0;
     QList<QToolButton *> m_alignButtons;
 
     // Type layer (ImageStudio)
