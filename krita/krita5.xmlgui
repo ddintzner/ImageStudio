@@ -29,7 +29,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Separator/>
         <Action name="is_export_preferences"/>
         <Separator/>
-        <Action name="is_planned_save_for_web"/>
+        <Action name="is_save_for_web"/>
         <Separator/>
         <Action name="is_planned_artboards_to_files"/>
         <Action name="is_planned_artboards_to_pdf"/>

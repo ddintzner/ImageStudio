@@ -470,6 +470,8 @@ set(kritaui_LIB_SRCS
     export/IsExportAsDialog.cpp
     export/IsExportActions.cpp
     export/IsExportPrefsPage.cpp
+    export/IsSaveForWebCore.cpp
+    export/IsSaveForWebDialog.cpp
     imagesize/dlg_canvassize.cc
     imagesize/dlg_imagesize.cc
     imagesize/wdg_imagesize.cc

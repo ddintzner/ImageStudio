@@ -154,7 +154,7 @@ endif()
 # 574: 571-573 merged for batch 17.
 # 575: Layer > New: Artboard, Artboard from Group/Layers, Frame from Layers, Convert to Frame.
 # 576: Filter > Raw Develop Filter... (Shift+Ctrl+A) replaces the Camera Raw placeholder.
-set(KRITA5_XMLGUI_VERSION 576)
+set(KRITA5_XMLGUI_VERSION 577)
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.

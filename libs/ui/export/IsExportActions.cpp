@@ -17,6 +17,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QProgressDialog>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
@@ -33,6 +34,8 @@
 #include <KoSvgTextProperties.h>
 #include <KoSvgTextShape.h>
 #include <SvgWriter.h>
+#include <KisDlgInternalColorSelector.h>
+#include <KoColor.h>
 
 #include <kis_action.h>
 #include <kis_action_manager.h>
@@ -41,6 +44,8 @@
 #include <kis_filter_strategy.h>
 #include <kis_group_layer.h>
 #include <kis_image.h>
+#include <kis_image_animation_interface.h>
+#include <kis_time_span.h>
 #include <kis_layer.h>
 #include <kis_layer_utils.h>
 #include <kis_node.h>
@@ -58,6 +63,7 @@
 #include "KisViewManager.h"
 #include "dialogs/kis_dlg_preferences.h"
 #include "IsExportAsDialog.h"
+#include "IsSaveForWebDialog.h"
 
 using namespace IsExport;
 
@@ -491,6 +497,169 @@ void exportAs(KisViewManager *view, bool selectedLayers)
                                      : i18n("Exported %1 files", n), QIcon());
 }
 
+// ------------------------------------------------------------ Save for Web
+
+namespace {
+static const char *kSfw = "IsSaveForWeb/";
+
+/// One frame of the document: its pixels (for resizing) and how long it shows
+struct WebFrame {
+    KisPaintDeviceSP device;
+    int delayMs {0};
+};
+
+QImage webImage(KisImageSP image, KisPaintDeviceSP device, const QSize &size, int resample, bool srgb)
+{
+    Source src;
+    src.device = device;
+    src.rect = image->bounds();
+    // Save for Web's Quality menu -> the Export As resample ids
+    static const int map[IsSfw::ResampleCount] = {NearestNeighbor, Bilinear, Bicubic, BicubicSmoother, BicubicSharper};
+    QImage img = renderSource(image, src, size, map[qBound(0, resample, int(IsSfw::ResampleCount) - 1)], srgb);
+    return img.convertToFormat(QImage::Format_ARGB32);
+}
+
+/**
+ * The document's frames: every frame of the playback range when it is
+ * animated (frames that repeat the one before only lengthen its delay),
+ * otherwise the image as it is.
+ */
+QVector<WebFrame> collectWebFrames(KisViewManager *view, bool *cancelled)
+{
+    QVector<WebFrame> out;
+    KisImageSP image = view->image();
+    *cancelled = false;
+    KisImageAnimationInterface *anim = image->animationInterface();
+    if (!anim || !anim->hasAnimation()) {
+        image->barrierLock(true);
+        out.append({new KisPaintDevice(*image->projection()), 0});
+        image->unlock();
+        return out;
+    }
+    const KisTimeSpan range = anim->documentPlaybackRange();
+    const int start = range.isValid() ? range.start() : 0;
+    const int end = range.isValid() && !range.isInfinite() ? range.end() : start;
+    const int frameMs = std::max(10, int(std::lround(1000.0 / std::max(1, anim->framerate()))));
+
+    image->barrierLock(true);
+    KisImageSP clone = image->clone(true);
+    image->unlock();
+
+    QProgressDialog progress(i18n("Reading animation frames..."), i18n("Cancel"), start, end + 1, view->mainWindowAsQWidget());
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(400);
+    QImage previous;
+    for (int t = start; t <= end; ++t) {
+        progress.setValue(t);
+        if (progress.wasCanceled()) { *cancelled = true; return {}; }
+        clone->animationInterface()->switchCurrentTimeAsync(t);
+        clone->waitForDone();
+        clone->initialRefreshGraph();
+        KisPaintDeviceSP device = new KisPaintDevice(*clone->projection());
+        const QImage check = device->convertToQImage(nullptr, 0, 0, clone->width(), clone->height());
+        if (!out.isEmpty() && check == previous) {
+            out.last().delayMs += frameMs;
+            continue;
+        }
+        previous = check;
+        out.append({device, frameMs});
+    }
+    progress.setValue(end + 1);
+    return out;
+}
+
+IsSfw::Settings savedWebSettings()
+{
+    KisConfig cfg(true);
+    return IsSfw::Settings::fromString(cfg.readEntry<QString>(QString::fromLatin1(kSfw) + "settings", QString()));
+}
+}
+
+void saveForWeb(KisViewManager *view)
+{
+    if (!view || !view->image()) return;
+    KisImageSP image = view->image();
+    QWidget *parent = view->mainWindowAsQWidget();
+
+    bool cancelled = false;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const QVector<WebFrame> frames = collectWebFrames(view, &cancelled);
+    QApplication::restoreOverrideCursor();
+    if (cancelled || frames.isEmpty()) return;
+
+    IsSaveForWebDialog::Source src;
+    KisDocument *doc = view->document();
+    const QString docPath = doc ? doc->path() : QString();
+    src.documentName = docPath.isEmpty() ? documentName(view) : QFileInfo(docPath).fileName();
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    for (const WebFrame &f : frames) {
+        src.frames.append(IsSfw::Frame{webImage(image, f.device, image->bounds().size(), IsSfw::Bicubic, true), f.delayMs});
+    }
+    QApplication::restoreOverrideCursor();
+    src.resizer = [image, frames](const QSize &size, int resample, bool srgb) {
+        QVector<IsSfw::Frame> out;
+        for (const WebFrame &f : frames) out.append(IsSfw::Frame{webImage(image, f.device, size, resample, srgb), f.delayMs});
+        return out;
+    };
+    src.metadata = metadataOf(view);
+    src.eyedropperColor = Qt::black;
+
+    IsSaveForWebDialog dlg(src, parent);
+    dlg.setColorPicker([](const QColor &start, const QString &title, QWidget *p) {
+        KisDlgInternalColorSelector::Config config;
+        config.modal = true;
+        KoColor color(start, KoColorSpaceRegistry::instance()->rgb8());
+        KisDlgInternalColorSelector picker(p, color, config, i18n("Color Picker (%1)", title));
+        if (picker.exec() != QDialog::Accepted) return QColor();
+        return picker.getCurrentColor().toQColor();
+    });
+    KisConfig cfg(true);
+    const QString k = QString::fromLatin1(kSfw);
+    dlg.setSettings(savedWebSettings());
+    QMap<QString, QString> presets;
+    for (const QString &item : cfg.readEntry<QString>(k + "presets", QString()).split(QStringLiteral("\n"), Qt::SkipEmptyParts)) {
+        const int tab = item.indexOf(QLatin1Char('\t'));
+        if (tab > 0) presets.insert(item.left(tab), item.mid(tab + 1));
+    }
+    dlg.setUserPresets(presets);
+    dlg.setLoops(cfg.readEntry<int>(k + "loops", 0));
+    dlg.setConnectionSpeed(cfg.readEntry<double>(k + "kbps", 256.0));
+    dlg.setBrowser(cfg.readEntry<QString>(k + "browser", QString()));
+    dlg.setViewTab(cfg.readEntry<int>(k + "tab", 1));
+    QString dir = cfg.readEntry<QString>(k + "directory", QString());
+    if (dir.isEmpty()) {
+        dir = docPath.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)
+                                : QFileInfo(docPath).absolutePath();
+    }
+    dlg.setDirectory(dir);
+    bool openExportAs = false;
+    QObject::connect(&dlg, &IsSaveForWebDialog::learnMoreRequested, &dlg, [&dlg, &openExportAs]() {
+        openExportAs = true;
+        dlg.reject();
+    });
+    const int result = dlg.exec();
+
+    // the user's saved settings are kept even after Cancel, as presets are files
+    KisConfig out(false);
+    QStringList presetLines;
+    const QMap<QString, QString> after = dlg.userPresets();
+    for (auto it = after.constBegin(); it != after.constEnd(); ++it) presetLines << it.key() + QLatin1Char('\t') + it.value();
+    out.writeEntry(k + "presets", presetLines.join(QStringLiteral("\n")));
+    if (result == QDialog::Accepted) {
+        // Save and Done remember the settings; Cancel forgets them
+        out.writeEntry(k + "settings", dlg.settings().toString());
+        out.writeEntry(k + "loops", dlg.loops());
+        out.writeEntry(k + "kbps", dlg.connectionSpeed());
+        out.writeEntry(k + "browser", dlg.browser());
+        out.writeEntry(k + "tab", dlg.viewTab());
+        out.writeEntry(k + "directory", dlg.directory());
+        if (!dlg.savedFile().isEmpty()) {
+            view->showFloatingMessage(i18n("Saved %1", QFileInfo(dlg.savedFile()).fileName()), QIcon());
+        }
+    }
+    if (openExportAs) exportAs(view, false);
+}
+
 // ------------------------------------------------------------ Copy CSS / SVG
 
 namespace {
@@ -739,6 +908,8 @@ void setup(KisViewManager *view, KisActionManager *actionManager)
     QObject::connect(layerQuick, &QAction::triggered, view, [view]() { quickExport(view, true); });
     KisAction *layerAs = actionManager->createAction(QStringLiteral("is_layer_export_as"));
     QObject::connect(layerAs, &QAction::triggered, view, [view]() { exportAs(view, true); });
+    KisAction *web = actionManager->createAction(QStringLiteral("is_save_for_web"));
+    QObject::connect(web, &QAction::triggered, view, [view]() { saveForWeb(view); });
     KisAction *css = actionManager->createAction(QStringLiteral("is_copy_css"));
     QObject::connect(css, &QAction::triggered, view, [view]() { copyCss(view); });
     KisAction *svg = actionManager->createAction(QStringLiteral("is_copy_svg"));
