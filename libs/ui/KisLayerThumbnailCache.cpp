@@ -223,6 +223,10 @@ struct KisLayerThumbnailCache::Private
     // ~KisLayer after duplicate + undo). Nodes are never revived from weak
     // pointers on this pass now.
     QList<KisNodeSP> knownNodes;
+    // the strong references above must not outlive the image: nodes whose
+    // image is gone crash when they are deleted later (seen on document
+    // close in the batch 18b speed test)
+    QMetaObject::Connection imageDeletedConnection;
     void addKnown(KisNodeSP node) {
         if (node && !knownNodes.contains(node)) knownNodes << node;
     }
@@ -292,8 +296,17 @@ void KisLayerThumbnailCache::setImage(KisImageSP image)
     m_d->previews.clear();
 
     m_d->imageConnections.clear();
+    QObject::disconnect(m_d->imageDeletedConnection);
     m_d->fastUpdateCompressor.stop();
     if (image) {
+        // emitted by KisDocument on the GUI thread before it deletes the image
+        m_d->imageDeletedConnection = connect(image.data(), &KisImage::sigAboutToBeDeleted, this, [this]() {
+            m_d->fastUpdateCompressor.stop();
+            m_d->knownNodes.clear();
+            m_d->addedNodes.clear();
+            m_d->previews.clear();
+            m_d->cache.clear();
+        });
         // emitted from the updater threads, so this is a queued connection
         m_d->imageConnections.addConnection(image, SIGNAL(sigImageUpdated(QRect)),
                                             &m_d->fastUpdateCompressor, SLOT(start()));
