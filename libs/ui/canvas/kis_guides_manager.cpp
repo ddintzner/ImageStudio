@@ -28,6 +28,26 @@
 #include  "kis_canvas2.h"
 #include "kis_signal_compressor.h"
 #include "kis_floating_message.h"
+#include "kis_action.h"
+#include "dialogs/KisGuidesGridPrefsPage.h"
+
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
+#include <QPointer>
+#include <QRadioButton>
+#include <QTimer>
+#include <algorithm>
+
+#include <KoColor.h>
+#include <KoColorSpaceRegistry.h>
+#include <kis_color_button.h>
 
 struct KisGuidesManager::Private
 {
@@ -87,7 +107,324 @@ struct KisGuidesManager::Private
     KisSignalAutoConnectionsStore viewConnections;
 
     bool shouldSetModified;
+
+    // Selected guides, as in the classic editor: click selects, Shift+click
+    // adds, selected guides draw in a contrasting color and are the target
+    // of the right-click menu.
+    QList<GuideHandle> selected;
+    bool eatRightRelease {false};
+
+    void setSelection(const QList<GuideHandle> &guides);
+    void pruneSelection();
+    void syncDecorationState();
+    void setReadout(const QString &text, const QPointF &widgetPos);
+    void requestCanvasUpdate();
+    void showContextMenu(const QPoint &globalPos);
+    void editSelectedGuides();
+    void clearGuides(bool selectedOnly);
+    void commitChange(const KisGuidesConfig &before);
+    static QCursor guideCursor(Qt::Orientation orientation);
 };
+
+void KisGuidesManager::Private::setSelection(const QList<GuideHandle> &guides)
+{
+    selected = guides;
+    syncDecorationState();
+    requestCanvasUpdate();
+}
+
+void KisGuidesManager::Private::pruneSelection()
+{
+    for (int i = selected.size() - 1; i >= 0; i--) {
+        const GuideHandle &h = selected[i];
+        const int count = h.first == Qt::Horizontal ?
+            guidesConfig.horizontalGuideLines().size() :
+            guidesConfig.verticalGuideLines().size();
+        if (h.second < 0 || h.second >= count) {
+            selected.removeAt(i);
+        }
+    }
+}
+
+void KisGuidesManager::Private::syncDecorationState()
+{
+    if (!decoration) return;
+    QList<GuideHandle> highlighted = selected;
+    if (isGuideValid(currentGuide) && !highlighted.contains(currentGuide)) {
+        highlighted << currentGuide;
+    }
+    decoration->setSelectedGuides(highlighted);
+}
+
+void KisGuidesManager::Private::setReadout(const QString &text, const QPointF &widgetPos)
+{
+    if (!decoration) return;
+    decoration->setDragReadout(text, widgetPos);
+}
+
+void KisGuidesManager::Private::requestCanvasUpdate()
+{
+    if (view && view->canvasBase()) {
+        view->canvasBase()->updateCanvas();
+    }
+}
+
+QCursor KisGuidesManager::Private::guideCursor(Qt::Orientation orientation)
+{
+    // Our own guide-move cursor: two parallel bars with arrows pointing
+    // across them, black with a white outline.
+    auto make = [](Qt::Orientation o) {
+        const int s = 32;
+        QPixmap pm(s, s);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.translate(s / 2, s / 2);
+        if (o == Qt::Horizontal) {
+            p.rotate(90); // a horizontal guide moves up/down
+        }
+        QPainterPath path;
+        path.setFillRule(Qt::WindingFill);
+        path.addRect(-3, -9, 2, 18);
+        path.addRect(1, -9, 2, 18);
+        QPolygonF left;
+        left << QPointF(-5, -5) << QPointF(-12, 0) << QPointF(-5, 5);
+        QPolygonF right;
+        right << QPointF(5, -5) << QPointF(12, 0) << QPointF(5, 5);
+        path.addPolygon(left);
+        path.closeSubpath();
+        path.addPolygon(right);
+        path.closeSubpath();
+        path.addRect(-8, -1, 3, 2);
+        path.addRect(5, -1, 3, 2);
+        p.setPen(QPen(Qt::white, 2.5));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(path);
+        p.setPen(Qt::NoPen);
+        p.setBrush(Qt::black);
+        p.drawPath(path);
+        p.end();
+        return QCursor(pm, s / 2, s / 2);
+    };
+    static const QCursor horizontal = make(Qt::Horizontal);
+    static const QCursor vertical = make(Qt::Vertical);
+    return orientation == Qt::Horizontal ? horizontal : vertical;
+}
+
+void KisGuidesManager::Private::commitChange(const KisGuidesConfig &before)
+{
+    pruneSelection();
+    q->setGuidesConfigImpl(guidesConfig);
+    q->slotUploadConfigToDocument();
+    syncDecorationState();
+    requestCanvasUpdate();
+
+    KisDocument *doc = view ? view->document() : 0;
+    if (doc && !(before == guidesConfig)) {
+        KUndo2Command *cmd = new KisChangeGuidesCommand(doc, before, guidesConfig);
+        view->canvasBase()->addCommand(cmd);
+    }
+}
+
+void KisGuidesManager::Private::clearGuides(bool selectedOnly)
+{
+    const KisGuidesConfig before = guidesConfig;
+
+    if (selectedOnly) {
+        QList<GuideHandle> sorted = selected;
+        std::sort(sorted.begin(), sorted.end(), [](const GuideHandle &a, const GuideHandle &b) {
+            return a.second > b.second; // remove from the end so indexes stay valid
+        });
+        Q_FOREACH (const GuideHandle &h, sorted) {
+            deleteGuide(h);
+        }
+    } else {
+        guidesConfig.removeAllGuides();
+    }
+    selected.clear();
+    commitChange(before);
+}
+
+void KisGuidesManager::Private::showContextMenu(const QPoint &globalPos)
+{
+    if (!view) return;
+
+    QMenu menu(view->canvasBase()->canvasWidget());
+    QAction *edit = menu.addAction(i18n("Edit Selected Guides..."));
+    edit->setEnabled(!selected.isEmpty());
+    menu.addSeparator();
+    QAction *lock = menu.addAction(i18n("Lock Guides"));
+    QAction *clearAll = menu.addAction(i18n("Clear Guides"));
+    QAction *clearCanvas = menu.addAction(i18n("Clear Canvas Guides"));
+    QAction *clearSelected = menu.addAction(i18n("Clear Selected Guides"));
+    clearSelected->setEnabled(!selected.isEmpty());
+    QAction *clearArtboard = menu.addAction(i18n("Clear Selected Artboard Guides"));
+    clearArtboard->setEnabled(false); // no artboards yet
+
+    QAction *chosen = menu.exec(globalPos);
+    if (!chosen || !view) return;
+
+    if (chosen == edit) {
+        editSelectedGuides();
+    } else if (chosen == lock) {
+        KisAction *a = view->viewManager()->actionManager()->actionByName("view_lock_guides");
+        if (a) {
+            a->setChecked(true);
+        } else {
+            q->setLockGuides(true);
+        }
+        setSelection({});
+    } else if (chosen == clearAll || chosen == clearCanvas) {
+        // Without artboards every guide is a canvas guide.
+        clearGuides(false);
+    } else if (chosen == clearSelected) {
+        clearGuides(true);
+    }
+}
+
+void KisGuidesManager::Private::editSelectedGuides()
+{
+    if (selected.isEmpty() || !view) return;
+
+    const KisCoordinatesConverter *converter = view->canvasBase()->coordinatesConverter();
+    const bool single = selected.size() == 1;
+    const GuideHandle first = selected.first();
+    const qreal firstPos = guideValue(first);
+    const QPointF firstImage = converter->documentToImage(QPointF(firstPos, firstPos));
+
+    QDialog dlg(view->canvasBase()->canvasWidget());
+    dlg.setWindowTitle(i18n("Edit Selected Guides"));
+    QHBoxLayout *outer = new QHBoxLayout(&dlg);
+    QFormLayout *form = new QFormLayout();
+
+    QWidget *orientationBox = new QWidget(&dlg);
+    QHBoxLayout *ol = new QHBoxLayout(orientationBox);
+    ol->setContentsMargins(0, 0, 0, 0);
+    QRadioButton *horizontal = new QRadioButton(i18n("Horizontal"), orientationBox);
+    QRadioButton *vertical = new QRadioButton(i18n("Vertical"), orientationBox);
+    (first.first == Qt::Horizontal ? horizontal : vertical)->setChecked(true);
+    ol->addWidget(horizontal);
+    ol->addWidget(vertical);
+    ol->addStretch(1);
+    orientationBox->setEnabled(single);
+    form->addRow(i18n("Orientation:"), orientationBox);
+
+    QDoubleSpinBox *position = new QDoubleSpinBox(&dlg);
+    position->setRange(-1000000, 1000000);
+    position->setDecimals(1);
+    position->setSuffix(i18n(" px"));
+    position->setValue(first.first == Qt::Horizontal ? firstImage.y() : firstImage.x());
+    position->setEnabled(single);
+    if (!single) {
+        position->setSpecialValueText(i18n("Multiple"));
+        position->setMinimum(position->value());
+    }
+    form->addRow(i18n("Position:"), position);
+
+    // Color: Default (the preference color), the preset list, or Custom.
+    QWidget *colorBox = new QWidget(&dlg);
+    QHBoxLayout *cl = new QHBoxLayout(colorBox);
+    cl->setContentsMargins(0, 0, 0, 0);
+    QComboBox *preset = new QComboBox(colorBox);
+    auto swatchIcon = [](const QColor &c) {
+        QPixmap pm(14, 14);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.fillRect(QRect(0, 0, 14, 14), QColor(0, 0, 0, 160));
+        p.fillRect(QRect(1, 1, 12, 12), c);
+        return QIcon(pm);
+    };
+    const QColor defaultColor = guidesConfig.guidesColor();
+    preset->addItem(swatchIcon(defaultColor), i18n("Default"), QVariant());
+    Q_FOREACH (const KisGuidesGridPrefsPage::Preset &p, KisGuidesGridPrefsPage::guidePresets()) {
+        preset->addItem(swatchIcon(p.color), p.name, p.color);
+    }
+    preset->addItem(i18nc("guide color preset", "Custom..."), QString("custom"));
+    KisColorButton *swatch = new KisColorButton(colorBox);
+    swatch->setFixedSize(40, 22);
+    cl->addWidget(preset);
+    cl->addWidget(swatch);
+    cl->addStretch(1);
+    form->addRow(i18n("Color:"), colorBox);
+
+    const bool hasOwnColor = guidesConfig.hasCustomGuideColor(first.first, firstPos);
+    const QColor startColor = guidesConfig.guideColor(first.first, firstPos);
+    swatch->setColor(KoColor(startColor, KoColorSpaceRegistry::instance()->rgb8()));
+    int startIndex = 0;
+    if (hasOwnColor) {
+        startIndex = preset->count() - 1;
+        for (int i = 1; i < preset->count() - 1; i++) {
+            if (preset->itemData(i).value<QColor>().rgb() == startColor.rgb()) {
+                startIndex = i;
+                break;
+            }
+        }
+    }
+    preset->setCurrentIndex(startIndex);
+
+    bool colorTouched = false;
+    QObject::connect(preset, qOverload<int>(&QComboBox::activated), &dlg, [&](int index) {
+        colorTouched = true;
+        const QVariant v = preset->itemData(index);
+        if (index == 0) {
+            KisSignalsBlocker b(swatch);
+            swatch->setColor(KoColor(defaultColor, KoColorSpaceRegistry::instance()->rgb8()));
+        } else if (v.userType() == QMetaType::QColor) {
+            KisSignalsBlocker b(swatch);
+            swatch->setColor(KoColor(v.value<QColor>(), KoColorSpaceRegistry::instance()->rgb8()));
+        } else {
+            swatch->click();
+        }
+    });
+    QObject::connect(swatch, &KisColorButton::changed, &dlg, [&](const KoColor &) {
+        colorTouched = true;
+        KisSignalsBlocker b(preset);
+        preset->setCurrentIndex(preset->count() - 1);
+    });
+
+    outer->addLayout(form);
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Vertical, &dlg);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    outer->addWidget(buttons);
+
+    if (dlg.exec() != QDialog::Accepted || !view) return;
+
+    const KisGuidesConfig before = guidesConfig;
+
+    // Color first, keyed by the current positions.
+    if (colorTouched) {
+        const QColor chosen = preset->currentIndex() == 0 ? QColor() : swatch->color().toQColor();
+        Q_FOREACH (const GuideHandle &h, selected) {
+            guidesConfig.setCustomGuideColor(h.first, guideValue(h), chosen);
+        }
+    }
+
+    if (single) {
+        const Qt::Orientation newOrientation = horizontal->isChecked() ? Qt::Horizontal : Qt::Vertical;
+        const QPointF imagePt(position->value(), position->value());
+        const QPointF docPt = converter->imageToDocument(imagePt);
+        const qreal newPos = newOrientation == Qt::Horizontal ? docPt.y() : docPt.x();
+        const QColor own = guidesConfig.hasCustomGuideColor(first.first, firstPos) ?
+            guidesConfig.guideColor(first.first, firstPos) : QColor();
+
+        if (newOrientation == first.first) {
+            setGuideValue(first, newPos);
+        } else {
+            deleteGuide(first);
+            guidesConfig.addGuideLine(newOrientation, newPos);
+            if (own.isValid()) {
+                guidesConfig.setCustomGuideColor(newOrientation, newPos, own);
+            }
+            const int count = newOrientation == Qt::Horizontal ?
+                guidesConfig.horizontalGuideLines().size() :
+                guidesConfig.verticalGuideLines().size();
+            selected = {GuideHandle(newOrientation, count - 1)};
+        }
+    }
+
+    commitChange(before);
+}
 
 KisGuidesManager::KisGuidesManager(QObject *parent)
     : QObject(parent),
@@ -133,6 +470,8 @@ void KisGuidesManager::slotUploadConfigToDocument()
 void KisGuidesManager::setGuidesConfigImpl(const KisGuidesConfig &value, bool emitModified)
 {
     m_d->guidesConfig = value;
+    m_d->pruneSelection();
+    m_d->syncDecorationState();
 
     if (m_d->decoration && value != m_d->decoration->guidesConfig()) {
         m_d->decoration->setVisible(value.showGuides());
@@ -443,6 +782,8 @@ qreal KisGuidesManager::Private::guideValue(const GuideHandle &h)
 
 void KisGuidesManager::Private::setGuideValue(const GuideHandle &h, qreal value)
 {
+    guidesConfig.moveGuideColor(h.first, guideValue(h), value);
+
     if (h.first == Qt::Horizontal) {
         QList<qreal> guides = guidesConfig.horizontalGuideLines();
         guides[h.second] = value;
@@ -480,8 +821,8 @@ bool KisGuidesManager::Private::updateCursor(const QPointF &docPos, bool forceDi
 
     if (guideValid) {
         cursorSwitched = true;
-        QCursor newCursor = guide.first == Qt::Horizontal ?
-            Qt::SizeVerCursor : Qt::SizeHorCursor;
+        const Qt::Orientation o = isGuideValid(currentGuide) ? currentGuide.first : guide.first;
+        QCursor newCursor = guideCursor(o);
         canvas->canvasWidget()->setCursor(newCursor);
     }
 
@@ -537,17 +878,19 @@ bool KisGuidesManager::Private::mouseMoveHandler(const QPointF &docPos, Qt::Keyb
         setGuideValue(currentGuide, newValue);
         q->setGuidesConfigImpl(guidesConfig);
 
+        // Position tag next to the pointer ("X : 374.3 px"), as in the
+        // classic editor.
         const KisCoordinatesConverter *converter = view->canvasBase()->coordinatesConverter();
-        if(currentGuide.first == Qt::Horizontal) {
-            view->canvasBase()->viewManager()->showFloatingMessage(
-                    i18n("Y: %1 px", converter->documentToImage(docPos).toPoint().y()), QIcon(), 1000
-                        , KisFloatingMessage::High, Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
-        }
-        else {
-            view->canvasBase()->viewManager()->showFloatingMessage(
-                    i18n("X: %1 px",  converter->documentToImage(docPos).toPoint().x()), QIcon(), 1000
-                        , KisFloatingMessage::High, Qt::AlignLeft | Qt::TextWordWrap | Qt::AlignVCenter);
-        }
+        const QPointF imagePos = converter->documentToImage(QPointF(newValue, newValue));
+        const qreal v = currentGuide.first == Qt::Horizontal ? imagePos.y() : imagePos.x();
+        const qreal rounded = qRound(v * 10.0) / 10.0;
+        const QString number = qFuzzyCompare(rounded, qreal(qRound(rounded))) ?
+            QString::number(qRound(rounded)) : QString::number(rounded, 'f', 1);
+        const QString text = currentGuide.first == Qt::Horizontal ?
+            i18n("Y : %1 px", number) : i18n("X : %1 px", number);
+        setReadout(text, converter->documentToWidget(docPos));
+        syncDecorationState();
+        requestCanvasUpdate();
     }
 
     return updateCursor(docPos);
@@ -560,12 +903,15 @@ bool KisGuidesManager::Private::mouseReleaseHandler(const QPointF &docPos)
     const KisCoordinatesConverter *converter = canvas->coordinatesConverter();
 
     if (isGuideValid(currentGuide)) {
-        const QRectF docRect = converter->imageRectInDocumentPixels();
-        // TODO: enable work rect after we fix painting guides
-        //       outside canvas in openGL mode
-        const QRectF workRect = KisAlgebra2D::blowRect(docRect, 0 /*0.2*/);
-        if (!workRect.contains(docPos)) {
+        // As in the classic desktop editor, a guide may sit anywhere over
+        // the canvas area, past the image edges; dropping it back on a
+        // ruler (outside the canvas widget) deletes it.
+        const QRectF widgetRect = canvas->canvasWidget()->rect();
+        const QPointF widgetPos = converter->documentToWidget(docPos);
+        if (!widgetRect.contains(widgetPos)) {
+            selected.removeAll(currentGuide);
             deleteGuide(currentGuide);
+            selected.clear();
             q->setGuidesConfigImpl(guidesConfig);
 
             /**
@@ -578,6 +924,9 @@ bool KisGuidesManager::Private::mouseReleaseHandler(const QPointF &docPos)
         }
 
         currentGuide = invalidGuide;
+        setReadout(QString(), QPointF());
+        syncDecorationState();
+        requestCanvasUpdate();
         dragStartDoc = QPointF();
         dragPointerOffset = QPointF();
         dragStartGuidePos = 0;
@@ -671,15 +1020,48 @@ bool KisGuidesManager::eventFilter(QObject *obj, QEvent *event)
     }
     case QEvent::TabletPress:
     case QEvent::MouseButtonPress: {
-        if (m_d->getButtonFromEvent(event) != Qt::LeftButton) break;
-
+        const Qt::MouseButton button = m_d->getButtonFromEvent(event);
         const QPointF docPos = m_d->getDocPointFromEvent(event);
         const Private::GuideHandle guide = m_d->findGuide(docPos);
         const bool guideValid = m_d->isGuideValid(guide);
 
+        if (button == Qt::RightButton) {
+            if (!guideValid) break;
+
+            // Right-click on a guide selects it (keeping an existing
+            // selection that contains it) and opens the guides menu.
+            if (!m_d->selected.contains(guide)) {
+                m_d->setSelection({guide});
+            }
+            m_d->eatRightRelease = true;
+            const QPoint globalPos = QCursor::pos();
+            QPointer<KisGuidesManager> self(this);
+            QTimer::singleShot(0, this, [self, globalPos]() {
+                if (self) self->m_d->showContextMenu(globalPos);
+            });
+            retval = true;
+            break;
+        }
+
+        if (button != Qt::LeftButton) break;
+
         if (guideValid) {
+            // Click selects the guide; Shift+click adds or removes it.
+            const bool shift = qApp->keyboardModifiers() & Qt::ShiftModifier;
+            QList<Private::GuideHandle> sel = m_d->selected;
+            if (shift) {
+                if (sel.contains(guide)) sel.removeAll(guide);
+                else sel << guide;
+            } else if (!sel.contains(guide)) {
+                sel = {guide};
+            }
+            m_d->setSelection(sel);
+
             m_d->oldGuidesConfig = m_d->guidesConfig;
             m_d->initDragStart(guide, docPos, m_d->guideValue(guide), true);
+        } else if (!m_d->selected.isEmpty()) {
+            // Clicking anywhere else drops the guide selection.
+            m_d->setSelection({});
         }
 
         retval = m_d->updateCursor(docPos);
@@ -688,6 +1070,11 @@ bool KisGuidesManager::eventFilter(QObject *obj, QEvent *event)
     }
     case QEvent::TabletRelease:
     case QEvent::MouseButtonRelease: {
+        if (m_d->getButtonFromEvent(event) == Qt::RightButton && m_d->eatRightRelease) {
+            m_d->eatRightRelease = false;
+            retval = true;
+            break;
+        }
         if (m_d->getButtonFromEvent(event) != Qt::LeftButton) break;
 
         const QPointF docPos = m_d->getDocPointFromEvent(event);

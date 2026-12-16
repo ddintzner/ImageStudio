@@ -6,6 +6,11 @@
  */
 
 #include "KisApplication.h"
+#include <KisOpenTiming.h>
+#include <QElapsedTimer>
+#include "kis_image_config.h"
+#include <KisPerfRecorder.h>
+#include "KisPerfUiMonitor.h"
 
 #include <stdlib.h>
 #ifdef Q_OS_WIN
@@ -35,6 +40,8 @@
 #include <QStyleFactory>
 #include <QSysInfo>
 #include <QTimer>
+#include "dialogs/kis_dlg_preferences.h"
+#include <kactioncollection.h>
 #include <QWidget>
 #include <QImageReader>
 #include <QImageWriter>
@@ -60,6 +67,7 @@
 #include "KisPart.h"
 #include <kis_icon.h>
 #include "kis_splash_screen.h"
+#include "KisStartupTimer.h"
 #include "kis_config.h"
 #include "kis_config_notifier.h"
 #include "flake/kis_shape_selection.h"
@@ -138,6 +146,8 @@
 
 #endif /* KRITA_USE_SURFACE_COLOR_MANAGEMENT_API */
 
+#include <IsPopupStyle.h>
+
 #ifdef Q_OS_ANDROID
 #include <KisAndroidUtils.h>
 #if KRITA_QT_HAS_ANDROID_QPLATFORMSCREEN_DENSITY_ADJUSTMENT
@@ -194,6 +204,7 @@ public:
     KisLongPressEventFilter *longPressEventFilter {nullptr};
     QPointer<KisMainWindow> mainWindow; // The first mainwindow we create on startup
     bool batchRun {false};
+    bool scratchDisksKeysHeld {false}; // Ctrl+Alt held at launch (Photoshop: pick scratch disks)
     QVector<QByteArray> earlyRemoteArguments;
     QVector<QString> earlyFileOpenEvents;
     QScopedPointer<KisExtendedModifiersMapperPluginInterface> extendedModifiersPluginInterface;
@@ -230,6 +241,10 @@ KisApplication::KisApplication(const QString &key, int &argc, char **argv)
     : QtSingleApplication(key, argc, argv)
     , d(new Private)
 {
+    // ImageStudio: like Photoshop, holding Ctrl+Alt while starting opens the
+    // scratch disk choice. Read the keys as early as possible.
+    d->scratchDisksKeysHeld = (QGuiApplication::queryKeyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier))
+        == (Qt::ControlModifier | Qt::AltModifier);
 #ifdef Q_OS_ANDROID
     // The hardware renderer backend on Android doesn't support proper stacking,
     // causing windows with QtQuick widgets to always stack behind everything
@@ -293,6 +308,10 @@ KisApplication::KisApplication(const QString &key, int &argc, char **argv)
     {
         d->extendedModifiersPluginInterface.reset(KisPlatformPluginInterfaceFactory::instance()->createExtendedModifiersMapper());
     }
+
+    // ImageStudio: pop-up menus and drop-down lists are light, like the
+    // classic editor on Windows (IsPopupStyle wraps the style chosen above)
+    IsPopupStyle::installOnApplication();
 
     // store the style name
     qApp->setProperty(currentUnderlyingStyleNameProperty, style()->objectName());
@@ -518,6 +537,24 @@ bool KisApplication::start(const KisApplicationArguments &args)
 
     KisConfig cfg(false);
 
+    // ImageStudio: Preferences > Performance > Performance Report
+    KisPerfRecorder::setEnabled(cfg.recordPerformanceReport());
+
+    // ImageStudio: the Preferences dialog saves every value, so configs
+    // from older builds hold Krita's defaults (200 history states, 50% of
+    // RAM) as if chosen. Move those to the new defaults once; a value the
+    // user picked themselves is kept.
+    if (!cfg.readEntry("ImageStudioMemoryDefaultsApplied", false)) {
+        if (cfg.undoStackLimit() == 200) {
+            cfg.setUndoStackLimit(cfg.undoStackLimit(true));
+        }
+        KisImageConfig imageCfg(false);
+        if (qFuzzyCompare(imageCfg.memoryHardLimitPercent(), 50.0)) {
+            imageCfg.setMemoryHardLimitPercent(imageCfg.memoryHardLimitPercent(true));
+        }
+        cfg.writeEntry("ImageStudioMemoryDefaultsApplied", true);
+    }
+
 #if defined(Q_OS_WIN)
 #ifdef ENV32BIT
 
@@ -568,11 +605,12 @@ bool KisApplication::start(const KisApplicationArguments &args)
         processEvents();
     }
 #endif
+    KisStartupTimer::mark("Splash screen shown");
 
     KConfigGroup group(KSharedConfig::openConfig(), "theme");
 #ifndef Q_OS_HAIKU
     Digikam::ThemeManager themeManager;
-    themeManager.setCurrentTheme(group.readEntry("Theme", "Krita dark"));
+    themeManager.setCurrentTheme(group.readEntry("Theme", "Dark"));
 #endif
 
     ResetStarting resetStarting(d->splashScreen, args.filenames().count()); // remove the splash when done
@@ -582,11 +620,13 @@ bool KisApplication::start(const KisApplicationArguments &args)
     setSplashScreenLoadingText(i18n("Adding resource types..."));
     processEvents();
     addResourceTypes();
+    KisStartupTimer::mark("Resource types added");
 
     setSplashScreenLoadingText(i18n("Loading plugins..."));
     processEvents();
     // Load the plugins
     loadPlugins();
+    KisStartupTimer::mark("Plugins loaded");
 
     // Load all resources
     setSplashScreenLoadingText(i18n("Loading resources..."));
@@ -594,6 +634,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
     if (!registerResources()) {
         return false;
     }
+    KisStartupTimer::mark("Resources loaded");
 
     KisPart *kisPart = KisPart::instance();
     if (needsMainWindow) {
@@ -630,6 +671,7 @@ bool KisApplication::start(const KisApplicationArguments &args)
             }
         }
 
+        KisStartupTimer::mark("Main window created");
         setSplashScreenLoadingText(i18n("Launching..."));
 
         if (showmainWindow) {
@@ -660,7 +702,20 @@ bool KisApplication::start(const KisApplicationArguments &args)
         checkAutosaveFiles();
     }
 
+    if (d->scratchDisksKeysHeld && !d->batchRun && d->mainWindow) {
+        QPointer<KisMainWindow> mainWindow = d->mainWindow;
+        QTimer::singleShot(0, this, [mainWindow]() {
+            if (!mainWindow) return;
+            QAction *prefs = mainWindow->actionCollection()->action(QStringLiteral("options_configure"));
+            if (!prefs) return;
+            prefs->setData(QList<QVariant>({int(KisDlgPreferences::ScratchDisks), 0}));
+            prefs->trigger();
+        });
+    }
+
     setSplashScreenLoadingText(QString()); // done loading, so clear out label
+    KisStartupTimer::mark("Startup finished");
+    KisStartupTimer::flushToLog();
 #ifdef Q_OS_ANDROID
     KisAndroidDonations::setLoaded(true);
 #endif
@@ -945,6 +1000,19 @@ bool KisApplication::notify(QObject *receiver, QEvent *event)
          */
         AppRecursionInfo &info = s_recursionInfo->localData();
 
+        // ImageStudio: performance report, finds UI freezes (GUI thread only)
+        QElapsedTimer openTimer;
+        QByteArray openPhases;
+        if (KisOpenTiming::enabled() && QThread::currentThread() == thread()) {
+            openPhases = KisOpenTiming::currentPhases();
+            if (!openPhases.isEmpty()) openTimer.start();
+        }
+
+        KisPerfUiMonitor::EventToken perfToken;
+        if (KisPerfRecorder::isEnabled() && QThread::currentThread() == thread()) {
+            perfToken = KisPerfUiMonitor::begin(receiver, event);
+        }
+
         {
             // QApplication::notify() can throw, so use RAII for counters
             AppRecursionGuard guard(&info);
@@ -967,6 +1035,17 @@ bool KisApplication::notify(QObject *receiver, QEvent *event)
         if (!info.eventRecursionCount) {
             processPostponedSynchronizationEvents();
 
+        }
+
+        KisPerfUiMonitor::end(perfToken);
+
+        // ImageStudio: during the open phases (CI speed test log), name every
+        // event that took 100 ms or more, nested ones included
+        if (openTimer.isValid() && openTimer.elapsed() >= 100) {
+            QByteArray what = receiver->metaObject()->className();
+            if (!receiver->objectName().isEmpty()) what += " '" + receiver->objectName().toUtf8() + "'";
+            KisOpenTiming::printLine("open slow event " + what + " type " + QByteArray::number(int(event->type())) +
+                                     " " + QByteArray::number(openTimer.elapsed()) + " ms during " + openPhases);
         }
 
         return result;
@@ -1197,13 +1276,15 @@ void KisApplication::checkAutosaveFiles()
     // we want to offer a restore for every one. Including a nice thumbnail!
 
     // Hidden autosave files
-    QStringList filters = QStringList() << QString(".krita-*-*-autosave.kra");
+    // ImageStudio: our untitled autosaves are named imagestudio-*; krita-*
+    // files in the same folder belong to an installed copy of Krita.
+    QStringList filters = QStringList() << QString(".imagestudio-*-*-autosave.kra");
 
     // all autosave files for our application
     QStringList autosaveFiles = dir.entryList(filters, QDir::Files | QDir::Hidden);
 
     // Visible autosave files
-    filters = QStringList() << QString("krita-*-*-autosave.kra");
+    filters = QStringList() << QString("imagestudio-*-*-autosave.kra");
     autosaveFiles += dir.entryList(filters, QDir::Files);
 
     // Allow the user to make their selection

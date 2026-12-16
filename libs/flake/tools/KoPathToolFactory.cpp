@@ -22,6 +22,13 @@ KoPathToolFactory::KoPathToolFactory()
     setActivationShapeId("flake/always,KoPathShape");
 }
 
+KoPathToolFactory::KoPathToolFactory(const QString &id)
+        : KoToolFactoryBase(id)
+{
+    setSection(ToolBoxSection::Main);
+    setActivationShapeId("flake/always,KoPathShape");
+}
+
 KoPathToolFactory::~KoPathToolFactory()
 {
 }

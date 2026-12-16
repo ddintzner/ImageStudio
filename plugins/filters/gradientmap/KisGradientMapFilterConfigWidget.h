@@ -17,6 +17,8 @@
 
 class KisViewManager;
 
+class QCheckBox;
+
 class KisGradientMapFilterConfigWidget : public KisConfigWidget
 {
     Q_OBJECT
@@ -33,6 +35,9 @@ public:
 private:
     Ui_GradientMapFilterConfigWidget m_ui;
     KisSignalCompressor *m_gradientChangedCompressor;
+    // ImageStudio PS layout
+    QCheckBox *m_dither = nullptr;
+    QCheckBox *m_reverse = nullptr;
 };
 
 #endif

@@ -13,6 +13,7 @@
 #include <KisMirrorOption.h>
 #include <KisSharpnessOption.h>
 #include <kis_texture_option.h>
+#include <KisDabEffectsOption.h>
 #include <kis_precision_option.h>
 #include <kis_fixed_paint_device.h>
 #include <brushengine/kis_paintop.h>
@@ -140,10 +141,12 @@ KisDabCacheBase::getDabParameters(KisBrushSP brush,
 }
 
 bool KisDabCacheBase::needSeparateOriginal(KisTextureOption *textureOption,
-                                           KisSharpnessOption *sharpnessOption) const
+                                           KisSharpnessOption *sharpnessOption,
+                                           KisDabEffectsOption *dabEffectsOption) const
 {
     return (textureOption && textureOption->m_enabled) ||
-           (sharpnessOption && sharpnessOption->isChecked());
+           (sharpnessOption && sharpnessOption->isChecked()) ||
+           (dabEffectsOption && dabEffectsOption->isEnabled());
 }
 
 struct KisDabCacheBase::DabPosition {
@@ -283,6 +286,8 @@ void KisDabCacheBase::fetchDabGenerationInfo(bool hasDabInCache,
         m_d->lastSavedDabParameters = newParams;
     }
 
-    di->needsPostprocessing = needSeparateOriginal(resources->textureOption.get(), resources->sharpnessOption.get());
+    di->needsPostprocessing = needSeparateOriginal(resources->textureOption.get(),
+                                                   resources->sharpnessOption.get(),
+                                                   resources->dabEffectsOption.get());
 }
 

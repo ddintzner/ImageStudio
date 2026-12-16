@@ -191,7 +191,9 @@ void KisConfig::setUndoEnabled(bool undo) const
 
 int KisConfig::undoStackLimit(bool defaultValue) const
 {
-    return (defaultValue ? 200 : m_cfg.readEntry("undoStackLimit", 200));
+    // ImageStudio: 50 history states, like the classic editor (Krita: 200).
+    // Fewer stored steps keep more memory for the image itself.
+    return (defaultValue ? 50 : m_cfg.readEntry("undoStackLimit", 50));
 }
 
 void KisConfig::setUndoStackLimit(int limit) const
@@ -630,7 +632,8 @@ void KisConfig::setUseEraserBrushOpacity(bool value)
 
 QPoint KisConfig::getDefaultGridSpacing(bool defaultValue) const
 {
-    return (defaultValue ? QPoint(16, 16) : m_cfg.readEntry("defaultGridSpacing", QPoint(16, 16)));
+    // Photoshop: a gridline every 100 px with 4 subdivisions, so 25 px cells.
+    return (defaultValue ? QPoint(25, 25) : m_cfg.readEntry("defaultGridSpacing", QPoint(25, 25)));
 }
 
 void KisConfig::setDefaultGridSpacing(QPoint gridSpacing)
@@ -991,7 +994,11 @@ void KisConfig::setRulersTrackMouse(bool value) const
 
 qint32 KisConfig::pasteBehaviour(bool defaultValue) const
 {
-    return (defaultValue ? 2 : m_cfg.readEntry("pasteBehaviour", 2));
+    // ImageStudio: untagged clipboard images are treated as sRGB and
+    // converted into the document, as in Photoshop; never ask (the old
+    // "ask" value saved by earlier versions reads as sRGB too)
+    const qint32 value = defaultValue ? 0 : m_cfg.readEntry("pasteBehaviour", 0);
+    return value == 2 ? 0 : value;
 }
 
 void KisConfig::setPasteBehaviour(qint32 renderIntent) const
@@ -1098,6 +1105,12 @@ int KisConfig::openGLTextureSize(bool defaultValue) const
     return (defaultValue ? 256 : m_cfg.readEntry("textureSize", 256));
 }
 
+void KisConfig::setOpenGLTextureSize(int size) const
+{
+    // Preferences > Performance > Cache Tile Size: 128, 256 or 512 px
+    m_cfg.writeEntry("textureSize", qBound(128, size, 512));
+}
+
 bool KisConfig::forceOpenGLFenceWorkaround(bool defaultValue) const
 {
     return (defaultValue ? false : m_cfg.readEntry("forceOpenGLFenceWorkaround", false));
@@ -1105,7 +1118,17 @@ bool KisConfig::forceOpenGLFenceWorkaround(bool defaultValue) const
 
 int KisConfig::numMipmapLevels(bool defaultValue) const
 {
-    return (defaultValue ? 4 : m_cfg.readEntry("numMipmapLevels", 4));
+    if (defaultValue) return 4;
+    // Preferences > Performance > Cache Levels. The overlap kept around each
+    // GPU tile is (1 << levels) px, so deep levels need big tiles.
+    const int size = openGLTextureSize();
+    const int maxLevels = size >= 512 ? 6 : size >= 256 ? 5 : 4;
+    return qBound(1, m_cfg.readEntry("numMipmapLevels", 4), maxLevels);
+}
+
+void KisConfig::setNumMipmapLevels(int levels) const
+{
+    m_cfg.writeEntry("numMipmapLevels", qBound(1, levels, 6));
 }
 
 int KisConfig::textureOverlapBorder() const
@@ -1127,9 +1150,10 @@ void KisConfig::setGridMainStyle(quint32 v) const
 
 quint32 KisConfig::getGridSubdivisionStyle(bool defaultValue) const
 {
-    quint32 v = m_cfg.readEntry("gridsubdivisionstyle", 1);
+    // Photoshop has one Style for the whole grid; subdivisions follow it.
+    quint32 v = m_cfg.readEntry("gridsubdivisionstyle", 0);
     if (v > 2) v = 2;
-    return (defaultValue ? 1 : v);
+    return (defaultValue ? 0 : v);
 }
 
 void KisConfig::setGridSubdivisionStyle(quint32 v) const
@@ -1149,10 +1173,17 @@ void KisConfig::setGridIsoVerticalStyle(quint32 v) const
     m_cfg.writeEntry("gridisoverticalstyle", v);
 }
 
+// Photoshop draws the grid in a neutral gray, solid lines. Values still equal
+// to the gray Krita used to ship are treated as "never changed" and follow the
+// new default.
+static const QColor s_gridDefaultColor(136, 136, 136);
+
 QColor KisConfig::getGridMainColor(bool defaultValue) const
 {
-    QColor col(99, 99, 99);
-    return (defaultValue ? col : m_cfg.readEntry("gridmaincolor", col));
+    const QColor col = s_gridDefaultColor;
+    if (defaultValue) return col;
+    const QColor stored = m_cfg.readEntry("gridmaincolor", col);
+    return stored == QColor(99, 99, 99) ? col : stored;
 }
 
 void KisConfig::setGridMainColor(const QColor & v) const
@@ -1162,8 +1193,12 @@ void KisConfig::setGridMainColor(const QColor & v) const
 
 QColor KisConfig::getGridSubdivisionColor(bool defaultValue) const
 {
-    QColor col(150, 150, 150);
-    return (defaultValue ? col : m_cfg.readEntry("gridsubdivisioncolor", col));
+    // Subdivision lines use the grid color, drawn fainter, as in Photoshop.
+    QColor col = s_gridDefaultColor;
+    col.setAlpha(110);
+    if (defaultValue) return col;
+    const QColor stored = m_cfg.readEntry("gridsubdivisioncolor", col);
+    return stored == QColor(150, 150, 150) ? col : stored;
 }
 
 void KisConfig::setGridSubdivisionColor(const QColor & v) const
@@ -1229,8 +1264,45 @@ void KisConfig::setGuidesLineStyle(quint32 v) const
 
 QColor KisConfig::guidesColor(bool defaultValue) const
 {
-    QColor col(99, 99, 99);
-    return (defaultValue ? col : m_cfg.readEntry("guidesColor", col));
+    // Photoshop's default guide color is Cyan. A stored value equal to the gray
+    // Krita used to ship was never chosen by the user, so it follows the new
+    // default too.
+    const QColor col = defaultGuidesColor();
+    if (defaultValue) return col;
+    const QColor stored = m_cfg.readEntry("guidesColor", col);
+    return stored == QColor(99, 99, 99) ? col : stored;
+}
+
+QColor KisConfig::defaultGuidesColor()
+{
+    return QColor(74, 255, 255);
+}
+
+QColor KisConfig::smartGuidesColor(bool defaultValue) const
+{
+    const QColor col = defaultSmartGuidesColor();
+    return (defaultValue ? col : m_cfg.readEntry("smartGuidesColor", col));
+}
+
+void KisConfig::setSmartGuidesColor(const QColor &v) const
+{
+    m_cfg.writeEntry("smartGuidesColor", v);
+}
+
+QColor KisConfig::defaultSmartGuidesColor()
+{
+    return QColor(255, 0, 255);
+}
+
+int KisConfig::defaultGridSubdivision(bool defaultValue) const
+{
+    const int def = 4;
+    return defaultValue ? def : qBound(1, m_cfg.readEntry("defaultGridSubdivision", def), 100);
+}
+
+void KisConfig::setDefaultGridSubdivision(int v) const
+{
+    m_cfg.writeEntry("defaultGridSubdivision", v);
 }
 
 void KisConfig::setGuidesColor(const QColor & v) const
@@ -1269,35 +1341,88 @@ void KisConfig::saveSnapConfig(const KisSnapConfig &config)
     m_cfg.writeEntry("globalSnapToPixel", config.toPixel());
 }
 
+// ImageStudio: the transparency checkerboard follows Photoshop's defaults:
+// "Medium" 8 px squares in white and light gray (204), a constant size on
+// screen at every zoom level, and anchored to the image so the pattern moves
+// with it when panning or scrolling (it no longer stays fixed to the window
+// like a mask). The settings use new keys so that values Krita saved earlier
+// do not override these defaults.
+
 qint32 KisConfig::checkSize(bool defaultValue) const
 {
-    qint32 size = (defaultValue ? 32 : m_cfg.readEntry("checksize", 32));
-    if (size == 0) size = 32;
+    qint32 size = (defaultValue ? 8 : m_cfg.readEntry("isCheckerSize", 8));
+    if (size <= 0) size = 8;
     return size;
 }
 
 void KisConfig::setCheckSize(qint32 checksize) const
 {
-    if (checksize == 0) {
-        checksize = 32;
+    if (checksize <= 0) {
+        checksize = 8;
     }
-    m_cfg.writeEntry("checksize", checksize);
+    m_cfg.writeEntry("isCheckerSize", checksize);
 }
 
 bool KisConfig::scrollCheckers(bool defaultValue) const
 {
-    return (defaultValue ? false : m_cfg.readEntry("scrollingcheckers", false));
+    return (defaultValue ? true : m_cfg.readEntry("isCheckersMoveWithImage", true));
 }
 
 void KisConfig::setScrollingCheckers(bool sc) const
 {
-    m_cfg.writeEntry("scrollingcheckers", sc);
+    m_cfg.writeEntry("isCheckersMoveWithImage", sc);
+}
+
+QStringList KisConfig::pasteboardColorChoices()
+{
+    return {QStringLiteral("default"), QStringLiteral("black"), QStringLiteral("darkGray"),
+            QStringLiteral("mediumGray"), QStringLiteral("lightGray"), QStringLiteral("custom")};
+}
+
+QColor KisConfig::pasteboardPresetColor(const QString &choice)
+{
+    // "Default" follows the dark interface theme, as the classic editor's
+    // Default follows its colour theme
+    if (choice == QLatin1String("black")) return QColor(0, 0, 0);
+    if (choice == QLatin1String("darkGray")) return QColor(0x33, 0x33, 0x33);
+    if (choice == QLatin1String("mediumGray")) return QColor(0x62, 0x62, 0x62);
+    if (choice == QLatin1String("lightGray")) return QColor(0xbf, 0xbf, 0xbf);
+    return QColor(40, 40, 40);
+}
+
+QString KisConfig::pasteboardColorChoice(bool defaultValue) const
+{
+    const QString fallback = QStringLiteral("default");
+    if (defaultValue) return fallback;
+    if (!m_cfg.hasKey("pasteboardColorChoice")) {
+        // older settings only had a colour: keep it if it was changed from
+        // the old mid-grey default
+        if (m_cfg.hasKey("canvasBorderColor")
+            && m_cfg.readEntry("canvasBorderColor", QColor(128, 128, 128)) != QColor(128, 128, 128)) {
+            return QStringLiteral("custom");
+        }
+        return fallback;
+    }
+    const QString choice = m_cfg.readEntry("pasteboardColorChoice", fallback);
+    return pasteboardColorChoices().contains(choice) ? choice : fallback;
+}
+
+void KisConfig::setPasteboardColorChoice(const QString &choice) const
+{
+    m_cfg.writeEntry("pasteboardColorChoice", choice);
+}
+
+QColor KisConfig::pasteboardCustomColor(bool defaultValue) const
+{
+    QColor color(QColor(128,128,128));
+    return (defaultValue ? color : m_cfg.readEntry("canvasBorderColor", color));
 }
 
 QColor KisConfig::canvasBorderColor(bool defaultValue) const
 {
-    QColor color(QColor(128,128,128));
-    return (defaultValue ? color : m_cfg.readEntry("canvasBorderColor", color));
+    const QString choice = pasteboardColorChoice(defaultValue);
+    if (choice == QLatin1String("custom")) return pasteboardCustomColor(defaultValue);
+    return pasteboardPresetColor(choice);
 }
 
 void KisConfig::setCanvasBorderColor(const QColor& color) const
@@ -1327,23 +1452,23 @@ void KisConfig::setScrollbarZoomEnabled(bool enabled) const
 
 QColor KisConfig::checkersColor1(bool defaultValue) const
 {
-    QColor col(220, 220, 220);
-    return (defaultValue ? col : m_cfg.readEntry("checkerscolor", col));
+    QColor col(204, 204, 204);
+    return (defaultValue ? col : m_cfg.readEntry("isCheckersColor1", col));
 }
 
 void KisConfig::setCheckersColor1(const QColor & v) const
 {
-    m_cfg.writeEntry("checkerscolor", v);
+    m_cfg.writeEntry("isCheckersColor1", v);
 }
 
 QColor KisConfig::checkersColor2(bool defaultValue) const
 {
-    return (defaultValue ? QColor(Qt::white) : m_cfg.readEntry("checkerscolor2", QColor(Qt::white)));
+    return (defaultValue ? QColor(Qt::white) : m_cfg.readEntry("isCheckersColor2", QColor(Qt::white)));
 }
 
 void KisConfig::setCheckersColor2(const QColor & v) const
 {
-    m_cfg.writeEntry("checkerscolor2", v);
+    m_cfg.writeEntry("isCheckersColor2", v);
 }
 
 bool KisConfig::antialiasCurves(bool defaultValue) const
@@ -1964,7 +2089,9 @@ void KisConfig::setFavoritePresets(const int value)
 
 bool KisConfig::levelOfDetailEnabled(bool defaultValue) const
 {
-    return (defaultValue ? false : m_cfg.readEntry("levelOfDetailEnabled", false));
+    // ImageStudio: Instant Preview is on by default, so big brushes on big
+    // documents keep up with the pen when zoomed out
+    return (defaultValue ? true : m_cfg.readEntry("levelOfDetailEnabled", true));
 }
 
 void KisConfig::setLevelOfDetailEnabled(bool value)
@@ -2063,7 +2190,7 @@ void KisConfig::setToolbarSlider(int sliderNumber, const QString &slider)
 
 int KisConfig::layerThumbnailSize(bool defaultValue) const
 {
-    return (defaultValue ? 20 : m_cfg.readEntry("layerThumbnailSize", 20));
+    return (defaultValue ? 48 : m_cfg.readEntry("layerThumbnailSize", 48));
 }
 
 void KisConfig::setLayerThumbnailSize(int size)
@@ -2527,6 +2654,16 @@ void KisConfig::setEnableBrushSpeedLogging(bool value) const
     m_cfg.writeEntry("enableBrushSpeedLogging", value);
 }
 
+bool KisConfig::recordPerformanceReport(bool defaultValue) const
+{
+    return (defaultValue ? false : m_cfg.readEntry("imagestudioRecordPerformanceReport", false));
+}
+
+void KisConfig::setRecordPerformanceReport(bool value) const
+{
+    m_cfg.writeEntry("imagestudioRecordPerformanceReport", value);
+}
+
 void KisConfig::setDisableVectorOptimizations(bool value)
 {
     // use the old key name for compatibility
@@ -2786,12 +2923,16 @@ void KisConfig::setZoomHorizontal(bool value)
 
 bool KisConfig::selectionActionBar(bool defaultValue) const
 {
-    return defaultValue ? true : m_cfg.readEntry("selectionActionBar", true);
+    // ImageStudio: the floating selection actions bar is removed, as the
+    // classic editor has no such bar. Selection commands live in the Select
+    // and Edit menus and the canvas right-click menu.
+    Q_UNUSED(defaultValue);
+    return false;
 }
 
 void KisConfig::setSelectionActionBar(bool value)
 {
-    m_cfg.writeEntry("selectionActionBar", value);
+    Q_UNUSED(value);
 }
 
 KisConfig::SelectionActionsBarBehavior KisConfig::selectionActionBarBehavior(bool defaultValue) const
@@ -2925,7 +3066,7 @@ void KisConfig::setUseInlineLayerInfoText(bool value)
 
 bool KisConfig::useLayerSelectionCheckbox(bool defaultValue) const
 {
-    return defaultValue ? false : m_cfg.readEntry("useLayerSelectionCheckbox", true);
+    return defaultValue ? false : m_cfg.readEntry("useLayerSelectionCheckbox", false); // ImageStudio: off, as in the classic editor
 }
 
 void KisConfig::setUseLayerSelectionCheckbox(bool value)

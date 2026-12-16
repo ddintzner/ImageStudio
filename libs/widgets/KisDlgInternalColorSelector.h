@@ -18,13 +18,19 @@
 
 #include "KisScreenColorSamplerBase.h"
 
-class Ui_WdgDlgInternalColorSelector;
 class KoColorPatch;
 
 /**
  * @brief The KisInternalColorSelector class
  *
  * A non-modal color selector dialog that is not a plugin and can thus be used for filters.
+ *
+ * ImageStudio: the body is the Photoshop-style Color Picker (IsColorPickerWidget):
+ * colour field + slider, new/current box, H/S/B, R/G/B, L/a/b radios that pick
+ * the field's axes, C/M/Y/K and hex fields, Only Web Colors, Add to Swatches and
+ * Color Libraries. While it is open, clicking outside it samples a colour (the
+ * canvas when the click is on a canvas, the screen elsewhere). The public API is
+ * unchanged so every caller gets the new dialog.
  */
 class KRITAWIDGETS_EXPORT KisDlgInternalColorSelector : public QDialog
 {
@@ -124,6 +130,7 @@ public Q_SLOTS:
     void setPreviousColor(KoColor c);
 
     void reject() override;
+    void accept() override;
 
 private Q_SLOTS:
 
@@ -144,8 +151,17 @@ private Q_SLOTS:
 
     void slotChangePalette(KoColorSetSP set);
 
+    void slotPickerColorChanged(const QColor &c);
+    void slotAddToSwatches();
+    void slotColorLibraries();
+    void slotSampleTick();
+
 protected:
     void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
     void focusInEvent(QFocusEvent *) override;
@@ -157,7 +173,11 @@ private:
     void updateAllElements(QObject *source);
 
 private:
-    Ui_WdgDlgInternalColorSelector *m_ui;
+    QColor toDisplay(const KoColor &c) const;
+    KoColor fromDisplay(const QColor &c) const;
+    void sampleAt(const QPoint &globalPos);
+    void stopSampling();
+
     struct Private; //The private struct
     const QScopedPointer<Private> m_d; //the private pointer
 };

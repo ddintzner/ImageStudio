@@ -10,6 +10,10 @@
  */
 
 #include "KisPart.h"
+#include "opengl/kis_opengl.h"
+
+#include <KisHistorySnapshot.h>
+#include <kis_image.h>
 
 #include <config-mlt.h>
 
@@ -280,7 +284,9 @@ KisView *KisPart::createView(KisDocument *document,
     // If creating the canvas fails, record this and disable OpenGL next time
     KisConfig cfg(false);
     KConfigGroup grp( KSharedConfig::openConfig(), "crashprevention");
-    if (grp.readEntry("CreatingCanvas", false)) {
+    // ImageStudio: when this launch already went back from native OpenGL to
+    // ANGLE because of that failure, don't also turn GPU acceleration off.
+    if (grp.readEntry("CreatingCanvas", false) && !KisOpenGL::nativeAutoFallbackHappened()) {
         cfg.disableOpenGL();
     }
     if (cfg.canvasState() == "OPENGL_FAILED") {
@@ -311,6 +317,15 @@ void KisPart::addView(KisView *view)
 
     if (!d->views.contains(view)) {
         d->views.append(view);
+    }
+
+    // ImageStudio: the History Brush paints back the state the document had
+    // when it was opened, so that state is kept from the first view on. It
+    // is taken in the image's queue: a barrier lock here waited for the
+    // whole background render of a just-opened document (8 s frozen).
+    KisImageSP image = view->image();
+    if (image && !KisHistorySnapshot::has(image.data())) {
+        KisHistorySnapshot::captureAsync(image);
     }
 
     Q_EMIT sigViewAdded(view);

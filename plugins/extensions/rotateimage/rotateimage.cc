@@ -88,7 +88,7 @@ void RotateImage::slotRotateImage()
     DlgRotateImage * dlgRotateImage = new DlgRotateImage(viewManager()->mainWindowAsQWidget(), "RotateImage");
     Q_CHECK_PTR(dlgRotateImage);
 
-    dlgRotateImage->setCaption(i18n("Rotate Image"));
+    dlgRotateImage->setCaption(i18n("Rotate Canvas"));
 
     if (dlgRotateImage->exec() == QDialog::Accepted) {
         double angle = dlgRotateImage->angle() * M_PI / 180;

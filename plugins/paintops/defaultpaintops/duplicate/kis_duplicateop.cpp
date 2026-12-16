@@ -47,6 +47,7 @@
 #include "kis_duplicateop_settings.h"
 #include "kis_duplicateop_settings_widget.h"
 #include <KisDuplicateOptionData.h>
+#include <KisHistorySnapshot.h>
 
 KisDuplicateOp::KisDuplicateOp(const KisPaintOpSettingsSP settings, KisPainter *painter, KisNodeSP node, KisImageSP image)
     : KisBrushBasedPaintOp(settings, painter)
@@ -88,7 +89,18 @@ KisSpacingInformation KisDuplicateOp::paintAt(const KisPaintInformation& info)
 
     KisPaintDeviceSP realSourceDevice;
 
-    if (m_duplicateOptionData.cloneFromProjection && m_image) {
+    // ImageStudio: the History Brush and Erase to History paint the layer's
+    // own pixels from the history snapshot, at the same place
+    const bool fromHistory = m_settings->getBool(QStringLiteral("ImageStudio/HistorySource"), false);
+
+    if (fromHistory) {
+        realSourceDevice = KisHistorySnapshot::sourceFor(m_image.data(), m_node);
+        if (!realSourceDevice) {
+            // the layer did not exist in the snapshot: nothing to restore
+            return KisSpacingInformation(1.0);
+        }
+    }
+    else if (m_duplicateOptionData.cloneFromProjection && m_image) {
         realSourceDevice = m_image->projection();
     }
     else {
@@ -130,7 +142,10 @@ KisSpacingInformation KisDuplicateOp::paintAt(const KisPaintInformation& info)
 
     QPoint srcPoint;
 
-    if (m_duplicateOptionData.moveSourcePoint) {
+    if (fromHistory) {
+        srcPoint = dstRect.topLeft();
+    }
+    else if (m_duplicateOptionData.moveSourcePoint) {
         srcPoint = (dstRect.topLeft() - m_settings->offset()).toPoint();
     }
     else {

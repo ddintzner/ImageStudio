@@ -35,8 +35,11 @@
 !endif
 
 Unicode true
-# Enabling DPI awareness creates awful CJK text in some sizes, so don't enable it.
-ManifestDPIAware false
+# The setup window is drawn at the system DPI, so that it stays sharp on
+# scaled displays.
+ManifestDPIAware true
+RequestExecutionLevel admin
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
 
 # Constants that can be overridden on the command line
 !define /ifndef KRITA_VERSION "0.0.0.0"
@@ -77,52 +80,34 @@ VIAddVersionKey "OriginalFileName" "${KRITA_INSTALLER_OUTPUT_NAME}"
 VIAddVersionKey "ProductName" "${IS_PRODUCTNAME} ${KRITA_VERSION_DISPLAY} Setup"
 VIAddVersionKey "ProductVersion" "${KRITA_VERSION}"
 
-BrandingText "${IS_PRODUCTNAME} ${KRITA_VERSION}"
-
-Name "${IS_PRODUCTNAME} ${KRITA_VERSION_DISPLAY}"
+Name "ImageStudio"
+Caption "ImageStudio Setup"
+UninstallCaption "Uninstall ImageStudio"
+BrandingText " "
 OutFile ${IS_INSTALLER_OUTPUT}
 !ifdef KRITA_INSTALLER_64
 	InstallDir "$PROGRAMFILES64\ImageStudio"
 !else
 	InstallDir "$PROGRAMFILES32\ImageStudio"
 !endif
-XPstyle on
+XPStyle on
+Icon "imagestudio.ico"
+UninstallIcon "imagestudio.ico"
 
-ShowInstDetails show
-ShowUninstDetails show
+# One window, no file list: the progress page goes straight on to "Done"
+ShowInstDetails nevershow
+ShowUninstDetails nevershow
+AutoCloseWindow true
+CompletedText "Finishing up"
+InstProgressFlags smooth
 
-Var IsStartMenuFolder
 Var CreateDesktopIcon
-
-!include MUI2.nsh
-
-!define MUI_ICON "imagestudio.ico"
-!define MUI_UNICON "imagestudio.ico"
-!define MUI_FINISHPAGE_NOAUTOCLOSE
-
-# Installer pages
-!insertmacro MUI_PAGE_WELCOME
-!define MUI_LICENSEPAGE_CHECKBOX
-!insertmacro MUI_PAGE_LICENSE "license_gpl-3.0.rtf"
-!insertmacro MUI_PAGE_DIRECTORY
-!insertmacro MUI_PAGE_COMPONENTS
-!define MUI_STARTMENUPAGE_DEFAULTFOLDER "ImageStudio"
-!define MUI_STARTMENUPAGE_REGISTRY_ROOT HKLM
-!define MUI_STARTMENUPAGE_REGISTRY_KEY "${IS_REGKEY}"
-!define MUI_STARTMENUPAGE_REGISTRY_VALUENAME "StartMenuFolder"
-!define MUI_STARTMENUPAGE_NODISABLE
-!insertmacro MUI_PAGE_STARTMENU ImageStudio $IsStartMenuFolder
-Page Custom func_BeforeInstallPage_Init
-!insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_PAGE_FINISH
-
-# Uninstaller pages
-!define MUI_PAGE_CUSTOMFUNCTION_PRE un.func_UninstallFirstpage_Init
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_INSTFILES
-
-# Languages
-!insertmacro MUI_LANGUAGE "English"
+Var RemoveUserSettings
+Var IsInstDirEdit
+Var IsDesktopChk
+Var IsWarnLabel
+Var IsUnTotal
+Var IsUnDone
 
 !include Sections.nsh
 !include LogicLib.nsh
@@ -134,36 +119,52 @@ Page Custom func_BeforeInstallPage_Init
 !include "include\IsFileInUse.nsh"
 !include "imagestudio_versions_detect.nsh"
 !include "imagestudio_file_associations.nsh"
+!include "imagestudio_ui.nsh"
+
+!insertmacro IS_UI_FUNCTIONS ""
+!insertmacro IS_UI_FUNCTIONS "un."
+
+# Installer pages: ready -> progress -> done
+Page custom func_ReadyPage_Create func_ReadyPage_Leave
+Page instfiles "" func_ProgressPage_Show
+Page custom func_DonePage_Create
+
+# Uninstaller pages: confirm -> progress -> done
+UninstPage custom un.func_ConfirmPage_Create un.func_ConfirmPage_Leave
+UninstPage instfiles "" un.func_ProgressPage_Show
+UninstPage custom un.func_DonePage_Create
 
 Var PrevVersion
 Var PrevBitness
 Var PrevInstallLocation
 
-Section "$(SectionRemoveOldVer)" SEC_remove_old_version
+!macro IS_Status TEXT
+	SetDetailsPrint textonly
+	DetailPrint "${TEXT}"
+	SetDetailsPrint none
+!macroend
+
+Section "-RemoveOldVersion" SEC_remove_old_version
 	${If} $PrevInstallLocation != ""
 	${AndIf} ${FileExists} "$PrevInstallLocation\uninstall.exe"
 		push $R0
-		DetailPrint "$(RemovingOldVer)"
-		SetDetailsPrint listonly
+		!insertmacro IS_Status "$(RemovingOldVer)"
 		ExecWait "$PrevInstallLocation\uninstall.exe /S _?=$PrevInstallLocation" $R0
 		${If} $R0 != 0
 			${IfNot} ${Silent}
 				MessageBox MB_OK|MB_ICONSTOP "$(RemoveOldVerFailed)"
 			${EndIf}
-			SetDetailsPrint both
-			DetailPrint "$(RemoveOldVerFailed)"
 			Abort
 		${EndIf}
 		Delete "$PrevInstallLocation\uninstall.exe"
 		RMDir /REBOOTOK "$PrevInstallLocation"
 		SetRebootFlag false
-		SetDetailsPrint lastused
-		DetailPrint "$(RemoveOldVerDone)"
 		pop $R0
 	${EndIf}
 SectionEnd
 
 Section "-Thing"
+	!insertmacro IS_Status "$(StatusPreparing)"
 	SetOutPath $INSTDIR
 	WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${IS_UNINSTALL_REGKEY}" \
 	                 "DisplayName" "${IS_PRODUCTNAME} ${KRITA_VERSION_DISPLAY}"
@@ -197,7 +198,8 @@ Section "-Thing"
 	WriteRegStr HKLM "${IS_REGKEY}" "InstallerLanguage" "$LANGUAGE"
 SectionEnd
 
-Section "${IS_PRODUCTNAME}" SEC_product_main
+Section "-Main" SEC_product_main
+	!insertmacro IS_Status "$(StatusCopying)"
 	File /r ${KRITA_PACKAGE_ROOT}\bin
 	File /r ${KRITA_PACKAGE_ROOT}\lib
 	File /r ${KRITA_PACKAGE_ROOT}\share
@@ -207,15 +209,13 @@ Section "${IS_PRODUCTNAME}" SEC_product_main
 	File "/oname=${IS_ICONS_DIR}\imagestudiofile.ico" imagestudiofile.ico
 SectionEnd
 
-Section "$(SectionFileAssoc)" SEC_file_assoc
+Section "-FileAssoc" SEC_file_assoc
+	!insertmacro IS_Status "$(StatusShortcuts)"
 	${ImageStudio_RegisterFileAssociation} "$INSTDIR\bin\${IS_EXE}"
 SectionEnd
 
 Section "-Main_Shortcuts"
-	!insertmacro MUI_STARTMENU_WRITE_BEGIN ImageStudio
-		CreateDirectory "$SMPROGRAMS\$IsStartMenuFolder"
-		CreateShortcut "$SMPROGRAMS\$IsStartMenuFolder\ImageStudio.lnk" "$INSTDIR\bin\${IS_EXE}" "" "${IS_ICONS_DIR}\imagestudio.ico" 0
-	!insertmacro MUI_STARTMENU_WRITE_END
+	CreateShortcut "$SMPROGRAMS\ImageStudio.lnk" "$INSTDIR\bin\${IS_EXE}" "" "${IS_ICONS_DIR}\imagestudio.ico" 0
 	${If} $CreateDesktopIcon == 1
 		CreateShortcut "$DESKTOP\ImageStudio.lnk" "$INSTDIR\bin\${IS_EXE}" "" "${IS_ICONS_DIR}\imagestudio.ico" 0
 	${EndIf}
@@ -223,31 +223,132 @@ SectionEnd
 
 Section "-Main_refreshShell"
 	${RefreshShell}
+	!insertmacro IS_Status "$(StatusDone)"
 SectionEnd
 
-!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-	!insertmacro MUI_DESCRIPTION_TEXT ${SEC_remove_old_version} "$(SectionRemoveOldVerDesc)"
-	!insertmacro MUI_DESCRIPTION_TEXT ${SEC_product_main} "$(SectionMainDesc)"
-	!insertmacro MUI_DESCRIPTION_TEXT ${SEC_file_assoc} "$(SectionFileAssocDesc)"
-!insertmacro MUI_FUNCTION_DESCRIPTION_END
+# Uninstaller: remove files folder by folder, so the bar moves steadily
+Function un.IS_CountEntries
+	# Stack in: folder, depth. Adds the number of entries to $IsUnTotal.
+	Exch $1 ; depth
+	Exch
+	Exch $0 ; folder
+	Push $2
+	Push $3
+	FindFirst $2 $3 "$0\*"
+	${DoWhile} $3 != ""
+		${If} $3 != "."
+		${AndIf} $3 != ".."
+			IntOp $IsUnTotal $IsUnTotal + 1
+			${If} $1 > 0
+			${AndIf} ${FileExists} "$0\$3\*"
+				Push "$0\$3"
+				IntOp $3 $1 - 1
+				Push $3
+				Call un.IS_CountEntries
+			${EndIf}
+		${EndIf}
+		FindNext $2 $3
+	${Loop}
+	FindClose $2
+	Pop $3
+	Pop $2
+	Pop $0
+	Pop $1
+FunctionEnd
+
+Function un.IS_RemoveEntries
+	# Stack in: folder, depth. Removes the folder, moving $IsUnBar along.
+	Exch $1 ; depth
+	Exch
+	Exch $0 ; folder
+	Push $2
+	Push $3
+	Push $4
+	FindFirst $2 $3 "$0\*"
+	${DoWhile} $3 != ""
+		${If} $3 != "."
+		${AndIf} $3 != ".."
+			${If} ${FileExists} "$0\$3\*"
+				${If} $1 > 0
+					Push "$0\$3"
+					IntOp $4 $1 - 1
+					Push $4
+					Call un.IS_RemoveEntries
+				${Else}
+					RMDir /r "$0\$3"
+				${EndIf}
+			${Else}
+				Delete "$0\$3"
+			${EndIf}
+			IntOp $IsUnDone $IsUnDone + 1
+			${If} $IsUnTotal > 0
+				IntOp $4 $IsUnDone * 1000
+				IntOp $4 $4 / $IsUnTotal
+				SendMessage $IsUnBar ${PBM_SETPOS} $4 0
+			${EndIf}
+		${EndIf}
+		FindNext $2 $3
+	${Loop}
+	FindClose $2
+	RMDir /r "$0"
+	Pop $4
+	Pop $3
+	Pop $2
+	Pop $0
+	Pop $1
+FunctionEnd
 
 Section "un.Main_associate"
+	!insertmacro IS_Status "$(UnStatusRemoving)"
 	${ImageStudio_UnregisterFileAssociation}
 SectionEnd
 
 Section "un.Main_Shortcuts"
 	Delete "$DESKTOP\ImageStudio.lnk"
-	!insertmacro MUI_STARTMENU_GETFOLDER ImageStudio $IsStartMenuFolder
-	Delete "$SMPROGRAMS\$IsStartMenuFolder\ImageStudio.lnk"
-	RMDir "$SMPROGRAMS\$IsStartMenuFolder"
+	Delete "$SMPROGRAMS\ImageStudio.lnk"
+	# Start menu folder used by earlier ImageStudio installers
+	ReadRegStr $0 HKLM "${IS_REGKEY}" "StartMenuFolder"
+	${If} $0 != ""
+		Delete "$SMPROGRAMS\$0\ImageStudio.lnk"
+		RMDir "$SMPROGRAMS\$0"
+	${EndIf}
 SectionEnd
 
 Section "un.${IS_PRODUCTNAME}"
-	RMDir /r $INSTDIR\bin
-	RMDir /r $INSTDIR\lib
-	RMDir /r $INSTDIR\share
-	RMDir /r $INSTDIR\python
+	StrCpy $IsUnTotal 0
+	StrCpy $IsUnDone 0
+	${ForEach} $0 0 3 + 1
+		${Select} $0
+			${Case} 0
+				StrCpy $1 "$INSTDIR\bin"
+			${Case} 1
+				StrCpy $1 "$INSTDIR\lib"
+			${Case} 2
+				StrCpy $1 "$INSTDIR\share"
+			${Case} 3
+				StrCpy $1 "$INSTDIR\python"
+		${EndSelect}
+		Push $1
+		Push 2
+		Call un.IS_CountEntries
+	${Next}
+	${ForEach} $0 0 3 + 1
+		${Select} $0
+			${Case} 0
+				StrCpy $1 "$INSTDIR\bin"
+			${Case} 1
+				StrCpy $1 "$INSTDIR\lib"
+			${Case} 2
+				StrCpy $1 "$INSTDIR\share"
+			${Case} 3
+				StrCpy $1 "$INSTDIR\python"
+		${EndSelect}
+		Push $1
+		Push 2
+		Call un.IS_RemoveEntries
+	${Next}
 	RMDir /r ${IS_ICONS_DIR}
+	SendMessage $IsUnBar ${PBM_SETPOS} 1000 0
 SectionEnd
 
 Section "un.Thing"
@@ -257,15 +358,29 @@ Section "un.Thing"
 	RMDir /REBOOTOK $INSTDIR
 SectionEnd
 
+Section "un.UserSettings"
+	# Only when asked for on the confirm page. Only ImageStudio's own
+	# settings: Krita's settings and resources are never touched.
+	${If} $RemoveUserSettings == 1
+		!insertmacro IS_Status "$(UnStatusSettings)"
+		SetShellVarContext current
+		RMDir /r "$APPDATA\ImageStudio"
+		RMDir /r "$LOCALAPPDATA\ImageStudio"
+		Delete "$LOCALAPPDATA\imagestudio*rc"
+		Delete "$LOCALAPPDATA\imagestudio*.log"
+		SetShellVarContext all
+	${EndIf}
+SectionEnd
+
 Section "un.Main_refreshShell"
 	${RefreshShell}
+	# Go straight on to the "Done" page (the uninstaller does not follow
+	# AutoCloseWindow)
+	SetAutoClose true
 SectionEnd
 
 Function .onInit
 	SetShellVarContext all
-	!insertmacro SetSectionFlag ${SEC_product_main} ${SF_RO}
-	!insertmacro SetSectionFlag ${SEC_product_main} ${SF_BOLD}
-	!insertmacro SetSectionFlag ${SEC_remove_old_version} ${SF_RO}
 	StrCpy $CreateDesktopIcon 1 # Create desktop icon by default
 	${IfNot} ${AtLeastWin7}
 		${IfNot} ${Silent}
@@ -289,34 +404,43 @@ Function .onInit
 	${Endif}
 !endif
 
+	InitPluginsDir
+	File "/oname=$PLUGINSDIR\license_gpl-3.0.rtf" license_gpl-3.0.rtf
+
 	# Detect a previous ImageStudio install (never Krita)
 	${DetectImageStudio} $PrevVersion $PrevBitness $PrevInstallLocation
 	${If} $PrevVersion != ""
 		push $R0
 		${VersionCompare} "${KRITA_VERSION}" "$PrevVersion" $R0
-		${If} $R0 == 0
-			${IfNot} ${Silent}
-				MessageBox MB_OK|MB_ICONINFORMATION "$(MsgSameVerReinstall)"
-			${EndIf}
-		${ElseIf} $R0 == 2
+		${If} $R0 == 2
 			${IfNot} ${Silent}
 				MessageBox MB_OK|MB_ICONSTOP "$(MsgNewerAlreadyInstalled)"
 			${EndIf}
 			Abort
 		${EndIf}
-		!insertmacro SetSectionFlag ${SEC_remove_old_version} ${SF_SELECTED}
-		${If} ${IsFileinUse} "$PrevInstallLocation\bin\${IS_EXE}"
-			${IfNot} ${Silent}
-				MessageBox MB_OK|MB_ICONEXCLAMATION "$(MsgAppRunning)"
-			${EndIf}
+		pop $R0
+		!insertmacro SelectSection ${SEC_remove_old_version}
+		StrCpy $INSTDIR $PrevInstallLocation
+		StrCpy $IsHeading "$(HeadingUpdating)"
+		# Silent installs can't ask to close the app; the window does it on
+		# the first page instead.
+		${If} ${Silent}
+		${AndIf} ${IsFileinUse} "$PrevInstallLocation\bin\${IS_EXE}"
 			SetErrorLevel 10
 			Abort
 		${EndIf}
-		pop $R0
 	${Else}
-		!insertmacro ClearSectionFlag ${SEC_remove_old_version} ${SF_SELECTED}
-		SectionSetText ${SEC_remove_old_version} ""
+		!insertmacro UnselectSection ${SEC_remove_old_version}
+		StrCpy $IsHeading "$(HeadingInstalling)"
 	${EndIf}
+FunctionEnd
+
+Function .onGUIInit
+	Call IS_InitWindow
+FunctionEnd
+
+Function un.onGUIInit
+	Call un.IS_InitWindow
 FunctionEnd
 
 Function un.onInit
@@ -332,6 +456,8 @@ Function un.onInit
 		SetRegView 64
 	${Endif}
 !endif
+	StrCpy $RemoveUserSettings 0
+	StrCpy $IsHeading "$(HeadingUninstalling)"
 
 	${If} ${Silent}
 		${If} ${IsFileinUse} "$INSTDIR\bin\${IS_EXE}"
@@ -341,55 +467,247 @@ Function un.onInit
 	${EndIf}
 FunctionEnd
 
-Function un.func_UninstallFirstpage_Init
-	${If} ${IsFileinUse} "$INSTDIR\bin\${IS_EXE}"
-		${IfNot} ${Silent}
-			MessageBox MB_OK|MB_ICONEXCLAMATION "$(MsgUninstallAppRunning)"
+# ---------------------------------------------------------------------------
+# Installer: ready page
+# ---------------------------------------------------------------------------
+
+Function func_ReadyPage_Create
+	Call IS_HideStockControls
+	!insertmacro IS_BeginPage
+
+	!insertmacro IS_Label $0 32 0 356 18 "$(LabelInstallLocation)" $IsFontBody ${IS_C_MUTED}
+
+	# Borderless edit, vertically centered in a flat framed box (a plain
+	# single-line edit can't center its text)
+	!insertmacro IS_Ctl STATIC ${WS_CHILD}|${WS_VISIBLE}|${WS_BORDER} 0 32 22 262 28 ""
+	Pop $0
+	SetCtlColors $0 "" ${IS_C_EDIT_BG}
+	!insertmacro IS_Ctl EDIT ${WS_CHILD}|${WS_VISIBLE}|${WS_TABSTOP}|${ES_AUTOHSCROLL} 0 41 27 246 18 "$INSTDIR"
+	Pop $IsInstDirEdit
+	SendMessage $IsInstDirEdit ${WM_SETFONT} $IsFontBody 1
+	SetCtlColors $IsInstDirEdit ${IS_C_EDIT_TEXT} ${IS_C_EDIT_BG}
+	${If} $PrevVersion != ""
+		# Updates go into the existing install folder
+		EnableWindow $IsInstDirEdit 0
+	${EndIf}
+
+	${If} $PrevVersion == ""
+		!insertmacro IS_Button $0 302 22 86 28 "$(ButtonChange)" secondary func_ReadyPage_OnChange
+	${EndIf}
+
+	${NSD_CreateCheckbox} 0 0 0 0 ""
+	Pop $IsDesktopChk
+	!insertmacro IS_ScaleRect 32 64 16 16
+	System::Call "user32::SetWindowPos(p $IsDesktopChk, p 0, i $IsX, i $IsY, i $IsW, i $IsH, i 0x14)"
+	SetCtlColors $IsDesktopChk "" ${IS_C_BG}
+	${If} $CreateDesktopIcon == 1
+		${NSD_Check} $IsDesktopChk
+	${EndIf}
+	${NSD_OnClick} $IsDesktopChk func_ReadyPage_OnCheck
+	!insertmacro IS_Ctl STATIC ${WS_CHILD}|${WS_VISIBLE}|${SS_NOTIFY}|${SS_NOPREFIX} 0 54 63 300 20 "$(LabelDesktopShortcut)"
+	Pop $0
+	SendMessage $0 ${WM_SETFONT} $IsFontBody 1
+	SetCtlColors $0 ${IS_C_TEXT} ${IS_C_BG}
+	${NSD_OnClick} $0 func_ReadyPage_OnCheckLabel
+
+	!insertmacro IS_Label $IsWarnLabel 32 92 356 36 "$(MsgCloseToContinue)" $IsFontBody ${IS_C_WARN}
+	ShowWindow $IsWarnLabel ${SW_HIDE}
+
+	!insertmacro IS_Ctl STATIC ${WS_CHILD}|${WS_VISIBLE}|${SS_NOTIFY}|${SS_NOPREFIX}|${SS_CENTERIMAGE} 0 32 140 220 32 "$(LinkLicense)"
+	Pop $0
+	SendMessage $0 ${WM_SETFONT} $IsFontSmall 1
+	SetCtlColors $0 ${IS_C_LINK} ${IS_C_BG}
+	${NSD_OnClick} $0 func_ReadyPage_OnLicense
+
+	${If} $PrevVersion != ""
+		!insertmacro IS_Button $0 288 140 100 32 "$(ButtonUpdate)" primary func_ReadyPage_OnInstall
+	${Else}
+		!insertmacro IS_Button $0 288 140 100 32 "$(ButtonInstall)" primary func_ReadyPage_OnInstall
+	${EndIf}
+
+	nsDialogs::Show
+FunctionEnd
+
+Function func_ReadyPage_OnInstall
+	Pop $0
+	!insertmacro IS_Next
+FunctionEnd
+
+Function func_ReadyPage_OnChange
+	Pop $0
+	${NSD_GetText} $IsInstDirEdit $0
+	nsDialogs::SelectFolderDialog "$(ChooseFolder)" "$0"
+	Pop $0
+	${If} $0 != error
+	${AndIf} $0 != ""
+		# Always install into an "ImageStudio" folder inside the chosen one
+		${If} ${FileExists} "$0\bin\${IS_EXE}"
+			${NSD_SetText} $IsInstDirEdit "$0"
+		${Else}
+			${NSD_SetText} $IsInstDirEdit "$0\ImageStudio"
 		${EndIf}
-		SetErrorLevel 10
-		Quit
 	${EndIf}
 FunctionEnd
 
-Var hwndChkDesktopIcon
-
-Function func_DesktopShortcutPage_CheckChange
-	${NSD_GetState} $hwndChkDesktopIcon $CreateDesktopIcon
-	${If} $CreateDesktopIcon == ${BST_CHECKED}
+Function func_ReadyPage_OnCheck
+	Pop $0
+	${NSD_GetState} $IsDesktopChk $0
+	${If} $0 == ${BST_CHECKED}
 		StrCpy $CreateDesktopIcon 1
 	${Else}
 		StrCpy $CreateDesktopIcon 0
 	${EndIf}
 FunctionEnd
 
-Function func_BeforeInstallPage_Init
-	push $R0
+Function func_ReadyPage_OnCheckLabel
+	Pop $0
+	${If} $CreateDesktopIcon == 1
+		${NSD_Uncheck} $IsDesktopChk
+		StrCpy $CreateDesktopIcon 0
+	${Else}
+		${NSD_Check} $IsDesktopChk
+		StrCpy $CreateDesktopIcon 1
+	${EndIf}
+FunctionEnd
 
-	nsDialogs::Create 1018
-	pop $R0
-	${If} $R0 == error
+Function func_ReadyPage_OnLicense
+	Pop $0
+	ExecShell "open" "$PLUGINSDIR\license_gpl-3.0.rtf"
+FunctionEnd
+
+Function func_ReadyPage_Leave
+	${NSD_GetText} $IsInstDirEdit $0
+	${If} $0 == ""
 		Abort
 	${EndIf}
-	!insertmacro MUI_HEADER_TEXT "$(ConfirmInstallPageHeader)" "$(ConfirmInstallPageDesc)"
-
-	${NSD_CreateLabel} 0u 0u 300u 20u "$(DesktopIconPageDesc2)"
-	pop $R0
-
-	${NSD_CreateCheckbox} 0u 20u 300u 10u "$(DesktopIconPageCheckbox)"
-	pop $hwndChkDesktopIcon
-	${If} $CreateDesktopIcon == 1
-		${NSD_Check} $hwndChkDesktopIcon
-	${Else}
-		${NSD_Uncheck} $hwndChkDesktopIcon
+	StrCpy $INSTDIR $0
+	${If} ${IsFileinUse} "$INSTDIR\bin\${IS_EXE}"
+	${OrIf} ${IsFileinUse} "$PrevInstallLocation\bin\${IS_EXE}"
+		ShowWindow $IsWarnLabel ${SW_SHOW}
+		Abort
 	${EndIf}
-	${NSD_OnClick} $hwndChkDesktopIcon func_DesktopShortcutPage_CheckChange
+FunctionEnd
 
-	${NSD_CreateLabel} 0u 40u 300u 140u "$(ConfirmInstallPageDesc2)"
-	pop $R0
+# ---------------------------------------------------------------------------
+# Installer: progress and done pages
+# ---------------------------------------------------------------------------
+
+Function func_ProgressPage_Show
+	Push 0
+	Call IS_StyleProgressPage
+FunctionEnd
+
+Function func_DonePage_Create
+	Call IS_HideStockControls
+	!insertmacro IS_BeginPage
+	Push "$(DoneInstalledHeading)"
+	Push "$(DoneInstalledText)"
+	Call IS_DoneContent
+	!insertmacro IS_Button $0 184 140 96 32 "$(ButtonClose)" secondary func_DonePage_OnClose
+	!insertmacro IS_Button $0 292 140 96 32 "$(ButtonLaunch)" primary func_DonePage_OnLaunch
+	nsDialogs::Show
+FunctionEnd
+
+Function func_DonePage_OnClose
+	Pop $0
+	!insertmacro IS_Next
+FunctionEnd
+
+Function func_DonePage_OnLaunch
+	Pop $0
+	# Start the app through Explorer so that it does not run as administrator
+	Exec '"$WINDIR\explorer.exe" "$INSTDIR\bin\${IS_EXE}"'
+	!insertmacro IS_Next
+FunctionEnd
+
+# ---------------------------------------------------------------------------
+# Uninstaller pages
+# ---------------------------------------------------------------------------
+
+Function un.func_ConfirmPage_Create
+	Call un.IS_HideStockControls
+	!insertmacro IS_BeginPage
+
+	!insertmacro IS_Label $0 32 14 356 28 "$(UnConfirmHeading)" $IsFontHead ${IS_C_TEXT}
+	!insertmacro IS_Label $0 32 42 356 36 "$(UnConfirmText)" $IsFontBody ${IS_C_MUTED}
+
+	${NSD_CreateCheckbox} 0 0 0 0 ""
+	Pop $IsDesktopChk
+	!insertmacro IS_ScaleRect 32 86 16 16
+	System::Call "user32::SetWindowPos(p $IsDesktopChk, p 0, i $IsX, i $IsY, i $IsW, i $IsH, i 0x14)"
+	SetCtlColors $IsDesktopChk "" ${IS_C_BG}
+	${NSD_OnClick} $IsDesktopChk un.func_ConfirmPage_OnCheck
+	!insertmacro IS_Ctl STATIC ${WS_CHILD}|${WS_VISIBLE}|${SS_NOTIFY}|${SS_NOPREFIX} 0 54 85 330 20 "$(UnRemoveSettings)"
+	Pop $0
+	SendMessage $0 ${WM_SETFONT} $IsFontBody 1
+	SetCtlColors $0 ${IS_C_TEXT} ${IS_C_BG}
+	${NSD_OnClick} $0 un.func_ConfirmPage_OnCheckLabel
+
+	!insertmacro IS_Label $IsWarnLabel 32 108 356 28 "$(MsgCloseToUninstall)" $IsFontBody ${IS_C_WARN}
+	ShowWindow $IsWarnLabel ${SW_HIDE}
+
+	!insertmacro IS_Button $0 176 140 100 32 "$(ButtonCancel)" secondary un.func_ConfirmPage_OnCancel
+	!insertmacro IS_Button $0 288 140 100 32 "$(ButtonUninstall)" primary un.func_ConfirmPage_OnUninstall
 
 	nsDialogs::Show
+FunctionEnd
 
-	pop $R0
+Function un.func_ConfirmPage_OnCheck
+	Pop $0
+	${NSD_GetState} $IsDesktopChk $0
+	${If} $0 == ${BST_CHECKED}
+		StrCpy $RemoveUserSettings 1
+	${Else}
+		StrCpy $RemoveUserSettings 0
+	${EndIf}
+FunctionEnd
+
+Function un.func_ConfirmPage_OnCheckLabel
+	Pop $0
+	${If} $RemoveUserSettings == 1
+		${NSD_Uncheck} $IsDesktopChk
+		StrCpy $RemoveUserSettings 0
+	${Else}
+		${NSD_Check} $IsDesktopChk
+		StrCpy $RemoveUserSettings 1
+	${EndIf}
+FunctionEnd
+
+Function un.func_ConfirmPage_OnCancel
+	Pop $0
+	System::Call "user32::PostMessageW(p $HWNDPARENT, i ${WM_COMMAND}, p 2, p 0)"
+FunctionEnd
+
+Function un.func_ConfirmPage_OnUninstall
+	Pop $0
+	!insertmacro IS_Next
+FunctionEnd
+
+Function un.func_ConfirmPage_Leave
+	${If} ${IsFileinUse} "$INSTDIR\bin\${IS_EXE}"
+		ShowWindow $IsWarnLabel ${SW_SHOW}
+		Abort
+	${EndIf}
+FunctionEnd
+
+Function un.func_ProgressPage_Show
+	Push 1
+	Call un.IS_StyleProgressPage
+FunctionEnd
+
+Function un.func_DonePage_Create
+	Call un.IS_HideStockControls
+	!insertmacro IS_BeginPage
+	Push "$(DoneUninstalledHeading)"
+	Push "$(DoneUninstalledText)"
+	Call un.IS_DoneContent
+	!insertmacro IS_Button $0 292 140 96 32 "$(ButtonClose)" primary un.func_DonePage_OnClose
+	nsDialogs::Show
+FunctionEnd
+
+Function un.func_DonePage_OnClose
+	Pop $0
+	!insertmacro IS_Next
 FunctionEnd
 
 

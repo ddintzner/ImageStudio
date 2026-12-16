@@ -92,6 +92,13 @@ public:
      * See kis_tool_freehand:tryPickByPaintOp()
      */
     virtual bool mousePressEvent(const KisPaintInformation &paintInformation, Qt::KeyboardModifiers modifiers, KisNodeWSP currentNode);
+
+    /**
+     * ImageStudio: true while a paintop that copies from a source point
+     * (the clone op) has no source yet, so the tool can ask for one
+     * instead of starting a stroke.
+     */
+    virtual bool needsSourcePoint() const { return false; }
     /**
      * This function is called by a tool when the mouse is released. It's useful if
      * the paintop needs mouse interaction for instance in the case of the clone op.

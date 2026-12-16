@@ -44,7 +44,7 @@
 KisOilPaintFilter::KisOilPaintFilter() : KisFilter(id(), FiltersCategoryArtisticId, i18n("&Oilpaint..."))
 {
     setSupportsPainting(true);
-    setSupportsThreading(false);
+    setSupportsThreading(true); // ImageStudio: reads oldRawData in image coords, safe per patch
     setSupportsAdjustmentLayers(true);
 }
 

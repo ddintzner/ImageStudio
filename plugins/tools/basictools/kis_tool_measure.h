@@ -75,6 +75,12 @@ public:
 Q_SIGNALS:
     void sigDistanceChanged(double distance);
     void sigAngleChanged(double angle);
+    /// ImageStudio: the line in image pixels, for the options bar readouts
+    void sigLineChanged(const QPointF &start, const QPointF &end);
+
+public Q_SLOTS:
+    /// ImageStudio: the options bar's Clear button
+    void clearLine();
 
 private:
     QRectF boundingRect();

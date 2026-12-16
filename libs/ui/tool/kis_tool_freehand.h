@@ -56,6 +56,8 @@ protected:
 
     void beginAlternateAction(KoPointerEvent *event, AlternateAction action) override;
     void continueAlternateAction(KoPointerEvent *event, AlternateAction action) override;
+    /// ImageStudio: the Diameter/Hardness readout while Alt+right-drag sizes the brush
+    void updateGestureReadout();
     void endAlternateAction(KoPointerEvent *event, AlternateAction action) override;
 
     bool wantsAutoScroll() const override;
@@ -120,6 +122,8 @@ private:
     QPointF m_initialGestureDocPoint;
     QPointF m_lastDocumentPoint;
     qreal m_lastPaintOpSize {0.0};
+    qreal m_gestureStartSize {0.0};
+    qreal m_gestureStartHardness {-1.0};
     QPoint m_initialGestureGlobalPoint;
 
     bool m_paintopBasedSamplingInAction {false};

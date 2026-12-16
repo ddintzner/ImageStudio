@@ -25,6 +25,16 @@ public:
     void setGuidesConfig(const KisGuidesConfig &value);
     const KisGuidesConfig& guidesConfig() const;
 
+    /// Guides drawn in the "selected" contrasting color: (orientation, index).
+    void setSelectedGuides(const QList<QPair<Qt::Orientation, int>> &guides);
+
+    /// Position tag shown next to the pointer while a guide is dragged
+    /// ("X : 374 px"). An empty \p text hides it.
+    void setDragReadout(const QString &text, const QPointF &widgetPos);
+
+    /// The color a selected guide of color \p c is drawn in.
+    static QColor selectedGuideColor(const QColor &c);
+
 protected:
     void drawDecoration(QPainter& gc, const QRectF& updateArea, const KisCoordinatesConverter *converter, KisCanvas2 *canvas) override;
 

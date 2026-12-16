@@ -67,6 +67,7 @@ void KisGridConfig::loadStaticData()
     m_colorIsoVertical = cfg.getGridIsoVerticalColor();
 
     m_spacing = cfg.getDefaultGridSpacing();
+    m_subdivision = cfg.defaultGridSubdivision();
 }
 
 void KisGridConfig::saveStaticData() const
@@ -138,23 +139,18 @@ bool KisGridConfig::loadDynamicDataFromXml(const QDomElement &gridElement)
     KisDomUtils::loadValue(gridElement, "angleAspectLocked", &m_angleAspectLocked);
     KisDomUtils::loadValue(gridElement, "cellSize", &m_cellSize);
 
-    int lineTypeMain = cfg.getGridMainStyle();
-    KisDomUtils::loadValue(gridElement, "lineTypeMain", &lineTypeMain);
-    m_lineTypeMain = LineTypeInternal(lineTypeMain);
-
-    int lineTypeSubdivision = cfg.getGridSubdivisionStyle();
-    KisDomUtils::loadValue(gridElement, "lineTypeSubdivision", &lineTypeSubdivision);
-    m_lineTypeSubdivision = LineTypeInternal(lineTypeSubdivision);
+    // Grid color and style are application preferences, as in Photoshop
+    // (Preferences > Guides & Grid), not per-file settings. Values stored in
+    // older files are ignored so every document follows the preference.
+    m_lineTypeMain = LineTypeInternal(cfg.getGridMainStyle());
+    m_lineTypeSubdivision = LineTypeInternal(cfg.getGridSubdivisionStyle());
 
     int lineTypeVertical = cfg.getGridIsoVerticalStyle();
     KisDomUtils::loadValue(gridElement, "lineTypeVertical", &lineTypeVertical);
     m_lineTypeIsoVertical = LineTypeInternal(lineTypeVertical);
 
     m_colorMain = cfg.getGridMainColor();
-    KisDomUtils::loadValue(gridElement, "colorMain", &m_colorMain);
-
     m_colorSubdivision = cfg.getGridSubdivisionColor();
-    KisDomUtils::loadValue(gridElement, "colorSubdivision", &m_colorSubdivision);
 
     m_colorIsoVertical = cfg.getGridIsoVerticalColor();
     KisDomUtils::loadValue(gridElement, "colorVertical", &m_colorIsoVertical);

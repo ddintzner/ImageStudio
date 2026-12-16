@@ -170,6 +170,13 @@ public:
     virtual void explicitUserStrokeEndRequest();
 
     /**
+     * @brief explicitUserStrokeCancelRequest is called by the input manager
+     *        when the user presses Esc or any equivalent, after
+     *        requestStrokeCancellation() reached the image.
+     */
+    virtual void explicitUserStrokeCancelRequest();
+
+    /**
      * This method is used to query a set of properties of the tool to be
      * able to support complex input method operations as support for surrounding
      * text and reconversions.

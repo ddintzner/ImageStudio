@@ -70,7 +70,14 @@ void KisLayerProjectionPlane::applyImpl(KisPainter *painter, const QRect &rect, 
 
     painter->setChannelFlags(channelFlags);
     painter->setCompositeOpId(m_d->layer->compositeOpId());
-    painter->setOpacityU8(m_d->layer->projectionLeaf()->opacity());
+    // ImageStudio: Fill fades only the layer's own pixels; layer style
+    // effects are drawn by their own planes with the plain opacity
+    quint8 opacity = m_d->layer->projectionLeaf()->opacity();
+    const quint8 fill = m_d->layer->fillOpacity();
+    if (fill != OPACITY_OPAQUE_U8) {
+        opacity = quint8((int(opacity) * int(fill) + 127) / 255);
+    }
+    painter->setOpacityU8(opacity);
     painter->bitBlt(needRect.topLeft(), device, needRect);
 }
 

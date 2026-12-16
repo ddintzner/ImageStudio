@@ -1,0 +1,9 @@
+{
+  "limits": {
+    "blocking_wait_ms": 250,
+    "freeze_ms": 500,
+    "slower_ratio": 1.5,
+    "slower_min_ms": 150
+  },
+  "steps": {}
+}

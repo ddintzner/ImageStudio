@@ -22,6 +22,7 @@
 #include <kis_canvas_resource_provider.h>
 #include "kis_shape_tool_helper.h"
 #include "kis_figure_painting_tool_helper.h"
+#include <KisShapeLayerUtils.h>
 
 #include <KoCanvasController.h>
 #include <KoShapeStroke.h>
@@ -59,48 +60,24 @@ void KisToolRectangle::finishRect(const QRectF &rect, qreal roundCornersX, qreal
     if (rect.isNull())
         return;
 
-    const KisToolShape::ShapeAddInfo info =
-        shouldAddShape(currentNode());
-
-    if (!info.shouldAddShape) {
-        KisFigurePaintingToolHelper helper(kundo2_i18n("Draw Rectangle"),
-                                           image(),
-                                           currentNode(),
-                                           canvas()->resourceManager(),
-                                           strokeStyle(),
-                                           fillStyle(),
-                                           fillTransform());
-
-        QPainterPath path;
-
-        if (roundCornersX > 0 || roundCornersY > 0) {
-            path.addRoundedRect(rect, roundCornersX, roundCornersY);
-        } else {
-            path.addRect(rect);
-        }
-        getRotatedPath(path, rect.center(), getRotationAngle());
-        helper.paintPainterPath(path);
+    // ImageStudio: Shape mode makes a shape layer, Path mode a work path,
+    // Pixels mode fills with the foreground colour (KisToolShape::commitDrawnShape)
+    QPainterPath path;
+    if (roundCornersX > 0 || roundCornersY > 0) {
+        path.addRoundedRect(rect, roundCornersX, roundCornersY);
     } else {
-        const QRectF r = convertToPt(rect);
-        const qreal docRoundCornersX = convertToPt(roundCornersX);
-        const qreal docRoundCornersY = convertToPt(roundCornersY);
-        KoShape* shape = KisShapeToolHelper::createRectangleShape(r, docRoundCornersX, docRoundCornersY);
-        shape->rotate(qRadiansToDegrees(getRotationAngle()));
-
-        KoShapeStrokeSP border;
-        if (strokeStyle() != KisToolShapeUtils::StrokeStyleNone) {
-            const QColor color = strokeStyle() == KisToolShapeUtils::StrokeStyleForeground ?
-                        canvas()->resourceManager()->foregroundColor().toQColor() :
-                        canvas()->resourceManager()->backgroundColor().toQColor();
-
-            border = toQShared(new KoShapeStroke(currentStrokeWidth(), color));
-        }
-        shape->setStroke(border);
-
-        info.markAsSelectionShapeIfNeeded(shape);
-
-        addShape(shape);
+        path.addRect(rect);
     }
+    getRotatedPath(path, rect.center(), getRotationAngle());
+
+    KoShape *shape = nullptr;
+    if (drawMode() == KisShapeLayerUtils::ShapeMode) {
+        // a live rectangle, so the corner radii stay editable
+        shape = KisShapeToolHelper::createRectangleShape(convertToPt(rect), convertToPt(roundCornersX),
+                                                         convertToPt(roundCornersY));
+        shape->rotate(qRadiansToDegrees(getRotationAngle()));
+    }
+    commitDrawnShape(shape, path, kundo2_i18n("Draw Rectangle"));
 }
 
 bool KisToolRectangle::supportsPaintingAssistants() const

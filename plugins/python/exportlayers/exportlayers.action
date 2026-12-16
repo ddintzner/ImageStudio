@@ -5,10 +5,10 @@
 
     <Action name="export_layers">
       <icon>export-layers</icon>
-      <text>Export Layers</text>
+      <text>Export &amp;Layers to Files...</text>
       <whatsThis/>
       <toolTip/>
-      <iconText/>
+      <iconText>Export Layers to Files...</iconText>
       <activationFlags>1</activationFlags>
       <activationConditions>0</activationConditions>
       <shortcut/>

@@ -66,6 +66,10 @@ public:
           m_cacheInvalidator(this)
         {
             m_cache.setupCache();
+            if (cloneContent) {
+                // ImageStudio: same pixels, same content number
+                m_cache.adoptContentSequence(rhs->m_cache);
+            }
             // WARNING: interstroke data is **not** copied while cloning, that is expected behavior!
         }
 
@@ -292,6 +296,11 @@ public:
         m_levelOfDetail = srcData->levelOfDetail();
         m_colorSpace = srcData->colorSpace();
         m_cache.invalidate();
+
+        if (copyContent) {
+            // ImageStudio: same pixels, same content number
+            m_cache.adoptContentSequence(srcData->m_cache);
+        }
     }
 
     ALWAYS_INLINE KisDataManagerSP dataManager() const {

@@ -6,6 +6,8 @@
 
 #include "transform_stroke_strategy.h"
 
+#include <KisLayerMaskLink.h>
+
 #include <QMutexLocker>
 #include "kundo2commandextradata.h"
 
@@ -73,7 +75,8 @@ TransformStrokeStrategy::TransformStrokeStrategy(ToolTransformArgs::TransformMod
         }
     }
 
-    m_rootNodes = rootNodes;
+    // ImageStudio: a linked layer mask transforms with its layer
+    m_rootNodes = KisLayerMaskLink::mapRootsForTransform(rootNodes);
     setMacroId(KisCommandUtils::TransformToolId);
 }
 

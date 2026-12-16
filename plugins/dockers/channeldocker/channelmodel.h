@@ -39,6 +39,9 @@ public:
     void setThumbnailSizeLimit(QSize size);
     QSize thumbnailSizeLimit() const;
 
+    /// ImageStudio: the grayscale thumbnail of color space channel @p channelIndex
+    QImage channelThumbnail(int channelIndex) const;
+
 public Q_SLOTS:
     void slotColorSpaceChanged(const KoColorSpace *colorSpace);
     void rowActivated(const QModelIndex &index);

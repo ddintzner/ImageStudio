@@ -28,6 +28,11 @@ class KisToolSelectContiguous : public KisToolSelect
 {
 
     Q_OBJECT
+    // ImageStudio: the Magic Wand options bar (Tolerance, Contiguous,
+    // Sample Size) reads and writes these by name
+    Q_PROPERTY(int wandTolerance READ wandTolerance WRITE slotSetThreshold)
+    Q_PROPERTY(bool wandContiguous READ wandContiguous WRITE slotSetContiguous)
+    Q_PROPERTY(int wandSampleSize READ wandSampleSize WRITE slotSetSampleSize)
 
 public:
     enum ContiguousSelectionMode
@@ -47,6 +52,10 @@ public:
 
     void resetCursorStyle() override;
 
+    int wandTolerance() const { return m_threshold; }
+    bool wandContiguous() const { return m_contiguous; }
+    int wandSampleSize() const { return m_sampleSize; }
+
 protected:
 
     bool wantsAutoScroll() const override { return false; }
@@ -64,6 +73,10 @@ public Q_SLOTS:
     void slotSetOpacitySpread(int);
     void slotSetCloseGap(int);
     void slotSetUseSelectionAsBoundary(bool);
+    /// unchecked: every pixel of a similar colour, not only connected ones
+    void slotSetContiguous(bool);
+    /// 1 = Point Sample, otherwise the side of the averaged square
+    void slotSetSampleSize(int);
 
 protected:
     using KisToolSelectBase::m_widgetHelper;
@@ -75,6 +88,8 @@ private:
     int  m_opacitySpread {100};
     int m_closeGap {0};
     bool m_useSelectionAsBoundary {false};
+    bool m_contiguous {true};
+    int m_sampleSize {1};
     KConfigGroup m_configGroup;
     KisPaintDeviceSP m_referencePaintDevice;
     KisMergeLabeledLayersCommand::ReferenceNodeInfoListSP m_referenceNodeList;

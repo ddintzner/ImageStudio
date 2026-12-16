@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ActionCollection version="2" name="Tools">
+  <Actions category="tool-shortcuts">
+      <text>Tool Shortcuts</text>
+     <Action name="ImageStudioCloneStampTool">
+      <icon>tool_clone_stamp</icon>
+      <text>Clone Stamp Tool</text>
+      <whatsThis></whatsThis>
+      <toolTip>Clone Stamp Tool</toolTip>
+      <iconText>Clone Stamp Tool</iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+  </Actions>
+</ActionCollection>

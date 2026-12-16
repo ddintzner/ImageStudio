@@ -8,6 +8,11 @@
 
 #include <QCheckBox>
 #include <QSlider>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QRadioButton>
+#include <QVBoxLayout>
+#include <klocalizedstring.h>
 #include <QApplication>
 
 #include <kpluginfactory.h>
@@ -133,6 +138,37 @@ KisWdgOptionsPNG::KisWdgOptionsPNG(QWidget *parent)
     setupUi(this);
 
     connect(chkSaveAsHDR, SIGNAL(toggled(bool)), this, SLOT(slotUseHDRChanged(bool)));
+
+    // ImageStudio: PS's PNG Options (Compression, Interlace). Krita's
+    // widgets stay hidden as the storage; transparency is always kept.
+    setProperty("imagestudioPsDialog", true);
+    setProperty("imagestudioDialogTitle", i18n("PNG Options"));
+    Q_FOREACH (QWidget *w, findChildren<QWidget *>(Qt::FindDirectChildrenOnly)) w->hide();
+
+    QWidget *ps = new QWidget(this);
+    QVBoxLayout *col = new QVBoxLayout(ps);
+    col->setContentsMargins(0, 0, 0, 0);
+    QGroupBox *comp = new QGroupBox(i18n("Compression"), ps);
+    QVBoxLayout *cl = new QVBoxLayout(comp);
+    m_psFast = new QRadioButton(i18n("None / Fast"), comp);
+    m_psSmall = new QRadioButton(i18n("Smallest / Slow"), comp);
+    cl->addWidget(m_psFast);
+    cl->addWidget(m_psSmall);
+    col->addWidget(comp);
+    QGroupBox *inter = new QGroupBox(i18n("Interlace"), ps);
+    QVBoxLayout *il = new QVBoxLayout(inter);
+    m_psNoInterlace = new QRadioButton(i18n("None"), inter);
+    m_psInterlaced = new QRadioButton(i18n("Interlaced"), inter);
+    il->addWidget(m_psNoInterlace);
+    il->addWidget(m_psInterlaced);
+    col->addWidget(inter);
+    col->addStretch(1);
+    if (QGridLayout *g = qobject_cast<QGridLayout *>(layout())) g->addWidget(ps, 0, 0, 1, qMax(1, g->columnCount()));
+    else layout()->addWidget(ps);
+
+    connect(m_psFast, &QRadioButton::toggled, this, [this](bool on) { if (on) compressionLevel->setValue(1); });
+    connect(m_psSmall, &QRadioButton::toggled, this, [this](bool on) { if (on) compressionLevel->setValue(9); });
+    connect(m_psInterlaced, &QRadioButton::toggled, this, [this](bool on) { interlacing->setChecked(on); });
 }
 
 void KisWdgOptionsPNG::setConfiguration(const KisPropertiesConfigurationSP cfg)
@@ -186,6 +222,12 @@ void KisWdgOptionsPNG::setConfiguration(const KisPropertiesConfigurationSP cfg)
     bnTransparencyFillColor->setColor(cfg->getColor("transparencyFillcolor", background));
 
     chkDownsample->setChecked(cfg->getBool("downsample", false));
+
+    // PS keeps transparency in PNGs (when there is any)
+    alpha->setChecked(cfg->getBool(KisImportExportFilter::ImageContainsTransparencyTag));
+    tryToSaveAsIndexed->setChecked(false);
+    (compressionLevel->value() >= 6 ? m_psSmall : m_psFast)->setChecked(true);
+    (interlacing->isChecked() ? m_psInterlaced : m_psNoInterlace)->setChecked(true);
 }
 
 KisPropertiesConfigurationSP KisWdgOptionsPNG::configuration() const

@@ -23,6 +23,9 @@ private:
 private:
     bool m_enableHorizontalMirror;
     bool m_enableVerticalMirror;
+    bool m_independentAxes;
+    bool m_fixedHorizontalMirror;
+    bool m_fixedVerticalMirror;
 };
 
 #endif // KISMIRROROPTION_H

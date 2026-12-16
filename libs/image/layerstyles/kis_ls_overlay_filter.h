@@ -24,7 +24,8 @@ public:
     };
 
 public:
-    KisLsOverlayFilter(Mode mode);
+    // ImageStudio: instance picks which copy of a repeatable effect to draw
+    KisLsOverlayFilter(Mode mode, int instance = 0);
 
     KisLayerStyleFilter* clone() const override;
 
@@ -37,6 +38,8 @@ public:
 
     QRect neededRect(const QRect & rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const override;
     QRect changedRect(const QRect & rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const override;
+    bool isTranslationInvariant(KisPSDLayerStyleSP style) const override;
+    QString styleKey() const override;
 
 private:
     KisLsOverlayFilter(const KisLsOverlayFilter &rhs);
@@ -51,6 +54,7 @@ private:
 
 private:
     Mode m_mode;
+    int m_instance;
 };
 
 #endif

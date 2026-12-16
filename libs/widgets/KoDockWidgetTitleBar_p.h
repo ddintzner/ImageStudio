@@ -20,6 +20,7 @@
 #include <QStyle>
 #include <QStylePainter>
 #include <QStyleOptionFrame>
+#include <QPointer>
 
 class KSqueezedTextLabel;
 
@@ -39,6 +40,8 @@ public:
     QAbstractButton* lockButton {nullptr};
     KSqueezedTextLabel* titleLabel {nullptr};
     bool locked {false};
+    QPointer<QWidget> replacement;
+    void applyReplacement();
     QDockWidget::DockWidgetFeatures features;
 
     void toggleFloating();

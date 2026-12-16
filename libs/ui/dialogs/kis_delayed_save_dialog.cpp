@@ -6,11 +6,13 @@
 
 #include "kis_delayed_save_dialog.h"
 #include "ui_kis_delayed_save_dialog.h"
+#include <KisPerfRecorder.h>
 
 #include <QElapsedTimer>
 #include <QThread>
 #include <QTimer>
 #include <QtGlobal>
+#include <QWidget>
 
 #include "kis_debug.h"
 #include "kis_image.h"
@@ -107,9 +109,26 @@ void KisDelayedSaveDialog::blockIfImageIsBusy()
         QThread::yieldCurrentThread();
     }
 
+    // ImageStudio: centre the dialog on the main window (it used to land
+    // at the window's left edge, half over the toolbox)
+    if (QWidget *owner = parentWidget() ? parentWidget()->window() : nullptr) {
+        adjustSize();
+        const QRect ownerRect = owner->frameGeometry();
+        move(ownerRect.center() - QPoint(frameGeometry().width() / 2, frameGeometry().height() / 2));
+    }
+
     m_d->updateTimer.start(200);
+    // ImageStudio: performance report; the time counts from when the dialog
+    // appeared (the wait before it, up to busyWait, is a gui-wait event)
+    const qint64 perfStartUs = KisPerfRecorder::isEnabled() ? KisPerfRecorder::nowUs() : -1;
     exec();
     m_d->updateTimer.stop();
+    if (perfStartUs >= 0) {
+        KisPerfRecorder::record(KisPerfRecorder::BusyDialog,
+                                QStringLiteral("Waiting for image operation"),
+                                perfStartUs, KisPerfRecorder::nowUs() - perfStartUs,
+                                QString("shown after %1 ms").arg(m_d->busyWait));
+    }
 }
 
 void KisDelayedSaveDialog::slotTimerTimeout()

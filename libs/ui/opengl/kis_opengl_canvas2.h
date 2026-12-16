@@ -62,6 +62,8 @@ public: // QOpenGLWidget
 
 public:
     void paintToolOutline(const KisOptimizedBrushOutline &path, int thickness = 1);
+    /// ImageStudio: see KisOpenGLCanvasRenderer::paintContrastRects()
+    void paintContrastRects(const QVector<QRectF> &widgetRects, const QColor &color);
 
 
 public: // Implement kis_abstract_canvas_widget interface

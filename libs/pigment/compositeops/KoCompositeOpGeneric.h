@@ -64,6 +64,9 @@ public:
     KoCompositeOpGenericSCFunctor(const KoColorSpace* cs, const QString& id, const QString& category)
         : base_class(cs, id, category) { }
 
+    // composeColorChannels() returns dstAlpha untouched for a zero source alpha
+    static constexpr bool skipsTransparentSource = true;
+
 public:
     template<bool alphaLocked, bool allChannelFlags>
     inline static channels_type composeColorChannels(const channels_type* src, channels_type srcAlpha,

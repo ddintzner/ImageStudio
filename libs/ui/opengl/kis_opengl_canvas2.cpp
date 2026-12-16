@@ -10,6 +10,7 @@
 #include <QWindow>
 
 #include "opengl/kis_opengl_canvas2.h"
+#include <KisPerfRecorder.h>
 #include "opengl/KisOpenGLCanvasRenderer.h"
 #include "opengl/KisOpenGLSync.h"
 #include "opengl/kis_opengl_canvas_debugger.h"
@@ -239,6 +240,9 @@ void KisOpenGLCanvas2::paintGL()
 
     const QRect updateRect = d->updateRect ? *d->updateRect : QRect();
 
+    // ImageStudio: performance report (one canvas repaint)
+    KisPerfRecorder::Scope perfScope(KisPerfRecorder::CanvasPaint, "opengl canvas");
+
     if (!OPENGL_SUCCESS) {
         KisConfig cfg(false);
         cfg.writeEntry("canvasState", "OPENGL_PAINT_STARTED");
@@ -276,6 +280,8 @@ void KisOpenGLCanvas2::paintGL()
         KisConfig cfg(false);
         cfg.writeEntry("canvasState", "OPENGL_SUCCESS");
         OPENGL_SUCCESS = true;
+        // ImageStudio: the canvas drew a frame, so keep this renderer
+        KisOpenGL::markRendererWorking();
     }
 }
 
@@ -337,6 +343,12 @@ void KisOpenGLCanvas2::paintToolOutline(const KisOptimizedBrushOutline &path, in
     const QRect updateRect = d->updateRect ? *d->updateRect : QRect();
 
     d->renderer->paintToolOutline(path, updateRect, thickness);
+}
+
+void KisOpenGLCanvas2::paintContrastRects(const QVector<QRectF> &widgetRects, const QColor &color)
+{
+    const QRect updateRect = d->updateRect ? *d->updateRect : QRect();
+    d->renderer->paintContrastRects(widgetRects, updateRect, color);
 }
 
 bool KisOpenGLCanvas2::isBusy() const

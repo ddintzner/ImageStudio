@@ -27,6 +27,7 @@ public:
     
 private:
     Ui_WdgMotionBlur* m_widget;
+    class IsPsValueField *m_distance = nullptr;
 };
 
 #endif

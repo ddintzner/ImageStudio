@@ -130,6 +130,12 @@ void KisToolFill::deactivate()
 
 void KisToolFill::beginPrimaryAction(KoPointerEvent *event)
 {
+    // ImageStudio: the classic alert on an Embedded Object
+    if (warnIfEmbeddedObject()) {
+        event->ignore();
+        return;
+    }
+
     // cannot use fill tool on non-painting layers.
     // this logic triggers with multiple layer types like vector layer, clone layer, file layer, group layer
     if (currentNode().isNull() || currentNode()->inherits("KisShapeLayer") || nodePaintAbility()!=NodePaintAbility::PAINT ) {
@@ -858,6 +864,61 @@ QWidget* KisToolFill::createOptionWidget()
     connect(buttonReset, SIGNAL(clicked()), SLOT(slot_buttonReset_clicked()));
     
     return m_optionWidget;
+}
+
+QVariant KisToolFill::barOption(const QString &key) const
+{
+    if (key == "source") return m_fillType == FillType_FillWithPattern ? 1 : 0;
+    if (key == "tolerance") return qRound(m_threshold * 255.0 / 100.0);
+    if (key == "antiAlias") return m_antiAlias;
+    if (key == "contiguous") return m_fillMode != FillMode_FillSimilarRegions;
+    if (key == "allLayers") return m_reference == Reference_AllLayers;
+    return QVariant();
+}
+
+void KisToolFill::setBarOption(const QString &key, const QVariant &value)
+{
+    // through the Tool Options widgets when they exist, so both stay in step
+    if (key == "source") {
+        const bool pattern = value.toInt() == 1;
+        if (m_buttonFillWithFG) {
+            (pattern ? m_buttonFillWithPattern : m_buttonFillWithFG)->setChecked(true);
+        } else {
+            m_fillType = pattern ? FillType_FillWithPattern : FillType_FillWithForegroundColor;
+            m_configGroup.writeEntry("fillWith", pattern ? "pattern" : "foregroundColor");
+        }
+    } else if (key == "tolerance") {
+        const int threshold = qBound(1, qRound(value.toReal() * 100.0 / 255.0), 100);
+        if (m_sliderThreshold) {
+            m_sliderThreshold->setValue(threshold);
+        } else {
+            m_threshold = threshold;
+            m_configGroup.writeEntry("thresholdAmount", threshold);
+        }
+    } else if (key == "antiAlias") {
+        if (m_checkBoxAntiAlias) {
+            m_checkBoxAntiAlias->setChecked(value.toBool());
+        } else {
+            m_antiAlias = value.toBool();
+            m_configGroup.writeEntry("antiAlias", m_antiAlias);
+        }
+    } else if (key == "contiguous") {
+        const bool contiguous = value.toBool();
+        if (m_buttonWhatToFillContiguous) {
+            (contiguous ? m_buttonWhatToFillContiguous : m_buttonWhatToFillSimilar)->setChecked(true);
+        } else {
+            m_fillMode = contiguous ? FillMode_FillContiguousRegion : FillMode_FillSimilarRegions;
+            m_configGroup.writeEntry("whatToFill", contiguous ? "fillContiguousRegion" : "fillSimilarRegions");
+        }
+    } else if (key == "allLayers") {
+        const bool all = value.toBool();
+        if (m_buttonReferenceAll) {
+            (all ? m_buttonReferenceAll : m_buttonReferenceCurrent)->setChecked(true);
+        } else {
+            m_reference = all ? Reference_AllLayers : Reference_CurrentLayer;
+            m_configGroup.writeEntry("sampleLayersMode", all ? "allLayers" : "currentLayer");
+        }
+    }
 }
 
 void KisToolFill::loadConfiguration()

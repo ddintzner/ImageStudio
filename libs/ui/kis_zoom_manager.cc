@@ -258,6 +258,9 @@ void KisZoomManager::slotUpdateGuiAfterZoomChange()
     }
 
     updateCurrentZoomResource();
+
+    // the document tab shows the zoom, like Photoshop ("file.jpg @ 33.3% (...)")
+    m_view->slotUpdateDocumentTitle();
 }
 
 KoZoomAction *KisZoomManager::zoomAction() const

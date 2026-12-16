@@ -1,0 +1,14 @@
+# ImageStudio built-in default settings.
+#
+# KConfig reads ":/kconfig/<main config name>" as the lowest-priority defaults.
+# The main config is "imagestudiorc" (see krita/main.cc), so Krita's own
+# data/kritarc (bundled as :/kconfig/kritarc) is no longer read. Defaults that
+# ImageStudio relies on go here; user settings always win.
+
+[python]
+# Python add-ons that load at startup. Kept short for a lean startup; more can
+# be switched on in Preferences > Python Plugin Manager.
+# imagestudio_scripts: File > Scripts > Browse... (runs .py files)
+enable_imagestudio_scripts=true
+# exportlayers: File > Scripts > Export Layers to Files...
+enable_exportlayers=true

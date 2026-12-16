@@ -366,6 +366,17 @@ void KisPaintInformation::setPressure(qreal p)
     d->pressure = p;
 }
 
+void KisPaintInformation::setTilt(qreal xTilt, qreal yTilt)
+{
+    d->xTilt = xTilt;
+    d->yTilt = yTilt;
+}
+
+void KisPaintInformation::setRotation(qreal rotation)
+{
+    d->rotation = rotation;
+}
+
 qreal KisPaintInformation::xTilt() const
 {
     return d->xTilt;

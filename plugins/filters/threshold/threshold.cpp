@@ -113,6 +113,22 @@ KisThresholdConfigWidget::KisThresholdConfigWidget(QWidget * parent, KisPaintDev
     m_page.thresholdGradient->setThreshold(0.5);
     m_page.intThreshold->setValue(128);
 
+    // ImageStudio: PS Threshold - "Threshold Level: [128]" above the histogram,
+    // no Logarithmic switch
+    m_page.chkLogarithmic->hide();
+    m_page.label->setText(i18n("Threshold Level:"));
+    m_page.intThreshold->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    m_page.intThreshold->setFixedWidth(52);
+    for (int i = 0; i < m_page.verticalLayout->count(); ++i) {
+        QLayout *row = m_page.verticalLayout->itemAt(i)->layout();
+        if (row && row->indexOf(m_page.intThreshold) >= 0) {
+            QLayoutItem *item = m_page.verticalLayout->takeAt(i);
+            m_page.verticalLayout->insertItem(0, item);
+            if (QHBoxLayout *h = qobject_cast<QHBoxLayout *>(row)) h->addStretch(1);
+            break;
+        }
+    }
+
     connect(m_page.intThreshold, SIGNAL(valueChanged(int)), SIGNAL(sigConfigurationItemChanged()));
     connect(m_page.intThreshold, QOverload<int>::of(&QSpinBox::valueChanged),
         [this](int value)

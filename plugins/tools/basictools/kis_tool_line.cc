@@ -202,7 +202,8 @@ void KisToolLine::paint(QPainter& gc, const KoViewConverter &converter)
 void KisToolLine::beginPrimaryAction(KoPointerEvent *event)
 {
     NodePaintAbility nodeAbility = nodePaintAbility();
-    if (nodeAbility == UNPAINTABLE || !nodeEditable()) {
+    // ImageStudio: Shape and Path mode don't paint on the active layer
+    if (needsPaintableNode() && (nodeAbility == UNPAINTABLE || !nodeEditable())) {
         event->ignore();
         return;
     }
@@ -224,6 +225,12 @@ void KisToolLine::beginPrimaryAction(KoPointerEvent *event)
     m_showGuideline = m_chkShowGuideline->isChecked() || nodeAbility != PAINT;
     updatePreviewTimer(m_showGuideline);
     m_helper->setEnabled((nodeAbility == PAINT && !info.shouldAddShape) || info.shouldAddSelectionShape);
+    // ImageStudio: the classic Line tool draws a filled bar Weight pixels
+    // wide in every mode, so the brush isn't used and the guide line shows
+    decidePathOperation(event->modifiers());
+    m_showGuideline = true;
+    updatePreviewTimer(true);
+    m_helper->setEnabled(false);
     m_helper->setUseSensors(m_chkUseSensors->isChecked());
     m_helper->start(event, canvas()->resourceManager());
 
@@ -345,6 +352,26 @@ bool KisToolLine::primaryActionSupportsHiResEvents() const
 void KisToolLine::endStroke()
 {
     NodePaintAbility nodeAbility = nodePaintAbility();
+
+    if (m_strokeIsRunning && m_startPoint != m_endPoint) {
+        // ImageStudio: a bar Weight pixels wide, as a shape layer, a path
+        // or foreground pixels (KisToolShape::commitDrawnShape)
+        const qreal weight = qMax<qreal>(1.0, canvas()->resourceManager()->resource(KoCanvasResource::Size).toReal());
+        const QPointF d = m_endPoint - m_startPoint;
+        const qreal len = std::hypot(d.x(), d.y());
+        const QPointF n = len > 0 ? QPointF(-d.y(), d.x()) * (weight / 2.0 / len) : QPointF();
+        QPainterPath bar;
+        bar.moveTo(m_startPoint + n);
+        bar.lineTo(m_endPoint + n);
+        bar.lineTo(m_endPoint - n);
+        bar.lineTo(m_startPoint - n);
+        bar.closeSubpath();
+        m_helper->clearPoints();
+        commitDrawnShape(nullptr, bar, kundo2_i18n("Draw Line"));
+        m_strokeIsRunning = false;
+        m_endPoint = m_startPoint;
+        return;
+    }
 
     if (!m_strokeIsRunning || m_startPoint == m_endPoint || nodeAbility == UNPAINTABLE) {
         m_helper->clearPoints();

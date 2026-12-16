@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: LGPL-2.0-or-later
  */
 
+#include <KisOpenTiming.h>
 #include "kra_converter.h"
 
 #include <QApplication>
@@ -79,6 +80,7 @@ KisImportExportErrorCode KraConverter::buildImage(QIODevice *io)
         if (m_store->hasFile("root") || m_store->hasFile("maindoc.xml")) {   // Fallback to "old" file format (maindoc.xml)
             QDomDocument doc;
 
+            KisOpenTiming::Scope timing("kra-xml (layer tree, styles)");
             KisImportExportErrorCode res = oldLoadAndParse(m_store, "root", doc);
             if (res.isOk())
                 res = loadXML(doc, m_store);
@@ -110,6 +112,24 @@ KisImportExportErrorCode KraConverter::buildImage(QIODevice *io)
 KisImageSP KraConverter::image()
 {
     return m_image;
+}
+
+QImage KraConverter::storedMergedImage()
+{
+    if (!m_store || !m_store->hasFile("mergedimage.png")) return QImage();
+
+    KisOpenTiming::Scope timing("kra-read-stored-composite");
+
+    QByteArray data;
+    if (m_store->open("mergedimage.png")) {
+        data = m_store->read(m_store->size());
+        m_store->close();
+    }
+    if (data.isEmpty()) return QImage();
+
+    QImage image;
+    image.loadFromData(data, "PNG");
+    return image;
 }
 
 vKisNodeSP KraConverter::activeNodes()
@@ -450,11 +470,20 @@ bool KraConverter::completeLoading(KoStore* store)
         }
     }
 
-    m_kraLoader->loadResources(store, m_doc);
-    m_kraLoader->loadBinaryData(store, m_image, m_doc->localFilePath(), true);
-    m_kraLoader->loadStoryboards(store, m_doc);
-    m_kraLoader->loadAnimationMetadata(store, m_image);
-    m_kraLoader->loadAudio(store, m_doc);
+    {
+        KisOpenTiming::Scope timing("kra-resources");
+        m_kraLoader->loadResources(store, m_doc);
+    }
+    {
+        KisOpenTiming::Scope timing("kra-layer-pixels");
+        m_kraLoader->loadBinaryData(store, m_image, m_doc->localFilePath(), true);
+    }
+    {
+        KisOpenTiming::Scope timing("kra-storyboards-animation-audio");
+        m_kraLoader->loadStoryboards(store, m_doc);
+        m_kraLoader->loadAnimationMetadata(store, m_image);
+        m_kraLoader->loadAudio(store, m_doc);
+    }
 
     if (!m_kraLoader->errorMessages().isEmpty()) {
         m_doc->setErrorMessage(m_kraLoader->errorMessages().join("\n"));

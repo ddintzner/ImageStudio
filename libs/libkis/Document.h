@@ -762,6 +762,17 @@ print(root.childNodes())
     bool tryBarrierLock();
 
     /**
+     * @brief isIdle checks, without waiting, whether the image has no jobs
+     * left: no running or queued strokes and no pending updates.
+     *
+     * Unlike waitForDone() it never blocks the GUI thread, so a script can
+     * poll it from a timer to see when an action has finished.
+     *
+     * @return true if the image is idle
+     */
+    bool isIdle();
+
+    /**
      * Starts a synchronous recomposition of the projection: everything will
      * wait until the image is fully recomputed.
      */

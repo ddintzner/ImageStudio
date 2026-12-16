@@ -13,6 +13,7 @@
 #include "commands/kis_image_layer_remove_command.h"
 #include "commands/KisNodeRenameCommand.h"
 #include "commands/kis_node_commands.h"
+#include "commands/kis_node_fill_opacity_command.h"
 #include "KisViewManager.h"
 #include "kis_processing_applicator.h"
 
@@ -105,6 +106,12 @@ void KisNodeCommandsAdapter::removeNode(KisNodeSP node)
 void KisNodeCommandsAdapter::setOpacity(KisNodeSP node, qint32 opacity)
 {
     KUndo2Command *cmd = new KisNodeOpacityCommand(node, opacity);
+    applyOneCommandAsync(cmd);
+}
+
+void KisNodeCommandsAdapter::setFillOpacity(KisNodeSP node, qint32 fillOpacity)
+{
+    KUndo2Command *cmd = new KisNodeFillOpacityCommand(node, quint8(qBound(0, fillOpacity, 255)));
     applyOneCommandAsync(cmd);
 }
 

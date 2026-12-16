@@ -9,6 +9,10 @@
 
 #include <QObject>
 #include <QScopedPointer>
+#include <QList>
+#include <QPair>
+#include <QString>
+#include <QPointF>
 
 #include "kis_tool.h"
 
@@ -39,6 +43,15 @@ public:
     virtual void paint(QPainter &gc) = 0;
     virtual QCursor getCurrentCursor() const = 0;
     virtual QPainterPath getCursorOutline() const;
+
+    /**
+     * ImageStudio: rows for the dark readout tag that follows the pointer
+     * while dragging (angle while rotating, W/H while scaling, deltas while
+     * moving), as label/value pairs. Empty when there is nothing to show.
+     * The tool paints it next to measureTagAnchor() (view coordinates).
+     */
+    virtual QList<QPair<QString, QString>> measureTagRows() const;
+    virtual QPointF measureTagAnchor() const;
 
     virtual void externalConfigChanged() = 0;
 

@@ -160,6 +160,8 @@ private:
 
     /** A QStringList containing all tags for the document information */
     QStringList m_aboutTags;
+    /** ImageStudio File Info tags (subset of m_aboutTags, saved only when set) */
+    QStringList m_isAboutTags;
     /** A QStringList containing all tags for the author information */
     QStringList m_authorTags;
     /** A QStringList containing all valid contact tags */

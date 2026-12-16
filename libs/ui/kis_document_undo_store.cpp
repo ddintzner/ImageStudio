@@ -5,6 +5,8 @@
  */
 
 #include "kis_document_undo_store.h"
+#include <KisPerfRecorder.h>
+#include <QScopedPointer>
 
 #include "KisDocument.h"
 #include <kundo2stack.h>
@@ -51,6 +53,12 @@ void KisDocumentUndoStore::undoLastCommand()
 void KisDocumentUndoStore::addCommand(KUndo2Command *command)
 {
     if(!command) return;
+    // ImageStudio: performance report; push() also runs redo() for
+    // commands that were not executed by a stroke
+    QScopedPointer<KisPerfRecorder::Scope> perfScope;
+    if (KisPerfRecorder::isEnabled()) {
+        perfScope.reset(new KisPerfRecorder::Scope(KisPerfRecorder::Command, command->text().toString()));
+    }
     m_doc->undoStack()->push(command);
 }
 

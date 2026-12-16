@@ -17,6 +17,7 @@ public:
     ActivationFlags flags;
     ActivationConditions conditions;
     QStringList excludedNodeTypes;
+    QStringList requiredNodeTypes;
     QString operationID;
     KisActionManager* actionManager;
 };
@@ -99,6 +100,16 @@ KisAction::ActivationConditions KisAction::activationConditions()
 void KisAction::setExcludedNodeTypes(const QStringList &nodeTypes)
 {
     d->excludedNodeTypes = nodeTypes;
+}
+
+void KisAction::setRequiredNodeTypes(const QStringList &nodeTypes)
+{
+    d->requiredNodeTypes = nodeTypes;
+}
+
+const QStringList& KisAction::requiredNodeTypes() const
+{
+    return d->requiredNodeTypes;
 }
 
 const QStringList& KisAction::excludedNodeTypes() const

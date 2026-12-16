@@ -9,8 +9,8 @@
 #define KISSCREENCOLORSAMPLERBASE_H
 #include <QWidget>
 #include "kritawidgets_export.h"
-
-class KoColor;
+#include <QPoint>
+#include <KoColor.h>
 
 class KRITAWIDGETS_EXPORT KisScreenColorSamplerBase : public QWidget
 {
@@ -20,6 +20,9 @@ public:
     virtual ~KisScreenColorSamplerBase() { }
     /// reloads icon(s) when theme is updated
     virtual void updateIcons() = 0;
+    /// ImageStudio: the colour under a global screen point (the canvas
+    /// pixel when the point is over a canvas). Returns false if not supported.
+    virtual bool sampleColorAt(const QPoint &globalPos, KoColor *out) { Q_UNUSED(globalPos); Q_UNUSED(out); return false; }
 Q_SIGNALS:
     void sigNewColorSampled(KoColor);
 };

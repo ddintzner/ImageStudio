@@ -8,7 +8,12 @@
 
 #include <list>
 
+#include <QColor>
+#include <QList>
+#include <QRect>
 #include <QString>
+
+class QWidget;
 
 #include <klocalizedstring.h>
 
@@ -101,7 +106,59 @@ public:
     virtual bool needsTransparentPixels(const KisFilterConfigurationSP config, const KoColorSpace *cs) const;
 
     virtual bool configurationAllowedForMask(KisFilterConfigurationSP config) const;
+
+    /**
+     * ImageStudio: like processImpl(), but also told the active selection
+     * (may be null). Filters that work on the whole selected area at once
+     * (Average, Radial Blur's centre) override it; the default ignores the
+     * selection. Only the filter stroke calls it, for non-threaded filters.
+     */
+    virtual void processWithSelection(KisPaintDeviceSP device,
+                                      const QRect &applyRect,
+                                      KisSelectionSP selection,
+                                      const KisFilterConfigurationSP config,
+                                      KoUpdater *progressUpdater = 0) const;
+
+    /**
+     * ImageStudio: true when the dialog preview may filter only the visible
+     * part of the layer. Default: threaded filters (they already work on
+     * arbitrary tiles). Non-threaded filters that only look at a fixed
+     * neighbourhood can say yes too.
+     */
+    virtual bool supportsPartialPreview() const;
     virtual void fixLoadedFilterConfigurationForMasks(KisFilterConfigurationSP config) const;
+
+    /**
+     * ImageStudio: what a filter with its own workspace window (Perspective
+     * Plane, Adaptive Wide Angle, Liquify) is given when it opens.
+     */
+    struct WorkspaceContext {
+        QWidget *parent = nullptr;
+        KisPaintDeviceSP device;            //!< the active layer's pixels
+        QRect imageBounds;
+        QString documentName;               //!< for the window title
+        QColor foreground;
+        QString documentData;               //!< in/out: data the filter keeps with the document (.kra)
+        bool documentDataChanged = false;
+        KisFilterConfigurationSP lastConfiguration;
+        // Liquify's Show Backdrop / Mask Options / Show Guides
+        KisPaintDeviceSP projection;        //!< all visible layers merged
+        KisSelectionSP selection;           //!< active selection, null if none
+        QList<qreal> horizontalGuides;      //!< image pixels
+        QList<qreal> verticalGuides;
+    };
+
+    /**
+     * ImageStudio: true if the filter opens its own workspace window instead
+     * of the filter dialog (no canvas preview, like PS's Vanishing Point).
+     */
+    virtual bool hasWorkspace() const;
+
+    /**
+     * Shows the workspace (modal). Returns the configuration to apply, or a
+     * null one if the user cancelled.
+     */
+    virtual KisFilterConfigurationSP execWorkspace(WorkspaceContext &context) const;
 
 protected:
 

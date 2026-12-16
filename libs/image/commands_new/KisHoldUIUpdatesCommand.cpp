@@ -16,10 +16,11 @@
 #include "KisRunnableStrokeJobsInterface.h"
 
 
-KisHoldUIUpdatesCommand::KisHoldUIUpdatesCommand(KisUpdatesFacade *updatesFacade, State state)
+KisHoldUIUpdatesCommand::KisHoldUIUpdatesCommand(KisUpdatesFacade *updatesFacade, State state, int levelOfDetail)
     : KisCommandUtils::FlipFlopCommand(state),
       m_updatesFacade(updatesFacade),
-      m_batchUpdateStarted(new bool(false))
+      m_batchUpdateStarted(new bool(false)),
+      m_levelOfDetail(levelOfDetail)
 {
 }
 
@@ -54,15 +55,30 @@ void KisHoldUIUpdatesCommand::partB()
 
     QVector<KisRunnableStrokeJobDataBase*> jobsData;
     Q_FOREACH (const QRect &rc, totalDirtyRects) {
-        KritaUtils::addJobConcurrent(jobsData, [updatesFacade, rc] () {
+        auto func = [updatesFacade, rc] () {
             updatesFacade->notifyUIUpdateCompleted(rc);
-        });
+        };
+        // ImageStudio: re-emit lodN rects at lodN, so that the canvas
+        // upscales them and reads the lodN (preview) projection
+        if (m_levelOfDetail > 0) {
+            KritaUtils::addJobConcurrent(jobsData, m_levelOfDetail, func);
+        } else {
+            KritaUtils::addJobConcurrent(jobsData, func);
+        }
     }
 
-    KritaUtils::addJobBarrier(jobsData, [updatesFacade, batchUpdateStarted] () {
+    auto endBatch = [updatesFacade, batchUpdateStarted] () {
+        // ImageStudio: partA() may already have closed this batch;
+        // a second "end" would unbalance the canvas batch counter
+        if (!*batchUpdateStarted) return;
         updatesFacade->notifyBatchUpdateEnded();
         *batchUpdateStarted = false;
-    });
+    };
+    if (m_levelOfDetail > 0) {
+        KritaUtils::addJobBarrier(jobsData, m_levelOfDetail, endBatch);
+    } else {
+        KritaUtils::addJobBarrier(jobsData, endBatch);
+    }
 
     runnableJobsInterface()->addRunnableJobs(jobsData);
 }

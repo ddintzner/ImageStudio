@@ -7,9 +7,12 @@ set(kritaselectiontools_SOURCES
     kis_tool_select_outline.cc
     kis_tool_select_path.cc
     kis_tool_select_similar.cc
+    kis_tool_select_single_line.cc
     kis_selection_modifier_mapper.cc
     KisMagneticWorker.cc
     KisToolSelectMagnetic.cc
+    KisToolSelectQuick.cc
+    KisToolSelectObject.cc
 )
 
 qt_add_resources(kritaselectiontools_SOURCES selectiontools.qrc)
@@ -31,5 +34,9 @@ install( FILES
         KisToolSelectOutline.action
         KisToolSelectPath.action
         KisToolSelectMagnetic.action
+        KisToolSelectSingleRow.action
+        KisToolSelectSingleColumn.action
+        KisToolSelectQuick.action
+        KisToolSelectObject.action
     DESTINATION  ${KDE_INSTALL_DATADIR}/krita/actions
 )

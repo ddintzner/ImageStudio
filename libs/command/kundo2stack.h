@@ -195,6 +195,14 @@ public:
 
     const KUndo2Command *command(int index) const;
 
+    /**
+     * ImageStudio: goes up by one each time the bottom of the stack is lost,
+     * i.e. when clear() runs or the undo limit drops the oldest commands.
+     * While it stays the same, index 0 is still the state the stack started
+     * from (the History panel's first snapshot relies on this).
+     */
+    quint64 baseGeneration() const;
+
     void setUseCumulativeUndoRedo(bool value);
     bool useCumulativeUndoRedo() const;
 
@@ -229,6 +237,7 @@ private:
     int m_clean_index;
     KUndo2Group *m_group;
     int m_undo_limit;
+    quint64 m_base_generation {0};
     bool m_useCumulativeUndoRedo;
     KisCumulativeUndoData m_cumulativeUndoData;
 

@@ -8,6 +8,9 @@
 
 #include "kis_global.h"
 #include "kis_layer_style_filter_projection_plane.h"
+#include "kis_layer_style_filter.h"
+#include "psd.h"
+#include <QByteArray>
 #include "kis_layer_projection_plane.h"
 #include "KisStrokeLayerStyleFilterProjectionPlane.h"
 #include "kis_psd_layer_style.h"
@@ -23,6 +26,11 @@
 #include "kis_ls_utils.h"
 #include "KisLayerStyleKnockoutBlower.h"
 #include "krita_utils.h"
+#include "kis_asl_layer_style_serializer.h"
+#include <QDomDocument>
+#include <QHash>
+#include <QSet>
+#include <QTextStream>
 
 struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
 {
@@ -31,7 +39,8 @@ struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
     QVector<KisLayerStyleFilterProjectionPlaneSP> stylesBefore;
     QVector<KisLayerStyleFilterProjectionPlaneSP> stylesAfter;
     QVector<KisLayerStyleFilterProjectionPlaneSP> stylesOverlay;
-    KisStrokeLayerStyleFilterProjectionPlaneSP strokeStyle;
+    // ImageStudio: one plane per Stroke copy, bottom copy first
+    QVector<KisStrokeLayerStyleFilterProjectionPlaneSP> strokeStyles;
 
     KisCachedPaintDevice cachedPaintDevice;
     KisCachedSelection cachedSelection;
@@ -39,6 +48,22 @@ struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
 
 
     KisPSDLayerStyleSP style;
+
+    /**
+     * ImageStudio: rendered effects that the current style no longer has
+     * (turned off with their eye, or deleted), with the settings they were
+     * rendered with. Turning an effect back on takes its old render instead
+     * of drawing it again. A few at most: each holds a layer-sized result.
+     */
+    struct Retired {
+        KisLayerStyleFilterProjectionPlaneSP plane;
+        QString key;        // effect kind
+        QString keySig;     // settings of all effects of that kind
+        QString commonSig;  // settings shared by all effects
+    };
+    QList<Retired> retired;
+    static const int maxRetired = 4;
+
     bool canHaveChildNodes = false;
     bool dependsOnLowerNodes = false;
 
@@ -54,7 +79,9 @@ struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
         QVector<KisLayerStyleFilterProjectionPlaneSP> result;
         result << stylesBefore;
         result << stylesOverlay;
-        result << strokeStyle;
+        Q_FOREACH (KisStrokeLayerStyleFilterProjectionPlaneSP plane, strokeStyles) {
+            result << plane;
+        }
         result << stylesAfter;
         return result;
     }
@@ -76,7 +103,9 @@ struct Q_DECL_HIDDEN KisLayerStyleProjectionPlane::Private
             if (!plane->knockoutBlower()->isEmpty()) return true;
         }
 
-        if (!strokeStyle->knockoutBlower()->isEmpty()) return true;
+        Q_FOREACH (KisStrokeLayerStyleFilterProjectionPlaneSP plane, strokeStyles) {
+            if (!plane->knockoutBlower()->isEmpty()) return true;
+        }
 
         return false;
     }
@@ -121,7 +150,9 @@ KisLayerStyleProjectionPlane::KisLayerStyleProjectionPlane(const KisLayerStylePr
         m_d->stylesOverlay << toQShared(new KisLayerStyleFilterProjectionPlane(*plane, sourceLayer, m_d->style));
     }
 
-    m_d->strokeStyle.reset(new KisStrokeLayerStyleFilterProjectionPlane(*rhs.m_d->strokeStyle, sourceLayer, m_d->style));
+    Q_FOREACH (KisStrokeLayerStyleFilterProjectionPlaneSP plane, rhs.m_d->strokeStyles) {
+        m_d->strokeStyles << toQShared(new KisStrokeLayerStyleFilterProjectionPlane(*plane, sourceLayer, m_d->style));
+    }
 }
 
 // for testing purposes only!
@@ -137,74 +168,51 @@ void KisLayerStyleProjectionPlane::init(KisLayer *sourceLayer, KisPSDLayerStyleS
     m_d->initSourcePlane(sourceLayer);
     m_d->style = style;
 
-    {
-        KisLayerStyleFilterProjectionPlane *dropShadow =
+    /**
+     * ImageStudio: Drop Shadow, Inner Shadow, Stroke, Color Overlay and
+     * Gradient Overlay can have several copies. Copy 0 is the top row in the
+     * Layer Style dialog and is drawn above the others, so the planes of each
+     * effect are added from the last copy to the first.
+     */
+    auto addPlane = [sourceLayer, style] (QVector<KisLayerStyleFilterProjectionPlaneSP> &planes,
+                                          KisLayerStyleFilter *filter) {
+        KisLayerStyleFilterProjectionPlane *plane =
             new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        dropShadow->setStyle(new KisLsDropShadowFilter(KisLsDropShadowFilter::DropShadow), style);
-        m_d->stylesBefore << toQShared(dropShadow);
+        plane->setStyle(filter, style);
+        planes << toQShared(plane);
+    };
+
+    for (int i = style->dropShadowCount() - 1; i >= 0; i--) {
+        addPlane(m_d->stylesBefore, new KisLsDropShadowFilter(KisLsDropShadowFilter::DropShadow, i));
     }
 
-    {
-        KisLayerStyleFilterProjectionPlane *outerGlow =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        outerGlow->setStyle(new KisLsDropShadowFilter(KisLsDropShadowFilter::OuterGlow), style);
-        m_d->stylesAfter << toQShared(outerGlow);
-    }
+    addPlane(m_d->stylesAfter, new KisLsDropShadowFilter(KisLsDropShadowFilter::OuterGlow));
 
-    {
+    for (int i = style->strokeCount() - 1; i >= 0; i--) {
         KisStrokeLayerStyleFilterProjectionPlane *stroke =
             new KisStrokeLayerStyleFilterProjectionPlane(sourceLayer);
-        stroke->setStyle(new KisLsStrokeFilter(), style);
-        m_d->strokeStyle.reset(stroke);
+        stroke->setStyle(new KisLsStrokeFilter(i), style);
+        m_d->strokeStyles << toQShared(stroke);
     }
 
-    {
-        KisLayerStyleFilterProjectionPlane *bevelEmboss =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        bevelEmboss->setStyle(new KisLsBevelEmbossFilter(), style);
-        m_d->stylesAfter << toQShared(bevelEmboss);
+    addPlane(m_d->stylesAfter, new KisLsBevelEmbossFilter());
+
+    addPlane(m_d->stylesOverlay, new KisLsOverlayFilter(KisLsOverlayFilter::Pattern));
+
+    for (int i = style->gradientOverlayCount() - 1; i >= 0; i--) {
+        addPlane(m_d->stylesOverlay, new KisLsOverlayFilter(KisLsOverlayFilter::Gradient, i));
     }
 
-    {
-        KisLayerStyleFilterProjectionPlane *patternOverlay =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        patternOverlay->setStyle(new KisLsOverlayFilter(KisLsOverlayFilter::Pattern), style);
-        m_d->stylesOverlay << toQShared(patternOverlay);
+    for (int i = style->colorOverlayCount() - 1; i >= 0; i--) {
+        addPlane(m_d->stylesOverlay, new KisLsOverlayFilter(KisLsOverlayFilter::Color, i));
     }
 
-    {
-        KisLayerStyleFilterProjectionPlane *gradientOverlay =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        gradientOverlay->setStyle(new KisLsOverlayFilter(KisLsOverlayFilter::Gradient), style);
-        m_d->stylesOverlay << toQShared(gradientOverlay);
-    }
+    addPlane(m_d->stylesOverlay, new KisLsSatinFilter());
 
-    {
-        KisLayerStyleFilterProjectionPlane *colorOverlay =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        colorOverlay->setStyle(new KisLsOverlayFilter(KisLsOverlayFilter::Color), style);
-        m_d->stylesOverlay << toQShared(colorOverlay);
-    }
+    addPlane(m_d->stylesOverlay, new KisLsDropShadowFilter(KisLsDropShadowFilter::InnerGlow));
 
-    {
-        KisLayerStyleFilterProjectionPlane *satin =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        satin->setStyle(new KisLsSatinFilter(), style);
-        m_d->stylesOverlay << toQShared(satin);
-    }
-
-    {
-        KisLayerStyleFilterProjectionPlane *innerGlow =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        innerGlow->setStyle(new KisLsDropShadowFilter(KisLsDropShadowFilter::InnerGlow), style);
-        m_d->stylesOverlay << toQShared(innerGlow);
-    }
-
-    {
-        KisLayerStyleFilterProjectionPlane *innerShadow =
-            new KisLayerStyleFilterProjectionPlane(sourceLayer);
-        innerShadow->setStyle(new KisLsDropShadowFilter(KisLsDropShadowFilter::InnerShadow), style);
-        m_d->stylesOverlay << toQShared(innerShadow);
+    for (int i = style->innerShadowCount() - 1; i >= 0; i--) {
+        addPlane(m_d->stylesOverlay, new KisLsDropShadowFilter(KisLsDropShadowFilter::InnerShadow, i));
     }
 }
 
@@ -271,10 +279,14 @@ void KisLayerStyleProjectionPlane::apply(KisPainter *painter, const QRect &rect)
                 m_d->applyComplexPlane(painter, plane, rect, originalClone);
             }
 
-            KritaUtils::ThresholdMode sourceThresholdMode =
-                !m_d->strokeStyle->isEmpty() ?
-                m_d->strokeStyle->sourcePlaneOpacityThresholdRequirement() :
-                KritaUtils::ThresholdNone;
+            // ImageStudio: the top Stroke copy decides the threshold
+            KritaUtils::ThresholdMode sourceThresholdMode = KritaUtils::ThresholdNone;
+            for (int i = m_d->strokeStyles.size() - 1; i >= 0; i--) {
+                if (!m_d->strokeStyles[i]->isEmpty()) {
+                    sourceThresholdMode = m_d->strokeStyles[i]->sourcePlaneOpacityThresholdRequirement();
+                    break;
+                }
+            }
 
             if (m_d->hasOverlayStyles()) {
                 KisCachedSelection::Guard s1(m_d->cachedSelection);
@@ -305,8 +317,10 @@ void KisLayerStyleProjectionPlane::apply(KisPainter *painter, const QRect &rect)
                 sourcePlane->applyMaxOutAlpha(painter, rect, sourceThresholdMode);
             }
 
-            if (!m_d->strokeStyle->isEmpty()) {
-                m_d->applyComplexPlane(painter, m_d->strokeStyle, rect, originalClone);
+            Q_FOREACH (KisStrokeLayerStyleFilterProjectionPlaneSP plane, m_d->strokeStyles) {
+                if (!plane->isEmpty()) {
+                    m_d->applyComplexPlane(painter, plane, rect, originalClone);
+                }
             }
 
             Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, m_d->stylesAfter) {
@@ -453,4 +467,177 @@ QRect KisLayerStyleProjectionPlane::stylesNeedRect(const QRect &rect) const
     }
 
     return needRect;
+}
+
+namespace {
+
+/**
+ * ImageStudio: the style's XML split by effect ("DrSh", "FrFX", ...; the
+ * "...Multi" lists count as their effect). Everything that isn't an effect
+ * (patterns, scale, keep-original) goes under "". The master switch and the
+ * style's name/id are left out: they don't change how an effect renders.
+ */
+QHash<QString, QString> effectSignatures(KisPSDLayerStyleSP style)
+{
+    QHash<QString, QString> result;
+    if (!style) return result;
+
+    static const QHash<QString, QString> multiKeys = {
+        {"dropShadowMulti", "DrSh"}, {"innerShadowMulti", "IrSh"},
+        {"solidFillMulti", "SoFi"}, {"gradientFillMulti", "GrFl"},
+        {"frameFXMulti", "FrFX"}
+    };
+    static const QStringList effectKeys = {
+        "DrSh", "IrSh", "OrGl", "IrGl", "ebbl", "ChFX", "SoFi", "GrFl", "patternFill", "FrFX"
+    };
+
+    KisAslLayerStyleSerializer serializer;
+    serializer.setStyles(QVector<KisPSDLayerStyleSP>() << style);
+    QDomDocument doc = serializer.formXmlDocument(true);
+
+    QDomElement lefx;
+    QList<QDomElement> stack;
+    stack << doc.documentElement();
+    while (!stack.isEmpty()) {
+        QDomElement e = stack.takeLast();
+        if (e.attribute("key") == "Lefx") {
+            lefx = e;
+            break;
+        }
+        for (QDomElement c = e.firstChildElement(); !c.isNull(); c = c.nextSiblingElement()) {
+            stack << c;
+        }
+    }
+
+    if (!lefx.isNull()) {
+        for (QDomElement c = lefx.firstChildElement(); !c.isNull(); c = c.nextSiblingElement()) {
+            QString key = c.attribute("key");
+            if (key == "masterFXSwitch") continue;
+            if (multiKeys.contains(key)) key = multiKeys.value(key);
+            QString text;
+            QTextStream stream(&text);
+            c.save(stream, 0);
+            result[effectKeys.contains(key) ? key : QString()] += text;
+        }
+        lefx.parentNode().removeChild(lefx);
+    }
+
+    // the rest: patterns, document mode... without the name and id
+    stack.clear();
+    stack << doc.documentElement();
+    QList<QDomElement> drop;
+    while (!stack.isEmpty()) {
+        QDomElement e = stack.takeLast();
+        const QString key = e.attribute("key");
+        if (key == "Nm  " || key == "Idnt") {
+            drop << e;
+            continue;
+        }
+        for (QDomElement c = e.firstChildElement(); !c.isNull(); c = c.nextSiblingElement()) {
+            stack << c;
+        }
+    }
+    Q_FOREACH (QDomElement e, drop) {
+        e.parentNode().removeChild(e);
+    }
+
+    // the serializer writes every contour as Linear: add the real tables
+    auto lut = [] (const quint8 *table) {
+        return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(table), PSD_LOOKUP_TABLE_SIZE).toHex());
+    };
+    if (style->satin()) {
+        result["ChFX"] += "|contour:" + lut(style->satin()->contourLookupTable());
+    }
+    if (style->bevelAndEmboss()) {
+        result["ebbl"] += "|contour:" + lut(style->bevelAndEmboss()->contourLookupTable());
+        result["ebbl"] += "|gloss:" + lut(style->bevelAndEmboss()->glossContourLookupTable());
+    }
+
+    result[QString()] += doc.toString(0);
+    result[QString()] += style->context()->keep_original ? "|keep" : "|nokeep";
+    return result;
+}
+
+}
+
+void KisLayerStyleProjectionPlane::adoptUnchangedEffects(const KisLayerStyleProjectionPlane &oldPlane)
+{
+    if (&oldPlane == this || !m_d->style) return;
+
+    const QHash<QString, QString> oldSigs = effectSignatures(oldPlane.m_d->style);
+    const QHash<QString, QString> newSigs = effectSignatures(m_d->style);
+
+    const bool sameCommon = oldPlane.m_d->style &&
+        oldSigs.value(QString()) == newSigs.value(QString());
+
+    // the n-th plane of an effect in the old style <-> the n-th in the new
+    QHash<QString, QList<KisLayerStyleFilterProjectionPlaneSP>> oldByKey;
+    Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, oldPlane.m_d->allStyles()) {
+        oldByKey[plane->styleKey()] << plane;
+    }
+
+    QSet<const KisLayerStyleFilterProjectionPlane*> taken;
+    QVector<KisLayerStyleFilterProjectionPlaneSP> notAdopted;
+
+    QHash<QString, int> used;
+    Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, m_d->allStyles()) {
+        const QString key = plane->styleKey();
+        const int index = used[key]++;
+        if (key.isEmpty()) continue;
+
+        const QList<KisLayerStyleFilterProjectionPlaneSP> &candidates = oldByKey[key];
+        if (!sameCommon || index >= candidates.size()) {
+            notAdopted << plane;
+            continue;
+        }
+
+        /**
+         * Shadows and glows compare their settings themselves: a new
+         * opacity, color, blend mode (or distance/angle of a plain Drop
+         * Shadow) keeps the rendered mask, so dragging those sliders in the
+         * Layer Style dialog doesn't blur the whole layer again. They also
+         * see Contour changes, which the style XML leaves out.
+         */
+        const int verdict = plane->adoptRestyledResult(*candidates[index]);
+        if (verdict == KisLayerStyleFilter::ReuseYes) {
+            taken << candidates[index].data();
+            continue;
+        }
+        if (verdict != KisLayerStyleFilter::ReuseUnknown || oldSigs.value(key) != newSigs.value(key)) {
+            notAdopted << plane;
+            continue;
+        }
+        plane->adoptRenderedResult(*candidates[index]);
+        taken << candidates[index].data();
+    }
+
+    // ImageStudio: an effect turned back on takes the render it had before
+    QList<Private::Retired> pool = oldPlane.m_d->retired;
+    Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, notAdopted) {
+        const QString key = plane->styleKey();
+        for (int i = 0; i < pool.size(); i++) {
+            const Private::Retired &r = pool[i];
+            if (r.key == key &&
+                r.keySig == newSigs.value(key) &&
+                r.commonSig == newSigs.value(QString())) {
+
+                plane->adoptRenderedResult(*r.plane);
+                pool.removeAt(i);
+                break;
+            }
+        }
+    }
+
+    // what the old style rendered and this one doesn't use is kept aside
+    QList<Private::Retired> retired;
+    if (oldPlane.m_d->style) {
+        Q_FOREACH (KisLayerStyleFilterProjectionPlaneSP plane, oldPlane.m_d->allStyles()) {
+            const QString key = plane->styleKey();
+            if (key.isEmpty() || taken.contains(plane.data()) || plane->isEmpty()) continue;
+            retired << Private::Retired{plane, key, oldSigs.value(key), oldSigs.value(QString())};
+        }
+    }
+    retired << pool;
+    while (retired.size() > Private::maxRetired) retired.removeLast();
+    m_d->retired = retired;
 }

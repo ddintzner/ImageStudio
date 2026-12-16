@@ -91,6 +91,15 @@ public:
     void requestStrokeEnd() override;
     void requestStrokeCancellation() override;
 
+public Q_SLOTS:
+    /// ImageStudio: Commit (Ctrl+Enter, numpad Enter, the options bar's check)
+    void commitTypeEdit();
+    /// ImageStudio: Cancel (Esc, the options bar's cancel): drops the edits
+    /// since the text was opened, and the layer if it was new
+    void cancelTypeEdit();
+    /// ImageStudio: highlight all of the text being edited
+    void selectAllTypeText();
+
 protected:
     /// reimplemented from KoToolBase
     virtual QWidget *createOptionWidget() override;
@@ -111,6 +120,11 @@ private:
      * @return whether the current Node is editable. If not, it'll display an oncanvas message.
      */
     bool nodeEditable();
+
+    /// ImageStudio: the document's undo position, for Cancel
+    int undoIndex() const;
+    /// ImageStudio: the edit of @p shape ends: rename its layer after its text
+    void finishTypeEdit(KoSvgTextShape *shape);
 
 private Q_SLOTS:
 
@@ -227,6 +241,13 @@ private:
     std::unique_ptr<KoInteractionStrategy> m_interactionStrategy;
     HighlightItem m_highlightItem {HighlightItem::None};
     bool m_strategyAddingCommand {false};
+
+    // ImageStudio type layers: where the edit started in the undo history
+    // (Cancel goes back there) and the layer's name from its text then
+    int m_editStartIndex {-1};
+    int m_pendingCreateIndex {-1};
+    QString m_nameBeforeEdit;
+    bool m_cancelling {false};
 
     QScopedPointer<KisSignalMapper> m_textTypeSignalsMapper;
     QScopedPointer<KisSignalMapper> m_typeSettingMovementMapper;

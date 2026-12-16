@@ -83,6 +83,17 @@ public:
 
     QPen guidesPen() const;
 
+    /**
+     * Per-guide colors, as set with Edit Selected Guides. A guide without its
+     * own color uses guidesColor(). Colors are keyed by the guide's position,
+     * so they follow the guide when it is moved with moveGuideColor().
+     */
+    QColor guideColor(Qt::Orientation orientation, qreal position) const;
+    bool hasCustomGuideColor(Qt::Orientation orientation, qreal position) const;
+    /// An invalid \p color removes the guide's own color.
+    void setCustomGuideColor(Qt::Orientation orientation, qreal position, const QColor &color);
+    void moveGuideColor(Qt::Orientation orientation, qreal from, qreal to);
+
     /// Returns the list of horizontal guide lines.
     const QList<qreal>& horizontalGuideLines() const;
 

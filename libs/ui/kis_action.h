@@ -89,6 +89,11 @@ public:
     void setExcludedNodeTypes(const QStringList &nodeTypes);
     const QStringList& excludedNodeTypes() const;
 
+    /// ImageStudio: when set, the action is enabled only if the active node
+    /// inherits one of these classes (e.g. Layer > Embedded Objects > Edit Contents)
+    void setRequiredNodeTypes(const QStringList &nodeTypes);
+    const QStringList& requiredNodeTypes() const;
+
     virtual void setActionEnabled(bool enabled);
 
    /**

@@ -26,6 +26,14 @@
 #include "KoSvgTextPathInfoChangeCommand.h"
 #include "kis_global.h"
 #include "kis_shape_layer.h"
+#include "kis_canvas2.h"
+#include "kis_command_utils.h"
+#include "KisViewManager.h"
+#include "KisTypeLayerUtils.h"
+#include "kis_image.h"
+#include "kis_group_layer.h"
+#include <KoColorSpaceConstants.h>
+#include "commands/kis_image_layer_add_command.h"
 #include "kundo2command.h"
 
 #include <KoPathShape.h>
@@ -157,7 +165,16 @@ KUndo2Command *SvgCreateTextStrategy::createCommand()
 
     new KoKeepShapesSelectedCommand(tool->koSelection()->selectedShapes(), {}, tool->canvas()->selectedShapesProxy(), false, parentCommand);
 
-    KoShapeContainer* parent = tool->canvas()->shapeController()->documentBase()->createParentForShapes({textShape}, false, parentCommand);
+    // ImageStudio: every new text gets its own type layer, right above the
+    // selected layer, as in the classic editor (text on a path or in a
+    // shape stays with that shape's layer)
+    KoShapeContainer* parent = nullptr;
+    if (!m_flowShape) {
+        parent = createTypeLayer(tool, parentCommand);
+    }
+    if (!parent) {
+        parent = tool->canvas()->shapeController()->documentBase()->createParentForShapes({textShape}, false, parentCommand);
+    }
     KUndo2Command *cmd = tool->canvas()->shapeController()->addShape(textShape, parent, parentCommand);
 
     parentCommand->setText(cmd->text());
@@ -205,6 +222,36 @@ KUndo2Command *SvgCreateTextStrategy::createCommand()
     tool->canvas()->snapGuide()->reset();
 
     return parentCommand;
+}
+
+KoShapeContainer *SvgCreateTextStrategy::createTypeLayer(SvgTextTool *tool, KUndo2Command *parentCommand)
+{
+    KisCanvas2 *canvas = qobject_cast<KisCanvas2 *>(tool->canvas());
+    if (!canvas || !canvas->viewManager()) return nullptr;
+    KisImageSP image = canvas->image();
+    KoShapeControllerBase *controller = tool->canvas()->shapeController()->documentBase();
+    if (!image || !controller) return nullptr;
+
+    KisNodeSP parent = image->root();
+    KisNodeSP above = parent->lastChild();
+    KisNodeSP active = canvas->viewManager()->activeNode();
+    while (active && !active->inherits("KisLayer")) {
+        active = active->parent();   // a mask: go by its layer
+    }
+    if (active && active != image->root()) {
+        if (active->inherits("KisGroupLayer")) {
+            parent = active;
+            above = active->lastChild();
+        } else if (active->parent()) {
+            parent = active->parent();
+            above = active;
+        }
+    }
+
+    KisShapeLayer *layer = new KisShapeLayer(controller, image, KisTypeLayerUtils::placeholderName(), OPACITY_OPAQUE_U8);
+    KisCommandUtils::CompositeCommand *add = new KisCommandUtils::CompositeCommand(parentCommand);
+    add->addCommand(new KisImageLayerAddCommand(image, layer, parent, above));
+    return layer;
 }
 
 void SvgCreateTextStrategy::cancelInteraction()

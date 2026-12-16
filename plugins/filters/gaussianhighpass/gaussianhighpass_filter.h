@@ -26,7 +26,7 @@ public:
                      ) const override;
 
     static inline KoID id() {
-        return KoID("gaussianhighpass", i18n("Gaussian High Pass"));
+        return KoID("gaussianhighpass", i18n("High Pass"));
     }
 
     KisConfigWidget * createConfigurationWidget(QWidget* parent, const KisPaintDeviceSP dev, bool useForMasks) const override;

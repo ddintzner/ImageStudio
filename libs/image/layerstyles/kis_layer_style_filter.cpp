@@ -35,3 +35,31 @@ QString KisLayerStyleFilter::id() const
 {
     return m_d->id.id();
 }
+
+bool KisLayerStyleFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
+{
+    Q_UNUSED(style);
+    return false;
+}
+
+QString KisLayerStyleFilter::styleKey() const
+{
+    return QString();
+}
+
+KisLayerStyleFilter::ReuseVerdict
+KisLayerStyleFilter::canReuseResult(KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle, QPoint *shift) const
+{
+    Q_UNUSED(oldStyle);
+    Q_UNUSED(newStyle);
+    Q_UNUSED(shift);
+    return ReuseUnknown;
+}
+
+bool KisLayerStyleFilter::restyleResult(KisMultipleProjection *dst, KisPSDLayerStyleSP oldStyle, KisPSDLayerStyleSP newStyle) const
+{
+    Q_UNUSED(dst);
+    Q_UNUSED(oldStyle);
+    Q_UNUSED(newStyle);
+    return false;
+}

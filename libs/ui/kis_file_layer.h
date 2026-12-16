@@ -88,6 +88,21 @@ private Q_SLOTS:
 Q_SIGNALS:
     void sigRequestOpenFile();
 
+protected:
+    /**
+     * ImageStudio: called after the file was (re)loaded into the layer.
+     * Embedded Objects use it to mark the document modified after Edit
+     * Contents saved the contents file.
+     */
+    virtual void contentsReloaded() {}
+
+    /**
+     * ImageStudio: puts the freshly loaded contents (\p device, at offset
+     * 0,0) where the layer was (\p oldX, \p oldY). Embedded Objects
+     * override it to apply their non-destructive transform.
+     */
+    virtual void placeLoadedContents(KisPaintDeviceSP device, qint32 oldX, qint32 oldY);
+
 private:
     enum State {
         FileLoaded,

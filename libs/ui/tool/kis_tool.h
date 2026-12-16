@@ -176,6 +176,10 @@ public:
 
     KisTool::NodePaintAbility nodePaintAbility();
 
+    /// ImageStudio: shows the classic "not directly editable" alert when the
+    /// current layer is an Embedded Object; returns true if it did
+    bool warnIfEmbeddedObject();
+
     /**
      * @brief newActivationWithExternalSource
      * Makes sure that the tool is active and starts a new stroke, which will
@@ -282,14 +286,82 @@ protected:
     /// never apply transformations to the painter, they would be useless, if drawing in OpenGL mode. The coordinates in the path should be in view coordinates.
     void paintToolOutline(QPainter * painter, const KisOptimizedBrushOutline &path);
 
+    /// ImageStudio: paint an in-progress selection shape (path in view coordinates)
+    /// as animated marching ants, matching the finished selection outline. While
+    /// it keeps being painted, the ants keep marching even if the pointer is still.
+    void paintSelectionAnts(QPainter *painter, const QPainterPath &viewPath);
+
+    /**
+     * ImageStudio: the small dark readout that follows the pointer while
+     * drawing a marquee or resizing (rows of label and value, such as
+     * "W :" / "328 px"). Drawn below-right of @p viewAnchor, flipped to stay
+     * on the canvas. Returns the rect it covers, in view coordinates.
+     */
+    enum MeasureTagPlacement {
+        MeasureTagBelowRight,   ///< marquee and resize readouts
+        MeasureTagAboveRight    ///< the Move readout, clear of the arrow cursor
+    };
+    QRectF paintMeasureTag(QPainter *painter, const QPointF &viewAnchor,
+                           const QList<QPair<QString, QString>> &rows,
+                           MeasureTagPlacement placement = MeasureTagBelowRight);
+
+public:
+    /**
+     * ImageStudio: the transform box the classic editor draws for Free
+     * Transform and for the Move tool's transform controls: a 1 device-pixel
+     * dotted outline (one dot every 2 UI-scale pixels) and hollow square
+     * handles, 7 px with a 1 px border per UI scale step (UI scale is the
+     * screen ratio rounded, so 14/2 px at 150% and 200%). Everything is drawn
+     * in neutral grey that contrasts with what is under it, like the classic
+     * editor's difference-blended box.
+     *
+     * @p quad (box corners, in order) and @p handles (handle centers) are in
+     * the painter's current coordinates; the painter's device must be the
+     * canvas widget. Static so the transform strategies can use it too.
+     */
+    static void paintClassicTransformBox(QPainter &gc,
+                                         const QPolygonF &quad,
+                                         const QVector<QPointF> &handles);
+
+    /// Widget-coordinate rect a classic handle covers around @p center
+    /// (also what to pass to canvas updates), for a widget of ratio @p dpr
+    static QRectF classicHandleRect(const QPointF &widgetCenter, qreal dpr);
+
+protected:
+    /// Start a measure-tag label with one of these to get a drawn glyph in
+    /// front of it: horizontal distance (arrow onto a bar, pointing right,
+    /// or left when @p negative) and vertical distance (pointing down, or
+    /// up when @p negative), as on the classic Move readout.
+    static QString measureTagGlyphDX(bool negative = false);
+    static QString measureTagGlyphDY(bool negative = false);
+
+    /// The rect paintMeasureTag() would cover, for canvas updates
+    QRectF measureTagRect(const QPointF &viewAnchor,
+                          const QList<QPair<QString, QString>> &rows,
+                          MeasureTagPlacement placement = MeasureTagBelowRight) const;
+
+public:
+    /**
+     * ImageStudio: one-gesture hand-off from the Move tool's transform
+     * controls to Free Transform. The Move tool stores the press (document
+     * point and keys) here and switches tools; the transform tool takes it
+     * on activation and replays the press as soon as its box is ready, so
+     * the same drag scales or rotates. The tools live in different plugins,
+     * hence a static in their common base.
+     */
+    static void setPendingTransformGrab(const QPointF &docPoint, Qt::KeyboardModifiers modifiers);
+    static bool takePendingTransformGrab(QPointF *docPoint, Qt::KeyboardModifiers *modifiers);
+
+protected:
+
     /// Checks checks if the current node is editable
-    bool nodeEditable();
+    bool nodeEditable(bool checkVisibility = true);
 
     /// Checks checks if the selection is editable, only applies to local selection as global selection is always editable
     bool selectionEditable();
 
     /// Override the cursor appropriately if current node is not editable
-    bool overrideCursorIfNotEditable();
+    bool overrideCursorIfNotEditable(bool checkVisibility = true);
 
     bool blockUntilOperationsFinished();
     void blockUntilOperationsFinishedForced();

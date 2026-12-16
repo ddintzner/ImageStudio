@@ -25,12 +25,28 @@ public:
 
     void updateIcons();
 
+    /// ImageStudio: a hidden title bar takes no room. QDockWidget keeps
+    /// the title bar's size hint even while it is hidden, which left an
+    /// empty band under the tabs of tabbed panels.
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+    /// ImageStudio: while set, the title bar shows only this widget (the
+    /// Photoshop-style tab of a panel that stands alone in its group)
+    /// instead of Krita's lock button, title and float/close buttons.
+    /// Mouse presses the widget ignores still reach the dock, so the panel
+    /// can be dragged by it. Pass nullptr to go back to the normal title.
+    void setReplacementWidget(QWidget *widget);
+    QWidget *replacementWidget() const;
+
 public Q_SLOTS:
     void setLocked(bool locked);
 
 protected:
     void paintEvent(QPaintEvent* event) override; ///< reimplemented from QWidget
     void resizeEvent(QResizeEvent* event) override; ///< reimplemented from QWidget
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 private:
     Q_PRIVATE_SLOT(d, void toggleFloating())
     Q_PRIVATE_SLOT(d, void topLevelChanged(bool topLevel))

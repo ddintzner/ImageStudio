@@ -139,6 +139,13 @@ void FillProcessingVisitor::selectionFill(KisPaintDeviceSP device, const QRect &
         painter.setCompositeOpId(m_customCompositeOp);
     }
 
+    if (m_preserveTransparency) {
+        QBitArray flags = device->colorSpace()->channelFlags(true, false);
+        const QBitArray locked = painter.channelFlags();
+        if (locked.size() == flags.size()) flags &= locked;
+        painter.setChannelFlags(flags);
+    }
+
     Q_FOREACH (const QRect &rc, dirtyRect) {
         painter.bitBlt(rc.topLeft(), filledDevice, rc);
         if (m_outDirtyRect) {
@@ -418,6 +425,11 @@ void FillProcessingVisitor::setCustomOpacity(qreal customOpacity)
 void FillProcessingVisitor::setCustomCompositeOp(const QString &customCompositeOp)
 {
     m_customCompositeOp = customCompositeOp;
+}
+
+void FillProcessingVisitor::setPreserveTransparency(bool preserveTransparency)
+{
+    m_preserveTransparency = preserveTransparency;
 }
 
 void FillProcessingVisitor::setOutDirtyRect(QSharedPointer<QRect> outDirtyRect)

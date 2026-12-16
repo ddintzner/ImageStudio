@@ -49,12 +49,13 @@ KisFilterPosterize::KisFilterPosterize() : KisColorTransformationFilter(id(), Fi
 
 KoColorTransformation* KisFilterPosterize::createTransformation(const KoColorSpace* cs, const KisFilterConfigurationSP config) const
 {
-    return new KisPosterizeColorTransformation(config->getInt("steps", 16), cs);
+    return new KisPosterizeColorTransformation(config->getInt("steps", 4), cs);
 }
 
 KisPosterizeColorTransformation::KisPosterizeColorTransformation(int steps, const KoColorSpace* cs) : m_colorSpace(cs), m_psize(cs->pixelSize())
 {
-    m_step = KoColorSpaceMathsTraits<quint16>::max / steps;
+    // ImageStudio: PS "Levels: N" gives N output levels (0 and max included)
+    m_step = KoColorSpaceMathsTraits<quint16>::max / qMax(1, steps - 1);
     m_halfStep = m_step / 2;
     m_fromConversion = KoColorSpaceRegistry::instance()->createColorConverter(
         m_colorSpace,
@@ -78,14 +79,14 @@ KisConfigWidget* KisFilterPosterize::createConfigurationWidget(QWidget* parent, 
 {
     Q_UNUSED(dev);
     vKisIntegerWidgetParam param;
-    param.push_back(KisIntegerWidgetParam(2, 128, 16, i18n("Steps"), "steps"));
+    param.push_back(KisIntegerWidgetParam(2, 255, 4, i18n("Levels:"), "steps"));
     return new KisMultiIntegerFilterWidget(id().id(), parent, id().id(), param);
 }
 
 KisFilterConfigurationSP KisFilterPosterize::defaultConfiguration(KisResourcesInterfaceSP resourcesInterface) const
 {
     KisFilterConfigurationSP config = factoryConfiguration(resourcesInterface);
-    config->setProperty("steps", 16);
+    config->setProperty("steps", 4);
     return config;
 }
 

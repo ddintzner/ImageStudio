@@ -10,13 +10,15 @@
 #include "dlg_shrink_selection.h"
 
 #include <KoUnit.h>
+#include <QLabel>
+#include <QLayout>
 #include <kis_size_group.h>
 #include <KisViewManager.h>
 #include <kis_image.h>
 #include <operations/kis_operation_configuration.h>
 
 WdgShrinkSelection::WdgShrinkSelection(QWidget* parent, KisViewManager *view, KisOperationConfigurationSP config)
-    : KisOperationUIWidget(i18n("Shrink Selection"), parent)
+    : KisOperationUIWidget(i18n("Contract Selection"), parent)
     , m_shrinkValue(config->getInt("x-radius", 1))
     , m_shrinkFromImageBorder(!config->getBool("edgeLock", false))
 {
@@ -45,6 +47,13 @@ WdgShrinkSelection::WdgShrinkSelection(QWidget* parent, KisViewManager *view, Ki
     connect(spbShrinkValueDouble, SIGNAL(valueChanged(double)), this, SLOT(slotShrinkValueChanged(double)));
     connect(cmbUnit, SIGNAL(currentIndexChanged(int)), this, SLOT(slotUnitChanged(int)));
     connect(ckbShrinkFromImageBorder, SIGNAL(toggled(bool)), this, SLOT(slotShrinkFromImageBorderChanged(bool)));
+
+    textLabel1->setText(i18n("Contract By:"));
+    ckbShrinkFromImageBorder->setText(i18n("Apply effect at canvas bounds"));
+    // ImageStudio: PS says "pixels" here (no unit menu)
+    cmbUnit->setCurrentIndex(KoUnit(KoUnit::Pixel).indexInListForUi());
+    cmbUnit->hide();
+    layout()->replaceWidget(cmbUnit, new QLabel(i18n("pixels"), this));
 }
 
 void WdgShrinkSelection::slotShrinkValueChanged(int value)

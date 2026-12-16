@@ -39,6 +39,8 @@
 #include <KisRunnableStrokeJobUtils.h>
 #include <KisRunnableStrokeJobsInterface.h>
 
+#include <optional>
+
 #include <QThread>
 #include "kis_image_config.h"
 #include "kis_wrapped_rect.h"
@@ -56,6 +58,8 @@ KisBrushOp::KisBrushOp(const KisPaintOpSettingsSP settings, KisPainter *painter,
     , m_sharpnessOption(settings.data())
     , m_rotationOption(settings.data())
     , m_opacityOption(settings.data(), node)
+    , m_countOption(settings.data())
+    , m_poseOption(settings.data())
     , m_avgSpacing(50)
     , m_avgNumDabs(50)
     , m_avgUpdateTimePerDab(50)
@@ -72,7 +76,7 @@ KisBrushOp::KisBrushOp(const KisPaintOpSettingsSP settings, KisPainter *painter,
     m_precisionOption.setHasImprecisePositionOptions(
         m_precisionOption.hasImprecisePositionOptions()
         || m_scatterOption.isChecked() || m_rotationOption.isChecked()
-        || m_airbrushData.isChecked);
+        || m_airbrushData.isChecked || m_countOption.isChecked());
 
     m_brush->notifyBrushIsGoingToBeClonedForStroke();
 
@@ -100,7 +104,7 @@ KisBrushOp::~KisBrushOp()
 {
 }
 
-KisSpacingInformation KisBrushOp::paintAt(const KisPaintInformation& info)
+KisSpacingInformation KisBrushOp::paintAt(const KisPaintInformation& originalInfo)
 {
     if (!painter()->device()) return KisSpacingInformation(1.0);
 
@@ -109,44 +113,63 @@ KisSpacingInformation KisBrushOp::paintAt(const KisPaintInformation& info)
     if (!brush)
         return KisSpacingInformation(1.0);
 
+    // Brush Pose replaces the tilt, rotation and pressure of the stylus
+    std::optional<KisPaintInformation> poseInfo;
+    if (m_poseOption.isEnabled()) {
+        poseInfo.emplace(originalInfo);
+        m_poseOption.apply(*poseInfo);
+    }
+    const KisPaintInformation &info = poseInfo ? *poseInfo : originalInfo;
+
     if (!brush->canPaintFor(info))
         return KisSpacingInformation(1.0);
 
-    qreal scale = m_sizeOption.apply(info);
-    scale *= KisLodTransform::lodToScale(painter()->device());
-    if (checkSizeTooSmall(scale)) return KisSpacingInformation();
+    const qreal lodScale = KisLodTransform::lodToScale(painter()->device());
 
-    qreal rotation = m_rotationOption.apply(info);
-    qreal ratio = m_ratioOption.apply(info);
+    // Scattering > Count: every dab gets its own size, angle, scatter
+    // and color, since the fuzzy sensors draw new values for each one
+    const int dabCount = m_countOption.apply(info);
 
-    KisDabShape shape(scale, ratio, rotation);
-    QPointF cursorPos =
-        m_scatterOption.apply(info,
-                              brush->maskWidth(shape, 0, 0, info),
-                              brush->maskHeight(shape, 0, 0, info));
+    std::optional<KisSpacingInformation> spacingInfo;
 
-    qreal dabOpacity = OPACITY_OPAQUE_F;
-    qreal dabFlow = OPACITY_OPAQUE_F;
+    for (int i = 0; i < dabCount; i++) {
+        const qreal scale = m_sizeOption.apply(info) * lodScale;
+        if (checkSizeTooSmall(scale)) continue;
 
-    m_opacityOption.apply(info, &dabOpacity, &dabFlow);
+        const qreal rotation = m_rotationOption.apply(info);
+        const qreal ratio = m_ratioOption.apply(info);
 
-    KisDabCacheUtils::DabRequestInfo request(painter()->paintColor(),
-                                             cursorPos,
-                                             shape,
-                                             info,
-                                             m_softnessOption.apply(info),
-                                             m_lightnessStrengthOption.apply(info));
+        KisDabShape shape(scale, ratio, rotation);
+        QPointF cursorPos =
+            m_scatterOption.apply(info,
+                                  brush->maskWidth(shape, 0, 0, info),
+                                  brush->maskHeight(shape, 0, 0, info));
 
-    m_dabExecutor->addDab(request, dabOpacity, dabFlow);
+        qreal dabOpacity = OPACITY_OPAQUE_F;
+        qreal dabFlow = OPACITY_OPAQUE_F;
 
+        m_opacityOption.apply(info, &dabOpacity, &dabFlow);
 
-    KisSpacingInformation spacingInfo =
-        effectiveSpacing(scale, rotation, &m_airbrushData, &m_spacingOption, info);
+        KisDabCacheUtils::DabRequestInfo request(painter()->paintColor(),
+                                                 cursorPos,
+                                                 shape,
+                                                 info,
+                                                 m_softnessOption.apply(info),
+                                                 m_lightnessStrengthOption.apply(info));
+
+        m_dabExecutor->addDab(request, dabOpacity, dabFlow);
+
+        if (!spacingInfo) {
+            spacingInfo = effectiveSpacing(scale, rotation, &m_airbrushData, &m_spacingOption, info);
+        }
+    }
+
+    if (!spacingInfo) return KisSpacingInformation();
 
     // gather statistics about dabs
-    m_avgSpacing(spacingInfo.scalarApprox());
+    m_avgSpacing(spacingInfo->scalarApprox());
 
-    return spacingInfo;
+    return *spacingInfo;
 }
 
 struct KisBrushOp::UpdateSharedState
@@ -369,8 +392,15 @@ std::pair<int, bool> KisBrushOp::doAsynchronousUpdate(QVector<KisRunnableStrokeJ
     return std::make_pair(m_currentUpdatePeriod, someDabsAreStillInQueue);
 }
 
-KisSpacingInformation KisBrushOp::updateSpacingImpl(const KisPaintInformation &info) const
+KisSpacingInformation KisBrushOp::updateSpacingImpl(const KisPaintInformation &originalInfo) const
 {
+    std::optional<KisPaintInformation> poseInfo;
+    if (m_poseOption.isEnabled()) {
+        poseInfo.emplace(originalInfo);
+        m_poseOption.apply(*poseInfo);
+    }
+    const KisPaintInformation &info = poseInfo ? *poseInfo : originalInfo;
+
     const qreal scale = m_sizeOption.apply(info) * KisLodTransform::lodToScale(painter()->device());
     qreal rotation = m_rotationOption.apply(info);
     return effectiveSpacing(scale, rotation, &m_airbrushData, &m_spacingOption, info);

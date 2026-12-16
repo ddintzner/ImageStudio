@@ -68,6 +68,7 @@
 #include <kis_layer_utils.h>
 #include <kis_undo_adapter.h>
 #include <commands/kis_set_global_selection_command.h>
+#include <KisLayerMaskLink.h>
 
 
 struct Document::Private {
@@ -156,6 +157,12 @@ void Document::setActiveNode(Node* value)
      * before we try to manipulate with the GUI representation of nodes.
      */
     KisSynchronizedConnectionBase::forceDeliverAllSynchronizedEvents();
+
+    // ImageStudio: a script that picks a layer edits its pixels, even when
+    // its mask was targeted in the Layers panel
+    if (!KisLayerMaskLink::isLayerMask(value->node())) {
+        KisLayerMaskLink::setMaskTargeted(value->node(), false);
+    }
 
     selectionAdapter->setActiveNode(value->node());
 }
@@ -832,6 +839,12 @@ bool Document::tryBarrierLock()
 {
     if (!d->document || !d->document->image()) return false;
     return d->document->image()->tryBarrierLock();
+}
+
+bool Document::isIdle()
+{
+    if (!d->document || !d->document->image()) return true;
+    return d->document->image()->isIdle();
 }
 
 void Document::refreshProjection()

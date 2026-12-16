@@ -16,6 +16,12 @@ public:
     KoPathToolFactory();
     ~KoPathToolFactory() override;
 
+protected:
+    /// for tools built on the path tool, which share its actions
+    explicit KoPathToolFactory(const QString &id);
+
+public:
+
     KoToolBase *createTool(KoCanvasBase *canvas) override;
     QList<QAction *> createActionsImpl() override;
 };

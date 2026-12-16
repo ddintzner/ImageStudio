@@ -792,8 +792,12 @@ void KisCoordinatesConverter::getOpenGLCheckersInfo(const QRectF &viewportRect,
                                                     const bool scrollCheckers) const
 {
     if(scrollCheckers) {
+        // ImageStudio: anchor the pattern to the image's top-left corner
+        // (in zoomed, unscaled viewport pixels) so the squares keep their
+        // on-screen size at every zoom and move with the image, even when
+        // the drawn rect is clipped (wrap-around mode, rendering limit).
         *textureTransform = QTransform();
-        *textureRect = QRectF(0, 0, viewportRect.width(),viewportRect.height());
+        *textureRect = viewportRect.translated(-imageRectInViewportPixels().topLeft());
     }
     else {
         *textureTransform = viewportToWidgetTransform();

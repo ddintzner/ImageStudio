@@ -45,8 +45,12 @@
 #include <KisGlobalResourcesInterface.h>
 
 KisDesaturateFilter::KisDesaturateFilter()
-   : KisColorTransformationFilter(id(), FiltersCategoryAdjustId, i18n("&Desaturate..."))
+   : KisColorTransformationFilter(id(), FiltersCategoryAdjustId, i18n("&Desaturate"))
 {
+    // ImageStudio: like PS, Image > Adjustments > Desaturate applies at once
+    // (Lightness method = Hue/Saturation at Saturation -100); masks and
+    // adjustment layers still get the method choices.
+    setShowConfigurationWidget(false);
     setShortcut(QKeySequence(Qt::CTRL, Qt::SHIFT, Qt::Key_U));
     setSupportsPainting(true);
 }

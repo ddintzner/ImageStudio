@@ -260,6 +260,21 @@ void KisToolPolylineBase::paint(QPainter& gc, const KoViewConverter &converter)
         }
     }
 
+    if (m_type == SELECT) {
+        // ImageStudio: polygonal selections draw as marching ants; the
+        // close-snapping circle stays a plain tool outline
+        if (!path.isEmpty()) {
+            paintSelectionAnts(&gc, path);
+        }
+        if (m_closeSnappingActivated) {
+            QPainterPath snapPath;
+            snapPath.addEllipse(pixelToView(m_points.first()), SNAPPING_HANDLE_RADIUS, SNAPPING_HANDLE_RADIUS);
+            paintToolOutline(&gc, snapPath);
+        }
+        KisToolPaint::paint(gc, converter);
+        return;
+    }
+
     if (m_closeSnappingActivated) {
         QPointF basePoint = pixelToView(m_points.first());
         path.addEllipse(basePoint, SNAPPING_HANDLE_RADIUS, SNAPPING_HANDLE_RADIUS);

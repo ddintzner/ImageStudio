@@ -33,6 +33,7 @@ public:
     ~KisToolRectangle() override;
 
     bool supportsPaintingAssistants() const override;
+    bool usesDrawModes() const override { return true; }
 
 protected:
     void finishRect(const QRectF& rect, qreal roundCornersX, qreal roundCornersY) override;

@@ -8,6 +8,8 @@
 
 #include "kis_stroke_strategy.h"
 
+#include <KisPerfRecorder.h>
+
 
 KisStroke::KisStroke(KisStrokeStrategy *strokeStrategy, Type type, int levelOfDetail)
     : m_strokeStrategy(strokeStrategy),
@@ -27,6 +29,10 @@ KisStroke::KisStroke(KisStrokeStrategy *strokeStrategy, Type type, int levelOfDe
 
     m_strokeStrategy->notifyUserStartedStroke();
 
+    if (KisPerfRecorder::isEnabled()) {
+        m_perfStartUs = KisPerfRecorder::nowUs();
+    }
+
     if(!m_initStrategy) {
         m_strokeInitialized = true;
     }
@@ -37,6 +43,19 @@ KisStroke::KisStroke(KisStrokeStrategy *strokeStrategy, Type type, int levelOfDe
 
 KisStroke::~KisStroke()
 {
+    if (m_perfStartUs >= 0 && KisPerfRecorder::isEnabled()) {
+        QString detail = m_strokeStrategy->name().toString();
+        if (m_worksOnLevelOfDetail > 0) {
+            detail += QString(" [LoD %1]").arg(m_worksOnLevelOfDetail);
+        }
+        if (m_isCancelled) {
+            detail += QStringLiteral(" [cancelled]");
+        }
+        KisPerfRecorder::record(KisPerfRecorder::Stroke, m_strokeStrategy->id(),
+                                m_perfStartUs, KisPerfRecorder::nowUs() - m_perfStartUs,
+                                detail);
+    }
+
     Q_ASSERT(m_strokeEnded);
     Q_ASSERT(m_jobsQueue.isEmpty());
 }

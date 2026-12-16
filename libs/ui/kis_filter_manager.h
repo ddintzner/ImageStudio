@@ -9,6 +9,7 @@
 #define _KIS_FILTER_MANAGER_
 
 #include <QObject>
+#include <QRect>
 #include <kritaui_export.h>
 #include <kis_types.h>
 
@@ -34,8 +35,16 @@ public:
     void setup(KisKActionCollection * ac, KisActionManager *actionManager);
     void updateGUI();
 
-    void apply(KisFilterConfigurationSP filterConfig);
+    /**
+     * Start (or restart) the filter stroke. A non-empty \p previewRect
+     * (level-0 image pixels) limits processing to that area, which the
+     * filter dialog uses for its live preview; finish() must then be
+     * preceded by a full apply() (see isPreviewPartial()).
+     */
+    void apply(KisFilterConfigurationSP filterConfig, const QRect &previewRect = QRect());
     void finish();
+    //! True when the running stroke only filtered part of the layer
+    bool isPreviewPartial() const;
     //! Cancel current running stroke
     void cancelRunningStroke();
     //! Call `cancelRunningStroke()` and then delete dialog `d`

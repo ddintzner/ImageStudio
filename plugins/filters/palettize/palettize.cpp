@@ -192,6 +192,8 @@ KisFilterPalettize::KisFilterPalettize() : KisFilter(id(), FiltersCategoryMapId,
     setColorSpaceIndependence(FULLY_INDEPENDENT);
     setSupportsPainting(true);
     setShowConfigurationWidget(true);
+    // ImageStudio: per-pixel filter, safe for the fast low-res preview
+    setSupportsLevelOfDetail(true);
 }
 
 KisFilterConfigurationSP KisFilterPalettize::factoryConfiguration(KisResourcesInterfaceSP resourcesInterface) const

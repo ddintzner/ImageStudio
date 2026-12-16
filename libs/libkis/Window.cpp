@@ -3,6 +3,7 @@
  *
  *  SPDX-License-Identifier: LGPL-2.0-or-later
  */
+#include <KisOpenTiming.h>
 #include "Window.h"
 
 #include <QObject>
@@ -86,6 +87,7 @@ View *Window::addView(Document *document)
         // If the Document instance goes out of scope, it shouldn't
         // delete the owned image.
         document->setOwnsDocument(false);
+        KisOpenTiming::Scope timing("add-view (canvas, panels)");
         KisView *view = d->window->newView(document->document());
         return new View(view);
     }

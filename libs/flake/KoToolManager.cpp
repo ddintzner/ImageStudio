@@ -253,7 +253,19 @@ void KoToolManager::attemptCanvasControllerRemoval(QObject* controller)
 
 void KoToolManager::switchToolRequested(const QString & id)
 {
+    d->temporarySwitch = false;
     d->switchTool(id);
+}
+
+void KoToolManager::switchToolTemporarilyRequested(const QString &id)
+{
+    d->temporarySwitch = true;
+    d->switchTool(id);
+}
+
+bool KoToolManager::isTemporarySwitch() const
+{
+    return d->temporarySwitch;
 }
 
 void KoToolManager::switchInputDeviceRequested(const KoInputDevice &id)
@@ -266,6 +278,7 @@ void KoToolManager::switchBackRequested()
 {
     if (!d->canvasData) return;
     if (d->canvasData->mostRecentTools.isEmpty()) return;
+    d->temporarySwitch = false;
     d->switchTool(d->canvasData->mostRecentTools.first()->toolId());
 }
 

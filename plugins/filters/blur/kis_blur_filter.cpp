@@ -24,8 +24,11 @@
 #include "kis_lod_transform.h"
 
 
-KisBlurFilter::KisBlurFilter() : KisFilter(id(), FiltersCategoryBlurId, i18n("&Blur..."))
+KisBlurFilter::KisBlurFilter() : KisFilter(id(), FiltersCategoryBlurId, i18n("&Blur"))
 {
+    // ImageStudio: PS's Blur has no dialog; it applies a light 3x3 blur.
+    // The settings widget is still used for filter masks.
+    setShowConfigurationWidget(false);
     setSupportsPainting(true);
     setSupportsAdjustmentLayers(true);
     setSupportsLevelOfDetail(true);
@@ -41,8 +44,8 @@ KisFilterConfigurationSP KisBlurFilter::defaultConfiguration(KisResourcesInterfa
 {
     KisFilterConfigurationSP config = factoryConfiguration(resourcesInterface);
     config->setProperty("lockAspect", true);
-    config->setProperty("halfWidth", 5);
-    config->setProperty("halfHeight", 5);
+    config->setProperty("halfWidth", 1);
+    config->setProperty("halfHeight", 1);
     config->setProperty("rotate", 0);
     config->setProperty("strength", 0);
     config->setProperty("shape", 0);

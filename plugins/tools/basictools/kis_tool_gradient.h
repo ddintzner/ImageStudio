@@ -51,6 +51,11 @@ public:
 
     QWidget* createOptionWidget() override;
 
+    /// ImageStudio options bar: shape (0 linear, 1 radial, 2 angle,
+    /// 3 reflected, 4 diamond, -1 for Krita's other shapes), reverse, dither
+    Q_INVOKABLE QVariant barOption(const QString &key) const;
+    Q_INVOKABLE void setBarOption(const QString &key, const QVariant &value);
+
 public Q_SLOTS:
     void activate(const QSet<KoShape*> &shapes) override;
 private Q_SLOTS:

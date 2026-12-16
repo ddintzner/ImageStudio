@@ -12,6 +12,7 @@
 #include <QDomElement>
 #include <QAction>
 #include <QList>
+#include <QStringList>
 
 #include "kritawidgetutils_export.h"
 
@@ -53,6 +54,12 @@ public:
      * @return true if the given action exists
      */
     bool hasAction(const QString &name) const;
+
+    /**
+     * @return the names of all actions defined in .action files whose
+     * name starts with @p prefix.
+     */
+    QStringList actionNamesWithPrefix(const QString &prefix) const;
 
 
     /**

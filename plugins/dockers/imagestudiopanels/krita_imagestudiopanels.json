@@ -1,0 +1,9 @@
+{
+    "Id": "ImageStudio Panels",
+    "Type": "Service",
+    "X-KDE-Library": "kritaimagestudiopanels",
+    "X-KDE-ServiceTypes": [
+        "Krita/Dock"
+    ],
+    "X-Krita-Version": "28"
+}

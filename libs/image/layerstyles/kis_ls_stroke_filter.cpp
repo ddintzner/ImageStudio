@@ -63,13 +63,15 @@ int borderSize(psd_stroke_position position, int size)
 }
 
 
-KisLsStrokeFilter::KisLsStrokeFilter()
+KisLsStrokeFilter::KisLsStrokeFilter(int instance)
     : KisLayerStyleFilter(KoID("lsstroke", i18n("Stroke (style)")))
+    , m_instance(instance)
 {
 }
 
 KisLsStrokeFilter::KisLsStrokeFilter(const KisLsStrokeFilter &rhs)
     : KisLayerStyleFilter(rhs)
+    , m_instance(rhs.m_instance)
 {
 }
 
@@ -90,7 +92,8 @@ void KisLsStrokeFilter::applyStroke(KisPaintDeviceSP srcDevice,
 
     const QRect needRect = kisGrowRect(applyRect, borderSize(config->position(), config->size()));
 
-    KisSelectionSP baseSelection = blower->knockoutSelectionLazy();
+    // ImageStudio: LoD-aware knockout (see knockoutSelectionLazy(bounds))
+    KisSelectionSP baseSelection = blower->knockoutSelectionLazy(srcDevice->defaultBounds());
     KisPixelSelectionSP selection = baseSelection->pixelSelection();
 
     KisCachedSelection::Guard s1(*env->cachedSelection());
@@ -141,7 +144,7 @@ void KisLsStrokeFilter::processDirectly(KisPaintDeviceSP src,
     Q_UNUSED(env);
     KIS_ASSERT_RECOVER_RETURN(style);
 
-    const psd_layer_effects_stroke *config = style->stroke();
+    const psd_layer_effects_stroke *config = style->stroke(m_instance);
     if (!KisLsUtils::checkEffectEnabled(config, dst)) return;
 
     KisLsUtils::LodWrapper<psd_layer_effects_stroke> w(env->currentLevelOfDetail(), config);
@@ -150,7 +153,7 @@ void KisLsStrokeFilter::processDirectly(KisPaintDeviceSP src,
 
 QRect KisLsStrokeFilter::neededRect(const QRect &rect, KisPSDLayerStyleSP style, KisLayerStyleFilterEnvironment *env) const
 {
-    const psd_layer_effects_stroke *config = style->stroke();
+    const psd_layer_effects_stroke *config = style->stroke(m_instance);
     if (!config->effectEnabled()) return rect;
 
     KisLsUtils::LodWrapper<psd_layer_effects_stroke> w(env->currentLevelOfDetail(), config);
@@ -164,11 +167,23 @@ QRect KisLsStrokeFilter::changedRect(const QRect &rect, KisPSDLayerStyleSP style
 
 KritaUtils::ThresholdMode KisLsStrokeFilter::sourcePlaneOpacityThresholdRequirement(KisPSDLayerStyleSP style) const
 {
-    const psd_layer_effects_stroke *config = style->stroke();
+    const psd_layer_effects_stroke *config = style->stroke(m_instance);
 
     if (!config->effectEnabled()) return KritaUtils::ThresholdNone;
 
     return !config->effectEnabled() || config->position() == psd_stroke_center ? KritaUtils::ThresholdNone :
         config->position() == psd_stroke_inside ? KritaUtils::ThresholdFloor :
         KritaUtils::ThresholdCeil;
+}
+
+bool KisLsStrokeFilter::isTranslationInvariant(KisPSDLayerStyleSP style) const
+{
+    // gradient and pattern fills can be tied to the canvas
+    const psd_layer_effects_stroke *config = style->stroke(m_instance);
+    return config && config->fillType() == psd_fill_solid_color;
+}
+
+QString KisLsStrokeFilter::styleKey() const
+{
+    return QStringLiteral("FrFX");
 }

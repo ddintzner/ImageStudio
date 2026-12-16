@@ -14,6 +14,9 @@
 #include "kis_types.h"
 #include <KisImportExportErrorCode.h>
 class KisDocument;
+class PSDHeader;
+class QIODevice;
+#include <QStringList>
 class KisImportUserFeedbackInterface;
 
 class PSDLoader : public QObject {
@@ -35,6 +38,10 @@ public Q_SLOTS:
 
 private:
     KisImportExportErrorCode decode(QIODevice &io);
+
+    /// Adds the image data section's channels from @p firstAlpha up as alpha channels
+    void loadAlphaChannels(QIODevice &io, const PSDHeader &header, qint64 imageDataPos,
+                           int firstAlpha, const QStringList &names);
 
 private:
 

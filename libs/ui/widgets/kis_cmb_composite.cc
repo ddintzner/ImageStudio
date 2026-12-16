@@ -17,6 +17,20 @@
 #include <kis_action.h>
 #include <QWheelEvent>
 #include "kis_action_manager.h"
+#include <QStandardItemModel>
+#include <QListView>
+#include <KoColorSpace.h>
+#include <klocalizedstring.h>
+#include <QStyledItemDelegate>
+#include <QPainter>
+#include <QPainterPath>
+#include <QMenu>
+#include <QTimer>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QSet>
+#include <KSharedConfig>
+#include <KConfigGroup>
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // ---- KisCompositeOpListWidget ------------------------------------------------------ //
@@ -83,6 +97,364 @@ KisCompositeOpComboBox::KisCompositeOpComboBox(bool limitToLayerStyles, QWidget*
     connect(m_view, SIGNAL(sigEntryChecked(QModelIndex)), SLOT(slotEntryChecked(QModelIndex)));
 
     selectCompositeOp(KoCompositeOpRegistry::instance().getDefaultCompositeOp());
+}
+
+namespace {
+const int PsOpRole = Qt::UserRole + 50;
+const QString MoreModesId = QStringLiteral("imagestudio-more-modes");
+
+bool isSeparatorIndex(const QModelIndex &index)
+{
+    return index.data(Qt::AccessibleDescriptionRole).toString() == QLatin1String("separator");
+}
+
+/**
+ * ImageStudio: draws the flat mode list like the classic editor's menu:
+ * thin divider lines, a check mark on the current mode, and an arrow on
+ * the "More Modes" row.
+ */
+class PsModeDelegate : public QStyledItemDelegate
+{
+public:
+    PsModeDelegate(QComboBox *combo)
+        : QStyledItemDelegate(combo), m_combo(combo) {}
+
+    void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        if (isSeparatorIndex(index)) {
+            p->save();
+            QColor line = option.palette.color(QPalette::Text);
+            line.setAlpha(60);
+            p->setPen(line);
+            const int y = option.rect.center().y();
+            p->drawLine(option.rect.left() + 6, y, option.rect.right() - 6, y);
+            p->restore();
+            return;
+        }
+
+        QStyleOptionViewItem opt(option);
+        initStyleOption(&opt, index);
+        const bool enabled = opt.state & QStyle::State_Enabled;
+        const bool hot = enabled && (opt.state & (QStyle::State_Selected | QStyle::State_MouseOver));
+
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing, true);
+        if (hot) {
+            p->fillRect(opt.rect, opt.palette.brush(QPalette::Highlight));
+        }
+        const QColor fg = !enabled ? opt.palette.color(QPalette::Disabled, QPalette::Text)
+                        : hot ? opt.palette.color(QPalette::HighlightedText)
+                              : opt.palette.color(QPalette::Text);
+        p->setPen(fg);
+        p->setFont(opt.font);
+        p->drawText(opt.rect.adjusted(LeftPad, 0, -RightPad, 0),
+                    Qt::AlignVCenter | Qt::AlignLeft, opt.text);
+
+        const int cy = opt.rect.center().y();
+        if (m_combo && index.row() == m_combo->currentIndex()
+                && index.data(PsOpRole).toString() != MoreModesId) {
+            QPainterPath check;
+            const int x = opt.rect.left() + 7;
+            check.moveTo(x, cy);
+            check.lineTo(x + 3, cy + 3);
+            check.lineTo(x + 9, cy - 4);
+            p->setPen(QPen(fg, 1.5));
+            p->drawPath(check);
+        }
+        if (index.data(PsOpRole).toString() == MoreModesId) {
+            QPainterPath arrow;
+            const int x = opt.rect.right() - 12;
+            arrow.moveTo(x, cy - 4);
+            arrow.lineTo(x + 5, cy);
+            arrow.lineTo(x, cy + 4);
+            arrow.closeSubpath();
+            p->fillPath(arrow, fg);
+        }
+        p->restore();
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        if (isSeparatorIndex(index)) {
+            return QSize(0, 9);
+        }
+        QSize s = QStyledItemDelegate::sizeHint(option, index);
+        s.setHeight(qMax(22, option.fontMetrics.height() + 6));
+        s.setWidth(s.width() + LeftPad + RightPad);
+        return s;
+    }
+
+private:
+    static constexpr int LeftPad = 24;
+    static constexpr int RightPad = 22;
+    QComboBox *m_combo;
+};
+
+}
+
+KisCompositeOpComboBox::KisCompositeOpComboBox(PhotoshopPaintingModesTag, QWidget* parent)
+    : KisSqueezedComboBox(parent),
+      m_model(new KisSortedCompositeOpListModel(true, this)),
+      m_allowToHidePopup(true)
+{
+    // the categorized view is kept only so the destructor has one to delete
+    m_view = new KisCategorizedListView();
+
+    setMaxVisibleItems(40);
+    setSizeAdjustPolicy(AdjustToContents);
+    setToolTip(i18n("Blending Mode"));
+
+    m_psPainting = true;
+    m_psModel = new QStandardItemModel(this);
+    setModel(m_psModel);
+    setView(new QListView(this));
+    setItemDelegate(new PsModeDelegate(this));
+    view()->viewport()->installEventFilter(this);
+    view()->installEventFilter(this);
+    connect(this, qOverload<int>(&QComboBox::highlighted), this, &KisCompositeOpComboBox::slotHighlighted);
+    buildPhotoshopModes();
+
+    selectCompositeOp(KoCompositeOpRegistry::instance().getDefaultCompositeOp());
+}
+
+KisCompositeOpComboBox::KisCompositeOpComboBox(PhotoshopLayerModesTag, bool moreModes, QWidget* parent)
+    : KisSqueezedComboBox(parent),
+      m_model(new KisSortedCompositeOpListModel(true, this)),
+      m_allowToHidePopup(true)
+{
+    m_view = new KisCategorizedListView();
+
+    setMaxVisibleItems(45);
+    setSizeAdjustPolicy(AdjustToContents);
+    setToolTip(i18n("Set the blending mode for the layer"));
+
+    m_psPainting = false;
+    m_moreModes = moreModes;
+    m_psModel = new QStandardItemModel(this);
+    setModel(m_psModel);
+    setView(new QListView(this));
+    setItemDelegate(new PsModeDelegate(this));
+    // installed after the combo's own popup filters, so these run first
+    view()->viewport()->installEventFilter(this);
+    view()->installEventFilter(this);
+    connect(this, qOverload<int>(&QComboBox::highlighted), this, &KisCompositeOpComboBox::slotHighlighted);
+    buildPhotoshopModes();
+
+    m_moreHoverTimer = new QTimer(this);
+    m_moreHoverTimer->setSingleShot(true);
+    m_moreHoverTimer->setInterval(250);
+    connect(m_moreHoverTimer, &QTimer::timeout, this, [this]() {
+        const int more = moreModesRow();
+        if (more >= 0 && view()->isVisible() && view()->currentIndex().row() == more) {
+            showMoreModesMenu();
+        }
+    });
+
+    selectCompositeOp(KoCompositeOpRegistry::instance().getDefaultCompositeOp());
+}
+
+void KisCompositeOpComboBox::setPassThroughShown(bool shown)
+{
+    if (!m_psModel || shown == m_passThroughShown) return;
+    m_passThroughShown = shown;
+
+    const bool blocked = blockSignals(true);
+    if (shown) {
+        QStandardItem *item = new QStandardItem(i18n("Pass Through"));
+        item->setData(COMPOSITE_PASS_THROUGH, PsOpRole);
+        m_psModel->insertRow(0, item);
+    } else if (m_psModel->rowCount() > 0 &&
+               m_psModel->index(0, 0).data(PsOpRole).toString() == COMPOSITE_PASS_THROUGH) {
+        m_psModel->removeRow(0);
+    }
+    blockSignals(blocked);
+}
+
+int KisCompositeOpComboBox::moreModesRow() const
+{
+    if (!m_psModel || !m_moreModes) return -1;
+    const int last = m_psModel->rowCount() - 1;
+    if (last >= 0 && m_psModel->index(last, 0).data(PsOpRole).toString() == MoreModesId) {
+        return last;
+    }
+    return -1;
+}
+
+void KisCompositeOpComboBox::slotHighlighted(int row)
+{
+    if (m_moreHoverTimer) {
+        if (row >= 0 && row == moreModesRow()) {
+            m_moreHoverTimer->start();
+            return;
+        }
+        m_moreHoverTimer->stop();
+    }
+    KoID op;
+    if (entryAtRow(row, &op)) {
+        Q_EMIT sigPreviewCompositeOp(op);
+    }
+}
+
+void KisCompositeOpComboBox::showMoreModesMenu()
+{
+    const int more = moreModesRow();
+    if (more < 0) return;
+
+    if (!m_moreMenu) {
+        m_moreMenu = new QMenu(this);
+
+        QSet<QString> shown;
+        for (int row = 0; row < m_psModel->rowCount(); row++) {
+            shown.insert(m_psModel->index(row, 0).data(PsOpRole).toString());
+        }
+        shown.insert(COMPOSITE_PASS_THROUGH);
+
+        const KoCompositeOpRegistry &registry = KoCompositeOpRegistry::instance();
+        Q_FOREACH (const KoID &category, registry.getCategories()) {
+            QMenu *sub = nullptr;
+            Q_FOREACH (const KoID &op, registry.getCompositeOps(category)) {
+                if (shown.contains(op.id())) continue;
+                if (!sub) sub = m_moreMenu->addMenu(category.name());
+                QAction *action = sub->addAction(op.name());
+                action->setData(op.id());
+                connect(action, &QAction::hovered, this, [this, op]() {
+                    Q_EMIT sigPreviewCompositeOp(op);
+                });
+                connect(action, &QAction::triggered, this, [this, op]() {
+                    QComboBox::hidePopup();
+                    selectCompositeOp(op);
+                });
+            }
+        }
+    }
+
+    // grey out the modes the layer's color space can't do
+    Q_FOREACH (QAction *subAction, m_moreMenu->actions()) {
+        if (!subAction->menu()) continue;
+        Q_FOREACH (QAction *action, subAction->menu()->actions()) {
+            action->setEnabled(!m_validatedSpace ||
+                               m_validatedSpace->hasCompositeOp(action->data().toString()));
+        }
+    }
+
+    const QRect rowRect = view()->visualRect(m_psModel->index(more, 0));
+    m_moreMenu->popup(view()->viewport()->mapToGlobal(rowRect.topRight()));
+}
+
+bool KisCompositeOpComboBox::eventFilter(QObject *watched, QEvent *event)
+{
+    const int more = moreModesRow();
+    if (more >= 0 && view()) {
+        if (watched == view()->viewport() &&
+                (event->type() == QEvent::MouseButtonPress ||
+                 event->type() == QEvent::MouseButtonRelease ||
+                 event->type() == QEvent::MouseButtonDblClick)) {
+            QMouseEvent *me = static_cast<QMouseEvent *>(event);
+            if (view()->indexAt(me->pos()).row() == more) {
+                if (event->type() == QEvent::MouseButtonRelease) {
+                    showMoreModesMenu();
+                }
+                return true;   // never select the "More Modes" row itself
+            }
+        } else if (watched == view() && event->type() == QEvent::KeyPress) {
+            QKeyEvent *ke = static_cast<QKeyEvent *>(event);
+            if (view()->currentIndex().row() == more &&
+                    (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter ||
+                     ke->key() == Qt::Key_Right || ke->key() == Qt::Key_Space)) {
+                showMoreModesMenu();
+                return true;
+            }
+        }
+    }
+    return KisSqueezedComboBox::eventFilter(watched, event);
+}
+
+void KisCompositeOpComboBox::showPopup()
+{
+    if (m_psModel) {
+        Q_EMIT sigPopupShown();
+    }
+    QComboBox::showPopup();
+}
+
+void KisCompositeOpComboBox::buildPhotoshopModes()
+{
+    QList<QList<QPair<QString, QString>>> groups = {
+        {{COMPOSITE_OVER, i18n("Normal")}, {COMPOSITE_DISSOLVE, i18n("Dissolve")}},
+        {{COMPOSITE_DARKEN, i18n("Darken")}, {COMPOSITE_MULT, i18n("Multiply")}, {COMPOSITE_BURN, i18n("Color Burn")},
+         {COMPOSITE_LINEAR_BURN, i18n("Linear Burn")}, {COMPOSITE_DARKER_COLOR, i18n("Darker Color")}},
+        {{COMPOSITE_LIGHTEN, i18n("Lighten")}, {COMPOSITE_SCREEN, i18n("Screen")}, {COMPOSITE_DODGE, i18n("Color Dodge")},
+         {COMPOSITE_LINEAR_DODGE, i18n("Linear Dodge (Add)")}, {COMPOSITE_LIGHTER_COLOR, i18n("Lighter Color")}},
+        {{COMPOSITE_OVERLAY, i18n("Overlay")}, {COMPOSITE_SOFT_LIGHT_PHOTOSHOP, i18n("Soft Light")},
+         {COMPOSITE_HARD_LIGHT, i18n("Hard Light")}, {COMPOSITE_VIVID_LIGHT, i18n("Vivid Light")},
+         {COMPOSITE_LINEAR_LIGHT, i18n("Linear Light")}, {COMPOSITE_PIN_LIGHT, i18n("Pin Light")},
+         {COMPOSITE_HARD_MIX_PHOTOSHOP, i18n("Hard Mix")}},
+        {{COMPOSITE_DIFF, i18n("Difference")}, {COMPOSITE_EXCLUSION, i18n("Exclusion")},
+         {COMPOSITE_SUBTRACT, i18n("Subtract")}, {COMPOSITE_DIVIDE, i18n("Divide")}},
+        {{COMPOSITE_HUE, i18n("Hue")}, {COMPOSITE_SATURATION, i18n("Saturation")},
+         {COMPOSITE_COLOR, i18n("Color")}, {COMPOSITE_LUMINIZE, i18n("Luminosity")}},
+    };
+
+    if (m_psPainting) {
+        // the painting tools also have Behind and Clear
+        groups[0] << qMakePair(QString(COMPOSITE_BEHIND), i18n("Behind"))
+                  << qMakePair(QString(COMPOSITE_CLEAR), i18n("Clear"));
+    }
+
+    m_psModel->clear();
+    for (int g = 0; g < groups.size(); g++) {
+        if (g > 0) insertSeparator(count());
+        for (const auto &entry : groups[g]) {
+            QStandardItem *item = new QStandardItem(entry.second);
+            item->setData(entry.first, PsOpRole);
+            m_psModel->appendRow(item);
+        }
+    }
+    if (m_moreModes) {
+        insertSeparator(count());
+        QStandardItem *item = new QStandardItem(i18n("More Modes"));
+        item->setData(MoreModesId, PsOpRole);
+        m_psModel->appendRow(item);
+    }
+}
+
+bool KisCompositeOpComboBox::entryAtRow(int row, KoID *op) const
+{
+    if (m_psModel) {
+        if (row < 0 || row >= m_psModel->rowCount()) return false;
+        const QString id = m_psModel->index(row, 0).data(PsOpRole).toString();
+        if (id.isEmpty() || id == MoreModesId) return false;   // a separator / the flyout row
+        *op = KoID(id, m_psModel->index(row, 0).data(Qt::DisplayRole).toString());
+        return true;
+    }
+    return m_model->entryAt(*op, m_model->index(row, 0));
+}
+
+int KisCompositeOpComboBox::rowOf(const KoID &op)
+{
+    if (!m_psModel) {
+        return m_model->indexOf(op).row();
+    }
+    for (int row = 0; row < m_psModel->rowCount(); row++) {
+        if (m_psModel->index(row, 0).data(PsOpRole).toString() == op.id()) return row;
+    }
+    if (op.id().isEmpty()) return -1;
+    // a mode from a brush made elsewhere: show it at the end
+    if (op.id() == COMPOSITE_PASS_THROUGH) return -1;   // not shown for this node
+    const KoID known = KoCompositeOpRegistry::instance().getKoID(op.id());
+    QStandardItem *item = new QStandardItem(known.name().isEmpty() ? op.id() : known.name());
+    item->setData(op.id(), PsOpRole);
+    const int more = moreModesRow();
+    if (more >= 0) {
+        // before the "More Modes" separator: ..., | extra mode, | More Modes
+        const int at = more - 1;
+        insertSeparator(at);
+        m_psModel->insertRow(at + 1, item);
+        return at + 1;
+    }
+    insertSeparator(count());
+    m_psModel->appendRow(item);
+    return m_psModel->rowCount() - 1;
 }
 
 KisCompositeOpComboBox::~KisCompositeOpComboBox()
@@ -180,28 +552,38 @@ void KisCompositeOpComboBox::connectBlendmodeActions(KisActionManager *manager)
 }
 
 void KisCompositeOpComboBox::validate(const KoColorSpace *cs) {
+    if (m_psModel) {
+        for (int row = 0; row < m_psModel->rowCount(); row++) {
+            QStandardItem *item = m_psModel->item(row);
+            const QString id = item->data(PsOpRole).toString();
+            if (id.isEmpty() || id == MoreModesId || id == COMPOSITE_PASS_THROUGH) continue;
+            item->setEnabled(!cs || cs->hasCompositeOp(id));
+        }
+        m_validatedSpace = cs;
+        return;
+    }
     m_model->validate(cs);
 }
 
 void KisCompositeOpComboBox::selectCompositeOp(const KoID &op) {
     KoID currentOp;
-    if (m_model->entryAt(currentOp, m_model->index(currentIndex(), 0)) &&
+    if (entryAtRow(currentIndex(), &currentOp) &&
             currentOp == op) {
 
         return;
     }
 
-    QModelIndex index = m_model->indexOf(op);
+    const int row = rowOf(op);
 
-    setCurrentIndex(index.row());
-    Q_EMIT activated(index.row());
+    setCurrentIndex(row);
+    Q_EMIT activated(row);
     Q_EMIT textActivated(op.name());
 }
 
 KoID KisCompositeOpComboBox::selectedCompositeOp() const {
     KoID op;
 
-    if (m_model->entryAt(op, m_model->index(currentIndex(), 0))) {
+    if (entryAtRow(currentIndex(), &op)) {
         return op;
     }
     return KoCompositeOpRegistry::instance().getDefaultCompositeOp();
@@ -228,6 +610,15 @@ void KisCompositeOpComboBox::slotEntryChecked(const QModelIndex& index)
 
 void KisCompositeOpComboBox::hidePopup()
 {
+    if (m_psModel) {
+        if (m_moreHoverTimer) m_moreHoverTimer->stop();
+        const bool wasShown = view() && view()->isVisible();
+        QComboBox::hidePopup();
+        if (wasShown) {
+            Q_EMIT sigPopupHidden();
+        }
+        return;
+    }
     if (m_allowToHidePopup) {
         QComboBox::hidePopup();
     }
@@ -240,142 +631,183 @@ void KisCompositeOpComboBox::hidePopup()
 
 void KisCompositeOpComboBox::slotNextBlendingMode()
 {
+    if (m_actionRedirect && m_actionHandler && m_actionRedirect()) {
+        m_actionHandler(KoID(QStringLiteral("is-next")));
+        return;
+    }
     selectNeighbouringBlendMode(true);
 }
 
 void KisCompositeOpComboBox::slotPreviousBlendingMode()
 {
+    if (m_actionRedirect && m_actionHandler && m_actionRedirect()) {
+        m_actionHandler(KoID(QStringLiteral("is-previous")));
+        return;
+    }
     selectNeighbouringBlendMode(false);
+}
+
+void KisCompositeOpComboBox::setBlendmodeActionHandler(std::function<bool(const KoID &)> handler)
+{
+    m_actionHandler = handler;
+}
+
+void KisCompositeOpComboBox::setBlendmodeActionRedirect(std::function<bool()> redirect)
+{
+    m_actionRedirect = redirect;
+}
+
+void KisCompositeOpComboBox::selectFromAction(const KoID &op)
+{
+    if (m_actionRedirect && m_actionHandler && m_actionRedirect() && m_actionHandler(op)) {
+        return;
+    }
+    selectCompositeOp(op);
+}
+
+KoID KisCompositeOpComboBox::neighbourOf(const KoID &op, bool down) const
+{
+    const int rowCount = count();
+    int row = const_cast<KisCompositeOpComboBox *>(this)->rowOf(op);
+    if (row < 0) return op;
+    KoID found;
+    do {
+        row += down ? 1 : -1;
+    } while (row >= 0 && row < rowCount &&
+             (!(model()->flags(model()->index(row, 0)) & Qt::ItemIsEnabled) ||
+              !entryAtRow(row, &found)));
+    if (row < 0 || row >= rowCount) return op;
+    return found;
 }
 
 void KisCompositeOpComboBox::slotNormal()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_OVER));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_OVER));
 }
 
 void KisCompositeOpComboBox::slotDissolve()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DISSOLVE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DISSOLVE));
 }
 
 void KisCompositeOpComboBox::slotBehind()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_BEHIND));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_BEHIND));
 }
 
 void KisCompositeOpComboBox::slotClear()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_CLEAR));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_CLEAR));
 }
 
 void KisCompositeOpComboBox::slotDarken()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DARKEN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DARKEN));
 }
 
 void KisCompositeOpComboBox::slotMultiply()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_MULT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_MULT));
 }
 
 void KisCompositeOpComboBox::slotColorBurn()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_BURN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_BURN));
 }
 
 void KisCompositeOpComboBox::slotLinearBurn()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_BURN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_BURN));
 }
 
 void KisCompositeOpComboBox::slotLighten()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LIGHTEN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LIGHTEN));
 }
 
 void KisCompositeOpComboBox::slotScreen()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SCREEN));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SCREEN));
 }
 
 void KisCompositeOpComboBox::slotColorDodge()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DODGE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DODGE));
 }
 
 void KisCompositeOpComboBox::slotLinearDodge()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_DODGE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_DODGE));
 }
 
 void KisCompositeOpComboBox::slotOverlay()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_OVERLAY));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_OVERLAY));
 }
 
 void KisCompositeOpComboBox::slotHardOverlay()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_OVERLAY));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_OVERLAY));
 }
 
 void KisCompositeOpComboBox::slotSoftLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SOFT_LIGHT_PHOTOSHOP));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SOFT_LIGHT_PHOTOSHOP));
 }
 
 void KisCompositeOpComboBox::slotHardLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_LIGHT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_LIGHT));
 }
 
 void KisCompositeOpComboBox::slotVividLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_VIVID_LIGHT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_VIVID_LIGHT));
 }
 
 void KisCompositeOpComboBox::slotLinearLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_LIGHT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LINEAR_LIGHT));
 }
 
 void KisCompositeOpComboBox::slotPinLight()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_PIN_LIGHT));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_PIN_LIGHT));
 }
 
 void KisCompositeOpComboBox::slotHardMix()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_MIX_PHOTOSHOP));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HARD_MIX_PHOTOSHOP));
 }
 
 void KisCompositeOpComboBox::slotDifference()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DIFF));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_DIFF));
 }
 
 void KisCompositeOpComboBox::slotExclusion()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_EXCLUSION));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_EXCLUSION));
 }
 
 void KisCompositeOpComboBox::slotHue()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HUE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_HUE));
 }
 
 void KisCompositeOpComboBox::slotSaturation()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SATURATION));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_SATURATION));
 }
 
 void KisCompositeOpComboBox::slotColor()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_COLOR));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_COLOR));
 }
 
 void KisCompositeOpComboBox::slotLuminosity()
 {
-    selectCompositeOp(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LUMINIZE));
+    selectFromAction(KoCompositeOpRegistry::instance().getKoID(COMPOSITE_LUMINIZE));
 }
 
 void KisCompositeOpComboBox::selectNeighbouringBlendMode(bool down)
@@ -390,14 +822,14 @@ void KisCompositeOpComboBox::selectNeighbouringBlendMode(bool down)
         newIndex--;
         while ((newIndex >= 0) &&
                (!(model->flags(model->index(newIndex, modelColumn(), rootModelIndex())) & Qt::ItemIsEnabled) ||
-                !m_model->entryAt(op, m_model->index(newIndex, modelColumn()))))
+                !entryAtRow(newIndex, &op)))
 
             newIndex--;
     } else {
         newIndex++;
         while (newIndex < rowCount &&
                (!(model->index(newIndex, modelColumn(), rootModelIndex()).flags() & Qt::ItemIsEnabled) ||
-                !m_model->entryAt(op, m_model->index(newIndex, modelColumn()))))
+                !entryAtRow(newIndex, &op)))
 
             newIndex++;
     }
@@ -406,7 +838,7 @@ void KisCompositeOpComboBox::selectNeighbouringBlendMode(bool down)
         setCurrentIndex(newIndex);
 
         Q_EMIT activated(newIndex);
-        if (m_model->entryAt(op, m_model->index(newIndex, 0))) {
+        if (entryAtRow(newIndex, &op)) {
             Q_EMIT textActivated(op.name());
         }
     }
@@ -497,7 +929,7 @@ void KisCompositeOpComboBox::keyPressEvent(QKeyEvent *e)
             newIndex++;
             while (newIndex < rowCount &&
                    (!(model()->index(newIndex, modelColumn(), rootModelIndex()).flags() & Qt::ItemIsEnabled) ||
-                    !m_model->entryAt(op, m_model->index(newIndex, modelColumn()))))
+                    !entryAtRow(newIndex, &op)))
                 newIndex++;
             break;
         case MoveLast:
@@ -507,7 +939,7 @@ void KisCompositeOpComboBox::keyPressEvent(QKeyEvent *e)
             newIndex--;
             while ((newIndex >= 0) &&
                    (!(model()->flags(model()->index(newIndex, modelColumn(), rootModelIndex())) & Qt::ItemIsEnabled) ||
-                    !m_model->entryAt(op, m_model->index(newIndex, modelColumn()))))
+                    !entryAtRow(newIndex, &op)))
                 newIndex--;
             break;
         default:
@@ -519,7 +951,7 @@ void KisCompositeOpComboBox::keyPressEvent(QKeyEvent *e)
             setCurrentIndex(newIndex);
             Q_EMIT activated(newIndex);
 
-            if (m_model->entryAt(op, m_model->index(newIndex, 0))) {
+            if (entryAtRow(newIndex, &op)) {
                 Q_EMIT textActivated(op.name());
             }
         }
@@ -528,7 +960,17 @@ void KisCompositeOpComboBox::keyPressEvent(QKeyEvent *e)
     }
 }
 
+KisLayerCompositeOpComboBox::KisLayerCompositeOpComboBox(QWidget* parent)
+    : KisCompositeOpComboBox(PhotoshopLayerModes, showExtraBlendModes(), parent)
+{
+}
+
+bool KisLayerCompositeOpComboBox::showExtraBlendModes()
+{
+    return KSharedConfig::openConfig()->group("ImageStudio").readEntry("ShowExtraBlendModes", false);
+}
+
 KisLayerStyleCompositeOpComboBox::KisLayerStyleCompositeOpComboBox(QWidget* parent)
-    : KisCompositeOpComboBox(true, parent)
+    : KisCompositeOpComboBox(PhotoshopLayerModes, false, parent)
 {
 }

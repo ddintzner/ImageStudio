@@ -25,6 +25,9 @@
 #include "kis_tool_select_path.h"
 #include "kis_tool_select_similar.h"
 #include "KisToolSelectMagnetic.h"
+#include "kis_tool_select_single_line.h"
+#include "KisToolSelectQuick.h"
+#include "KisToolSelectObject.h"
 
 K_PLUGIN_FACTORY_WITH_JSON(SelectionToolsFactory, "kritaselectiontools.json", registerPlugin<SelectionTools>();)
 
@@ -40,6 +43,10 @@ SelectionTools::SelectionTools(QObject *parent, const QVariantList &)
     KoToolRegistry::instance()->add(new KisToolSelectPathFactory());
     KoToolRegistry::instance()->add(new KisToolSelectSimilarFactory());
     KoToolRegistry::instance()->add(new KisToolSelectMagneticFactory());
+    KoToolRegistry::instance()->add(new KisToolSelectSingleRowFactory());
+    KoToolRegistry::instance()->add(new KisToolSelectSingleColumnFactory());
+    KoToolRegistry::instance()->add(new KisToolSelectQuickFactory());
+    KoToolRegistry::instance()->add(new KisToolSelectObjectFactory());
 }
 
 SelectionTools::~SelectionTools()

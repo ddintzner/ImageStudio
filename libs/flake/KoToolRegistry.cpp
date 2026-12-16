@@ -12,6 +12,7 @@
 #include <ksharedconfig.h>
 
 #include "tools/KoPathToolFactory.h"
+#include "tools/KoPathAnchorTool.h"
 #include "tools/KoZoomTool.h"
 #include "tools/KoZoomToolFactory.h"
 #include "KoToolManager.h"
@@ -36,6 +37,9 @@ void KoToolRegistry::init()
 
     // register generic tools
     add(new KoPathToolFactory());
+    add(new KoPathAnchorToolFactory(KoPathAnchorTool::AddAnchor));
+    add(new KoPathAnchorToolFactory(KoPathAnchorTool::DeleteAnchor));
+    add(new KoPathAnchorToolFactory(KoPathAnchorTool::ConvertPoint));
     add(new KoZoomToolFactory());
 
     KConfigGroup cfg =  KSharedConfig::openConfig()->group("krita");

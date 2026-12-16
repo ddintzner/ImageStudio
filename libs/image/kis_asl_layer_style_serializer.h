@@ -42,8 +42,17 @@ public:
     void registerPSDPattern(const QDomDocument &doc);
     void readFromPSDXML(const QDomDocument &doc);
 
-    QDomDocument formXmlDocument() const;
-    QDomDocument formPsdXmlDocument() const;
+    /**
+     * ImageStudio: with \p writeMultiLists, effects that have more than one
+     * instance are written as the classic editor's "...Multi" lists (the
+     * 'lmfx' PSD block and .asl files). Without it only the first instance of
+     * each effect is written (the 'lfx2' PSD block, for older readers).
+     */
+    QDomDocument formXmlDocument(bool writeMultiLists = true) const;
+    QDomDocument formPsdXmlDocument(bool writeMultiLists = false) const;
+
+    /// largest number of instances of one effect type, as in the classic editor
+    static const int maxEffectInstances = 10;
 
     bool isInitialized() {
         return m_initialized;
@@ -68,6 +77,9 @@ private:
     void newStyleStarted(bool isPsdStructure);
     void connectCatcherToStyle(KisPSDLayerStyle *style, const QString &prefix);
 
+    static void expandMultiEffectLists(QDomDocument &doc);
+    void trimMultiEffectInstances();
+
 private:
     QHash<QString, KoPatternSP> m_patternsStore;
 
@@ -78,6 +90,10 @@ private:
     bool m_initialized {false};
     bool m_isValid {true};
     QSharedPointer<KisLocalStrokeResources> m_localResourcesInterface;
+
+    // ImageStudio: instance count per effect key ("DrSh", ...) for every style
+    // being read, filled from the "isMultiCount_*" nodes
+    QHash<const KisPSDLayerStyle*, QHash<QString, int>> m_multiCounts;
 };
 
 #endif /* __KIS_ASL_LAYER_STYLE_SERIALIZER_H */

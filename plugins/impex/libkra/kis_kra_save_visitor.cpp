@@ -25,6 +25,7 @@
 #include <kis_annotation.h>
 #include <kis_clone_layer.h>
 #include <kis_file_layer.h>
+#include <KisEmbeddedObjectLayer.h>
 #include <kis_filter_mask.h>
 #include <kis_group_layer.h>
 #include <kis_image.h>
@@ -109,6 +110,26 @@ bool KisKraSaveVisitor::visit(KisExternalLayer * layer)
         else {
             result = shapeLayer->saveLayer(m_store);
             m_store->popDirectory();
+        }
+    }
+    else if (KisEmbeddedObjectLayer *object = dynamic_cast<KisEmbeddedObjectLayer*>(layer)) {
+        // ImageStudio: write the contents file once per contents id
+        result = true;
+        const QString id = object->contentsId();
+        if (!m_savedEmbeddedContents.contains(id)) {
+            const QByteArray bytes = object->contentsBytes();
+            const QString location = getLocation(EMBEDDED_CONTENTS_PREFIX + id, QString());
+            if (bytes.isEmpty() || !m_store->open(location)) {
+                m_errorMessages << i18n("Failed to save the contents of Embedded Object %1.", layer->name());
+                result = false;
+            } else {
+                result = m_store->write(bytes) == bytes.size();
+                m_store->close();
+                if (!result) {
+                    m_errorMessages << i18n("Failed to save the contents of Embedded Object %1.", layer->name());
+                }
+            }
+            m_savedEmbeddedContents.insert(id);
         }
     }
     else if (KisFileLayer *fileLayer = dynamic_cast<KisFileLayer*>(layer)) {

@@ -35,9 +35,19 @@
 #include <KoSelectedShapesProxy.h>
 #include <KoSelection.h>
 #include <commands/KoKeepShapesSelectedCommand.h>
+#include <commands/KoShapeCreateCommand.h>
+#include <KoShapeControllerBase.h>
 #include "kis_selection_mask.h"
 #include "kis_shape_selection.h"
 #include "kis_processing_applicator.h"
+#include "KisShapeLayerUtils.h"
+#include "KisViewManager.h"
+#include "kis_canvas2.h"
+#include "kis_node_manager.h"
+#include "kis_shape_layer.h"
+#include <kis_command_utils.h>
+#include <kis_layer_utils.h>
+#include <commands/kis_image_layer_add_command.h>
 
 
 KisToolShape::KisToolShape(KoCanvasBase * canvas, const QCursor & cursor)
@@ -189,9 +199,16 @@ void KisToolShape::ShapeAddInfo::markAsSelectionShapeIfNeeded(KoShape *shape) co
     }
 }
 
-void KisToolShape::addShape(KoShape* shape)
+void KisToolShape::addShape(KoShape* shape, bool forceNewLayer)
 {
     using namespace KisToolShapeUtils;
+
+    if (forceNewLayer) {
+        // ImageStudio: Shape mode (the Pen) makes a named shape layer
+        // with the options bar's fill and stroke
+        addShapeOnNewLayer(shape);
+        return;
+    }
 
     KisResourcesSnapshot resources(image(),
                                    currentNode(),
@@ -236,7 +253,16 @@ void KisToolShape::addShape(KoShape* shape)
     // reset selection on the newly added shape :)
     // TODO: think about moving this into controller->addShape?
     new KoKeepShapesSelectedCommand(oldSelectedShapes, {shape}, canvas()->selectedShapesProxy(), false, parentCommand);
-    KUndo2Command *cmd = canvas()->shapeController()->addShape(shape, 0, parentCommand);
+    KUndo2Command *cmd = nullptr;
+    if (forceNewLayer && canvas()->shapeController()->documentBase()) {
+        KoShapeControllerBase *base = canvas()->shapeController()->documentBase();
+        cmd = new KUndo2Command(parentCommand);
+        KoShapeContainer *layer = base->createParentForShapes({shape}, true, cmd);
+        KUndo2Command *create = new KoShapeCreateCommand(base, {shape}, layer, cmd);
+        cmd->setText(create->text());
+    } else {
+        cmd = canvas()->shapeController()->addShape(shape, 0, parentCommand);
+    }
     parentCommand->setText(cmd->text());
     new KoKeepShapesSelectedCommand(oldSelectedShapes, {shape}, canvas()->selectedShapesProxy(), true, parentCommand);
 
@@ -271,4 +297,105 @@ void KisToolShape::addPathShape(KoPathShape* pathShape, const KUndo2MagicString&
         addShape(pathShape);
 
     }
+}
+
+// ---------------------------------------------------------------------------
+// ImageStudio: Shape / Path / Pixels modes
+
+int KisToolShape::drawMode() const
+{
+    return usesDrawModes() ? KisShapeLayerUtils::drawMode(toolId()) : int(KisShapeLayerUtils::ShapeMode);
+}
+
+bool KisToolShape::needsPaintableNode() const
+{
+    return !usesDrawModes() || drawMode() == KisShapeLayerUtils::PixelsMode;
+}
+
+Qt::KeyboardModifiers KisToolShape::decidePathOperation(Qt::KeyboardModifiers modifiers)
+{
+    using namespace KisShapeLayerUtils;
+    m_pathOperation = NewLayer;
+    if (!usesDrawModes() || drawMode() != ShapeMode) return Qt::NoModifier;
+    if (!isShapeLayer(currentNode())) return Qt::NoModifier;
+
+    const bool shift = modifiers & Qt::ShiftModifier;
+    const bool alt = modifiers & Qt::AltModifier;
+    if (shift && alt) {
+        m_pathOperation = Intersect;
+        return Qt::ShiftModifier | Qt::AltModifier;
+    }
+    if (shift) {
+        m_pathOperation = Combine;
+        return Qt::ShiftModifier;
+    }
+    if (alt) {
+        m_pathOperation = Subtract;
+        return Qt::AltModifier;
+    }
+    m_pathOperation = pathOperation();
+    return Qt::NoModifier;
+}
+
+void KisToolShape::commitDrawnShape(KoShape *shape, const QPainterPath &pixels, const KUndo2MagicString &name)
+{
+    using namespace KisShapeLayerUtils;
+    KisImageSP image = this->image();
+    if (!image || pixels.isEmpty()) {
+        delete shape;
+        return;
+    }
+
+    const int mode = drawMode();
+    if (mode == PathMode) {
+        delete shape;
+        addToWorkPath(image, pixels);
+        return;
+    }
+    if (mode == PixelsMode) {
+        delete shape;
+        KisNodeSP node = currentNode();
+        if (!node || !node->hasEditablePaintDevice()) return;
+        // the classic editor fills pixel shapes with the foreground colour
+        KisFigurePaintingToolHelper helper(name, image, node, canvas()->resourceManager(),
+                                           KisToolShapeUtils::StrokeStyleNone,
+                                           KisToolShapeUtils::FillStyleForegroundColor);
+        helper.paintPainterPath(pixels);
+        return;
+    }
+
+    if (!shape) shape = pathShapeFromPixels(pixels, image->xRes(), image->yRes());
+    if (!shape) return;
+
+    KisNodeSP node = currentNode();
+    KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2 *>(canvas());
+    if (m_pathOperation != NewLayer && isShapeLayer(node) && kisCanvas) {
+        if (m_pathOperation == Combine) {
+            // another component on the same layer, with the layer's fill and stroke
+            applyStyle(shape, styleOf(node), image->xRes());
+            shape->setName(node->name());
+            KoShapeControllerBase *base = canvas()->shapeController()->documentBase();
+            KisShapeLayer *layer = dynamic_cast<KisShapeLayer *>(node.data());
+            KUndo2Command *cmd = new KoShapeCreateCommand(base, shape, layer);
+            cmd->setText(name);
+            KisProcessingApplicator::runSingleCommandStroke(image, cmd, KisStrokeJobData::SEQUENTIAL,
+                                                            KisStrokeJobData::EXCLUSIVE);
+            return;
+        }
+        delete shape;
+        combineInto(kisCanvas->viewManager(), node, pixels, m_pathOperation);
+        return;
+    }
+    addShapeOnNewLayer(shape);
+}
+
+void KisToolShape::addShapeOnNewLayer(KoShape *shape)
+{
+    KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2 *>(canvas());
+    if (!kisCanvas) {
+        delete shape;
+        return;
+    }
+    KisShapeLayerUtils::addShapeLayer(kisCanvas->viewManager(), shape,
+                                      KisShapeLayerUtils::baseNameForTool(toolId()));
 }

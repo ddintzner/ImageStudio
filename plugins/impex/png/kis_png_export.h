@@ -22,6 +22,12 @@ public:
     void setConfiguration(const KisPropertiesConfigurationSP  config) override;
     KisPropertiesConfigurationSP configuration() const override;
 
+private:
+    class QRadioButton *m_psFast = nullptr;
+    class QRadioButton *m_psSmall = nullptr;
+    class QRadioButton *m_psNoInterlace = nullptr;
+    class QRadioButton *m_psInterlaced = nullptr;
+
 private Q_SLOTS:
     void on_alpha_toggled(bool checked);
     void slotUseHDRChanged(bool value);

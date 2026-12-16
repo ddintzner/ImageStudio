@@ -14,8 +14,10 @@
 #include "kis_undo_adapter.h"
 #include "kis_layer_properties_icons.h"
 #include "kis_command_ids.h"
+#include "kis_processing_applicator.h"
 
 #include <memory>
+#include <atomic>
 
 // HACK! please refactor out!
 #include "kis_simple_stroke_strategy.h"
@@ -228,18 +230,45 @@ const QSet<QString>& KisNodePropertyListCommand::propsWithNoUpdates()
     return noUpdates;
 }
 
+namespace {
+std::atomic<bool> s_visibilityUndoable {true};
+}
+
+void KisNodePropertyListCommand::setVisibilityChangesUndoable(bool value)
+{
+    s_visibilityUndoable = value;
+}
+
+bool KisNodePropertyListCommand::visibilityChangesUndoable()
+{
+    return s_visibilityUndoable;
+}
+
 void KisNodePropertyListCommand::setNodePropertiesAutoUndo(KisNodeSP node, KisImageSP image, PropertyList proplist)
 {
     const QSet<QString> properties = changedProperties(node->sectionModelProperties(), proplist);
 
+    const bool onlyVisibility = properties.size() == 1
+        && *properties.begin() == KisLayerPropertiesIcons::visible.id();
+
     const bool undo = !properties.isEmpty() &&
         (properties.size() != 1 ||
-         !KisLayerPropertiesIcons::isStatelessProperty(*properties.begin()));
+         !KisLayerPropertiesIcons::isStatelessProperty(*properties.begin())) &&
+        !(onlyVisibility && !s_visibilityUndoable);
 
     std::unique_ptr<KUndo2Command> cmd(new KisNodePropertyListCommand(node, proplist));
 
     if (undo) {
-        image->undoAdapter()->addCommand(cmd.release());
+        /**
+         * ImageStudio: run the change in a stroke instead of the legacy undo
+         * adapter. The legacy adapter barrier-locks the image on the GUI
+         * thread, so toggling a layer's eye while a heavy recomposite (layer
+         * styles, adjustment layers) was still running froze the app and
+         * popped "Waiting for image operation to complete". The stroke is
+         * queued and the GUI returns at once; undo goes through the
+         * post-execution adapter like every other stroke.
+         */
+        KisProcessingApplicator::runSingleCommandStroke(image, cmd.release());
     }
     else {
         /**

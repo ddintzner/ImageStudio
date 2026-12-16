@@ -14,7 +14,7 @@ DlgCrashLog::DlgCrashLog(QWidget *parent)
     initialize();
 }
 
-QString DlgCrashLog::defaultNewFileName() { return "KritaCrashLog.txt"; }
+QString DlgCrashLog::defaultNewFileName() { return "ImageStudioCrashLog.txt"; }
 
 QString DlgCrashLog::originalFileName()
 {

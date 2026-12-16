@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ActionCollection version="2" name="Scripts">
+  <Actions category="Scripts">
+    <text>Scripts</text>
+
+    <Action name="is_scripts_browse">
+      <icon/>
+      <text>&amp;Browse...</text>
+      <whatsThis/>
+      <toolTip>Run a script file</toolTip>
+      <iconText>Browse...</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut/>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+  </Actions>
+</ActionCollection>

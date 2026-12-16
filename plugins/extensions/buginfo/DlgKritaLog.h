@@ -21,7 +21,7 @@ public:
 
 
     QString defaultNewFileName() override {
-        return "KritaUsageLog.txt";
+        return "ImageStudioUsageLog.txt";
     }
 
     QString originalFileName() override;

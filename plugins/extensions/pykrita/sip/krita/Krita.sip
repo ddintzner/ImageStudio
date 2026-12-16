@@ -27,6 +27,9 @@ public Q_SLOTS:
     bool addProfile(const QString &profilePath);
     Notifier * notifier() const;
     QString version() const;
+    void setPerformanceRecording(bool enabled);
+    qint64 performanceClockUs() const;
+    QString performanceEvents(qint64 sinceUs) const;
     QList<View *> views() const /Factory/;
     Window * activeWindow() const /Factory/;
     QList<Window *> windows() const /Factory/;

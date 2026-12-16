@@ -46,6 +46,8 @@ public:
     ~KisDlgAdjustmentLayer() override;
     KisFilterConfigurationSP  filterConfiguration() const;
     QString layerName() const;
+    /// Shows @p filter with its default settings (ImageStudio adjustment menu)
+    void selectFilter(KisFilterSP filter);
 
 public Q_SLOTS:
     void adjustSize();

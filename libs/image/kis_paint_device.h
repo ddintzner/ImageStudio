@@ -567,6 +567,24 @@ public:
                            KoColorConversionTransformation::ConversionFlags conversionFlags = KoColorConversionTransformation::internalConversionFlags());
 
     /**
+     * ImageStudio: like createThumbnailUncached() (nearest pixel, no
+     * oversampling), but always of the full-resolution pixels. While a
+     * stroke at a lower level of detail (Instant Preview) runs its jobs,
+     * the regular accessors switch to the low-resolution copy, whose
+     * coordinates are scaled down: a thumbnail made then from another
+     * thread showed the content shrunk into a corner (the Layers panel's
+     * mask thumbnail during a Gaussian Blur preview). \p rect is in
+     * full-resolution coordinates.
+     */
+    QImage createThumbnailUncachedFullRes(qint32 w, qint32 h, const QRect &rect) const;
+
+    /**
+     * ImageStudio: sequenceNumber() of the full-resolution pixels, whatever
+     * level of detail the strokes are working at right now.
+     */
+    int fullResSequenceNumber() const;
+
+    /**
      * Cached version of createThumbnail(qint32 maxw, qint32 maxh, const KisSelection *selection, QRect rect)
      */
     QImage createThumbnail(qint32 maxw, qint32 maxh,
@@ -826,6 +844,19 @@ public:
      *         the sequence number is increased
      */
     int sequenceNumber() const;
+
+    /**
+     * ImageStudio: a number that identifies the pixel content of the
+     * device. Unlike sequenceNumber() it does not change when the device
+     * is only moved (moveTo/setX/setY), and it is unique across all
+     * devices: a different number means different (or possibly different)
+     * pixels. A device cloned with its content keeps the number of its
+     * source. Used to keep rendered layer style effects between updates.
+     */
+    quint64 contentSequenceNumber() const;
+
+    /// a new unique content sequence number
+    static quint64 allocateContentSequenceNumber();
 
 
     void estimateMemoryStats(qint64 &imageData, qint64 &temporaryData, qint64 &lodData) const;

@@ -65,6 +65,10 @@
 #include "strokes/kis_color_sampler_stroke_strategy.h"
 #include "kis_popup_palette.h"
 #include "kis_paintop_utils.h"
+#include "KisBrushTipEdit.h"
+#include "KisImageStudioCursors.h"
+#include <QPainter>
+#include <QPainterPath>
 
 
 struct KisToolPaint::Private
@@ -302,9 +306,65 @@ void KisToolPaint::paint(QPainter &gc, const KoViewConverter &converter)
     Q_UNUSED(converter);
 
     KisOptimizedBrushOutline path = tryFixBrushOutline(pixelToView(m_currentOutline));
+
+    if (mode() == KisTool::GESTURE_MODE && !path.isEmpty()) {
+        // ImageStudio: while Alt+right-drag sizes the brush, the tip is
+        // filled with the brush preview color, as in the classic editor
+        QPainterPath fill;
+        for (auto it = path.begin(); it != path.end(); ++it) {
+            fill.addPolygon(*it);
+        }
+        QColor color = KisImageStudioCursors::brushPreviewColor();
+        color.setAlpha(90);
+        gc.save();
+        gc.setRenderHint(QPainter::Antialiasing, true);
+        gc.fillPath(fill, color);
+        gc.restore();
+    }
+
     paintToolOutline(&gc, path);
 
+    if (!m_brushReadoutText.isEmpty()) {
+        const QPointF anchor = pixelToView(convertToPixelCoord(m_brushReadoutDocPoint));
+        const QRectF outlineRect = path.isEmpty() ? QRectF(anchor, QSizeF()) : path.boundingRect();
+
+        gc.save();
+        QFont font = gc.font();
+        font.setPixelSize(12);
+        gc.setFont(font);
+        const QFontMetrics fm(font);
+        const QStringList lines = m_brushReadoutText.split('\n');
+        int textWidth = 0;
+        Q_FOREACH (const QString &line, lines) {
+            textWidth = qMax(textWidth, fm.horizontalAdvance(line));
+        }
+        const int pad = 6;
+        const QSizeF size(textWidth + 2 * pad, lines.size() * fm.height() + pad);
+        // just right of the tip, level with its centre
+        QRectF box(QPointF(qMax(outlineRect.right(), anchor.x()) + 12, anchor.y() - size.height() / 2), size);
+
+        gc.setRenderHint(QPainter::Antialiasing, true);
+        gc.setPen(Qt::NoPen);
+        gc.setBrush(QColor(50, 50, 50, 235));
+        gc.drawRoundedRect(box, 4, 4);
+        gc.setPen(QColor(240, 240, 240));
+        gc.drawText(box.adjusted(pad, pad / 2, -pad, 0), Qt::AlignLeft | Qt::AlignTop, m_brushReadoutText);
+        gc.restore();
+    }
+
     m_colorSamplerHelper.paint(gc, converter);
+}
+
+void KisToolPaint::setBrushReadout(const QString &text, const QPointF &documentPoint)
+{
+    if (text == m_brushReadoutText && documentPoint == m_brushReadoutDocPoint) return;
+    m_brushReadoutText = text;
+    m_brushReadoutDocPoint = documentPoint;
+    // the tag sits outside the outline's own update rect
+    KisCanvas2 *kiscanvas = qobject_cast<KisCanvas2*>(canvas());
+    if (kiscanvas) {
+        kiscanvas->updateCanvas();
+    }
 }
 
 void KisToolPaint::setMode(ToolMode mode)
@@ -622,14 +682,21 @@ void KisToolPaint::requestUpdateOutline(const QPointF &outlineDocPoint, const Ko
 
         bool useSeparateEraserCursor = cfg.separateEraserCursor() && isEraser();
 
-        const OutlineStyle currentOutlineStyle = !useSeparateEraserCursor ? cfg.newOutlineStyle() : cfg.eraserOutlineStyle();
+        // ImageStudio: Preferences > Cursors decides, with Caps Lock applied
+        const bool capsLock = KisImageStudioCursors::capsLockOn();
+        if (capsLock != m_lastCapsLock) {
+            m_lastCapsLock = capsLock;
+            if (mode() != KisTool::GESTURE_MODE) {
+                resetCursorStyle();
+            }
+        }
+        const KisImageStudioCursors::PaintingCursor paintingCursor = KisImageStudioCursors::effectivePaintingCursor();
         const auto outlineStyleIsVisible = [&]() {
-            return currentOutlineStyle == OUTLINE_FULL ||
-                   currentOutlineStyle == OUTLINE_CIRCLE ||
-                   currentOutlineStyle == OUTLINE_TILT;
+            return paintingCursor == KisImageStudioCursors::NormalBrushTip ||
+                   paintingCursor == KisImageStudioCursors::FullSizeBrushTip;
         };
         const auto shouldShowOutlineWhilePainting = [&]() {
-            return !useSeparateEraserCursor ? cfg.showOutlineWhilePainting() : cfg.showEraserOutlineWhilePainting();
+            return !KisImageStudioCursors::onlyCrosshairWhilePainting();
         };
         if (isOutlineEnabled() && isOutlineVisible() &&
                 (mode() == KisTool::GESTURE_MODE ||
@@ -789,6 +856,21 @@ KisOptimizedBrushOutline KisToolPaint::getOutlinePath(const QPointF &documentPos
     KisOptimizedBrushOutline path = currentPaintOpPreset()->settings()->
         brushOutline(info,
                      outlineMode, converter->effectivePhysicalZoom());
+
+    // ImageStudio: "Normal Brush Tip" draws a soft round tip at its
+    // half-opacity edge; "Full Size Brush Tip" keeps the whole tip
+    if (!outlineMode.forceFullSize && mode() != KisTool::GESTURE_MODE &&
+            KisImageStudioCursors::effectivePaintingCursor() == KisImageStudioCursors::NormalBrushTip) {
+        const qreal hardness = KisBrushTipEdit::hardness(currentPaintOpPreset()->settings());
+        if (hardness >= 0.0 && hardness < 0.999) {
+            const qreal factor = 0.5 * (1.0 + hardness);
+            QTransform t;
+            t.translate(pixelPos.x(), pixelPos.y());
+            t.scale(factor, factor);
+            t.translate(-pixelPos.x(), -pixelPos.y());
+            path.map(t);
+        }
+    }
 
     return path;
 }

@@ -11,8 +11,10 @@
 #include "KoToolBoxDocker_p.h"
 #include "KoToolBox_p.h"
 #include "KoToolBoxScrollArea_p.h"
+#include "KoToolBoxLook_p.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QActionGroup>
 #include <QContextMenuEvent>
 #include <QEvent>
@@ -29,33 +31,55 @@
 #include <ksharedconfig.h>
 
 /**
- * Slim title bar for the toolbox: a grip to drag the toolbox out or dock
- * it again (double-click floats/docks it), and a double-chevron button
- * that switches between one and two columns.
+ * Title bar for the toolbox, laid out like the classic desktop editor's:
+ * a dark strip with a double chevron that switches between one and two
+ * columns (and a close button when floating), then a short grip in the
+ * toolbox body. Dragging anywhere on it moves the toolbox; double-click
+ * floats or docks it. When the toolbox is docked along the top or bottom
+ * the bar runs down its leading side instead, with the chevron on top.
  */
 class KoToolBoxTitleBar : public QWidget
 {
 public:
-    KoToolBoxTitleBar(KoToolBox *toolBox, QWidget *parent)
-        : QWidget(parent)
+    KoToolBoxTitleBar(KoToolBox *toolBox, QDockWidget *dock)
+        : QWidget(dock)
         , m_toolBox(toolBox)
+        , m_dock(dock)
         , m_toggle(new QToolButton(this))
+        , m_close(new QToolButton(this))
     {
-        m_toggle->setAutoRaise(true);
-        m_toggle->setFocusPolicy(Qt::NoFocus);
-        m_toggle->installEventFilter(this);
+        for (QToolButton *button : {m_toggle, m_close}) {
+            button->setAutoRaise(true);
+            button->setFocusPolicy(Qt::NoFocus);
+            button->installEventFilter(this);
+        }
+        m_close->setToolTip(i18n("Close"));
         QObject::connect(m_toggle, &QToolButton::clicked, toolBox, &KoToolBox::toggleLanes);
+        QObject::connect(m_close, &QToolButton::clicked, dock, &QDockWidget::close);
         QObject::connect(toolBox, &KoToolBox::preferredSizeChanged, this, [this]() {
             updateToggle();
             update();
         });
         updateToggle();
+        updateButtons();
+    }
+
+    /// called by the docker when it floats, docks or turns
+    void updateButtons()
+    {
+        m_close->setVisible(m_dock->isFloating() && !verticalBar());
+        layoutButtons();
+        updateGeometry();
+        update();
     }
 
     QSize sizeHint() const override
     {
-        const int t = thickness();
-        return QSize(t, t);
+        const int t = strip();
+        if (verticalBar()) {
+            return QSize(t, t);
+        }
+        return QSize(t, t + gripZone());
     }
 
     QSize minimumSizeHint() const override
@@ -66,36 +90,44 @@ public:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (watched == m_toggle && event->type() == QEvent::Paint) {
-            // draw the chevrons ourselves so they follow the theme
-            QPainter p(m_toggle);
+        if ((watched == m_toggle || watched == m_close) && event->type() == QEvent::Paint) {
+            // draw the glyphs ourselves so they follow the theme
+            QToolButton *button = static_cast<QToolButton *>(watched);
+            QPainter p(button);
             p.setRenderHint(QPainter::Antialiasing, true);
-            if (m_toggle->underMouse()) {
+            if (button->underMouse()) {
                 QColor hover = palette().color(QPalette::Highlight);
                 hover.setAlpha(60);
-                p.fillRect(m_toggle->rect(), hover);
+                p.fillRect(button->rect(), hover);
             }
-            const QColor ink = palette().color(QPalette::WindowText);
-            p.setPen(QPen(ink, 1.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            const QRectF r = QRectF(m_toggle->rect()).adjusted(3, 3, -3, -3);
-            const qreal s = qMin(r.width(), r.height()) / 2.0;
+            QColor ink = qApp->palette().color(QPalette::WindowText);
+            if (!button->underMouse()) ink.setAlpha(200);
+            p.setPen(QPen(ink, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            const QRectF r = QRectF(button->rect());
+            const qreal s = qMin(r.width(), r.height()) * 0.25;
             const QPointF c = r.center();
-            // pointing right means "widen to two columns" when vertical
+            if (button == m_close) {
+                p.drawLine(QPointF(c.x() - s, c.y() - s), QPointF(c.x() + s, c.y() + s));
+                p.drawLine(QPointF(c.x() + s, c.y() - s), QPointF(c.x() - s, c.y() + s));
+                return true;
+            }
+            // two thin chevrons with a gap; pointing right means "widen to
+            // two columns" when the toolbox is vertical
             const bool vertical = m_toolBox->orientation() == Qt::Vertical;
             const bool expand = m_toolBox->lanes() == 1;
             for (int i = 0; i < 2; ++i) {
-                const qreal o = (i - 0.5) * s * 0.9;
+                const qreal o = (i - 0.5) * s * 1.1;
                 QPolygonF chevron;
                 if (vertical) {
                     const qreal dir = (expand == isLeftToRight()) ? 1 : -1;
-                    chevron << QPointF(c.x() + o - dir * s * 0.35, c.y() - s * 0.6)
-                            << QPointF(c.x() + o + dir * s * 0.35, c.y())
-                            << QPointF(c.x() + o - dir * s * 0.35, c.y() + s * 0.6);
+                    chevron << QPointF(c.x() + o - dir * s * 0.45, c.y() - s * 0.9)
+                            << QPointF(c.x() + o + dir * s * 0.45, c.y())
+                            << QPointF(c.x() + o - dir * s * 0.45, c.y() + s * 0.9);
                 } else {
                     const qreal dir = expand ? 1 : -1;
-                    chevron << QPointF(c.x() - s * 0.6, c.y() + o - dir * s * 0.35)
-                            << QPointF(c.x(), c.y() + o + dir * s * 0.35)
-                            << QPointF(c.x() + s * 0.6, c.y() + o - dir * s * 0.35);
+                    chevron << QPointF(c.x() - s * 0.9, c.y() + o - dir * s * 0.45)
+                            << QPointF(c.x(), c.y() + o + dir * s * 0.45)
+                            << QPointF(c.x() + s * 0.9, c.y() + o - dir * s * 0.45);
                 }
                 p.drawPolyline(chevron);
             }
@@ -106,45 +138,71 @@ protected:
 
     void resizeEvent(QResizeEvent *) override
     {
-        const int t = thickness();
-        if (width() >= height()) {
-            // horizontal bar: toggle on the leading side
-            m_toggle->setGeometry(isLeftToRight() ? 0 : width() - t, 0, t, height());
-        } else {
-            m_toggle->setGeometry(0, 0, width(), t);
-        }
+        layoutButtons();
     }
 
     void paintEvent(QPaintEvent *) override
     {
-        // a row of grip dots next to the toggle
         QPainter p(this);
-        p.fillRect(rect(), palette().color(QPalette::Window).darker(108));
-        QColor dot = palette().color(QPalette::WindowText);
-        dot.setAlpha(110);
-        p.setPen(Qt::NoPen);
-        p.setBrush(dot);
-        const int t = thickness();
-        if (width() >= height()) {
-            const int start = isLeftToRight() ? t + 2 : 4;
-            const int end = isLeftToRight() ? width() - 4 : width() - t - 2;
-            for (int x = start; x + 2 <= end; x += 4) {
-                p.drawRect(x, height() / 2 - 2, 2, 2);
-                p.drawRect(x, height() / 2 + 1, 2, 2);
-            }
-        } else {
-            for (int y = t + 2; y + 2 <= height() - 4; y += 4) {
-                p.drawRect(width() / 2 - 2, y, 2, 2);
-                p.drawRect(width() / 2 + 1, y, 2, 2);
-            }
+        const QPalette theme = qApp->palette();
+        const int t = strip();
+        if (verticalBar()) {
+            p.fillRect(rect(), KoToolBoxLook::header(theme));
+            p.fillRect(QRect(width() - 1, 0, 1, height()), KoToolBoxLook::active(theme));
+            return;
+        }
+        // dark strip with a line under it, then the grip in the body color
+        p.fillRect(rect(), KoToolBoxLook::base(theme));
+        p.fillRect(QRect(0, 0, width(), t), KoToolBoxLook::header(theme));
+        p.fillRect(QRect(0, t, width(), 1), KoToolBoxLook::active(theme));
+
+        const qreal unit = t / 20.0;
+        const int bars = 10;
+        const int barWidth = qMax(1, qRound(2 * unit));
+        const int pitch = barWidth + qMax(1, qRound(1 * unit));
+        const int barHeight = qMax(3, qRound(6 * unit));
+        const int gripWidth = bars * pitch - (pitch - barWidth);
+        const int x0 = (width() - gripWidth) / 2;
+        const int y0 = t + 1 + qRound(5 * unit);
+        for (int i = 0; i < bars; ++i) {
+            p.fillRect(QRect(x0 + i * pitch, y0, barWidth, barHeight), KoToolBoxLook::header(theme));
         }
     }
 
 private:
-    int thickness() const
+    bool verticalBar() const
     {
-        QFont font = this->font();
-        return qMax(12, qRound(QFontMetrics(font).height() * 0.85));
+        return m_dock->features() & QDockWidget::DockWidgetVerticalTitleBar;
+    }
+
+    /// height of the dark strip (20 px at the classic editor's size)
+    int strip() const
+    {
+        return qMax(12, qRound(QFontMetrics(font()).height() * 0.85));
+    }
+
+    /// body space between the strip and the first tool, holding the grip
+    int gripZone() const
+    {
+        return qRound(strip() * 1.3);
+    }
+
+    void layoutButtons()
+    {
+        const int t = strip();
+        if (verticalBar()) {
+            m_toggle->setGeometry(0, 0, width(), t);
+            return;
+        }
+        if (m_dock->isFloating()) {
+            // both glyphs on the trailing side, as on a floating panel
+            const int closeX = isLeftToRight() ? width() - t : 0;
+            const int toggleX = isLeftToRight() ? closeX - t : t;
+            m_close->setGeometry(closeX, 0, t, t);
+            m_toggle->setGeometry(toggleX, 0, t, t);
+        } else {
+            m_toggle->setGeometry(isLeftToRight() ? 0 : width() - t, 0, t, t);
+        }
     }
 
     void updateToggle()
@@ -155,7 +213,9 @@ private:
     }
 
     KoToolBox *m_toolBox;
+    QDockWidget *m_dock;
     QToolButton *m_toggle;
+    QToolButton *m_close;
 };
 
 KoToolBoxDocker::KoToolBoxDocker(KoToolBox *toolBox)
@@ -166,6 +226,7 @@ KoToolBoxDocker::KoToolBoxDocker(KoToolBox *toolBox)
 {
     setWidget(m_scrollArea);
     setTitleBarWidget(m_titleBar);
+    applyLook();
 
     KConfigGroup cfg =  KSharedConfig::openConfig()->group("KoToolBox");
     const int layoutDirUnchecked = cfg.readEntry<int>("layoutDir", Qt::LayoutDirectionAuto);
@@ -252,7 +313,27 @@ void KoToolBoxDocker::setToolBoxOrientation(Qt::Orientation orientation)
         setFeatures(features() & ~QDockWidget::DockWidgetVerticalTitleBar);
         m_scrollArea->setOrientation(Qt::Vertical);
     }
+    m_titleBar->updateButtons();
     updateSizeConstraints();
+}
+
+bool KoToolBoxDocker::event(QEvent *event)
+{
+    if (event->type() == QEvent::ApplicationPaletteChange) {
+        applyLook();
+    }
+    return QDockWidget::event(event);
+}
+
+void KoToolBoxDocker::applyLook()
+{
+    // the toolbox body is a shade lighter than the theme's panels
+    QPalette pal = m_scrollArea->palette();
+    pal.setColor(QPalette::Window, KoToolBoxLook::base(qApp->palette()));
+    m_scrollArea->setPalette(pal);
+    m_scrollArea->setAutoFillBackground(true);
+    m_scrollArea->viewport()->setAutoFillBackground(true);
+    m_titleBar->update();
 }
 
 void KoToolBoxDocker::updateFloating(bool v)
@@ -264,6 +345,7 @@ void KoToolBoxDocker::updateFloating(bool v)
         updateLayoutDir();
         setToolBoxOrientation(Qt::Vertical);
     }
+    m_titleBar->updateButtons();
     updateSizeConstraints();
 }
 

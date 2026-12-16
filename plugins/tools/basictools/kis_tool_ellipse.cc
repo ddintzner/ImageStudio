@@ -12,6 +12,7 @@
  */
 
 #include "kis_tool_ellipse.h"
+#include <KisShapeLayerUtils.h>
 #include <KoCanvasBase.h>
 #include <KoShapeStroke.h>
 
@@ -57,35 +58,17 @@ void KisToolEllipse::finishRect(const QRectF& rect, qreal roundCornersX, qreal r
     if (rect.isEmpty())
         return;
 
-    const KisToolShape::ShapeAddInfo info =
-        shouldAddShape(currentNode());
+    // ImageStudio: Shape / Path / Pixels mode (KisToolShape::commitDrawnShape)
+    QPainterPath path;
+    path.addEllipse(rect);
+    getRotatedPath(path, rect.center(), getRotationAngle());
 
-    if (!info.shouldAddShape) {
-        KisFigurePaintingToolHelper helper(kundo2_i18n("Draw Ellipse"),
-                                           image(),
-                                           currentNode(),
-                                           canvas()->resourceManager(),
-                                           strokeStyle(),
-                                           fillStyle(),
-                                           fillTransform());
-        QPainterPath path;
-        path.addEllipse(rect);
-        getRotatedPath(path, rect.center(), getRotationAngle());
-        helper.paintPainterPath(path);
-    } else {
-        KisResourcesSnapshot resources(image(),
-                                       currentNode(),
-                                       canvas()->resourceManager());
-        QRectF r = convertToPt(rect);
-        KoShape* shape = KisShapeToolHelper::createEllipseShape(r);
+    KoShape *shape = nullptr;
+    if (drawMode() == KisShapeLayerUtils::ShapeMode) {
+        shape = KisShapeToolHelper::createEllipseShape(convertToPt(rect));
         shape->rotate(qRadiansToDegrees(getRotationAngle()));
-        KoShapeStrokeSP border(new KoShapeStroke(currentStrokeWidth(), resources.currentFgColor().toQColor()));
-        shape->setStroke(border);
-
-        info.markAsSelectionShapeIfNeeded(shape);
-
-        addShape(shape);
     }
+    commitDrawnShape(shape, path, kundo2_i18n("Draw Ellipse"));
 }
 
 bool KisToolEllipse::supportsPaintingAssistants() const

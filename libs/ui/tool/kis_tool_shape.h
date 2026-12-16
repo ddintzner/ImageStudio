@@ -73,9 +73,40 @@ protected:
 
     ShapeAddInfo shouldAddShape(KisNodeSP currentNode) const;
 
-    void addShape(KoShape* shape);
+    /// @p forceNewLayer puts the shape on a new vector layer, as the classic
+    /// editor's Shape mode does, instead of the active vector layer
+    void addShape(KoShape* shape, bool forceNewLayer = false);
 
     void addPathShape(KoPathShape* pathShape, const KUndo2MagicString& name);
+
+    // ---- ImageStudio: Shape / Path / Pixels modes, like the classic editor ----
+
+    /// True for the tools that have the Shape / Path / Pixels list
+    /// (Rectangle, Ellipse, Polygon, Line, Custom Shape)
+    virtual bool usesDrawModes() const { return false; }
+    /// The mode chosen in the options bar (KisShapeLayerUtils::DrawMode)
+    int drawMode() const;
+    /// Only Pixels mode paints on the active layer; Shape and Path don't need a paintable one
+    bool needsPaintableNode() const;
+    /**
+     * At the press: decides the path operation from the modifiers, like the
+     * classic editor (with a shape layer selected Shift = Combine, Alt =
+     * Subtract, Shift+Alt = Intersect) or else from the options bar.
+     * Returns the modifiers that were used up by it.
+     */
+    Qt::KeyboardModifiers decidePathOperation(Qt::KeyboardModifiers modifiers);
+    /**
+     * Finishes a drawn shape in the current mode: a new shape layer (or
+     * added to the selected one), the Work Path, or pixels painted in the
+     * foreground colour. @p shape is in document points (owned here, may be
+     * null in Path/Pixels mode); @p pixels is the same outline in image pixels.
+     */
+    void commitDrawnShape(KoShape *shape, const QPainterPath &pixels, const KUndo2MagicString &name);
+    /// Puts @p shape on a new shape layer named after the tool, above the
+    /// active layer, and selects that layer
+    void addShapeOnNewLayer(KoShape *shape);
+
+    int m_pathOperation {-1};
 
     /**
      * Use these methods in subclassed to notify when the user starts and

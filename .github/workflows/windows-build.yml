@@ -113,10 +113,35 @@ jobs:
           python -u krita-deps-management/tools/generate-deps-file.py -s branch-corrected-deps.yml -o .kde-ci.yml
           Get-Content .kde-ci.yml
 
+      # Downloaded dependency packages are kept between runs, so a build
+      # mostly needs KDE's package registry for its index, not the archives.
+      - name: Cache dependency downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\kdeci-cache
+          key: kdeci-${{ env.DEPS_BRANCH }}-${{ hashFiles('.kde-ci.yml') }}
+          restore-keys: |
+            kdeci-${{ env.DEPS_BRANCH }}-
+
+      # KDE's package registry (invent.kde.org) sometimes drops connections.
+      # When a run fails with a network error before compiling starts, wait
+      # and try again instead of failing the whole build.
       - name: Download dependencies and build
         run: |
-          python -u krita-deps-management/ci-utilities/run-ci-build.py --project krita --branch master --platform Windows/Qt6/Shared --skip-publishing 2>&1 | Tee-Object -FilePath build-krita.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $attempt = 0
+          while ($true) {
+            $attempt++
+            python -u krita-deps-management/ci-utilities/run-ci-build.py --project krita --branch master --platform Windows/Qt6/Shared --skip-publishing 2>&1 | Tee-Object -FilePath build-krita.log
+            $code = $LASTEXITCODE
+            if ($code -eq 0) { break }
+            $log = Get-Content build-krita.log -Raw
+            $network = $log -match 'RemoteDisconnected|ConnectionError|ConnectTimeout|ReadTimeout|Max retries exceeded|50[234] Server Error'
+            $compiling = $log -match '\[\d+/\d+\] Building'
+            if (-not $network -or $compiling -or $attempt -ge 15) { exit $code }
+            $wait = [Math]::Min(60 * $attempt, 300)
+            Write-Host "Dependency download failed with a network error (attempt $attempt). Retrying in $wait s."
+            Start-Sleep -Seconds $wait
+          }
 
       - name: Package (zip and installer)
         run: |
@@ -148,3 +173,95 @@ jobs:
             _build/CMakeCache.txt
             _build/CMakeFiles/CMakeConfigureLog.yaml
           if-no-files-found: ignore
+
+  # Speed and smoke test of the build just made: opens a large generated
+  # document in the real app and times toggling layers and effects, editing
+  # effects, filters, nudging/reordering/duplicating layers. Fails when a
+  # step blocks the UI, freezes it, breaks, or is slower than
+  # tools/perf-test/baselines.json. Runs on its own runner so the build
+  # artifacts are uploaded whatever it finds. See tools/perf-test/README.md.
+  speed-test:
+    name: Speed test (Windows)
+    needs: windows-x64
+    runs-on: windows-2025
+    timeout-minutes: 55
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out the speed test
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: tools/perf-test
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Download the portable build
+        uses: actions/download-artifact@v5
+        with:
+          name: imagestudio-windows-x64-portable
+          path: ${{ runner.temp }}\package
+
+      - name: Unpack
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\package" -Filter *.zip | Select-Object -First 1
+          if (-not $zip) { throw "no portable zip in the build artifact" }
+          7z x $zip.FullName -o"$env:RUNNER_TEMP\app" -y | Out-Null
+          Get-ChildItem "$env:RUNNER_TEMP\app"
+
+      # The photo steps use Dk's test photo, a copyrighted film still that
+      # must never be in this public repository or its artifacts. Its
+      # download link lives in the SPEED_TEST_PHOTO_URL secret (plus
+      # SPEED_TEST_PHOTO_TOKEN, sent as a bearer token, when the link needs
+      # one). Without the secret, or when the download fails, a generated
+      # photo-like image of the same size is used instead.
+      - name: Get the test photo
+        env:
+          PHOTO_URL: ${{ secrets.SPEED_TEST_PHOTO_URL }}
+          PHOTO_TOKEN: ${{ secrets.SPEED_TEST_PHOTO_TOKEN }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'photo'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $photo = Join-Path $dir 'test-photo.jpg'
+          $source = ''
+          if ($env:PHOTO_URL) {
+            $headers = @{}
+            if ($env:PHOTO_TOKEN) { $headers['Authorization'] = "Bearer $env:PHOTO_TOKEN" }
+            # a file in a private GitHub repository: ask the contents API for the raw bytes
+            if ($env:PHOTO_URL -like 'https://api.github.com/*') { $headers['Accept'] = 'application/vnd.github.raw' }
+            try {
+              Invoke-WebRequest -Uri $env:PHOTO_URL -Headers $headers -OutFile $photo -MaximumRetryCount 3 -RetryIntervalSec 5
+              $head = [IO.File]::ReadAllBytes($photo)[0..2]
+              if ($head[0] -eq 0xFF -and $head[1] -eq 0xD8 -and $head[2] -eq 0xFF) { $source = 'real' }
+              else { Write-Host "::warning::The test photo link did not return a JPEG; using a generated photo." }
+            } catch {
+              Write-Host "::warning::Could not download the test photo; using a generated photo."
+            }
+          } else {
+            Write-Host "No SPEED_TEST_PHOTO_URL secret; using a generated photo."
+          }
+          if (-not $source) {
+            python -m pip install --quiet numpy pillow
+            python tools/perf-test/make_photo.py $photo
+            if ($LASTEXITCODE -ne 0) { throw "could not make the stand-in photo" }
+            $source = 'generated'
+          }
+          "SPEED_TEST_PHOTO=$photo" >> $env:GITHUB_ENV
+          "SPEED_TEST_PHOTO_SOURCE=$source" >> $env:GITHUB_ENV
+
+      - name: Run the speed test
+        run: pwsh tools/perf-test/run-speed-test.ps1 -AppDir "$env:RUNNER_TEMP\app" -OutDir "${{ github.workspace }}\speed-test" -Photo "$env:SPEED_TEST_PHOTO" -PhotoSource "$env:SPEED_TEST_PHOTO_SOURCE"
+
+      - name: Upload speed test results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: speed-test-results
+          path: speed-test
+          if-no-files-found: warn

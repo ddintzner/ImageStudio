@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ActionCollection version="2" name="Krita">
+  <Actions category="Window">
+    <text>Window</text>
+    <Action name="toggle_brush_settings">
+      <icon></icon>
+      <text>Brush Settings</text>
+      <whatsThis>Show or hide the Brush Settings panel</whatsThis>
+      <toolTip>Brush Settings</toolTip>
+      <iconText>Brush Settings</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+  </Actions>
+  <Actions category="Painting">
+    <text>Painting</text>
+    <Action name="is_define_brush_preset">
+      <icon></icon>
+      <text>Define Brush Preset...</text>
+      <whatsThis>Makes a brush from the selected pixels</whatsThis>
+      <toolTip>Makes a brush from the selected pixels</toolTip>
+      <iconText>Define Brush Preset...</iconText>
+      <activationFlags>1</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="is_previous_brush">
+      <icon></icon>
+      <text>Previous Brush</text>
+      <whatsThis>Picks the brush before the current one in the Brushes panel</whatsThis>
+      <toolTip>Picks the brush before the current one in the Brushes panel</toolTip>
+      <iconText>Previous Brush</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>,</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="is_next_brush">
+      <icon></icon>
+      <text>Next Brush</text>
+      <whatsThis>Picks the brush after the current one in the Brushes panel</whatsThis>
+      <toolTip>Picks the brush after the current one in the Brushes panel</toolTip>
+      <iconText>Next Brush</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>.</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="is_first_brush">
+      <icon></icon>
+      <text>First Brush</text>
+      <whatsThis>Picks the first brush in the Brushes panel</whatsThis>
+      <toolTip>Picks the first brush in the Brushes panel</toolTip>
+      <iconText>First Brush</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+,</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="is_last_brush">
+      <icon></icon>
+      <text>Last Brush</text>
+      <whatsThis>Picks the last brush in the Brushes panel</whatsThis>
+      <toolTip>Picks the last brush in the Brushes panel</toolTip>
+      <iconText>Last Brush</iconText>
+      <activationFlags>0</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut>Shift+.</shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+  </Actions>
+</ActionCollection>

@@ -2,57 +2,90 @@
  * SPDX-FileCopyrightText: 2016 Wolthera van Hovell tot Westerflier <griffinvalley@gmail.com>
  *
  *  SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * ImageStudio: rebuilt as the Photoshop-style Color Picker (IsColorPickerWidget).
  */
 
-#include <QAbstractSpinBox>
-#include <QSpinBox>
-#include <QDoubleSpinBox>
-#include <QCompleter>
+#include <QApplication>
+#include <QCursor>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QGuiApplication>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QScreen>
+#include <QTimer>
+#include <QVBoxLayout>
 
 #include <functional>
 
 #include <KConfigGroup>
 #include <KSharedConfig>
-#include <kstandardguiitem.h>
+#include <klocalizedstring.h>
 
 #include "KoColorSpaceRegistry.h"
+#include "KoColorModelStandardIds.h"
+#include "KoColorConversionTransformation.h"
 #include <KoColorSet.h>
-#include <KisPaletteModel.h>
-#include <KisPaletteChooser.h>
-#include <kis_palette_view.h>
+#include <KisSwatch.h>
+#include <KisSwatchGroup.h>
 #include <KisResourceModel.h>
-#include <KisGlobalResourcesInterface.h>
+#include <KoResourceServerProvider.h>
 
 #include "kis_signal_compressor.h"
 #include "KoColorDisplayRendererInterface.h"
 
-#include "kis_spinbox_color_selector.h"
-
 #include "KisDlgInternalColorSelector.h"
-#include "ui_WdgDlgInternalColorSelector.h"
-#include "kis_config_notifier.h"
-#include "kis_color_input.h"
-#include "kis_icon_utils.h"
-#include "KisSqueezedComboBox.h"
+#include "IsColorPickerWidget.h"
+#include "kis_cursor.h"
 
 std::function<KisScreenColorSamplerBase *(QWidget *)> KisDlgInternalColorSelector::s_screenColorSamplerFactory = 0;
 
+namespace {
+
+const KoColorSpace *srgb8() { return KoColorSpaceRegistry::instance()->rgb8(); }
+
+const KoColorSpace *cmykSpace()
+{
+    return KoColorSpaceRegistry::instance()->colorSpace(CMYKAColorModelID.id(), Integer8BitsColorDepthID.id());
+}
+
+KoColor cmykOf(const QColor &c)
+{
+    KoColor k(c, srgb8());
+    k.convertTo(cmykSpace(), KoColorConversionTransformation::IntentRelativeColorimetric,
+                KoColorConversionTransformation::internalConversionFlags());
+    return k;
+}
+
+QColor rgbOf(const KoColor &cmyk)
+{
+    KoColor c = cmyk;
+    c.convertTo(srgb8(), KoColorConversionTransformation::IntentRelativeColorimetric,
+                KoColorConversionTransformation::internalConversionFlags());
+    return c.toQColor();
+}
+
+} // namespace
+
 struct KisDlgInternalColorSelector::Private
 {
-    bool allowUpdates = true;
     KoColor currentColor;
     KoColor previousColor;
-    KoColor sRGB = KoColor(KoColorSpaceRegistry::instance()->rgb8());
-    const KoColorSpace *currentColorSpace;
+    const KoColorSpace *currentColorSpace = nullptr;
     bool lockUsedCS = false;
     bool chooseAlpha = false;
-    KisSignalCompressor *compressColorChanges;
-    const KoColorDisplayRendererInterface *displayRenderer;
-    KisHexColorInput *hexColorInput = 0;
-    KisPaletteModel *paletteModel = 0;
-    KisPaletteChooser *paletteChooser = 0;
-    KisScreenColorSamplerBase *screenColorSampler = 0;
-    KisVisualColorModelSP selectorModel;
+    bool emitting = false;
+    KisSignalCompressor *compressColorChanges = nullptr;
+    const KoColorDisplayRendererInterface *displayRenderer = nullptr;
+    IsColorPickerWidget *picker = nullptr;
+    KisScreenColorSamplerBase *screenColorSampler = nullptr;
+    bool samplingEnabled = true;
+    QTimer *sampleTimer = nullptr;
+    bool grabbing = false;
+    bool sampleDragging = false;
 };
 
 KisDlgInternalColorSelector::KisDlgInternalColorSelector(QWidget *parent, KoColor color, Config config, const QString &caption, const KoColorDisplayRendererInterface *displayRenderer)
@@ -61,179 +94,129 @@ KisDlgInternalColorSelector::KisDlgInternalColorSelector(QWidget *parent, KoColo
 {
     setModal(config.modal);
     setFocusPolicy(Qt::ClickFocus);
-    m_ui = new Ui_WdgDlgInternalColorSelector();
-    m_ui->setupUi(this);
-
-    setWindowTitle(caption);
-
-    m_d->selectorModel = m_ui->visualSelector->selectorModel();
+    setWindowTitle(caption.isEmpty() ? i18n("Color Picker") : caption);
+    setMouseTracking(true);
 
     m_d->currentColor = color;
-    m_d->currentColorSpace = m_d->currentColor.colorSpace();
-    m_d->displayRenderer = displayRenderer;
+    m_d->previousColor = color;
+    m_d->currentColorSpace = color.colorSpace();
+    m_d->displayRenderer = displayRenderer ? displayRenderer : KoDumbColorDisplayRenderer::instance();
+    m_d->chooseAlpha = config.useAlpha;
+    m_d->samplingEnabled = config.screenColorSampler;
 
-    m_ui->spinboxselector->slotSetColor(color);
-    connect(m_ui->spinboxselector, SIGNAL(sigNewColor(KoColor)), this, SLOT(slotColorUpdated(KoColor)));
+    QVBoxLayout *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSizeConstraint(QLayout::SetFixedSize);
+    m_d->picker = new IsColorPickerWidget(this);
+    layout->addWidget(m_d->picker);
 
-    m_ui->spinboxHSXSelector->setModel(m_d->selectorModel);
-
-    m_ui->visualSelector->setDisplayRenderer(displayRenderer);
-    m_ui->visualSelector->setConfig(false, config.modal);
-    if (config.visualColorSelector) {
-        connect(m_d->selectorModel.data(), SIGNAL(sigNewColor(KoColor)), this, SLOT(slotColorUpdated(KoColor)));
-        connect(m_d->selectorModel.data(), SIGNAL(sigColorModelChanged()), this, SLOT(slotSelectorModelChanged()));
-        connect(KisConfigNotifier::instance(), SIGNAL(configChanged()), m_ui->visualSelector, SLOT(slotConfigurationChanged()));
-    } else {
-        m_ui->visualSelector->hide();
-    }
-    m_ui->visualSelector->slotSetColor(color);
-
-    m_d->paletteChooser = new KisPaletteChooser(this);
-    m_d->paletteModel = new KisPaletteModel(this);
-    m_ui->bnPaletteChooser->setIcon(KisIconUtils::loadIcon("palette-library"));
-    m_ui->bnPaletteChooser->setToolTip(i18n("Load a palette"));
-    m_ui->paletteBox->setPaletteModel(m_d->paletteModel);
-    m_ui->paletteBox->setDisplayRenderer(displayRenderer);
-    m_ui->cmbNameList->setCompanionView(m_ui->paletteBox);
-    connect(m_d->paletteChooser, SIGNAL(sigPaletteSelected(KoColorSetSP)), this, SLOT(slotChangePalette(KoColorSetSP)));
-    connect(m_ui->cmbNameList, SIGNAL(sigColorSelected(KoColor)), SLOT(slotColorUpdated(KoColor)));
-
-    // For some bizarre reason, the modal dialog doesn't like having the colorset set, so let's not.
-    if (config.paletteBox) {
-        //TODO: Add disable signal as well. Might be not necessary...?
-        KConfigGroup cfg(KSharedConfig::openConfig()->group(""));
-        QString paletteMd5 = cfg.readEntry("internal_selector_active_color_set_md5", QString());
-        QString paletteName = cfg.readEntry("internal_selector_active_color_set", QString());
-
-        KoColorSetSP savedPal;
-
-         if (!paletteMd5.isEmpty() || !paletteName.isEmpty()) {
-            auto source = KisGlobalResourcesInterface::instance()->source<KoColorSet>(ResourceType::Palettes);
-            savedPal = source.bestMatch(paletteMd5, "", paletteName);
-        }
-
-        if (!savedPal) {
-            /**
-             * We cannot use bestMatch() for fetching "Default" palette,
-             * since bestMatch() is allowed ot fetch resources from the
-             * disabled storages/bundles.
-             */
-            KisResourceModel model(ResourceType::Palettes);
-            auto foundResources = model.resourcesForName("Default");
-            if (!foundResources.isEmpty()) {
-                savedPal = foundResources.first().dynamicCast<KoColorSet>();
-            }
-        }
-
-        if (!savedPal) {
-            auto source = KisGlobalResourcesInterface::instance()->source<KoColorSet>(ResourceType::Palettes);
-            savedPal = source.fallbackResource();
-        }
-
-        if (savedPal) {
-            m_d->paletteChooser->setCurrentItem(savedPal);
-            // slotChangePalette() will be automatically called by the connection
-            // of m_d->paletteChooser
-        }
-
-        connect(m_ui->paletteBox, SIGNAL(sigColorSelected(KoColor)), this,
-                SLOT(slotColorUpdated(KoColor)));
-        m_ui->bnPaletteChooser->setPopupWidget(m_d->paletteChooser);
-    } else {
-        m_ui->paletteBox->setEnabled(false);
-        m_ui->cmbNameList->setEnabled(false);
-        m_ui->bnPaletteChooser->setEnabled(false);
+    // C/M/Y/K and the printable warning use the default CMYK working profile.
+    if (cmykSpace()) {
+        m_d->picker->setCmykFunctions(
+            [](const QColor &c, qreal out[4]) {
+                const KoColor k = cmykOf(c);
+                QVector<float> v(k.colorSpace()->channelCount());
+                k.colorSpace()->normalisedChannelsValue(k.data(), v);
+                for (int i = 0; i < 4; i++) out[i] = i < v.size() ? qreal(v[i]) : 0.0;
+            },
+            [](const qreal in[4]) {
+                const KoColorSpace *cs = cmykSpace();
+                KoColor k(cs);
+                QVector<float> v(cs->channelCount(), 1.0f);
+                for (int i = 0; i < 4 && i < v.size(); i++) v[i] = float(qBound<qreal>(0.0, in[i], 1.0));
+                cs->fromNormalisedChannelsValue(k.data(), v);
+                return rgbOf(k);
+            },
+            [](const QColor &c, QColor *nearest) {
+                const QColor back = rgbOf(cmykOf(c));
+                if (nearest) *nearest = back;
+                const int d = qMax(qAbs(back.red() - c.red()), qMax(qAbs(back.green() - c.green()), qAbs(back.blue() - c.blue())));
+                return d > 6;
+            });
     }
 
-    if (config.prevNextButtons) {
-        m_ui->currentColor->setColor(m_d->currentColor);
-        m_ui->currentColor->setDisplayRenderer(displayRenderer);
-        m_ui->previousColor->setColor(m_d->previousColor);
-        m_ui->previousColor->setDisplayRenderer(displayRenderer);
-        connect(m_ui->previousColor, SIGNAL(triggered(KoColorPatch*)), SLOT(slotSetColorFromPatch(KoColorPatch*)));
-    } else {
-        m_ui->currentColor->hide();
-        m_ui->previousColor->hide();
+    m_d->picker->setOriginalColor(toDisplay(color));
+    m_d->picker->setColor(toDisplay(color));
+    connect(m_d->picker, &IsColorPickerWidget::colorChanged, this, &KisDlgInternalColorSelector::slotPickerColorChanged);
+    connect(m_d->picker->okButton(), &QPushButton::clicked, this, &KisDlgInternalColorSelector::accept);
+    connect(m_d->picker->cancelButton(), &QPushButton::clicked, this, &KisDlgInternalColorSelector::reject);
+    connect(m_d->picker->addToSwatchesButton(), &QPushButton::clicked, this, &KisDlgInternalColorSelector::slotAddToSwatches);
+    connect(m_d->picker->colorLibrariesButton(), &QPushButton::clicked, this, &KisDlgInternalColorSelector::slotColorLibraries);
+    if (!config.paletteBox) {
+        m_d->picker->addToSwatchesButton()->setEnabled(false);
+        m_d->picker->colorLibrariesButton()->setEnabled(false);
     }
 
-    if (config.hexInput) {
-        m_d->sRGB.fromKoColor(m_d->currentColor);
-        m_d->hexColorInput = new KisHexColorInput(this, &m_d->sRGB);
-        m_d->hexColorInput->update();
-        connect(m_d->hexColorInput, SIGNAL(updated()), SLOT(slotSetColorFromHex()));
-        m_ui->rightPane->addWidget(m_d->hexColorInput);
-        m_d->hexColorInput->setToolTip(i18n("This is a hexcode input, for webcolors. It can only get colors in the sRGB space."));
-    }
-
-    // KisScreenColorSampler is in the kritaui module, so dependency inversion is used to access it.
-    m_ui->screenColorSamplerWidget->setLayout(new QHBoxLayout());
+    // The canvas sampler lives in kritaui; it is reached through the factory
+    // and kept hidden (only its sampleColorAt() is used).
     if (s_screenColorSamplerFactory) {
-        m_d->screenColorSampler = s_screenColorSamplerFactory(m_ui->screenColorSamplerWidget);
-        m_ui->screenColorSamplerWidget->layout()->addWidget(m_d->screenColorSampler);
-        if (config.screenColorSampler) {
-            connect(m_d->screenColorSampler, SIGNAL(sigNewColorSampled(KoColor)),this, SLOT(slotColorUpdated(KoColor)));
-        } else {
-            m_d->screenColorSampler->hide();
-        }
+        m_d->screenColorSampler = s_screenColorSamplerFactory(this);
+        if (m_d->screenColorSampler) m_d->screenColorSampler->hide();
     }
+
+    m_d->sampleTimer = new QTimer(this);
+    m_d->sampleTimer->setInterval(40);
+    connect(m_d->sampleTimer, &QTimer::timeout, this, &KisDlgInternalColorSelector::slotSampleTick);
 
     m_d->compressColorChanges = new KisSignalCompressor(100 /* ms */, KisSignalCompressor::POSTPONE, this);
     connect(m_d->compressColorChanges, SIGNAL(timeout()), this, SLOT(endUpdateWithNewColor()));
-
-    KGuiItem::assign(m_ui->buttonBox->button(QDialogButtonBox::Ok), KStandardGuiItem::ok());
-    KGuiItem::assign(m_ui->buttonBox->button(QDialogButtonBox::Cancel), KStandardGuiItem::cancel());
-    connect(m_ui->buttonBox, SIGNAL(accepted()), this, SLOT(accept()), Qt::UniqueConnection);
-    connect(m_ui->buttonBox, SIGNAL(rejected()), this, SLOT(reject()), Qt::UniqueConnection);
 
     connect(this, SIGNAL(finished(int)), SLOT(slotFinishUp()));
 }
 
 KisDlgInternalColorSelector::~KisDlgInternalColorSelector()
 {
-    delete m_ui;
+    stopSampling();
+}
+
+QColor KisDlgInternalColorSelector::toDisplay(const KoColor &c) const
+{
+    return m_d->displayRenderer->toQColor(c);
+}
+
+KoColor KisDlgInternalColorSelector::fromDisplay(const QColor &q) const
+{
+    KoColor c = m_d->displayRenderer->approximateFromRenderedQColor(q);
+    if (m_d->currentColorSpace && c.colorSpace() != m_d->currentColorSpace) {
+        c.convertTo(m_d->currentColorSpace);
+    }
+    // the picker has no opacity control: keep the opacity the colour came with
+    c.setOpacity(m_d->currentColor.opacityU8());
+    return c;
 }
 
 void KisDlgInternalColorSelector::slotColorUpdated(KoColor newColor)
 {
-    // not-so-nice solution: if someone calls this slot directly and that code was
-    // triggered by our compressor signal, our compressor is technically the sender()!
-    if (sender() == m_d->compressColorChanges) {
+    // ignore the echo of our own signal coming back from the caller
+    if (m_d->emitting || sender() == m_d->compressColorChanges) {
         return;
     }
-    // Do not accept external updates while a color update Q_EMIT is pending;
-    // Note: Assumes external updates only come from parent(), a separate slot might be better
-    if (m_d->allowUpdates || (QObject::sender() && QObject::sender() != this->parent())) {
-        // Enforce palette colors
-        KConfigGroup group(KSharedConfig::openConfig(), "");
-        if (group.readEntry("colorsettings/forcepalettecolors", false)) {
-            newColor = m_ui->paletteBox->closestColor(newColor);
-        }
-
-        if (m_d->lockUsedCS){
-            newColor.convertTo(m_d->currentColorSpace);
-        } else {
-            colorSpaceChanged(newColor.colorSpace());
-        }
-        m_d->currentColor = newColor;
-        updateAllElements(QObject::sender());
+    if (m_d->lockUsedCS) {
+        newColor.convertTo(m_d->currentColorSpace);
+    } else {
+        colorSpaceChanged(newColor.colorSpace());
     }
+    m_d->currentColor = newColor;
+    m_d->picker->setColor(toDisplay(newColor));
+}
+
+void KisDlgInternalColorSelector::slotPickerColorChanged(const QColor &c)
+{
+    m_d->currentColor = fromDisplay(c);
+    m_d->compressColorChanges->start();
 }
 
 void KisDlgInternalColorSelector::slotSetColorFromPatch(KoColorPatch *patch)
 {
-    slotColorUpdated(patch->color());
+    Q_UNUSED(patch);
 }
 
 void KisDlgInternalColorSelector::colorSpaceChanged(const KoColorSpace *cs)
 {
-    if (cs == m_d->currentColorSpace) {
+    if (!cs || cs == m_d->currentColorSpace) {
         return;
     }
-
     m_d->currentColorSpace = KoColorSpaceRegistry::instance()->colorSpace(cs->colorModelId().id(), cs->colorDepthId().id(), cs->profile());
-    m_ui->spinboxselector->slotSetColorSpace(m_d->currentColorSpace);
-    m_ui->visualSelector->slotSetColorSpace(m_d->currentColorSpace);
-
 }
 
 void KisDlgInternalColorSelector::lockUsedColorSpace(const KoColorSpace *cs)
@@ -241,23 +224,16 @@ void KisDlgInternalColorSelector::lockUsedColorSpace(const KoColorSpace *cs)
     colorSpaceChanged(cs);
     if (m_d->currentColor.colorSpace() != m_d->currentColorSpace) {
         m_d->currentColor.convertTo(m_d->currentColorSpace);
-        m_ui->spinboxselector->slotSetColor(m_d->currentColor);
-        m_ui->visualSelector->slotSetColor(m_d->currentColor);
+        m_d->picker->setColor(toDisplay(m_d->currentColor));
     }
     m_d->lockUsedCS = true;
 }
 
 void KisDlgInternalColorSelector::setDisplayRenderer(const KoColorDisplayRendererInterface *displayRenderer)
 {
-    if (displayRenderer) {
-        m_d->displayRenderer = displayRenderer;
-        m_ui->visualSelector->setDisplayRenderer(displayRenderer);
-        m_ui->currentColor->setDisplayRenderer(displayRenderer);
-        m_ui->previousColor->setDisplayRenderer(displayRenderer);
-        m_ui->paletteBox->setDisplayRenderer(displayRenderer);
-    } else {
-        m_d->displayRenderer = KoDumbColorDisplayRenderer::instance();
-    }
+    m_d->displayRenderer = displayRenderer ? displayRenderer : KoDumbColorDisplayRenderer::instance();
+    m_d->picker->setColor(toDisplay(m_d->currentColor));
+    m_d->picker->setOriginalColor(toDisplay(m_d->previousColor));
 }
 
 KoColor KisDlgInternalColorSelector::getCurrentColor()
@@ -273,121 +249,239 @@ void KisDlgInternalColorSelector::chooseAlpha(bool chooseAlpha)
 void KisDlgInternalColorSelector::setPreviousColor(KoColor c)
 {
     m_d->previousColor = c;
+    m_d->picker->setOriginalColor(toDisplay(c));
+}
+
+void KisDlgInternalColorSelector::accept()
+{
+    stopSampling();
+    if (m_d->compressColorChanges->isActive()) {
+        m_d->compressColorChanges->stop();
+        endUpdateWithNewColor();
+    }
+    QDialog::accept();
 }
 
 void KisDlgInternalColorSelector::reject()
 {
-    slotColorUpdated(m_d->previousColor);
+    stopSampling();
+    m_d->compressColorChanges->stop();
+    m_d->currentColor = m_d->previousColor;
+    m_d->picker->setColor(toDisplay(m_d->previousColor));
+    endUpdateWithNewColor();
     QDialog::reject();
 }
 
 void KisDlgInternalColorSelector::updateAllElements(QObject *source)
 {
-    //update everything!!!
-    if (source != m_ui->spinboxselector) {
-        m_ui->spinboxselector->slotSetColor(m_d->currentColor);
-    }
-
-    if (source != m_ui->visualSelector) {
-        m_ui->visualSelector->slotSetColor(m_d->currentColor);
-    }
-
-    if (source != m_d->hexColorInput) {
-        m_d->sRGB.fromKoColor(m_d->currentColor);
-        m_d->hexColorInput->update();
-    }
-
-    if (source != m_ui->paletteBox) {
-        m_ui->paletteBox->selectClosestColor(m_d->currentColor);
-    }
-
-    m_ui->previousColor->setColor(m_d->previousColor);
-
-    m_ui->currentColor->setColor(m_d->currentColor);
-
-    if (source && source != this->parent()) {
-        m_d->allowUpdates = false;
-        m_d->compressColorChanges->start();
-    }
-
-    if (m_d->screenColorSampler) {
-        m_d->screenColorSampler->updateIcons();
-    }
+    Q_UNUSED(source);
+    m_d->picker->setColor(toDisplay(m_d->currentColor));
+    m_d->picker->setOriginalColor(toDisplay(m_d->previousColor));
 }
 
 void KisDlgInternalColorSelector::slotSelectorModelChanged()
 {
-    if (m_d->selectorModel->isHSXModel()) {
-        QString label;
-        switch (m_d->selectorModel->colorModel()) {
-        case KisVisualColorModel::HSV:
-            label = i18n("HSV");
-            break;
-        case KisVisualColorModel::HSL:
-            label = i18n("HSL");
-            break;
-        case KisVisualColorModel::HSI:
-            label = i18n("HSI");
-            break;
-        case KisVisualColorModel::HSY:
-            label = i18n("HSY'");
-            break;
-        default:
-            label =  i18n("Unknown");
-        }
-        if (m_ui->tabWidget->count() == 1) {
-            m_ui->tabWidget->addTab(m_ui->tab_hsx, label);
-        }
-        else {
-            m_ui->tabWidget->setTabText(1, label);
-        }
-    }
-    else {
-        if (m_ui->tabWidget->count() == 2) {
-            m_ui->tabWidget->removeTab(1);
-        }
-    }
 }
 
 void KisDlgInternalColorSelector::endUpdateWithNewColor()
 {
+    m_d->emitting = true;
     Q_EMIT signalForegroundColorChosen(m_d->currentColor);
-    m_d->allowUpdates = true;
+    m_d->emitting = false;
 }
 
 void KisDlgInternalColorSelector::focusInEvent(QFocusEvent *)
 {
-    //setPreviousColor();
 }
 
 void KisDlgInternalColorSelector::slotFinishUp()
 {
     setPreviousColor(m_d->currentColor);
-    KConfigGroup cfg(KSharedConfig::openConfig()->group(""));
-    if (m_d->paletteModel) {
-        if (m_d->paletteModel->colorSet()) {
-            cfg.writeEntry("internal_selector_active_color_set_md5", m_d->paletteModel->colorSet()->md5Sum());
-            cfg.writeEntry("internal_selector_active_color_set", m_d->paletteModel->colorSet()->name());
-        }
-    }
 }
 
 void KisDlgInternalColorSelector::slotSetColorFromHex()
 {
-    slotColorUpdated(m_d->sRGB);
 }
 
 void KisDlgInternalColorSelector::slotChangePalette(KoColorSetSP set)
 {
-    if (!set) {
+    Q_UNUSED(set);
+}
+
+// ------------------------------------------------------- Add to Swatches
+
+void KisDlgInternalColorSelector::slotAddToSwatches()
+{
+    KoResourceServer<KoColorSet> *server = KoResourceServerProvider::instance()->paletteServer();
+    if (!server) return;
+    // the palette the Swatches panel shows (KisConfig::defaultPalette)
+    const QString paletteName = KSharedConfig::openConfig()->group("").readEntry("defaultPalette", "Default");
+    KoColorSetSP palette = server->resource("", "", paletteName);
+    if (!palette) palette = server->firstResource();
+    if (!palette) return;
+
+    stopSampling();
+    QDialog dlg(this);
+    dlg.setWindowTitle(i18n("Color Swatch Name"));
+    QFormLayout *form = new QFormLayout;
+    QLineEdit *name = new QLineEdit(i18n("Swatch %1", palette->colorCount() + 1), &dlg);
+    name->setMinimumWidth(220);
+    name->selectAll();
+    form->addRow(i18n("Name:"), name);
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Vertical, &dlg);
+    QHBoxLayout *row = new QHBoxLayout(&dlg);
+    row->addLayout(form, 1);
+    row->addWidget(buttons, 0, Qt::AlignTop);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    if (palette->isLocked()) return;
+    KoColor c = m_d->currentColor;
+    c.setOpacity(OPACITY_OPAQUE_U8);
+    palette->addSwatch(KisSwatch(c, name->text()));
+    server->resourceModel()->updateResource(palette);
+}
+
+// ------------------------------------------------------- Color Libraries
+
+void KisDlgInternalColorSelector::slotColorLibraries()
+{
+    KoResourceServer<KoColorSet> *server = KoResourceServerProvider::instance()->paletteServer();
+    if (!server) return;
+    stopSampling();
+
+    QVector<IsColorLibrariesDialog::Book> books;
+    KisResourceModel *model = server->resourceModel();
+    const QString lastBook = KSharedConfig::openConfig()->group("ImageStudioColorPicker").readEntry("colorLibrary", QString());
+    int current = 0;
+    for (int i = 0; i < model->rowCount(); i++) {
+        KoColorSetSP set = model->resourceForIndex(model->index(i, 0)).dynamicCast<KoColorSet>();
+        if (!set) continue;
+        IsColorLibrariesDialog::Book book;
+        book.name = set->name();
+        Q_FOREACH (const QString &group, set->swatchGroupNames()) {
+            KisSwatchGroupSP g = set->getGroup(group);
+            if (!g) continue;
+            Q_FOREACH (const KisSwatchGroup::SwatchInfo &info, g->infoList()) {
+                book.entries.push_back({info.swatch.name(), toDisplay(info.swatch.color())});
+            }
+        }
+        if (book.entries.isEmpty()) continue;
+        if (book.name == lastBook) current = books.size();
+        books.push_back(book);
+    }
+    if (books.isEmpty()) return;
+
+    IsColorLibrariesDialog dlg(books, current, toDisplay(m_d->currentColor), this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    const int b = dlg.bookIndex();
+    if (b >= 0 && b < books.size()) {
+        KSharedConfig::openConfig()->group("ImageStudioColorPicker").writeEntry("colorLibrary", books[b].name);
+    }
+    if (!dlg.backToPicker() || dlg.chosenColor() != toDisplay(m_d->currentColor)) {
+        m_d->picker->userSetColor(dlg.chosenColor());
+    }
+}
+
+// ------------------------------------------- sampling outside the dialog
+
+void KisDlgInternalColorSelector::slotSampleTick()
+{
+    if (!isVisible()) { stopSampling(); return; }
+    const QPoint gp = QCursor::pos();
+    const bool outside = !frameGeometry().contains(gp);
+    const bool buttons = QGuiApplication::mouseButtons() != Qt::NoButton;
+    const bool free = isActiveWindow() && !QApplication::activePopupWidget()
+        && (!QApplication::activeModalWidget() || QApplication::activeModalWidget() == this);
+
+    if (!m_d->grabbing) {
+        if (outside && free && !buttons) {
+            grabMouse(KisCursor::samplerImageForegroundCursor());
+            m_d->grabbing = true;
+        }
+    } else if ((!outside && !m_d->sampleDragging) || !free) {
+        releaseMouse();
+        m_d->grabbing = false;
+        m_d->sampleDragging = false;
+    }
+}
+
+void KisDlgInternalColorSelector::stopSampling()
+{
+    if (m_d->grabbing) {
+        releaseMouse();
+        m_d->grabbing = false;
+    }
+    m_d->sampleDragging = false;
+    if (m_d->sampleTimer) m_d->sampleTimer->stop();
+}
+
+void KisDlgInternalColorSelector::sampleAt(const QPoint &globalPos)
+{
+    KoColor sampled;
+    bool ok = false;
+    if (m_d->screenColorSampler) {
+        ok = m_d->screenColorSampler->sampleColorAt(globalPos, &sampled);
+    }
+    QColor q;
+    if (ok) {
+        q = toDisplay(sampled);
+    } else {
+        QScreen *screen = QGuiApplication::screenAt(globalPos);
+        if (!screen) return;
+        const QPoint p = globalPos - screen->geometry().topLeft();
+        const QImage img = screen->grabWindow(0, p.x(), p.y(), 1, 1).toImage();
+        if (img.isNull()) return;
+        q = QColor::fromRgb(img.pixel(0, 0));
+    }
+    m_d->picker->userSetColor(q);
+}
+
+void KisDlgInternalColorSelector::mousePressEvent(QMouseEvent *event)
+{
+    if (m_d->grabbing && event->button() == Qt::LeftButton && !frameGeometry().contains(event->globalPos())) {
+        m_d->sampleDragging = true;
+        sampleAt(event->globalPos());
+        event->accept();
         return;
     }
-    m_d->paletteModel->setColorSet(set);
+    QDialog::mousePressEvent(event);
+}
+
+void KisDlgInternalColorSelector::mouseMoveEvent(QMouseEvent *event)
+{
+    // like the reference: after clicking outside, keep the button down and
+    // drag anywhere on the desktop; the colour follows the pointer
+    if (m_d->grabbing && m_d->sampleDragging) {
+        sampleAt(event->globalPos());
+        event->accept();
+        return;
+    }
+    QDialog::mouseMoveEvent(event);
+}
+
+void KisDlgInternalColorSelector::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (m_d->grabbing && m_d->sampleDragging) {
+        sampleAt(event->globalPos());
+        m_d->sampleDragging = false;
+        event->accept();
+        return;
+    }
+    QDialog::mouseReleaseEvent(event);
 }
 
 void KisDlgInternalColorSelector::showEvent(QShowEvent *event)
 {
-    updateAllElements(0);
+    m_d->picker->setColor(toDisplay(m_d->currentColor));
+    m_d->picker->setOriginalColor(toDisplay(m_d->previousColor));
     QDialog::showEvent(event);
+    if (m_d->samplingEnabled) m_d->sampleTimer->start();
 }
 
+void KisDlgInternalColorSelector::hideEvent(QHideEvent *event)
+{
+    stopSampling();
+    QDialog::hideEvent(event);
+}

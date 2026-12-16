@@ -28,6 +28,8 @@
 #include "dlg_canvassize.h"
 #include "dlg_layersize.h"
 #include "kis_filter_strategy.h"
+#include <KoColorSpace.h>
+#include <QImage>
 #include "kis_action.h"
 #include "kis_action_manager.h"
 
@@ -62,14 +64,33 @@ void ImageSize::slotImageSize()
 
     if (!viewManager()->blockUntilOperationsFinished(image)) return;
 
-    DlgImageSize * dlgImageSize = new DlgImageSize(viewManager()->mainWindowAsQWidget(), image->width(), image->height(), image->yRes());
+    // Photoshop counts the flattened image: colour channels only, no alpha.
+    const KoColorSpace *cs = image->colorSpace();
+    const double bytesPerPixel = cs->channelCount() > 0
+            ? double(cs->pixelSize()) * cs->colorChannelCount() / cs->channelCount()
+            : 3.0;
+    QSize thumbSize = image->bounds().size();
+    thumbSize.scale(512, 512, Qt::KeepAspectRatio);
+    thumbSize = thumbSize.expandedTo(QSize(1, 1));
+    const QImage preview = image->convertToQImage(thumbSize, nullptr);
+
+    DlgImageSize * dlgImageSize = new DlgImageSize(viewManager()->mainWindowAsQWidget(), image->width(), image->height(), image->yRes(),
+                                                   bytesPerPixel, preview);
     Q_CHECK_PTR(dlgImageSize);
     dlgImageSize->setObjectName("ImageSize");
 
     if (dlgImageSize->exec() == QDialog::Accepted) {
         const QSize desiredSize(dlgImageSize->desiredWidth(), dlgImageSize->desiredHeight());
         double res = dlgImageSize->desiredResolution();
-        viewManager()->imageManager()->scaleCurrentImage(desiredSize, res, res, dlgImageSize->filterType());
+        const QString filterId = dlgImageSize->resampleFilterId();
+        KisFilterStrategy *filter = filterId.isEmpty()
+                ? KisFilterStrategyRegistry::instance()->autoFilterStrategy(image->bounds().size(), desiredSize)
+                : KisFilterStrategyRegistry::instance()->value(filterId);
+        if (!filter) {
+            filter = KisFilterStrategyRegistry::instance()->autoFilterStrategy(image->bounds().size(), desiredSize);
+        }
+        // scaleImage() also handles a resolution-only change (Resample off) as one undo step.
+        viewManager()->imageManager()->scaleCurrentImage(desiredSize, res, res, filter);
     }
 
     delete dlgImageSize;
@@ -82,7 +103,12 @@ void ImageSize::slotCanvasSize()
 
     if(!viewManager()->blockUntilOperationsFinished(image)) return;
 
-    DlgCanvasSize * dlgCanvasSize = new DlgCanvasSize(viewManager()->mainWindowAsQWidget(), image->width(), image->height(), image->yRes());
+    const KoColorSpace *cs = image->colorSpace();
+    const double bytesPerPixel = cs->channelCount() > 0
+            ? double(cs->pixelSize()) * cs->colorChannelCount() / cs->channelCount()
+            : 3.0;
+    DlgCanvasSize * dlgCanvasSize = new DlgCanvasSize(viewManager()->mainWindowAsQWidget(), image->width(), image->height(), image->yRes(),
+                                                      bytesPerPixel);
     Q_CHECK_PTR(dlgCanvasSize);
 
     if (dlgCanvasSize->exec() == QDialog::Accepted) {

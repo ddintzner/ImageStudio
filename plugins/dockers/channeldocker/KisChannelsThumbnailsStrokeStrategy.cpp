@@ -50,5 +50,6 @@ void KisChannelsThumbnailsStrokeStrategy::reportThumbnailGenerationCompleted(Kis
         }
     }
 
+    Q_EMIT compositeUpdated(device->convertToQImage(nullptr, QRect(QPoint(0, 0), thumbnailSize)));
     Q_EMIT thumbnailsUpdated(thumbnails, cs);
 }

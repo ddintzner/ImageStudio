@@ -17,6 +17,7 @@
 #include <KisGlobalResourcesInterface.h>
 
 #include "ui_wdg_gaussian_blur.h"
+#include <widgets/IsPsValueField.h>
 
 KisWdgGaussianBlur::KisWdgGaussianBlur(bool usedForMasks, QWidget * parent) : KisConfigWidget(parent)
 {
@@ -45,6 +46,27 @@ KisWdgGaussianBlur::KisWdgGaussianBlur(bool usedForMasks, QWidget * parent) : Ki
     connect(m_widget->aspectButton, SIGNAL(keepAspectRatioChanged(bool)), this, SLOT(aspectLockChanged(bool)));
     connect(m_widget->horizontalRadius, SIGNAL(valueChanged(qreal)), SIGNAL(sigConfigurationItemChanged()));
     connect(m_widget->verticalRadius, SIGNAL(valueChanged(qreal)), SIGNAL(sigConfigurationItemChanged()));
+
+    // ImageStudio: PS has one Radius (Pixels) with a slider under it.
+    // The Krita horizontal/vertical pair stays (hidden) as the storage.
+    m_widget->label->hide();
+    m_widget->label_2->hide();
+    m_widget->horizontalRadius->hide();
+    m_widget->verticalRadius->hide();
+    m_widget->aspectButton->hide();
+    m_widget->aspectButton->setKeepAspectRatio(true);
+    m_radius = new IsPsValueField(i18n("Radius:"), i18n("Pixels"), 0.1, maxRadius, 1, 3.0, this);
+    m_radius->setValue(m_widget->horizontalRadius->value());
+    m_widget->verticalLayout_3->insertWidget(0, m_radius);
+    connect(m_radius, &IsPsValueField::valueChanged, this, [this](double v) {
+        m_widget->horizontalRadius->blockSignals(true);
+        m_widget->verticalRadius->blockSignals(true);
+        m_widget->horizontalRadius->setValue(v);
+        m_widget->verticalRadius->setValue(v);
+        m_widget->horizontalRadius->blockSignals(false);
+        m_widget->verticalRadius->blockSignals(false);
+        Q_EMIT sigConfigurationItemChanged();
+    });
 }
 
 KisWdgGaussianBlur::~KisWdgGaussianBlur()
@@ -73,6 +95,12 @@ void KisWdgGaussianBlur::setConfiguration(const KisPropertiesConfigurationSP con
     if (config->getProperty("lockAspect", value)) {
         m_widget->aspectButton->setKeepAspectRatio(value.toBool());
     }
+    // PS has a single radius: horizontal wins
+    m_radius->setValue(m_widget->horizontalRadius->value());
+    m_widget->verticalRadius->blockSignals(true);
+    m_widget->verticalRadius->setValue(m_widget->horizontalRadius->value());
+    m_widget->verticalRadius->blockSignals(false);
+    m_widget->aspectButton->setKeepAspectRatio(true);
 }
 
 void KisWdgGaussianBlur::horizontalRadiusChanged(qreal v)

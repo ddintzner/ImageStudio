@@ -23,6 +23,7 @@ class KisViewManager;
 class QAbstractItemModel;
 class QHideEvent;
 class QShowEvent;
+class QHBoxLayout;
 
 /**
  * Widget for selecting the filter. This shows the widget if there is any.
@@ -39,6 +40,18 @@ public:
     KisFilterConfigurationSP configuration();
     bool isFilterGalleryVisible() const;
     KisFilterSP currentFilter() const;
+
+    /**
+     * ImageStudio: Photoshop-style dialog. Hides the Krita preset tools
+     * (remember, Edit Presets, XML) and the scroll frame; the preset row
+     * becomes "Preset: [menu] [gear]" and is only shown when showPresetRow.
+     * Returns the row's layout so the dialog can add its gear button.
+     */
+    QHBoxLayout *setImageStudioMode(bool showPresetRow);
+    /// The current filter's settings widget, or null.
+    QWidget *configurationWidget() const;
+    /// Replace the settings shown with config (gear menu Load / Alt+Reset).
+    void setConfiguration(KisFilterConfigurationSP config);
 public Q_SLOTS:
     void setVisible(bool visible) override;
     void showFilterGallery(bool visible);

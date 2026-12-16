@@ -18,6 +18,8 @@
 #include "kis_async_merger.h"
 #include "kis_updater_context.h"
 #include <KoAlwaysInline.h>
+#include <KisPerfRecorder.h>
+#include "kis_node.h"
 
 //#define DEBUG_JOBS_SEQUENCE
 
@@ -80,8 +82,26 @@ private:
                 m_updaterContext->m_exclusiveJobLock.lockForRead();
             }
 
+            // ImageStudio: performance report (off = one atomic load)
+            const bool perfOn = KisPerfRecorder::isEnabled();
+            const qint64 perfStartUs = perfOn ? KisPerfRecorder::nowUs() : 0;
+
             if(m_atomicType == Type::MERGE) {
+                QString perfNode;
+                QRect perfRect;
+                if (perfOn && m_walker) {
+                    KisNodeSP startNode = m_walker->startNode();
+                    if (startNode) perfNode = startNode->name();
+                    perfRect = m_walker->changeRect();
+                }
                 runMergeJob();
+                if (perfOn) {
+                    KisPerfRecorder::record(KisPerfRecorder::Recomposite,
+                                            perfNode,
+                                            perfStartUs,
+                                            KisPerfRecorder::nowUs() - perfStartUs,
+                                            QString("%1x%2").arg(perfRect.width()).arg(perfRect.height()));
+                }
             } else {
                 KIS_ASSERT(m_atomicType == Type::STROKE ||
                            m_atomicType == Type::SPONTANEOUS);
@@ -97,7 +117,15 @@ private:
                     }
 #endif
 
+                    const QString perfName = perfOn ? m_runnableJob->debugName() : QString();
                     m_runnableJob->run();
+                    if (perfOn) {
+                        KisPerfRecorder::record(KisPerfRecorder::StrokeJob,
+                                                perfName,
+                                                perfStartUs,
+                                                KisPerfRecorder::nowUs() - perfStartUs,
+                                                m_atomicType == Type::SPONTANEOUS ? QStringLiteral("spontaneous") : QString());
+                    }
                 }
             }
 

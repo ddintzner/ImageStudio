@@ -13,6 +13,12 @@
 
 
 #include <kis_annotation.h>
+#include <KisImagePaths.h>
+#include <KisAlphaChannels.h>
+#include <QDataStream>
+#include <kis_pixel_selection.h>
+#include <kis_selection.h>
+#include <kis_selection_mask.h>
 #include <kis_types.h>
 #include <kis_paint_layer.h>
 #include "kis_painter.h"
@@ -89,6 +95,18 @@ KisImageSP PSDSaver::image()
     return m_image;
 }
 
+namespace {
+/// Resource blocks that describe alpha channels; the saver writes its own
+bool isAlphaChannelResource(quint16 id)
+{
+    return id == PSDImageResourceSection::ALPHA_NAMES
+        || id == PSDImageResourceSection::ALPHA_NAMES_UNI
+        || id == PSDImageResourceSection::ALPHA_ID
+        || id == PSDImageResourceSection::CS3_DISPLAY_INFO
+        || id == PSDImageResourceSection::DISPLAY_INFO;
+}
+}
+
 KisImportExportErrorCode PSDSaver::buildFile(QIODevice &io)
 {
     KIS_ASSERT_RECOVER_RETURN_VALUE(m_image, ImportExportCodes::InternalError);
@@ -111,6 +129,16 @@ KisImportExportErrorCode PSDSaver::buildFile(QIODevice &io)
     header.nChannels = haveLayers ?
         m_image->colorSpace()->channelCount() :
         m_image->colorSpace()->colorChannelCount();
+
+    // document alpha channels (saved selections) follow the image channels
+    QVector<KisPixelSelectionSP> alphaChannels;
+    QStringList alphaNames;
+    Q_FOREACH (KisSelectionMaskSP mask, KisAlphaChannels::channels(m_image)) {
+        if (!mask->selection()) continue;
+        alphaChannels << mask->selection()->pixelSelection();
+        alphaNames << mask->name();
+    }
+    header.nChannels += alphaChannels.size();
 
     header.width = m_image->width();
     header.height = m_image->height();
@@ -165,6 +193,10 @@ KisImportExportErrorCode PSDSaver::buildFile(QIODevice &io)
 
         if (annotation->type().startsWith(QString("PSD Resource Block:"))) { //
             PSDResourceBlock *resourceBlock = dynamic_cast<PSDResourceBlock*>(annotation.data());
+            // alpha channel blocks are written fresh from the document's channels
+            if (resourceBlock && isAlphaChannelResource(resourceBlock->identifier)) {
+                resourceBlock = nullptr;
+            }
             if (resourceBlock) {
                 dbgFile << "Adding PSD Resource Block" << resourceBlock->identifier;
                 resourceSection.resources[(PSDImageResourceSection::PSDResourceID)resourceBlock->identifier] = resourceBlock;
@@ -172,6 +204,57 @@ KisImportExportErrorCode PSDSaver::buildFile(QIODevice &io)
         }
 
         it++;
+    }
+
+    // Document paths: the Work Path as 0x0401, saved paths from 2000 up
+    {
+        int nextSaved = PSDImageResourceSection::PATH_INFO_FIRST;
+        Q_FOREACH (const KisImagePath &path, KisImagePaths::paths(m_image)) {
+            const int id = path.isWorkPath ? int(PSDImageResourceSection::WORKING_PATH) : nextSaved++;
+            if (!path.isWorkPath && id >= PSDImageResourceSection::PATH_INFO_LAST) break;
+            PSDResourceBlock *block = new PSDResourceBlock;
+            block->identifier = id;
+            block->name = path.isWorkPath ? QString() : path.name;
+            block->data = KisImagePaths::toPsdPathRecords(path.path, m_image->size());
+            block->dataSize = block->data.size();
+            resourceSection.resources[(PSDImageResourceSection::PSDResourceID)id] = block;
+        }
+    }
+
+    // Alpha channel names (Pascal and Unicode), identifiers and display info
+    if (!alphaNames.isEmpty()) {
+        auto addBlock = [&resourceSection](PSDImageResourceSection::PSDResourceID id, const QByteArray &data) {
+            PSDResourceBlock *block = new PSDResourceBlock;
+            block->identifier = id;
+            block->data = data;
+            block->dataSize = data.size();      // the size excludes the pad byte
+            if (block->data.size() % 2) block->data.append('\0');
+            resourceSection.resources[id] = block;
+        };
+        QByteArray pascal, unicode, ids, display;
+        QDataStream ds(&display, QIODevice::WriteOnly);
+        ds.setByteOrder(QDataStream::BigEndian);
+        ds << quint32(1);   // DisplayInfo version
+        QDataStream us(&unicode, QIODevice::WriteOnly);
+        us.setByteOrder(QDataStream::BigEndian);
+        QDataStream is(&ids, QIODevice::WriteOnly);
+        is.setByteOrder(QDataStream::BigEndian);
+        for (int i = 0; i < alphaNames.size(); i++) {
+            const QByteArray latin = alphaNames[i].toLatin1().left(255);
+            pascal.append(char(latin.size()));
+            pascal.append(latin);
+            us << quint32(alphaNames[i].size() + 1);
+            Q_FOREACH (QChar ch, alphaNames[i]) us << quint16(ch.unicode());
+            us << quint16(0);
+            is << quint32(i + 1);
+            // RGB 65535/0/0 (red), opacity 50, masked areas
+            ds << quint16(0) << quint16(65535) << quint16(0) << quint16(0) << quint16(0)
+               << quint16(50) << quint8(1);
+        }
+        addBlock(PSDImageResourceSection::ALPHA_NAMES, pascal);
+        addBlock(PSDImageResourceSection::ALPHA_NAMES_UNI, unicode);
+        addBlock(PSDImageResourceSection::ALPHA_ID, ids);
+        addBlock(PSDImageResourceSection::CS3_DISPLAY_INFO, display);
     }
 
     // Add resolution block
@@ -245,7 +328,7 @@ KisImportExportErrorCode PSDSaver::buildFile(QIODevice &io)
     dbgFile << "Saving composited image" << io.pos();
     PSDImageData imagedata(&header);
     // Photoshop compresses layer data by default with RLE.
-    if (!imagedata.write(io, m_image->projection(), haveLayers, psd_compression_type::RLE)) {
+    if (!imagedata.write(io, m_image->projection(), haveLayers, psd_compression_type::RLE, alphaChannels)) {
         dbgFile << "Failed to write image data. Error:"  << imagedata.error;
         return ImportExportCodes::ErrorWhileWriting;
     }

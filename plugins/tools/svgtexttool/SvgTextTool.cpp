@@ -6,6 +6,10 @@
 */
 
 #include "SvgTextTool.h"
+#include "KisTypeLayerUtils.h"
+#include <KisView.h>
+#include <KisDocument.h>
+#include <kundo2stack.h>
 #include "KoSvgTextProperties.h"
 #include "KoSvgTextShape.h"
 #include "KoSvgTextShapeMarkupConverter.h"
@@ -202,6 +206,11 @@ void SvgTextTool::deactivate()
 {
     KoToolBase::deactivate();
     m_canvasConnections.clear();
+    // ImageStudio: switching tools commits the text, as in the classic editor
+    if (m_textCursor.shape()) {
+        finishTypeEdit(m_textCursor.shape());
+    }
+    m_editStartIndex = -1;
     m_textCursor.setShape(nullptr);
     const KisCanvas2 *canvas2 = qobject_cast<const KisCanvas2 *>(this->canvas());
     if (canvas2) {
@@ -459,6 +468,20 @@ void SvgTextTool::slotShapeSelectionChanged()
     }
     KoSvgTextShape *const shape = selectedShape();
     if (shape != m_textCursor.shape() || shape == nullptr) {
+        // ImageStudio: the text that was being edited is done: its layer
+        // takes its name from the text (unless renamed by the user)
+        KoSvgTextShape *const previous = m_textCursor.shape();
+        if (previous && previous != shape) {
+            finishTypeEdit(previous);
+        }
+        if (shape && shape != previous) {
+            m_editStartIndex = m_pendingCreateIndex >= 0 ? m_pendingCreateIndex : undoIndex();
+            m_pendingCreateIndex = -1;
+            const QString name = KisTypeLayerUtils::nameForText(shape->plainText());
+            m_nameBeforeEdit = name.isEmpty() ? KisTypeLayerUtils::placeholderName() : name;
+        } else if (!shape) {
+            m_editStartIndex = -1;
+        }
         m_textCursor.setShape(shape);
         m_textOnPathHelper.setShape(shape);
         if (shape) {
@@ -490,6 +513,72 @@ bool SvgTextTool::hasSelection()
     return m_textCursor.hasSelection();
 }
 
+int SvgTextTool::undoIndex() const
+{
+    KisCanvas2 *canvas2 = qobject_cast<KisCanvas2 *>(canvas());
+    if (!canvas2 || !canvas2->imageView() || !canvas2->imageView()->document()) return -1;
+    KUndo2Stack *stack = canvas2->imageView()->document()->undoStack();
+    return stack ? stack->index() : -1;
+}
+
+void SvgTextTool::finishTypeEdit(KoSvgTextShape *shape)
+{
+    if (m_cancelling || !shape) return;
+    KisNodeSP layer = KisTypeLayerUtils::layerOf(shape);
+    if (layer) {
+        KisTypeLayerUtils::refreshName(layer, m_nameBeforeEdit);
+    }
+}
+
+void SvgTextTool::commitTypeEdit()
+{
+    KoSvgTextShape *shape = selectedShape();
+    if (!shape) return;
+    if (shape->plainText().isEmpty() && m_editStartIndex >= 0) {
+        // nothing typed: no layer is left behind, as in the classic editor
+        cancelTypeEdit();
+        return;
+    }
+    finishTypeEdit(shape);
+    m_textCursor.setShape(nullptr);
+    m_editStartIndex = -1;
+    koSelection()->deselectAll();
+    repaintDecorations();
+}
+
+void SvgTextTool::cancelTypeEdit()
+{
+    const int target = m_editStartIndex;
+    m_editStartIndex = -1;
+    m_pendingCreateIndex = -1;
+
+    m_cancelling = true;
+    m_textCursor.setShape(nullptr);
+    koSelection()->deselectAll();
+
+    KisCanvas2 *canvas2 = qobject_cast<KisCanvas2 *>(canvas());
+    KUndo2Stack *stack = (canvas2 && canvas2->imageView() && canvas2->imageView()->document())
+        ? canvas2->imageView()->document()->undoStack() : nullptr;
+    if (stack && target >= 0) {
+        while (stack->index() > target && stack->canUndo()) {
+            stack->undo();
+        }
+    }
+    m_cancelling = false;
+    repaintDecorations();
+}
+
+void SvgTextTool::selectAllTypeText()
+{
+    if (!selectedShape()) {
+        slotShapeSelectionChanged();
+    }
+    if (KoSvgTextShape *shape = selectedShape()) {
+        m_textCursor.setPos(shape->posForIndex(shape->plainText().size()), 0);
+        repaintDecorations();
+    }
+}
+
 bool SvgTextTool::selectAll()
 {
     m_textCursor.moveCursor(SvgTextCursor::ParagraphStart, true);
@@ -513,6 +602,7 @@ void SvgTextTool::requestStrokeEnd()
     if (!m_textCursor.isAddingCommand() && !m_strategyAddingCommand) {
         if (m_interactionStrategy) {
             m_dragging = DragMode::None;
+            m_pendingCreateIndex = -1;
             m_interactionStrategy->cancelInteraction();
             m_interactionStrategy = nullptr;
             useCursor(Qt::ArrowCursor);
@@ -846,6 +936,7 @@ void SvgTextTool::mousePressEvent(KoPointerEvent *event)
 
     if (!selectedShape && !hoveredShape && !hoveredFlowShape && !crossLayerPossible) {
         QPointF point = canvas()->snapGuide()->snap(event->point, event->modifiers());
+        m_pendingCreateIndex = undoIndex();
         m_interactionStrategy.reset(new SvgCreateTextStrategy(this, point));
         m_dragging = DragMode::Create;
         event->accept();
@@ -860,6 +951,7 @@ void SvgTextTool::mousePressEvent(KoPointerEvent *event)
         event->accept();
     } else if (hoveredFlowShape) {
         QPointF point = canvas()->snapGuide()->snap(event->point, event->modifiers());
+        m_pendingCreateIndex = undoIndex();
         m_interactionStrategy.reset(new SvgCreateTextStrategy(this, point, hoveredFlowShape));
         m_dragging = DragMode::Create;
         event->accept();
@@ -873,7 +965,13 @@ void SvgTextTool::mousePressEvent(KoPointerEvent *event)
         }
         event->accept();
     } else { // if there's a selected shape but no hovered shape...
-        canvas()->shapeManager()->selection()->deselectAll();
+        // ImageStudio: like the classic editor, clicking away from the text
+        // being typed commits it and starts new text at the click
+        commitTypeEdit();
+        QPointF point = canvas()->snapGuide()->snap(event->point, event->modifiers());
+        m_pendingCreateIndex = undoIndex();
+        m_interactionStrategy.reset(new SvgCreateTextStrategy(this, point));
+        m_dragging = DragMode::Create;
         event->accept();
     }
 
@@ -1038,6 +1136,8 @@ void SvgTextTool::mouseReleaseEvent(KoPointerEvent *event)
             m_strategyAddingCommand = true;
             canvas()->addCommand(command);
             m_strategyAddingCommand = false;
+        } else {
+            m_pendingCreateIndex = -1;
         }
         m_interactionStrategy = nullptr;
         if (m_dragging != DragMode::Select) {
@@ -1062,7 +1162,21 @@ void SvgTextTool::keyPressEvent(QKeyEvent *event)
         m_interactionStrategy->handleMouseMove(m_lastMousePos, event->modifiers());
         event->accept();
         return;
+    } else if (selectedShape() && !m_interactionStrategy &&
+               (((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) &&
+                 event->modifiers().testFlag(Qt::ControlModifier)) ||
+                (event->key() == Qt::Key_Enter && event->modifiers().testFlag(Qt::KeypadModifier)))) {
+        // ImageStudio: Ctrl+Enter or Enter on the number pad commits
+        commitTypeEdit();
+        event->accept();
+        return;
     } else if (event->key() == Qt::Key_Escape) {
+        if (!m_interactionStrategy && selectedShape()) {
+            // ImageStudio: Esc cancels the edit, as in the classic editor
+            cancelTypeEdit();
+            event->accept();
+            return;
+        }
         requestStrokeEnd();
     } else if (selectedShape()) {
         m_textCursor.keyPressEvent(event);

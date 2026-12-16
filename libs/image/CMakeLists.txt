@@ -89,11 +89,14 @@ set(kritaimage_LIB_SRCS
    commands/kis_node_command.cpp
    commands/kis_node_compositeop_command.cpp
    commands/kis_node_opacity_command.cpp
+   commands/kis_node_fill_opacity_command.cpp
    commands/kis_node_property_list_command.cpp
    commands/kis_reselect_global_selection_command.cpp
    commands/KisReselectActiveSelectionCommand.cpp
    commands/kis_set_global_selection_command.cpp
    commands/KisNodeRenameCommand.cpp
+   commands/KisChangeArtboardCommand.cpp
+   commands/KisChangeFrameCommand.cpp
    commands/KisChangeDeselectedMaskCommand.cpp
    commands/KisNotifySelectionChangedCommand.cpp
    commands/KisBatchUpdateLayerModificationCommand.cpp
@@ -228,6 +231,8 @@ set(kritaimage_LIB_SRCS
    kis_time_span.cpp
    kis_node_graph_listener.cpp
    kis_image.cc
+   KisImagePaths.cpp
+   KisAlphaChannels.cpp
    kis_image_signal_router.cpp
    KisImageSignals.cpp
    kis_image_config.cpp
@@ -243,6 +248,8 @@ set(kritaimage_LIB_SRCS
    kis_abstract_projection_plane.cpp
    kis_layer_projection_plane.cpp
    kis_layer_utils.cpp
+   KisLayerMaskLink.cpp
+   KisHistorySnapshot.cpp
    kis_mask_projection_plane.cpp
    kis_projection_leaf.cpp
    KisSafeNodeProjectionStore.cpp
@@ -306,6 +313,7 @@ set(kritaimage_LIB_SRCS
    kis_post_execution_undo_adapter.cpp
    kis_processing_visitor.cpp
    kis_processing_applicator.cpp
+   KisLayerStyleChangeStroke.cpp
    krita_utils.cpp
    kis_outline_generator.cpp
    kis_layer_composition.cpp

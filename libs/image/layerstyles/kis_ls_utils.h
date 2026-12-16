@@ -12,6 +12,8 @@
 
 #include "kis_lod_transform.h"
 #include <KoPattern.h>
+#include <resources/KoAbstractGradient.h>
+#include "psd.h"
 
 struct psd_layer_effects_context;
 class psd_layer_effects_shadow_base;
@@ -27,12 +29,53 @@ namespace KisLsUtils
 
     QRect growSelectionUniform(KisPixelSelectionSP selection, int growSize, const QRect &applyRect);
 
+    /**
+     * ImageStudio: for every pixel of a w x h mask (row-major, nonzero =
+     * inside the set), the largest radius r in [-1, maxRadius] such that the
+     * disk of radius r around the pixel lies inside the set; -1 for pixels
+     * outside it. The disk is the one KisGrowSelectionFilter and
+     * KisShrinkSelectionFilter use (computeBorder), so a binary erosion by r
+     * keeps exactly the pixels with result >= r. Pixels beyond the mask
+     * count as inside when \p outsideInSet is true. Cost: about
+     * min(result, maxRadius) steps per pixel instead of one shrink pass per
+     * radius.
+     */
+    KRITAIMAGE_EXPORT void inscribedDiskRadii(const quint8 *mask, int w, int h,
+                                              bool outsideInSet, int maxRadius,
+                                              qint16 *result);
+
+    /**
+     * ImageStudio: Bevel & Emboss's shape ramp in one go. Same as painting,
+     * for i = 0..size-1, the selection grown by (initialSize - i - 1) with
+     * selectedness (i + 1) / size (or (size - i - 1) / size when \p invert)
+     * into \p dst with COMPOSITE_COPY, the way the classic code did with one
+     * grow/shrink pass per step. Exact for hard-edged shapes; soft
+     * (antialiased or feathered) edges are interpolated between the
+     * radii where the shape is fully in and fully out.
+     */
+    void paintBevelRamp(KisPixelSelectionSP src, KisPixelSelectionSP dst,
+                        const QRect &applyRect, int size, int initialSize, bool invert);
+
     KRITAIMAGE_EXPORT void selectionFromAlphaChannel(KisPaintDeviceSP srcDevice,
                                                         KisSelectionSP dstSelection,
                                                         const QRect &srcRect);
 
     void findEdge(KisPixelSelectionSP selection, const QRect &applyRect, const bool edgeHidden);
-    QRect growRectFromRadius(const QRect &rc, int radius);
+    QRect growRectFromRadius(const QRect &rc, qreal radius);
+
+    /**
+     * ImageStudio: the Gaussian radius that gives the softness of a classic
+     * editor's Size/Choke/Spread blur of \p size pixels. Measured against
+     * shadows rendered by the classic editor: its edge blur is a Gaussian
+     * with sigma = 0.42 * size, while KisGaussianKernel uses
+     * sigma = 0.3 * radius + 0.3, so passing the size directly made every
+     * shadow and glow about 30% shorter and fainter.
+     */
+    qreal psBlurRadius(qreal size);
+
+    /// ImageStudio: a copy of a stop gradient resampled with the classic
+    /// editor's Method (Perceptual / Linear / Smooth); Classic returns it as is
+    KoAbstractGradientSP gradientWithMethod(KoAbstractGradientSP gradient, psd_gradient_method method);
     void applyGaussianWithTransaction(KisPixelSelectionSP selection,
                                       const QRect &applyRect,
                                       qreal radius);

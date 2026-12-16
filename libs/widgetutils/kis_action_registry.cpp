@@ -182,12 +182,23 @@ bool KisActionRegistry::hasAction(const QString &name) const
     return d->actionInfoList.contains(name);
 }
 
+QStringList KisActionRegistry::actionNamesWithPrefix(const QString &prefix) const
+{
+    QStringList result;
+    for (auto it = d->actionInfoList.constBegin(); it != d->actionInfoList.constEnd(); ++it) {
+        if (it.key().startsWith(prefix)) {
+            result << it.key();
+        }
+    }
+    return result;
+}
+
 
 KisActionRegistry::KisActionRegistry()
     : d(new KisActionRegistry::Private(this))
 {
     KConfigGroup cg = KSharedConfig::openConfig()->group("Shortcut Schemes");
-    QString schemeName = cg.readEntry("Current Scheme", "Default");
+    QString schemeName = cg.readEntry("Current Scheme", "photoshop_compatible"); // ImageStudio: Photoshop keys by default
     QString schemeFileName = KisKShortcutSchemesHelper::schemeFileLocations().value(schemeName);
     if (!QFileInfo(schemeFileName).exists()) {
         schemeName = "Default";

@@ -61,6 +61,10 @@ public:
 
     void showFlyout();
 
+    /// Gives @p menu the tool flyout look: current-tool marker, icon,
+    /// name and shortcut column. Also used by the toolbox's other flyouts.
+    static void applyFlyoutStyle(QMenu *menu);
+
 Q_SIGNALS:
     /// The user picked a tool from the flyout or with Alt+click.
     void toolPicked(KoToolAction *tool);

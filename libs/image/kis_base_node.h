@@ -183,6 +183,15 @@ public:
     void setPercentOpacity(quint8 val); //0-100
 
     /**
+     * ImageStudio: the layer's Fill (interior) opacity, 0-255, as in the
+     * classic desktop editor's Layers panel. It fades the layer's own
+     * pixels but not its layer style effects. Without effects it looks
+     * the same as Opacity. Applied in KisLayerProjectionPlane.
+     */
+    quint8 fillOpacity() const; //0-255
+    void setFillOpacity(quint8 val); //0-255
+
+    /**
      * Return the composite op associated with this layer.
      */
     virtual const KoCompositeOp *compositeOp() const = 0;
@@ -631,6 +640,7 @@ public:
 Q_SIGNALS:
     void keyframeChannelAdded(KisKeyframeChannel *channel);
     void opacityChanged(quint8 value);
+    void fillOpacityChanged(quint8 value);
 
 private:
 

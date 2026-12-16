@@ -612,6 +612,7 @@ bool KUndo2QStack::checkUndoLimit()
 
     for (int i = 0; i < del_count; ++i)
         delete m_command_list.takeFirst();
+    ++m_base_generation;
 
     m_index -= del_count;
     if (m_clean_index != -1) {
@@ -682,6 +683,7 @@ void KUndo2QStack::clear()
     m_macro_stack.clear();
     qDeleteAll(m_command_list);
     m_command_list.clear();
+    ++m_base_generation;
 
     m_index = 0;
     m_clean_index = 0;
@@ -1317,6 +1319,11 @@ void KUndo2QStack::setUndoLimit(int limit)
         return;
     m_undo_limit = limit;
     checkUndoLimit();
+}
+
+quint64 KUndo2QStack::baseGeneration() const
+{
+    return m_base_generation;
 }
 
 int KUndo2QStack::undoLimit() const

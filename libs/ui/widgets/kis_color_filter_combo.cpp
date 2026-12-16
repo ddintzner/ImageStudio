@@ -26,6 +26,7 @@
 #include "kis_icon_utils.h"
 #include "krita_utils.h"
 #include "kis_node.h"
+#include <IsPopupStyle.h>
 
 enum AdditionalRoles {
     OriginalLabelIndex = Qt::UserRole + 1000
@@ -196,7 +197,7 @@ KisColorFilterCombo::KisColorFilterCombo(QWidget *parent, bool filterMode, bool 
     QStandardItemModel *newModel = new QStandardItemModel(this);
     setModel(newModel);
 
-    QStyle* newStyle = QStyleFactory::create(style()->objectName());
+    QStyle* newStyle = IsPopupStyle::createWrapped(style()->objectName());
     // proxy style steals the ownership of the style and deletes it later
     PopupComboBoxStyle *proxyStyle = new PopupComboBoxStyle(newStyle);
 

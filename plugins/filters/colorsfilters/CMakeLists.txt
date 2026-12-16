@@ -8,6 +8,8 @@ set(kritacolorsfilters_SOURCES
     kis_cross_channel_filter.cpp
     kis_color_balance_filter.cpp
     kis_desaturate_filter.cpp
+    IsCurvesWidget.cpp
+    IsColorBalanceWidget.cpp
     )
 
 ki18n_wrap_ui(kritacolorsfilters_SOURCES
@@ -18,7 +20,7 @@ ki18n_wrap_ui(kritacolorsfilters_SOURCES
 )
 
 kis_add_library(kritacolorsfilters MODULE ${kritacolorsfilters_SOURCES})
-target_link_libraries(kritacolorsfilters kritaui)
+target_link_libraries(kritacolorsfilters kritaui Qt${QT_MAJOR_VERSION}::Svg)
 install(TARGETS kritacolorsfilters  DESTINATION ${KRITA_PLUGIN_INSTALL_DIR})
 install( FILES
     colorsfilters.action

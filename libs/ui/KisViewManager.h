@@ -29,6 +29,8 @@ class KisGridManager;
 class KisGuidesManager;
 class KisImageManager;
 class KisNodeManager;
+class KisLayerAlign;
+namespace KisLayerMaskEditing { class GreySwatches; }
 class KisDecorationsManager;
 class KisPaintopBox;
 class KisSelectionManager;
@@ -99,6 +101,12 @@ public:  // Krita specific interfaces
 
     /// The node manager handles everything about nodes
     KisNodeManager *nodeManager() const;
+
+    /// ImageStudio: grey toolbox swatches while a layer mask is targeted
+    KisLayerMaskEditing::GreySwatches *greySwatches() const;
+
+    /// ImageStudio: Layer > Align / Distribute (also the Move bar's buttons)
+    KisLayerAlign *layerAlign() const;
 
     KisActionManager *actionManager() const;
 

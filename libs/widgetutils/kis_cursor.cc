@@ -119,12 +119,14 @@ QCursor KisCursor::pickLayerCursor()
 
 QCursor KisCursor::zoomSmoothCursor()
 {
-    return load("zoom_smooth.xpm");
+    // ImageStudio: Ctrl+Space shows the Zoom In magnifier, click point = lens centre
+    return load("zoom_smooth.xpm", 11, 11);
 }
 
 QCursor KisCursor::zoomDiscreteCursor()
 {
-    return load("zoom_discrete.xpm");
+    // ImageStudio: Ctrl+Alt+Space shows the Zoom Out magnifier
+    return load("zoom_discrete.xpm", 11, 11);
 }
 
 QCursor KisCursor::rotateCanvasSmoothCursor()

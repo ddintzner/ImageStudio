@@ -228,6 +228,16 @@ public Q_SLOTS:
     void switchBackRequested();
 
     /**
+     * ImageStudio: switch to a tool only while a key is held (a spring-loaded
+     * tool, such as Move while Ctrl is down). The toolbox keeps showing the
+     * tool the user picked; switchBackRequested() returns to it.
+     */
+    void switchToolTemporarilyRequested(const QString &id);
+
+    /// true while a tool activated by switchToolTemporarilyRequested() is active
+    bool isTemporarySwitch() const;
+
+    /**
      * Notify theme changes
      */
     void themeChanged();

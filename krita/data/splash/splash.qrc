@@ -9,4 +9,7 @@
         <file alias="0.png">splash_artwork.png</file>
         <file alias="1.png">splash_holidays_dummy.png</file>
     </qresource>
+    <qresource prefix="/imagestudio">
+        <file>whatsnew.html</file>
+    </qresource>
 </RCC>

@@ -6,9 +6,11 @@
 #include "KisMenuStyleDontCloseOnAlt.h"
 
 #include <QStyleFactory>
+#include "IsPopupStyle.h"
 
 KisMenuStyleDontCloseOnAlt::KisMenuStyleDontCloseOnAlt(QStyle *baseStyle)
-    : QProxyStyle(QStyleFactory::create(baseStyle->objectName()))
+    // ImageStudio: on top of the app style's light pop-up drawing
+    : QProxyStyle(IsPopupStyle::createWrapped(baseStyle->objectName()))
 {
 }
 

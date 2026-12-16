@@ -12,6 +12,7 @@
 #include <QReadLocker>
 #include <QWriteLocker>
 #include <QImage>
+#include <QAtomicInteger>
 
 #include <kis_paint_device.h>
 
@@ -36,7 +37,8 @@ public:
           m_exactBoundsCache(paintDevice),
           m_nonDefaultPixelAreaCache(paintDevice),
           m_regionCache(paintDevice),
-          m_sequenceNumber(0)
+          m_sequenceNumber(0),
+          m_contentSequenceNumber(KisPaintDevice::allocateContentSequenceNumber())
     {
     }
 
@@ -45,7 +47,8 @@ public:
           m_exactBoundsCache(rhs.m_paintDevice),
           m_nonDefaultPixelAreaCache(rhs.m_paintDevice),
           m_regionCache(rhs.m_paintDevice),
-          m_sequenceNumber(0)
+          m_sequenceNumber(0),
+          m_contentSequenceNumber(KisPaintDevice::allocateContentSequenceNumber())
     {
     }
 
@@ -54,11 +57,35 @@ public:
     }
 
     void invalidate() {
+        invalidateAfterMove();
+        m_contentSequenceNumber.storeRelease(KisPaintDevice::allocateContentSequenceNumber());
+    }
+
+    /**
+     * ImageStudio: the device was moved (offset changed), its pixels were
+     * not touched. Everything that depends on the position is invalidated,
+     * the content sequence number stays, so caches keyed on the content
+     * (layer style effects) can shift instead of rendering again.
+     */
+    void invalidateAfterMove() {
         m_thumbnailsValid = false;
         m_exactBoundsCache.invalidate();
         m_nonDefaultPixelAreaCache.invalidate();
         m_regionCache.invalidate();
         m_sequenceNumber++;
+    }
+
+    /**
+     * ImageStudio: a number unique for every state of the pixel content
+     * (across all devices), changed by every write. A device cloned with
+     * its content adopts the number of the source, see adoptContentSequence().
+     */
+    quint64 contentSequenceNumber() const {
+        return m_contentSequenceNumber.loadAcquire();
+    }
+
+    void adoptContentSequence(const KisPaintDeviceCache &rhs) {
+        m_contentSequenceNumber.storeRelease(rhs.contentSequenceNumber());
     }
 
     QRect exactBounds() {
@@ -173,6 +200,7 @@ private:
     QHash<ThumbnailCacheKey, QImage> m_thumbnails;
 
     QAtomicInt m_sequenceNumber;
+    QAtomicInteger<quint64> m_contentSequenceNumber;
 };
 
 #endif /* __KIS_PAINT_DEVICE_CACHE_H */

@@ -24,7 +24,7 @@ public:
                      KoUpdater* progressUpdater) const override;
 
     static inline KoID id() {
-        return KoID("pixelize", i18n("Pixelize"));
+        return KoID("pixelize", i18n("Mosaic"));
     }
 
     QRect neededRect(const QRect & rect, const KisFilterConfigurationSP config, int lod) const override;

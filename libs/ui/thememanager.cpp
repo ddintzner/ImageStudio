@@ -33,6 +33,7 @@
 #include <QDebug>
 #include <QAction>
 #include <QMessageBox>
+#include <QToolTip>
 
 // KDE includes
 
@@ -75,12 +76,24 @@ public:
     KActionMenu*           themeMenuAction;
 };
 
+// ImageStudio: the bundled themes were renamed from "Krita dark" etc. to
+// "Dark" etc.; map names saved by older builds to the new ones.
+static QString migrateThemeName(const QString &name)
+{
+    if (name.startsWith(QLatin1String("Krita ")) && name.length() > 6) {
+        QString n = name.mid(6);
+        n[0] = n[0].toUpper();
+        return n;
+    }
+    return name;
+}
+
 ThemeManager::ThemeManager(const QString &theme, QObject *parent)
     : QObject(parent)
     , d(new ThemeManagerPriv)
 {
     //qDebug() << "Creating theme manager with theme" << theme;
-    d->currentThemeName = theme;
+    d->currentThemeName = migrateThemeName(theme);
     populateThemeMap();
 }
 
@@ -109,14 +122,15 @@ QString ThemeManager::currentThemeName() const
     }
     if (themeName.isEmpty()) {
         //qDebug() << "\tfallback";
-        themeName = "Krita dark";
+        themeName = "Dark";
     }
     //qDebug() << "\tresult" << themeName;
     return themeName;
 }
 
-void ThemeManager::setCurrentTheme(const QString& name)
+void ThemeManager::setCurrentTheme(const QString& themeName)
 {
+    const QString name = migrateThemeName(themeName);
     //qDebug() << "setCurrentTheme();" << d->currentThemeName << "to" << name;
     d->currentThemeName = name;
 
@@ -152,8 +166,6 @@ void ThemeManager::slotChangePalette()
 
     QPalette palette               = qApp->palette();
     QPalette::ColorGroup states[3] = { QPalette::Active, QPalette::Inactive, QPalette::Disabled };
-    // TT thinks tooltips shouldn't use active, so we use our active colors for all states
-    KColorScheme schemeTooltip(QPalette::Active, KColorScheme::Tooltip, config);
 
     for ( int i = 0; i < 3 ; ++i ) {
 
@@ -171,8 +183,11 @@ void ThemeManager::slotChangePalette()
         palette.setBrush(state, QPalette::ButtonText,      schemeButton.foreground());
         palette.setBrush(state, QPalette::Highlight,       schemeSelection.background());
         palette.setBrush(state, QPalette::HighlightedText, schemeSelection.foreground());
-        palette.setBrush(state, QPalette::ToolTipBase,     schemeTooltip.background());
-        palette.setBrush(state, QPalette::ToolTipText,     schemeTooltip.foreground());
+        // ImageStudio: hover labels are the classic editor's light yellow
+        // box with black text in every theme (the style draws the 1 px
+        // border in the text color)
+        palette.setColor(state, QPalette::ToolTipBase,     QColor(255, 255, 205));
+        palette.setColor(state, QPalette::ToolTipText,     QColor(0, 0, 0));
         palette.setBrush(state, QPalette::PlaceholderText, schemeView.foreground(KColorScheme::InactiveText));
 
         palette.setColor(state, QPalette::Light,           schemeWindow.shade(KColorScheme::LightShade));
@@ -190,6 +205,16 @@ void ThemeManager::slotChangePalette()
     // hint for the style to synchronize the color scheme with the window manager/compositor
     qApp->setProperty("KDE_COLOR_SCHEME_PATH", filename);
     qApp->setPalette(palette);
+    {
+        QPalette tip = QToolTip::palette();
+        for (QPalette::ColorGroup g : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+            tip.setColor(g, QPalette::ToolTipBase, QColor(255, 255, 205));
+            tip.setColor(g, QPalette::ToolTipText, QColor(0, 0, 0));
+            tip.setColor(g, QPalette::Window, QColor(255, 255, 205));
+            tip.setColor(g, QPalette::WindowText, QColor(0, 0, 0));
+        }
+        QToolTip::setPalette(tip);
+    }
     KisConfigNotifier::instance()->notifyColorThemeChanged(filename);
 
     Q_EMIT signalThemeChanged();

@@ -314,6 +314,19 @@
     </widget>
    </item>
    <item>
+    <widget class="QCheckBox" name="chkShowTransformControls">
+     <property name="toolTip">
+      <string>Show a box with handles around the active layer's content. Drag a handle to transform it.</string>
+     </property>
+     <property name="text">
+      <string>Show Transform Controls</string>
+     </property>
+     <property name="checked">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
     <widget class="QCheckBox" name="chkShowCoordinates">
      <property name="toolTip">
       <string>Show coordinates on canvas</string>

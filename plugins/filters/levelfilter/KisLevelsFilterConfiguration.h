@@ -25,7 +25,8 @@ public:
     static inline QString defaultName() { return "levels"; }
     static constexpr qint32 defaultVersion() { return 2; }
     static inline KisLevelsCurve defaultLevelsCurve() { return KisLevelsCurve(); }
-    static constexpr bool defaultUseLightnessMode() { return true; }
+    // ImageStudio: PS Levels works per channel with an RGB composite
+    static constexpr bool defaultUseLightnessMode() { return false; }
     static constexpr bool defaultShowLogarithmicHistogram() { return false; }
 
     using KisFilterConfiguration::fromXML;

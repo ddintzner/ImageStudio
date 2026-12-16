@@ -1,510 +1,346 @@
 /*
- *
  *  SPDX-FileCopyrightText: 2009 Edward Apap <schumifer@hotmail.com>
  *  SPDX-FileCopyrightText: 2013 Juan Palacios <jpalaciosdev@gmail.com>
+ *  SPDX-FileCopyrightText: 2026 ImageStudio contributors
  *
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #include "dlg_canvassize.h"
-#include "kcanvaspreview.h"
 
-#include <kis_config.h>
-#include <KoUnit.h>
-#include <kis_icon.h>
-#include <kis_size_group.h>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPushButton>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <QtMath>
+
 #include <klocalizedstring.h>
 
-#include <kis_document_aware_spin_box_unit_manager.h>
+#include "imagesize_ps_common.h"
 
-#include <QButtonGroup>
+using namespace ImageSizePs;
 
-const QString DlgCanvasSize::PARAM_PREFIX = "canvasizedlg";
-const QString DlgCanvasSize::PARAM_WIDTH_UNIT = DlgCanvasSize::PARAM_PREFIX + "_widthunit";
-const QString DlgCanvasSize::PARAM_HEIGHT_UNIT = DlgCanvasSize::PARAM_PREFIX + "_heightunit";
-const QString DlgCanvasSize::PARAM_XOFFSET_UNIT = DlgCanvasSize::PARAM_PREFIX + "_xoffsetunit";
-const QString DlgCanvasSize::PARAM_YOFFSET_UNIT = DlgCanvasSize::PARAM_PREFIX + "_yoffsetunit";
+namespace {
 
-DlgCanvasSize::DlgCanvasSize(QWidget *parent, int width, int height, double resolution)
-    : KoDialog(parent)
-    , m_keepAspect(true)
-    , m_aspectRatio((double)width / height)
-    , m_resolution(resolution)
-    , m_originalWidth(width)
-    , m_originalHeight(height)
-    , m_newWidth(width)
-    , m_newHeight(height)
-    , m_xOffset(0)
-    , m_yOffset(0)
+const int maxCanvasPixelSize = 100000000;
+int lastWidthUnit = Pixels;
+int lastHeightUnit = Pixels;
+bool lastRelative = false;
+
+QLabel *rightLabel(const QString &text, QWidget *parent)
 {
-    setCaption(i18n("Resize Canvas"));
-    setButtons(Ok | Cancel);
-    setDefaultButton(Ok);
+    QLabel *l = new QLabel(text, parent);
+    l->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    return l;
+}
 
-    m_page = new WdgCanvasSize(this);
-    Q_CHECK_PTR(m_page);
-    m_page->layout()->setContentsMargins(0, 0, 0, 0);
-    m_page->setObjectName("canvas_size");
+/// Anchor cell art: a dot (dx = dy = 0) or an arrow pointing along (dx, dy).
+QIcon anchorIcon(int dx, int dy, bool dot, const QColor &color, qreal dpr)
+{
+    const int s = 22;
+    QPixmap pm(QSize(s, s) * dpr);
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.translate(s / 2.0, s / 2.0);
+    if (dot) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawEllipse(QPointF(0, 0), 3.2, 3.2);
+    } else if (dx || dy) {
+        const qreal angle = qRadiansToDegrees(qAtan2(dy, dx));
+        p.rotate(angle);
+        p.setPen(QPen(color, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawLine(QPointF(-6.5, 0), QPointF(4.5, 0));
+        QPainterPath head;
+        head.moveTo(7.5, 0);
+        head.lineTo(1.5, -4.5);
+        head.lineTo(1.5, 4.5);
+        head.closeSubpath();
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawPath(head);
+    }
+    p.end();
+    return QIcon(pm);
+}
 
-    _widthUnitManager = new KisDocumentAwareSpinBoxUnitManager(this);
-    _heightUnitManager = new KisDocumentAwareSpinBoxUnitManager(this, KisDocumentAwareSpinBoxUnitManager::PIX_DIR_Y);
+int sign(double v)
+{
+    return v > 0.5 ? 1 : (v < -0.5 ? -1 : 0);
+}
 
-    KisConfig cfg(true);
+} // namespace
 
-    _widthUnitManager->setApparentUnitFromSymbol("px");
-    _heightUnitManager->setApparentUnitFromSymbol("px");
+DlgCanvasSize::DlgCanvasSize(QWidget *parent, int width, int height, double resolution, double bytesPerPixel)
+    : QDialog(parent)
+    , m_origWidth(qMax(1, width))
+    , m_origHeight(qMax(1, height))
+    , m_ppi(resolution > 0 ? resolution * 72.0 : 72.0)
+    , m_bytesPerPixel(bytesPerPixel > 0 ? bytesPerPixel : 3.0)
+    , m_widthPx(m_origWidth)
+    , m_heightPx(m_origHeight)
+    , m_widthUnit(lastWidthUnit)
+    , m_heightUnit(lastHeightUnit)
+{
+    setWindowTitle(i18n("Canvas Size"));
 
-    m_page->newWidthDouble->setUnitManager(_widthUnitManager);
-    m_page->newHeightDouble->setUnitManager(_heightUnitManager);
-    m_page->newWidthDouble->setDisplayUnit(false);
-    m_page->newHeightDouble->setDisplayUnit(false);
+    const QStringList unitNames = lengthUnitNames();
+    const QString origSize = formatByteSize(double(m_origWidth) * m_origHeight * m_bytesPerPixel);
 
-    m_page->newWidthDouble->setValue(width);
-    m_page->newWidthDouble->setFocus();
-    m_page->newHeightDouble->setValue(height);
+    QHBoxLayout *main = new QHBoxLayout(this);
+    main->setContentsMargins(16, 14, 16, 16);
+    main->setSpacing(16);
 
-    m_page->widthUnit->setModel(_widthUnitManager);
-    m_page->heightUnit->setModel(_heightUnitManager);
+    QVBoxLayout *left = new QVBoxLayout();
+    left->setSpacing(12);
+    main->addLayout(left, 1);
 
-    QString unitw = cfg.readEntry<QString>(PARAM_WIDTH_UNIT, "px");
-    QString unith = cfg.readEntry<QString>(PARAM_HEIGHT_UNIT, "px");
+    // Current Size
+    QGroupBox *current = new QGroupBox(i18n("Current Size: %1", origSize), this);
+    {
+        QGridLayout *g = new QGridLayout(current);
+        g->setHorizontalSpacing(12);
+        g->setColumnMinimumWidth(0, 130);
+        g->addWidget(rightLabel(i18n("Width:"), current), 0, 0);
+        g->addWidget(new QLabel(i18n("%1 Pixels", m_origWidth), current), 0, 1);
+        g->addWidget(rightLabel(i18n("Height:"), current), 1, 0);
+        g->addWidget(new QLabel(i18n("%1 Pixels", m_origHeight), current), 1, 1);
+        g->setColumnStretch(1, 1);
+    }
+    left->addWidget(current);
 
-    _widthUnitManager->setApparentUnitFromSymbol(unitw);
-    _heightUnitManager->setApparentUnitFromSymbol(unith);
+    // New Size
+    m_newSizeGroup = new QGroupBox(this);
+    {
+        QGridLayout *g = new QGridLayout(m_newSizeGroup);
+        g->setHorizontalSpacing(8);
+        g->setVerticalSpacing(8);
+        g->setColumnMinimumWidth(0, 130);
 
-    const int wUnitIndex = _widthUnitManager->getsUnitSymbolList().indexOf(unitw);
-    const int hUnitIndex = _widthUnitManager->getsUnitSymbolList().indexOf(unith);
+        g->addWidget(rightLabel(i18n("Width:"), m_newSizeGroup), 0, 0);
+        m_widthEdit = makeNumberField(m_newSizeGroup);
+        g->addWidget(m_widthEdit, 0, 1);
+        m_widthUnitCombo = new QComboBox(m_newSizeGroup);
+        m_widthUnitCombo->addItems(unitNames);
+        m_widthUnitCombo->setCurrentIndex(m_widthUnit);
+        m_widthUnitCombo->setMinimumWidth(130);
+        g->addWidget(m_widthUnitCombo, 0, 2);
 
-    m_page->widthUnit->setCurrentIndex(wUnitIndex);
-    m_page->heightUnit->setCurrentIndex(hUnitIndex);
+        g->addWidget(rightLabel(i18n("Height:"), m_newSizeGroup), 1, 0);
+        m_heightEdit = makeNumberField(m_newSizeGroup);
+        g->addWidget(m_heightEdit, 1, 1);
+        m_heightUnitCombo = new QComboBox(m_newSizeGroup);
+        m_heightUnitCombo->addItems(unitNames);
+        m_heightUnitCombo->setCurrentIndex(m_heightUnit);
+        m_heightUnitCombo->setMinimumWidth(130);
+        g->addWidget(m_heightUnitCombo, 1, 2);
 
-    _xOffsetUnitManager = new KisDocumentAwareSpinBoxUnitManager(this);
-    _yOffsetUnitManager = new KisDocumentAwareSpinBoxUnitManager(this, KisDocumentAwareSpinBoxUnitManager::PIX_DIR_Y);
+        m_relative = new QCheckBox(i18n("Relative"), m_newSizeGroup);
+        m_relative->setToolTip(i18n("Enter the amount to add (or remove, with a negative number) instead of the total size"));
+        g->addWidget(m_relative, 2, 1, 1, 2);
 
-    _xOffsetUnitManager->setApparentUnitFromSymbol("px");
-    _yOffsetUnitManager->setApparentUnitFromSymbol("px");
+        QLabel *anchorLabel = rightLabel(i18n("Anchor:"), m_newSizeGroup);
+        anchorLabel->setAlignment(Qt::AlignRight | Qt::AlignTop);
+        g->addWidget(anchorLabel, 3, 0);
+        QWidget *anchorGrid = new QWidget(m_newSizeGroup);
+        QGridLayout *ag = new QGridLayout(anchorGrid);
+        ag->setContentsMargins(0, 0, 0, 0);
+        ag->setSpacing(1);
+        for (int i = 0; i < 9; ++i) {
+            QToolButton *b = new QToolButton(anchorGrid);
+            b->setFixedSize(34, 34);
+            b->setIconSize(QSize(22, 22));
+            b->setAutoRaise(false);
+            b->setProperty("anchorIndex", i);
+            b->setToolTip(i18n("Keep the image at this side or corner"));
+            connect(b, SIGNAL(clicked()), this, SLOT(slotAnchorClicked()));
+            ag->addWidget(b, i / 3, i % 3);
+            m_anchorButtons[i] = b;
+        }
+        g->addWidget(anchorGrid, 3, 1, 1, 2, Qt::AlignLeft | Qt::AlignTop);
+        g->setColumnStretch(2, 1);
+    }
+    left->addWidget(m_newSizeGroup);
 
-    m_page->xOffsetDouble->setUnitManager(_xOffsetUnitManager);
-    m_page->yOffsetDouble->setUnitManager(_yOffsetUnitManager);
-    m_page->xOffsetDouble->setDisplayUnit(false);
-    m_page->yOffsetDouble->setDisplayUnit(false);
+    // Canvas extension color. The new area is transparent on layers; a
+    // separate fill colour needs a Background layer, which is not built yet.
+    {
+        QHBoxLayout *h = new QHBoxLayout();
+        h->setSpacing(8);
+        QLabel *l = new QLabel(i18n("Canvas extension color:"), this);
+        QComboBox *c = new QComboBox(this);
+        c->addItems(QStringList() << i18n("Transparent") << i18n("Foreground") << i18n("Background")
+                    << i18n("White") << i18n("Black") << i18n("Gray") << i18n("Other..."));
+        c->setMinimumWidth(170);
+        QLabel *swatch = new QLabel(this);
+        swatch->setFixedSize(22, 22);
+        swatch->setFrameShape(QFrame::Box);
+        const QString tip = i18n("The added canvas is transparent. A fill colour applies to a Background layer, which ImageStudio does not have yet.");
+        for (QWidget *w : {static_cast<QWidget*>(l), static_cast<QWidget*>(c), static_cast<QWidget*>(swatch)}) {
+            w->setEnabled(false);
+            w->setToolTip(tip);
+        }
+        h->addWidget(l);
+        h->addWidget(c);
+        h->addWidget(swatch);
+        h->addStretch(1);
+        left->addLayout(h);
+    }
+    left->addStretch(1);
 
-    m_page->xOffUnit->setModel(_xOffsetUnitManager);
-    m_page->yOffUnit->setModel(_yOffsetUnitManager);
+    // OK / Cancel stacked at the top right
+    QVBoxLayout *buttons = new QVBoxLayout();
+    buttons->setSpacing(10);
+    buttons->setContentsMargins(0, 8, 0, 0);
+    QPushButton *ok = new QPushButton(i18n("OK"), this);
+    QPushButton *cancel = new QPushButton(i18n("Cancel"), this);
+    ok->setDefault(true);
+    ok->setMinimumWidth(96);
+    cancel->setMinimumWidth(96);
+    buttons->addWidget(ok);
+    buttons->addWidget(cancel);
+    buttons->addStretch(1);
+    main->addLayout(buttons, 0);
+    connect(ok, SIGNAL(clicked()), this, SLOT(accept()));
+    connect(cancel, SIGNAL(clicked()), this, SLOT(reject()));
 
-    m_page->xOffsetDouble->changeValue(m_xOffset);
-    m_page->yOffsetDouble->changeValue(m_yOffset);
+    connect(m_widthEdit, SIGNAL(textEdited(QString)), this, SLOT(slotWidthEdited()));
+    connect(m_heightEdit, SIGNAL(textEdited(QString)), this, SLOT(slotHeightEdited()));
+    connect(m_widthUnitCombo, SIGNAL(activated(int)), this, SLOT(slotWidthUnitChanged(int)));
+    connect(m_heightUnitCombo, SIGNAL(activated(int)), this, SLOT(slotHeightUnitChanged(int)));
+    connect(m_relative, SIGNAL(toggled(bool)), this, SLOT(slotRelativeToggled(bool)));
 
-    QString unitx = cfg.readEntry<QString>(PARAM_XOFFSET_UNIT, "px");
-    QString unity = cfg.readEntry<QString>(PARAM_YOFFSET_UNIT, "px");
-
-    _xOffsetUnitManager->setApparentUnitFromSymbol(unitx);
-    _yOffsetUnitManager->setApparentUnitFromSymbol(unity);
-
-    const int xUnitIndex = _xOffsetUnitManager->getsUnitSymbolList().indexOf(unitx);
-    const int yUnitIndex = _yOffsetUnitManager->getsUnitSymbolList().indexOf(unity);
-
-    m_page->xOffUnit->setCurrentIndex(xUnitIndex);
-    m_page->yOffUnit->setCurrentIndex(yUnitIndex);
-
-    QIcon lockedIcon = KisIconUtils::loadIcon("locked");
-    QIcon unlockedIcon = KisIconUtils::loadIcon("unlocked");
-    m_page->lockxOffset->setCheckable(true);
-    m_page->lockyOffset->setCheckable(true);
-    m_page->lockxOffset->setChecked(false);
-    m_page->lockyOffset->setChecked(false);
-    m_page->lockxOffset-> setIcon(m_page->lockxOffset->isChecked() ? lockedIcon : unlockedIcon);
-    m_page->lockyOffset-> setIcon(m_page->lockyOffset->isChecked() ? lockedIcon : unlockedIcon);
-
-    m_page->canvasPreview->setImageSize(m_originalWidth, m_originalHeight);
-    m_page->canvasPreview->setCanvasSize(m_originalWidth, m_originalHeight);
-    m_page->canvasPreview->setImageOffset(m_xOffset, m_yOffset);
-
-    m_page->aspectRatioBtn->setKeepAspectRatio(cfg.readEntry("CanvasSize/KeepAspectRatio", false));
-    m_page->constrainProportionsCkb->setChecked(cfg.readEntry("CanvasSize/ConstrainProportions", false));
-    m_keepAspect = cfg.readEntry("CanvasSize/KeepAspectRatio", false);
-
-
-    m_group = new QButtonGroup(m_page);
-    m_group->addButton(m_page->topLeft, NORTH_WEST);
-    m_group->addButton(m_page->topCenter, NORTH);
-    m_group->addButton(m_page->topRight, NORTH_EAST);
-
-    m_group->addButton(m_page->middleLeft, WEST);
-    m_group->addButton(m_page->middleCenter, CENTER);
-    m_group->addButton(m_page->middleRight, EAST);
-
-    m_group->addButton(m_page->bottomLeft, SOUTH_WEST);
-    m_group->addButton(m_page->bottomCenter, SOUTH);
-    m_group->addButton(m_page->bottomRight, SOUTH_EAST);
-
-    loadAnchorIcons();
-    m_group->button(CENTER)->setChecked(true);
-    updateAnchorIcons(CENTER);
-
-    KisSizeGroup *labelsGroup = new KisSizeGroup(this);
-    labelsGroup->addWidget(m_page->lblNewWidth);
-    labelsGroup->addWidget(m_page->lblNewHeight);
-    labelsGroup->addWidget(m_page->lblXOff);
-    labelsGroup->addWidget(m_page->lblYOff);
-    labelsGroup->addWidget(m_page->lblAnchor);
-
-    KisSizeGroup *spinboxesGroup = new KisSizeGroup(this);
-    spinboxesGroup->addWidget(m_page->newWidthDouble);
-    spinboxesGroup->addWidget(m_page->newHeightDouble);
-    spinboxesGroup->addWidget(m_page->xOffsetDouble);
-    spinboxesGroup->addWidget(m_page->yOffsetDouble);
-
-    KisSizeGroup *comboboxesGroup = new KisSizeGroup(this);
-    comboboxesGroup->addWidget(m_page->widthUnit);
-    comboboxesGroup->addWidget(m_page->heightUnit);
-    comboboxesGroup->addWidget(m_page->xOffUnit);
-    comboboxesGroup->addWidget(m_page->yOffUnit);
-
-    setMainWidget(m_page);
-    connect(this, SIGNAL(okClicked()), this, SLOT(accept()));
-
-    connect(m_page->newWidthDouble, SIGNAL(valueChangedPt(double)), this, SLOT(slotWidthChanged(double)));
-    connect(m_page->newHeightDouble, SIGNAL(valueChangedPt(double)), this, SLOT(slotHeightChanged(double)));
-    connect(m_page->widthUnit, SIGNAL(currentIndexChanged(int)), _widthUnitManager, SLOT(selectApparentUnitFromIndex(int)));
-    connect(m_page->heightUnit, SIGNAL(currentIndexChanged(int)), _heightUnitManager, SLOT(selectApparentUnitFromIndex(int)));
-    connect(_widthUnitManager, SIGNAL(unitChanged(int)), m_page->widthUnit, SLOT(setCurrentIndex(int)));
-    connect(_heightUnitManager, SIGNAL(unitChanged(int)), m_page->heightUnit, SLOT(setCurrentIndex(int)));
-
-    connect(m_page->xOffsetDouble, SIGNAL(valueChangedPt(double)), this, SLOT(slotXOffsetChanged(double)));
-    connect(m_page->yOffsetDouble, SIGNAL(valueChangedPt(double)), this, SLOT(slotYOffsetChanged(double)));
-    connect(m_page->xOffUnit, SIGNAL(currentIndexChanged(int)), _xOffsetUnitManager, SLOT(selectApparentUnitFromIndex(int)));
-    connect(m_page->yOffUnit, SIGNAL(currentIndexChanged(int)), _yOffsetUnitManager, SLOT(selectApparentUnitFromIndex(int)));
-    connect(_xOffsetUnitManager, SIGNAL(unitChanged(int)), m_page->xOffUnit, SLOT(setCurrentIndex(int)));
-    connect(_yOffsetUnitManager, SIGNAL(unitChanged(int)), m_page->yOffUnit, SLOT(setCurrentIndex(int)));
-
-    connect(m_page->lockxOffset, SIGNAL(toggled(bool)), this, SLOT(updatexOffsetIcon(bool)));
-    connect(m_page->lockyOffset, SIGNAL(toggled(bool)), this, SLOT(updateyOffsetIcon(bool)));
-    connect(m_page->lockxOffset, SIGNAL(toggled(bool)), m_page->canvasPreview , SLOT(setxOffsetLock(bool)));
-    connect(m_page->lockyOffset, SIGNAL(toggled(bool)), m_page->canvasPreview , SLOT(setyOffsetLock(bool)));
-
-    connect(m_page->constrainProportionsCkb, SIGNAL(toggled(bool)), this, SLOT(slotAspectChanged(bool)));
-    connect(m_page->aspectRatioBtn, SIGNAL(keepAspectRatioChanged(bool)), this, SLOT(slotAspectChanged(bool)));
-
-    connect(m_group, SIGNAL(idClicked(int)), SLOT(slotAnchorButtonClicked(int)));
-    connect(m_page->canvasPreview, SIGNAL(sigModifiedXOffset(int)), this, SLOT(slotCanvasPreviewXOffsetChanged(int)));
-    connect(m_page->canvasPreview, SIGNAL(sigModifiedYOffset(int)), this, SLOT(slotCanvasPreviewYOffsetChanged(int)));
+    m_relative->setChecked(lastRelative);
+    refreshFields();
+    updateAnchorButtons();
+    m_widthEdit->setFocus();
+    m_widthEdit->selectAll();
 }
 
 DlgCanvasSize::~DlgCanvasSize()
 {
-    KisConfig cfg(false);
-    cfg.writeEntry<bool>("CanvasSize/KeepAspectRatio", m_page->aspectRatioBtn->keepAspectRatio());
-    cfg.writeEntry<bool>("CanvasSize/ConstrainProportions", m_page->constrainProportionsCkb->isChecked());
-
-    cfg.writeEntry<QString>(PARAM_WIDTH_UNIT, _widthUnitManager->getApparentUnitSymbol());
-    cfg.writeEntry<QString>(PARAM_HEIGHT_UNIT, _heightUnitManager->getApparentUnitSymbol());
-
-    cfg.writeEntry<QString>(PARAM_XOFFSET_UNIT, _xOffsetUnitManager->getApparentUnitSymbol());
-    cfg.writeEntry<QString>(PARAM_YOFFSET_UNIT, _yOffsetUnitManager->getApparentUnitSymbol());
-
-    delete m_page;
 }
 
-qint32 DlgCanvasSize::width()
+void DlgCanvasSize::refreshFields(QLineEdit *skip)
 {
-    return (qint32) m_newWidth;
-}
+    m_updating = true;
+    const bool rel = m_relative->isChecked();
 
-qint32 DlgCanvasSize::height()
-{
-    return (qint32) m_newHeight;
-}
-
-qint32 DlgCanvasSize::xOffset()
-{
-    return (qint32) m_xOffset;
-}
-
-qint32 DlgCanvasSize::yOffset()
-{
-    return (qint32) m_yOffset;
-}
-
-void DlgCanvasSize::slotAspectChanged(bool keep)
-{
-    m_page->aspectRatioBtn->blockSignals(true);
-    m_page->constrainProportionsCkb->blockSignals(true);
-
-    m_page->aspectRatioBtn->setKeepAspectRatio(keep);
-    m_page->constrainProportionsCkb->setChecked(keep);
-
-    m_page->aspectRatioBtn->blockSignals(false);
-    m_page->constrainProportionsCkb->blockSignals(false);
-
-    m_keepAspect = keep;
-
-
-    if (keep) {
-        // Do a dummy update of all the data to force it to recalculate the offset and size
-        m_xOffset = 0;
-        m_yOffset = 0;
-
-        double h = m_page->newHeightDouble->valuePt();
-        double w = m_page->newWidthDouble->valuePt();
-
-        m_page->canvasPreview->blockSignals(true);
-        m_page->canvasPreview->setCanvasSize(w, h);
-        m_page->newWidthDouble->setValuePt(w);
-        m_page->newHeightDouble->setValuePt(h);
-        m_page->canvasPreview->setImageOffset(m_xOffset, m_yOffset);
-        m_page->canvasPreview->blockSignals(false);
-        updateOffset(CENTER);
-        updateButtons(CENTER);
-
+    if (skip != m_widthEdit) {
+        const double px = rel ? m_widthPx - m_origWidth : m_widthPx;
+        m_widthEdit->setText(formatNumber(fromPixels(px, m_widthUnit, m_ppi, m_origWidth), lengthUnitDecimals(m_widthUnit)));
     }
-}
-
-void DlgCanvasSize::slotAnchorButtonClicked(int id)
-{
-    updateOffset(id);
-    updateButtons(id);
-}
-
-void DlgCanvasSize::slotWidthChanged(double v)
-{
-    //this slot receives values in pt from the unitspinbox, so just use the resolution.
-    const double resValue = v*_widthUnitManager->getConversionFactor(KisSpinBoxUnitManager::LENGTH, "px");
-    m_newWidth = qRound(resValue);
-
-    if (m_keepAspect) {
-        m_newHeight = qRound(m_newWidth / m_aspectRatio);
-        m_page->newHeightDouble->blockSignals(true);
-        m_page->newHeightDouble->changeValue(v / m_aspectRatio);
-        m_page->newHeightDouble->blockSignals(false);
+    if (skip != m_heightEdit) {
+        const double px = rel ? m_heightPx - m_origHeight : m_heightPx;
+        m_heightEdit->setText(formatNumber(fromPixels(px, m_heightUnit, m_ppi, m_origHeight), lengthUnitDecimals(m_heightUnit)));
     }
 
-    int savedId = m_group->checkedId();
-    m_page->canvasPreview->blockSignals(true);
-    m_page->canvasPreview->setCanvasSize(m_newWidth, m_newHeight);
-    m_page->canvasPreview->blockSignals(false);
-    updateOffset(savedId);
-    updateButtons(savedId);
+    m_newSizeGroup->setTitle(i18n("New Size: %1", formatByteSize(double(width()) * height() * m_bytesPerPixel)));
+    m_updating = false;
+    updateAnchorButtons();
 }
 
-void DlgCanvasSize::slotHeightChanged(double v)
+void DlgCanvasSize::updateAnchorButtons()
 {
-    //this slot receives values in pt from the unitspinbox, so just use the resolution.
-    const double resValue = v*_heightUnitManager->getConversionFactor(KisSpinBoxUnitManager::LENGTH, "px");
-    m_newHeight = qRound(resValue);
+    const QColor color = palette().color(QPalette::ButtonText);
+    const qreal dpr = devicePixelRatioF();
+    const int ax = m_anchor % 3;
+    const int ay = m_anchor / 3;
+    // arrows point outwards where the canvas grows and inwards where it shrinks
+    const int growX = sign(m_widthPx - m_origWidth) >= 0 ? 1 : -1;
+    const int growY = sign(m_heightPx - m_origHeight) >= 0 ? 1 : -1;
 
-    if (m_keepAspect) {
-        m_newWidth = qRound(m_newHeight * m_aspectRatio);
-        m_page->newWidthDouble->blockSignals(true);
-        m_page->newWidthDouble->changeValue(v * m_aspectRatio);
-        m_page->newWidthDouble->blockSignals(false);
-    }
-
-    int savedId = m_group->checkedId();
-    m_page->canvasPreview->blockSignals(true);
-    m_page->canvasPreview->setCanvasSize(m_newWidth, m_newHeight);
-    m_page->canvasPreview->blockSignals(false);
-    updateOffset(savedId);
-    updateButtons(savedId);
-}
-
-void DlgCanvasSize::slotXOffsetChanged(double v)
-{
-    //this slot receives values in pt from the unitspinbox, so just use the resolution.
-    const double resValue = v*_xOffsetUnitManager->getConversionFactor(KisSpinBoxUnitManager::LENGTH, "px");
-    m_xOffset = qRound(resValue);
-
-    m_page->canvasPreview->blockSignals(true);
-    m_page->canvasPreview->setImageOffset(m_xOffset, m_yOffset);
-    m_page->canvasPreview->blockSignals(false);
-
-    updateButtons(-1);
-}
-
-void DlgCanvasSize::slotYOffsetChanged(double v)
-{
-    //this slot receives values in pt from the unitspinbox, so just use the resolution.
-    const double resValue = v*_xOffsetUnitManager->getConversionFactor(KisSpinBoxUnitManager::LENGTH, "px");
-    m_yOffset = qRound(resValue);
-
-
-    m_page->canvasPreview->blockSignals(true);
-    m_page->canvasPreview->setImageOffset(m_xOffset, m_yOffset);
-    m_page->canvasPreview->blockSignals(false);
-
-    updateButtons(-1);
-}
-
-void DlgCanvasSize::slotCanvasPreviewXOffsetChanged(int v)
-{
-    double newVal = v / _xOffsetUnitManager->getConversionFactor(KisSpinBoxUnitManager::LENGTH, "px");
-    m_page->xOffsetDouble->changeValue(newVal);
-}
-
-void DlgCanvasSize::slotCanvasPreviewYOffsetChanged(int v)
-{
-
-    double newVal = v / _yOffsetUnitManager->getConversionFactor(KisSpinBoxUnitManager::LENGTH, "px");
-    m_page->yOffsetDouble->changeValue(newVal);
-}
-
-void DlgCanvasSize::loadAnchorIcons()
-{
-
-    m_anchorIcons[NORTH_WEST] =  KisIconUtils::loadIcon("arrow-topleft");
-    m_anchorIcons[NORTH] = KisIconUtils::loadIcon("arrow-up");
-    m_anchorIcons[NORTH_EAST] = KisIconUtils::loadIcon("arrow-topright");
-    m_anchorIcons[EAST] = KisIconUtils::loadIcon("arrow-right");
-    m_anchorIcons[CENTER] = KisIconUtils::loadIcon("arrow_center");
-    m_anchorIcons[WEST] = KisIconUtils::loadIcon("arrow-left");
-    m_anchorIcons[SOUTH_WEST] = KisIconUtils::loadIcon("arrow-downleft");
-    m_anchorIcons[SOUTH] = KisIconUtils::loadIcon("arrow-down");
-    m_anchorIcons[SOUTH_EAST] = KisIconUtils::loadIcon("arrow-downright");
-
-}
-
-void DlgCanvasSize::updateAnchorIcons(int id)
-{
-    anchor iconLayout[10][9] = {
-        {NONE, EAST,  NONE, SOUTH, SOUTH_EAST, NONE, NONE, NONE, NONE},
-        {WEST, NONE, EAST, SOUTH_WEST, SOUTH, SOUTH_EAST, NONE, NONE, NONE},
-        {NONE, WEST, NONE, NONE, SOUTH_WEST, SOUTH, NONE, NONE, NONE},
-        {NORTH, NORTH_EAST, NONE, NONE, EAST, NONE, SOUTH, SOUTH_EAST, NONE},
-        {NORTH_WEST, NORTH, NORTH_EAST, WEST, NONE, EAST, SOUTH_WEST, SOUTH, SOUTH_EAST},
-        {NONE, NORTH_WEST, NORTH, NONE, WEST, NONE, NONE, SOUTH_WEST, SOUTH},
-        {NONE, NONE, NONE, NORTH, NORTH_EAST, NONE, NONE, EAST, NONE},
-        {NONE, NONE, NONE, NORTH_WEST, NORTH, NORTH_EAST, WEST, NONE, EAST},
-        {NONE, NONE, NONE, NONE, NORTH_WEST, NORTH, NONE, WEST, NONE},
-        {NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE}
-    };
-
-    if (id == -1) {
-        id = SOUTH_EAST + 1;
-    }
-
-    // we are going to swap arrows direction based on width and height shrinking
-    bool shrinkWidth = (m_newWidth < m_originalWidth) ? true : false;
-    bool shrinkHeight = (m_newHeight < m_originalHeight) ? true : false;
-
-    for (int i = NORTH_WEST; i <= SOUTH_EAST; i++) {
-        anchor iconId = iconLayout[id][i];
-
-        // all corner arrows represents shrinking in some direction
-        if (shrinkWidth || shrinkHeight) {
-            switch (iconId) {
-            case NORTH_WEST: iconId = SOUTH_EAST; break;
-            case NORTH_EAST: iconId = SOUTH_WEST; break;
-            case SOUTH_WEST: iconId = NORTH_EAST; break;
-            case SOUTH_EAST: iconId = NORTH_WEST; break;
-            default: break;
-            }
+    for (int i = 0; i < 9; ++i) {
+        const int dx = i % 3 - ax;
+        const int dy = i / 3 - ay;
+        const bool dot = dx == 0 && dy == 0;
+        const bool neighbour = qAbs(dx) <= 1 && qAbs(dy) <= 1 && !dot;
+        QIcon icon;
+        if (dot) {
+            icon = anchorIcon(0, 0, true, color, dpr);
+        } else if (neighbour) {
+            icon = anchorIcon(dx * growX, dy * growY, false, color, dpr);
         }
-
-        if (shrinkWidth) {
-            switch (iconId) {
-            case WEST: iconId = EAST; break;
-            case EAST: iconId = WEST; break;
-            default: break;
-            }
-        }
-
-        if (shrinkHeight) {
-            switch (iconId) {
-            case NORTH: iconId = SOUTH; break;
-            case SOUTH: iconId = NORTH; break;
-            default: break;
-            }
-        }
-
-        QAbstractButton *button = m_group->button(i);
-
-        if (iconId == NONE) {
-            button->setIcon(QIcon());
-        } else {
-            button->setIcon(m_anchorIcons[iconId]);
-        }
-    }
-
-}
-
-void DlgCanvasSize::updateButtons(int forceId)
-{
-    int id = m_group->checkedId();
-
-    if (forceId != -1) {
-        m_group->setExclusive(true);
-        m_group->button(forceId)->setChecked(true);
-        updateAnchorIcons(forceId);
-    } else if (id != -1) {
-        double xOffset, yOffset;
-        expectedOffset(id, xOffset, yOffset);
-
-        // convert values to internal unit
-        int internalXOffset = 0;
-        int internalYOffset = 0;
-        const KoUnit xOffsetUnit = KoUnit::fromListForUi(m_page->xOffUnit->currentIndex());
-        internalXOffset = qRound(xOffsetUnit.fromUserValue(xOffset));
-        const KoUnit yOffsetUnit = KoUnit::fromListForUi(m_page->yOffUnit->currentIndex());
-        internalYOffset = qRound(yOffsetUnit.fromUserValue(yOffset));
-
-        bool offsetAsExpected =
-                internalXOffset == m_xOffset &&
-                internalYOffset == m_yOffset;
-
-        if (offsetAsExpected) {
-            m_group->setExclusive(true);
-        } else {
-            m_group->setExclusive(false);
-            m_group->button(id)->setChecked(false);
-            id = -1;
-        }
-
-        updateAnchorIcons(id);
-    } else {
-        updateAnchorIcons(id);
+        m_anchorButtons[i]->setIcon(icon);
     }
 }
 
-void DlgCanvasSize::updateOffset(int id)
+void DlgCanvasSize::slotWidthEdited()
 {
-    if (id == -1) return;
-
-    double xOffset;
-    double yOffset;
-    expectedOffset(id, xOffset, yOffset);
-
-    m_page->xOffsetDouble->changeValue(xOffset);
-    m_page->yOffsetDouble->changeValue(yOffset);
+    if (m_updating) return;
+    double v = 0;
+    if (!parseNumber(m_widthEdit->text(), &v)) return;
+    double px = toPixels(v, m_widthUnit, m_ppi, m_origWidth);
+    if (m_relative->isChecked()) px += m_origWidth;
+    m_widthPx = qBound(1.0, px, double(maxCanvasPixelSize));
+    refreshFields(m_widthEdit);
 }
-void DlgCanvasSize::updatexOffsetIcon(bool v)
-{
-    if (v) {
-      m_page->xOffsetDouble->setReadOnly(true);
-      m_page->lockxOffset->setIcon(KisIconUtils::loadIcon("locked"));
-    } else {
-      m_page->xOffsetDouble->setReadOnly(false);
-      m_page->lockxOffset->setIcon(KisIconUtils::loadIcon("unlocked"));
-    }
-}
-void DlgCanvasSize::updateyOffsetIcon(bool v)
-{
-    if (v) {
-      m_page->yOffsetDouble->setReadOnly(true);
-      m_page->lockyOffset->setIcon(KisIconUtils::loadIcon("locked"));
-    } else {
-      m_page->yOffsetDouble->setReadOnly(false);
-      m_page->lockyOffset->setIcon(KisIconUtils::loadIcon("unlocked"));
-    }
-}
-void DlgCanvasSize::expectedOffset(int id, double &xOffset, double &yOffset)
-{
-    const double xCoeff = (id % 3) * 0.5;
-    const double yCoeff = (int)(id / 3.0) * 0.5;
 
-    const int xDiff = m_newWidth - m_originalWidth;
-    const int yDiff = m_newHeight - m_originalHeight;
+void DlgCanvasSize::slotHeightEdited()
+{
+    if (m_updating) return;
+    double v = 0;
+    if (!parseNumber(m_heightEdit->text(), &v)) return;
+    double px = toPixels(v, m_heightUnit, m_ppi, m_origHeight);
+    if (m_relative->isChecked()) px += m_origHeight;
+    m_heightPx = qBound(1.0, px, double(maxCanvasPixelSize));
+    refreshFields(m_heightEdit);
+}
 
-    //convert to unitmanager default unit.
-    xOffset = xDiff * xCoeff / _xOffsetUnitManager->getConversionFactor(KisSpinBoxUnitManager::LENGTH, "px");
-    yOffset = yDiff * yCoeff / _yOffsetUnitManager->getConversionFactor(KisSpinBoxUnitManager::LENGTH, "px");
+void DlgCanvasSize::slotWidthUnitChanged(int index)
+{
+    m_widthUnit = qBound(0, index, int(UnitCount) - 1);
+    lastWidthUnit = m_widthUnit;
+    refreshFields();
+}
+
+void DlgCanvasSize::slotHeightUnitChanged(int index)
+{
+    m_heightUnit = qBound(0, index, int(UnitCount) - 1);
+    lastHeightUnit = m_heightUnit;
+    refreshFields();
+}
+
+void DlgCanvasSize::slotRelativeToggled(bool on)
+{
+    lastRelative = on;
+    refreshFields();
+}
+
+void DlgCanvasSize::slotAnchorClicked()
+{
+    QObject *s = sender();
+    if (!s) return;
+    m_anchor = qBound(0, s->property("anchorIndex").toInt(), 8);
+    updateAnchorButtons();
+}
+
+qint32 DlgCanvasSize::width() const
+{
+    return qMax(1, qRound(m_widthPx));
+}
+
+qint32 DlgCanvasSize::height() const
+{
+    return qMax(1, qRound(m_heightPx));
+}
+
+qint32 DlgCanvasSize::xOffset() const
+{
+    return qRound((width() - m_origWidth) * (m_anchor % 3) * 0.5);
+}
+
+qint32 DlgCanvasSize::yOffset() const
+{
+    return qRound((height() - m_origHeight) * (m_anchor / 3) * 0.5);
 }

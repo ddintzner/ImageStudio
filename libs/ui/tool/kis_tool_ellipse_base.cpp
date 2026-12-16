@@ -28,6 +28,17 @@ void KisToolEllipseBase::paintRectangle(QPainter &gc, const QRectF &imageRect)
     QPainterPath path;
     path.addEllipse(viewRect);
     getRotatedPath(path, viewRect.center(), getRotationAngle());
+
+    if (m_type == SELECT) {
+        // ImageStudio: marching ants while dragging, no start/center markers
+        paintSelectionAnts(&gc, path);
+        return;
+    }
+    if (usesDrawModes()) {
+        paintToolOutline(&gc, path);
+        return;
+    }
+
     path.addPath(drawX(pixelToView(m_dragStart)));
     path.addPath(drawX(pixelToView(m_dragCenter)));
     paintToolOutline(&gc, path);

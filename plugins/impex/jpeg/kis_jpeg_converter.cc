@@ -221,6 +221,11 @@ KisImportExportErrorCode KisJPEGConverter::decode(QIODevice *io)
             transform = 0;
         }
 
+        // ImageStudio: no usable embedded profile = untagged file ("#" in the document tab)
+        if (m_d->doc) {
+            m_d->doc->setColorProfileUntagged(!profile);
+        }
+
         // Creating the KisImageSP
         if (!m_d->image) {
             m_d->image = new KisImage(m_d->doc->createUndoStore(),  cinfo.image_width,  cinfo.image_height, cs, "built image");

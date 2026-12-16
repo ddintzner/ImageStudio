@@ -231,6 +231,35 @@
         </widget>
        </item>
        <item>
+        <widget class="QGroupBox" name="grpPerformanceReport">
+         <property name="title">
+          <string>Performance Report</string>
+         </property>
+         <layout class="QVBoxLayout" name="layoutPerformanceReport">
+          <item>
+           <widget class="QCheckBox" name="chkRecordPerformanceReport">
+            <property name="text">
+             <string>Record operation timings</string>
+            </property>
+            <property name="toolTip">
+             <string>Times brush strokes, layer and effect updates, filters, undo and screen freezes while you work</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="lblPerformanceReportNote">
+            <property name="text">
+             <string>Times brush strokes, layer and effect updates, filters, undo and screen freezes. Save them with Help &gt; Save Performance Report. Timings stay on this computer. Takes effect right away.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
         <spacer name="verticalSpacer_2">
          <property name="orientation">
           <enum>Qt::Orientation::Vertical</enum>

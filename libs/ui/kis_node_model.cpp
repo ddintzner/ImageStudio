@@ -6,6 +6,11 @@
  */
 #include "kis_node_model.h"
 
+#include <KisLayerMaskLink.h>
+#include "KisLayerMaskEditing.h"
+#include "KisTypeLayerUtils.h"
+#include "KisShapeLayerUtils.h"
+
 #include <iostream>
 
 #include <QMimeData>
@@ -47,6 +52,14 @@
 #include "kis_signal_auto_connection.h"
 #include "kis_signal_compressor.h"
 #include "KisLayerThumbnailCache.h"
+#include "KisLayerEffectsList.h"
+#include "kis_psd_layer_style.h"
+#include "commands_new/kis_set_layer_style_command.h"
+#include "kis_processing_applicator.h"
+#include "KisLayerStyleChangeStroke.h"
+#include <kis_adjustment_layer.h>
+#include <kis_pixel_selection.h>
+#include <filter/kis_filter_configuration.h>
 
 
 struct KisNodeModel::Private
@@ -74,6 +87,11 @@ struct KisNodeModel::Private
     bool showGlobalSelection = false;
     int dummyColumns {0};
     QPersistentModelIndex activeNodeIndex;
+
+    // ImageStudio: cached mask thumbnails of adjustment layers, keyed by
+    // node, with the selection's sequence number they were made from
+    struct AdjMaskThumb { int sequence = -1; QImage image; };
+    mutable QHash<const KisNode *, AdjMaskThumb> adjMaskThumbs;
 
     QPointer<KisNodeDummy> parentOfRemovedNode = 0;
 
@@ -114,6 +132,27 @@ QModelIndex KisNodeModel::indexFromNode(KisNodeSP node) const
     if(dummy)
         return m_d->indexConverter->indexFromDummy(dummy);
     return QModelIndex();
+}
+
+// ImageStudio: an adjustment layer's own selection is its layer mask, like
+// Photoshop's (painting on the layer paints it). It is shown on the row
+// unless the layer also has a transparency mask, which takes that place.
+static KisAdjustmentLayer *adjustmentWithOwnMask(KisNodeSP node)
+{
+    KisAdjustmentLayer *adj = dynamic_cast<KisAdjustmentLayer *>(node.data());
+    if (!adj || KisNodeModel::inlineMaskOf(node)) return nullptr;
+    return adj;
+}
+
+KisNodeSP KisNodeModel::inlineMaskOf(KisNodeSP node)
+{
+    return KisLayerMaskLink::maskOf(node);
+}
+
+bool KisNodeModel::isInlineMask(KisNodeSP node)
+{
+    return node && node->inherits("KisTransparencyMask") &&
+        node->parent() && inlineMaskOf(node->parent()) == node;
 }
 
 bool KisNodeModel::belongsToIsolatedGroup(KisImageSP image, KisNodeSP node, KisDummiesFacadeBase *dummiesFacade)
@@ -228,6 +267,14 @@ void KisNodeModel::progressPercentageChanged(int, const KisNodeSP node)
 
 void KisNodeModel::slotLayerThumbnailUpdated(KisNodeSP node)
 {
+    // ImageStudio: an inline mask's thumbnail is drawn on its layer's row
+    if (isInlineMask(node)) {
+        const QModelIndex parentIndex = indexFromNode(node->parent());
+        if (parentIndex.isValid()) {
+            Q_EMIT dataChanged(parentIndex, parentIndex);
+        }
+    }
+
     QModelIndex index = indexFromNode(node);
     if (!index.isValid()) return;
 
@@ -310,6 +357,7 @@ void KisNodeModel::setDummiesFacade(KisDummiesFacadeBase *dummiesFacade,
     }
 
     m_d->image = image;
+    m_d->adjMaskThumbs.clear();
     m_d->dummiesFacade = dummiesFacade;
     m_d->parentOfRemovedNode = 0;
     m_d->thumbnalCache.setImage(image);
@@ -371,6 +419,14 @@ void KisNodeModel::slotEndInsertDummy(KisNodeDummy *dummy)
         connectDummy(dummy, true);
         endInsertRows();
         m_d->needFinishInsertRows = false;
+
+        // ImageStudio: a new mask changes its layer's row
+        if (dummy->parent()) {
+            const QModelIndex parentIndex = m_d->indexConverter->indexFromDummy(dummy->parent());
+            if (parentIndex.isValid()) {
+                Q_EMIT dataChanged(parentIndex.siblingAtColumn(0), parentIndex.siblingAtColumn(m_d->dummyColumns));
+            }
+        }
     }
 
     m_d->thumbnalCache.notifyNodeAdded(dummy->node());
@@ -409,6 +465,14 @@ void KisNodeModel::slotEndRemoveDummy()
         endRemoveRows();
         m_d->needFinishRemoveRows = false;
     }
+
+    // ImageStudio: removing a mask changes its layer's row
+    if (m_d->parentOfRemovedNode && m_d->indexConverter) {
+        const QModelIndex parentIndex = m_d->indexConverter->indexFromDummy(m_d->parentOfRemovedNode);
+        if (parentIndex.isValid()) {
+            Q_EMIT dataChanged(parentIndex.siblingAtColumn(0), parentIndex.siblingAtColumn(m_d->dummyColumns));
+        }
+    }
 }
 
 void KisNodeModel::slotDummyChanged(KisNodeDummy *dummy)
@@ -439,6 +503,11 @@ void KisNodeModel::processUpdateQueue()
     Q_FOREACH (KisNodeDummy *dummy, m_d->updateQueue) {
         QModelIndex index = m_d->indexConverter->indexFromDummy(dummy);
         addChangedIndex(index, &indexes);
+        // ImageStudio: an inline mask is drawn on its layer's row
+        if (dummy->parent() && isInlineMask(dummy->node())) {
+            const QModelIndex parentIndex = m_d->indexConverter->indexFromDummy(dummy->parent());
+            if (parentIndex.isValid()) indexes.insert(parentIndex);
+        }
     }
 
     Q_FOREACH (const QModelIndex &index, indexes) {
@@ -616,6 +685,104 @@ QVariant KisNodeModel::data(const QModelIndex &index, int role) const
         }
         return QVariant();
     }
+    case IsGroupRole: {
+        return bool(node->inherits("KisGroupLayer"));
+    }
+    case GroupKindRole: {
+        KisGroupLayer *group = qobject_cast<KisGroupLayer *>(node.data());
+        if (group && group->isArtboard()) return QStringLiteral("artboard");
+        if (group && group->isFrame()) return QStringLiteral("frame");
+        return QString();
+    }
+    case InlineMaskRole: {
+        return bool(inlineMaskOf(node)) || adjustmentWithOwnMask(node);
+    }
+    case AdjustmentFilterIdRole: {
+        KisAdjustmentLayer *adj = dynamic_cast<KisAdjustmentLayer *>(node.data());
+        if (!adj) return QString();
+        KisFilterConfigurationSP cfg = adj->filter();
+        return cfg ? cfg->name() : QString();
+    }
+    case TypeLayerRole:
+        return KisTypeLayerUtils::isTypeLayer(node);
+    case EmbeddedObjectRole:
+        if (node->inherits("KisEmbeddedObjectLayer")) return 1;
+        if (node->inherits("KisFileLayer")) return 2;
+        return 0;
+    case ShapeLayerFillRole:
+        if (!KisShapeLayerUtils::isShapeLayer(node)) return QVariant();
+        return QVariant::fromValue(KisShapeLayerUtils::thumbnailColor(node));
+    case InlineMaskLinkedRole: {
+        // only a layer with a real layer mask has the link to toggle
+        if (!inlineMaskOf(node)) return QVariant();
+        return KisLayerMaskLink::isLinked(node);
+    }
+    case InlineMaskEnabledRole: {
+        KisNodeSP mask = inlineMaskOf(node);
+        return !mask || mask->visible();
+    }
+    case InlineMaskActiveRole: {
+        if (adjustmentWithOwnMask(node)) {
+            // which of the two the row frames (and Properties shows)
+            return node->property("imagestudioMaskActive").toBool();
+        }
+        KisNodeSP mask = inlineMaskOf(node);
+        return bool(mask && m_d->nodeSelectionAdapter &&
+                    m_d->nodeSelectionAdapter->activeNode() == mask);
+    }
+    case LayerEffectsRole: {
+        QVariantList list;
+        KisLayer *layer = qobject_cast<KisLayer*>(node.data());
+        if (!layer || !layer->layerStyle()) return list;
+        Q_FOREACH (const KisLayerEffectEntry &e, KisLayerEffectsList::entries(layer->layerStyle())) {
+            QVariantMap m;
+            m["key"] = e.key;
+            m["name"] = e.name;
+            m["enabled"] = e.enabled;
+            list << m;
+        }
+        return list;
+    }
+    case LayerEffectsExpandedRole: {
+        return !node->property("imagestudioEffectsCollapsed").toBool();
+    }
+    case LayerEffectsEnabledRole: {
+        KisLayer *layer = qobject_cast<KisLayer*>(node.data());
+        return bool(layer && layer->layerStyle() && layer->layerStyle()->isEnabled());
+    }
+    case InlineMaskThumbnailRole: {
+        if (KisAdjustmentLayer *adj = adjustmentWithOwnMask(node)) {
+            KisSelectionSP sel = adj->internalSelection();
+            KisImageSP image = m_d->image.toStrongRef();
+            if (!sel || !image) return QVariant();
+            // a filter dialog previewing on the mask (Gaussian Blur...)
+            const QImage preview = m_d->thumbnalCache.filterPreviewMaskThumbnail(node);
+            if (!preview.isNull()) return preview;
+
+            KisPixelSelectionSP pix = sel->pixelSelection();
+            Private::AdjMaskThumb &t = m_d->adjMaskThumbs[node.data()];
+            /**
+             * Always the full-resolution pixels: with Instant Preview a
+             * filter or brush works on a low-resolution copy, and reading
+             * while its jobs ran gave that copy's sequence number and its
+             * scaled-down pixels, so the thumbnail flickered and shrank
+             * into a corner.
+             */
+            const int sequence = pix->fullResSequenceNumber();
+            if (t.sequence != sequence || t.image.isNull()) {
+                // over the whole canvas, at its aspect ratio, like the
+                // other thumbnails; an empty selection is all white
+                t.image = pix->createThumbnailUncachedFullRes(160, 96, image->bounds());
+                t.sequence = sequence;
+            }
+            return t.image;
+        }
+        KisNodeSP mask = inlineMaskOf(node);
+        if (!mask || !belongsToIsolatedGroup(mask) || !mask->graphListener()) {
+            return QVariant();
+        }
+        return m_d->thumbnalCache.thumbnail(mask);
+    }
     case LayerColorOverlayColorRole: {
         if (node->inherits("KisLayer")) {
             KisLayerSP layer = qobject_cast<KisLayer*>(node.data());
@@ -674,11 +841,107 @@ Qt::ItemFlags KisNodeModel::flags(const QModelIndex &index) const
     return flags;
 }
 
+QHash<int, QByteArray> KisNodeModel::roleNames() const
+{
+    QHash<int, QByteArray> names = QAbstractItemModel::roleNames();
+    names.insert(ActiveRole, "active");
+    names.insert(PropertiesRole, "properties");
+    names.insert(IsGroupRole, "isGroup");
+    names.insert(GroupKindRole, "groupKind");
+    names.insert(InlineMaskRole, "inlineMask");
+    names.insert(InlineMaskActiveRole, "inlineMaskActive");
+    names.insert(InlineMaskThumbnailRole, "inlineMaskThumbnail"); // ImageStudio: speed test
+    names.insert(LayerEffectsRole, "layerEffects");
+    names.insert(LayerEffectsEnabledRole, "layerEffectsEnabled");
+    names.insert(LayerEffectEnabledRole, "layerEffectEnabled");
+    names.insert(LayerEffectsExpandedRole, "layerEffectsExpanded");
+    names.insert(AdjustmentFilterIdRole, "adjustmentFilterId");
+    names.insert(TypeLayerRole, "typeLayer");
+    names.insert(EmbeddedObjectRole, "embeddedObject");
+    names.insert(ShapeLayerFillRole, "shapeLayerFill");
+    return names;
+}
+
 bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int role)
 {
     if (role == KisNodeModel::DropEnabled) {
         const QMimeData *mimeData = static_cast<const QMimeData*>(value.value<void*>());
         setDropEnabled(mimeData);
+        return true;
+    }
+
+    if (role == KisNodeModel::LayerEffectsExpandedRole) {
+        if (!m_d->dummiesFacade || !index.isValid()) return false;
+        KisNodeSP node = nodeFromIndex(index);
+        if (!node) return false;
+        // a view state, kept on the node for this session (not saved)
+        node->setProperty("imagestudioEffectsCollapsed", !value.toBool());
+        Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
+        return true;
+    }
+
+    if (role == KisNodeModel::LayerEffectsEnabledRole || role == KisNodeModel::LayerEffectEnabledRole) {
+        // ImageStudio: the eyes of the effects stack under a layer; each
+        // click is one undoable change of the layer style
+        if (!m_d->dummiesFacade || !index.isValid()) return false;
+        KisLayerSP layer = qobject_cast<KisLayer*>(nodeFromIndex(index).data());
+        KisImageSP image = m_d->image;
+        if (!layer || !layer->layerStyle() || !image) return false;
+
+        KisPSDLayerStyleSP oldStyle = layer->layerStyle();
+        KisPSDLayerStyleSP newStyle = oldStyle->clone().dynamicCast<KisPSDLayerStyle>();
+        if (!newStyle) return false;
+
+        if (role == KisNodeModel::LayerEffectsEnabledRole) {
+            newStyle->setEnabled(value.toBool());
+        } else {
+            const QVariantMap m = value.toMap();
+            if (!KisLayerEffectsList::setEnabled(newStyle, m.value("key").toString(), m.value("enabled").toBool())) {
+                return false;
+            }
+        }
+        // ImageStudio: low-res result first when Instant Preview applies
+        KisLayerStyleChangeStroke::run(image, layer, oldStyle, newStyle);
+        Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
+        return true;
+    }
+
+    if (role == KisNodeModel::InlineMaskLinkedRole) {
+        if (!m_d->dummiesFacade || !index.isValid()) return false;
+        KisNodeSP layer = nodeFromIndex(index);
+        KisImageSP image = m_d->image.toStrongRef();
+        if (!layer || !image || !inlineMaskOf(layer)) return false;
+        KisLayerMaskLink::setLinked(image, layer, value.toBool());
+        Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
+        return true;
+    }
+
+    if (role == KisNodeModel::InlineMaskActiveRole) {
+        if (!m_d->dummiesFacade || !index.isValid()) return false;
+
+        KisNodeSP layer = nodeFromIndex(index);
+        if (adjustmentWithOwnMask(layer)) {
+            // the layer stays active either way; the flag only says which
+            // one is framed and shown in Properties
+            layer->setProperty("imagestudioMaskActive", value.toBool());
+            // a click on either thumbnail shows that one in Properties
+            layer->setProperty("imagestudioShowSettings", false);
+            // the swatches turn grey (or back) with the framed thumbnail
+            Q_EMIT KisLayerMaskEditing::Notifier::instance()->sigEditTargetChanged();
+        }
+        KisNodeSP mask = inlineMaskOf(layer);
+        KisNodeSP target = (value.toBool() && mask) ? mask : layer;
+        // the layer remembers which thumbnail was clicked last, so clicking
+        // its row later keeps editing the same part (KisNodeManager)
+        if (mask) {
+            KisLayerMaskLink::setMaskTargeted(layer, value.toBool());
+        }
+
+        m_d->activeNodeIndex = indexFromNode(layer);
+        if (m_d->nodeSelectionAdapter && m_d->nodeSelectionAdapter->activeNode() != target) {
+            m_d->nodeSelectionAdapter->setActiveNode(target);
+        }
+        Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(m_d->dummyColumns));
         return true;
     }
 
@@ -701,10 +964,28 @@ bool KisNodeModel::setData(const QModelIndex &index, const QVariant &value, int 
             activatedNode = 0;
         }
 
-        QModelIndex newActiveNode = activatedNode ? indexFromNode(activatedNode) : QModelIndex();
+        // ImageStudio: a layer whose inline mask is being edited keeps the
+        // mask active when its row is activated (as in the classic editor);
+        // clicking the layer thumbnail switches back (InlineMaskActiveRole)
+        if (activatedNode && m_d->nodeSelectionAdapter) {
+            KisNodeSP mask = inlineMaskOf(activatedNode);
+            if (mask && m_d->nodeSelectionAdapter->activeNode() == mask) {
+                activatedNode = mask;
+            }
+        }
+
+        // the mask has no row of its own; its layer's row is the active one
+        QModelIndex newActiveNode = activatedNode ?
+            indexFromNode(isInlineMask(activatedNode) ? activatedNode->parent() : activatedNode) :
+            QModelIndex();
         if (role == KisNodeModel::ActiveRole && value.toBool() &&
             m_d->activeNodeIndex == newActiveNode) {
 
+            // ImageStudio: the row stays active, but the edited part (layer
+            // or its mask) may have changed, which moves the thumbnail frame
+            if (newActiveNode.isValid()) {
+                Q_EMIT dataChanged(newActiveNode.siblingAtColumn(0), newActiveNode.siblingAtColumn(m_d->dummyColumns));
+            }
             return true;
         }
 

@@ -15,7 +15,8 @@ struct KRITAUI_EXPORT KisPasteActionFactory : public KisOperation {
     enum Flag {
         None = 0x0,
         PasteAtCursor = 0x1,
-        ForceNewLayer = 0x2
+        ForceNewLayer = 0x2,
+        PasteInPlace = 0x4  ///< ImageStudio: keep the copied position
     };
     Q_DECLARE_FLAGS(Flags, Flag)
 
@@ -35,6 +36,16 @@ Q_DECLARE_OPERATORS_FOR_FLAGS(KisPasteActionFactory::Flags)
 
 struct KRITAUI_EXPORT KisPasteIntoActionFactory : public KisNoParameterActionFactory {
     KisPasteIntoActionFactory() : KisNoParameterActionFactory("paste-into-ui-action") {}
+    void run(KisViewManager *view) override;
+};
+
+/**
+ * ImageStudio: Edit > Paste Special > Paste Into, as in the classic editor:
+ * the clipboard goes on a new layer, centered on the selection, with a layer
+ * mask made from the selection.
+ */
+struct KRITAUI_EXPORT KisPasteIntoSelectionActionFactory : public KisNoParameterActionFactory {
+    KisPasteIntoSelectionActionFactory() : KisNoParameterActionFactory("paste-into-selection-ui-action") {}
     void run(KisViewManager *view) override;
 };
 

@@ -76,6 +76,11 @@ protected:
     void activate(const QSet<KoShape*> &) override;
     void deactivate() override;
 
+    /// ImageStudio options bar: sampleSize (0 point ... 6 = 101 by 101),
+    /// sample (0 current layer, 2 all layers)
+    Q_INVOKABLE QVariant barOption(const QString &key) const;
+    Q_INVOKABLE void setBarOption(const QString &key, const QVariant &value);
+
 public Q_SLOTS:
     void slotSetUpdateColor(bool);
     void slotSetNormaliseValues(bool);

@@ -29,9 +29,37 @@ public:
                                     TransformTransactionProperties &transaction);
     ~KisPerspectiveTransformStrategy() override;
 
+    /**
+     * ImageStudio: what dragging the four-corner box does, as in the
+     * classic editor's Edit > Transform submenu.
+     *
+     * FreeKind is Free Transform after a corner was Ctrl-dragged: plain
+     * handles scale the (possibly distorted) box, outside rotates, Ctrl on
+     * a corner distorts, Ctrl+Alt+Shift on a corner is perspective and Ctrl
+     * on a side handle skews.
+     */
+    enum Kind {
+        FreeKind = 0,
+        ScaleKind,
+        RotateKind,
+        SkewKind,
+        DistortKind,
+        PerspectiveKind
+    };
+
+    void setKind(Kind kind);
+    Kind kind() const;
+
+    /// Take over an arbitrary transform (e.g. from Free Transform) without
+    /// resetting it: the args are rewritten in four-point form.
+    void setFullTransform(const QTransform &transform);
+
     void setTransformFunction(const QPointF &mousePos, bool perspectiveModifierActive, bool shiftModifierActive, bool altModifierActive) override;
     void paint(QPainter &gc) override;
     QCursor getCurrentCursor() const override;
+
+    QList<QPair<QString, QString>> measureTagRows() const override;
+    QPointF measureTagAnchor() const override;
 
     void externalConfigChanged() override;
 

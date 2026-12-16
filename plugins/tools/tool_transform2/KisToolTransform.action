@@ -22,9 +22,49 @@
       <isCheckable>false</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="KisToolTransformScale">
+      <icon>transform_icons_main</icon>
+      <text>Scale</text>
+      <whatsThis></whatsThis>
+      <toolTip></toolTip>
+      <iconText></iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="KisToolTransformRotate">
+      <icon>transform_icons_main</icon>
+      <text>Rotate</text>
+      <whatsThis></whatsThis>
+      <toolTip></toolTip>
+      <iconText></iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="KisToolTransformSkew">
+      <icon>transform_icons_main</icon>
+      <text>Skew</text>
+      <whatsThis></whatsThis>
+      <toolTip></toolTip>
+      <iconText></iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="KisToolTransformDistort">
+      <icon>transform_icons_perspective</icon>
+      <text>Distort</text>
+      <whatsThis></whatsThis>
+      <toolTip></toolTip>
+      <iconText></iconText>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="KisToolTransformPerspective">
       <icon>transform_icons_perspective</icon>
-      <text>Transform Tool (Perspective Transform)</text>
+      <text>Perspective</text>
       <whatsThis></whatsThis>
       <toolTip></toolTip>
       <iconText></iconText>
@@ -34,7 +74,7 @@
     </Action>
     <Action name="KisToolTransformWarp">
       <icon>transform_icons_warp</icon>
-      <text>Transform Tool (Warp Transform)</text>
+      <text>Warp</text>
       <whatsThis></whatsThis>
       <toolTip></toolTip>
       <iconText></iconText>

@@ -59,12 +59,18 @@ bool KisDuplicateOpSettings::mousePressEvent(const KisPaintInformation &info, Qt
 {
     bool ignoreEvent = true;
 
-    if (modifiers & Qt::ControlModifier) {
-        if (!m_sourceNode || !(modifiers & Qt::AltModifier)) {
+    // ImageStudio: Alt-click sets the source, as in the classic editor.
+    // Ctrl-click still works, and Ctrl+Alt-click keeps the source layer
+    // as Krita did.
+    const bool ctrl = modifiers & Qt::ControlModifier;
+    const bool alt = modifiers & Qt::AltModifier;
+    if (ctrl || alt) {
+        if (!m_sourceNode || !(ctrl && alt)) {
             m_sourceNode = currentNode;
         }
         m_position = info.pos();
         m_isOffsetNotUptodate = true;
+        m_sourceIsSet = true;
         ignoreEvent = false;
     }
     else {
@@ -87,6 +93,14 @@ bool KisDuplicateOpSettings::mouseReleaseEvent()
     return ignoreEvent;
 }
 
+
+bool KisDuplicateOpSettings::needsSourcePoint() const
+{
+    if (getBool(QStringLiteral("ImageStudio/HistorySource"), false)) {
+        return false;   // the History Brush paints from the history snapshot
+    }
+    return !m_sourceIsSet;
+}
 
 KisNodeWSP KisDuplicateOpSettings::sourceNode() const
 {
@@ -127,6 +141,7 @@ KisPaintOpSettingsSP KisDuplicateOpSettings::clone() const
     s->m_position = m_position;
     s->m_sourceNode = m_sourceNode;
     s->m_duringPaintingStroke = m_duringPaintingStroke;
+    s->m_sourceIsSet = m_sourceIsSet;
 
     return setting;
 }
@@ -144,6 +159,11 @@ KisOptimizedBrushOutline KisDuplicateOpSettings::brushOutline(const KisPaintInfo
 
     // clone tool should always show an outline
     path = KisBrushBasedPaintOpSettings::brushOutlineImpl(info, forcedMode, alignForZoom, 1.0);
+
+    // the History Brush has no source point to show
+    if (getBool(QStringLiteral("ImageStudio/HistorySource"), false)) {
+        return path;
+    }
 
     KisOptimizedBrushOutline copy(path);
     QRectF rect2 = copy.boundingRect();

@@ -11,6 +11,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QtMath>
 #include <QScreen>
 #include <QStyleOptionToolButton>
 #include <QStylePainter>
@@ -22,20 +23,31 @@
 
 namespace
 {
-const qreal SWATCH_SIZE = 0.64; // each square covers this much of the widget
+// two-column (corner) layout, as fractions of the square's side: the
+// background square is shifted by CORNER_OFFSET, the default/swap icons are
+// CORNER_ICON wide and sit over the free corners, a little outside the
+// squares, as in the classic desktop editor
+const qreal CORNER_OFFSET = 0.72;
+const qreal CORNER_ICON = 0.62;
+const qreal CORNER_MARGIN = 0.30;   // room each side for the icons
+const qreal CORNER_TOP = 0.18;      // room above for the swap icon
+// stacked layout (one-column toolbox), as fractions of the widget width
+const qreal STACK_STRIP = 0.34;  // row of the small default/swap icons
+const qreal STACK_SIDE = 0.54;   // side of each color square
+const qreal STACK_OFFSET = 0.30; // how far the background square is shifted
 const int HOLD_DELAY_MS = 300;
 
 void drawSwatch(QPainter &p, const QRectF &r, const QColor &fill, const QPalette &pal, bool enabled)
 {
+    // dark outer line, a white ring, then the color, readable on any color
+    const qreal ring = qMax<qreal>(1.0, qRound(r.width() / 16.0));
     p.setPen(Qt::NoPen);
-    p.setBrush(enabled ? fill : pal.color(QPalette::Button));
+    p.setBrush(pal.color(QPalette::Shadow));
     p.drawRect(r);
-    // dark outer line and a light inner line, readable on any color
-    p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(pal.color(QPalette::Shadow), 1));
-    p.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5));
-    p.setPen(QPen(QColor(255, 255, 255, 140), 1));
-    p.drawRect(r.adjusted(1.5, 1.5, -1.5, -1.5));
+    p.setBrush(Qt::white);
+    p.drawRect(r.adjusted(1, 1, -1, -1));
+    p.setBrush(enabled ? fill : pal.color(QPalette::Button));
+    p.drawRect(r.adjusted(1 + ring, 1 + ring, -1 - ring, -1 - ring));
 }
 }
 
@@ -61,15 +73,144 @@ QSize KoToolBoxColorSwatch::sizeHint() const
     return QSize(32, 32);
 }
 
+bool KoToolBoxColorSwatch::stackedLayout() const
+{
+    // In a tall slot (the one-column toolbox) the small default and swap
+    // icons sit in their own row above the two squares, as in the 2019-era
+    // desktop editor. In a square slot they go in the free corners.
+    return height() >= width() * 1.05;
+}
+
+void KoToolBoxColorSwatch::stackedGeometry(QRect &fg, QRect &bg, QRect &resetZone, QRect &swapZone) const
+{
+    const int w = width();
+    const int strip = qRound(w * STACK_STRIP);
+    const int side = qRound(w * STACK_SIDE);
+    const int offset = qRound(w * STACK_OFFSET);
+    const int left = (w - side - offset) / 2;
+    fg = QRect(left, strip, side, side);
+    bg = QRect(left + offset, strip + offset, side, side);
+    const int half = w / 2;
+    resetZone = QRect(0, 0, half, strip);
+    swapZone = QRect(half, 0, w - half, strip);
+}
+
+void KoToolBoxColorSwatch::cornerGeometry(QRect &fg, QRect &bg, QRect &resetZone, QRect &swapZone) const
+{
+    // fit the squares, the shift and the icon margins in the slot
+    const qreal across = 1.0 + CORNER_OFFSET + 2 * CORNER_MARGIN;
+    const qreal down = CORNER_TOP + 1.0 + CORNER_OFFSET + CORNER_TOP;
+    const int side = qMax(4, qFloor(qMin(width() / across, height() / down)));
+    const int offset = qRound(side * CORNER_OFFSET);
+    const int left = (width() - side - offset) / 2;
+    const int top = (height() - side - offset) / 2;
+    fg = QRect(left, top, side, side);
+    bg = QRect(left + offset, top + offset, side, side);
+    const int icon = qMax(8, qRound(side * CORNER_ICON));
+    // swap arrow centered on the background square's right edge, near the
+    // top of the foreground square; default colors tucked under the
+    // foreground square's left edge, dropping a little below the
+    // background square
+    swapZone = QRect(bg.right() + 1 - icon / 2 - qRound(side * 0.06), fg.top() - qRound(side * 0.12), icon, icon);
+    const int resetIcon = qMax(8, qRound(side * 0.55));
+    resetZone = QRect(fg.left() - qRound(side * 0.05), bg.bottom() + 1 - resetIcon + qRound(side * 0.10),
+                      resetIcon, resetIcon);
+}
+
+void KoToolBoxColorSwatch::iconZones(QRect &resetZone, QRect &swapZone) const
+{
+    QRect fg, bg;
+    if (stackedLayout()) {
+        stackedGeometry(fg, bg, resetZone, swapZone);
+    } else {
+        cornerGeometry(fg, bg, resetZone, swapZone);
+    }
+}
+
+int KoToolBoxColorSwatch::heightForWidth(int w) const
+{
+    return qRound(w * (STACK_STRIP + STACK_SIDE + STACK_OFFSET)) + 2;
+}
+
+int KoToolBoxColorSwatch::cornerHeightForWidth(int w)
+{
+    const qreal across = 1.0 + CORNER_OFFSET + 2 * CORNER_MARGIN;
+    const qreal down = CORNER_TOP + 1.0 + CORNER_OFFSET + CORNER_TOP;
+    return qCeil(w * down / across);
+}
+
+int KoToolBoxColorSwatch::cornerWidthForSquare(int side)
+{
+    return qCeil(side * (1.0 + CORNER_OFFSET + 2 * CORNER_MARGIN));
+}
+
+bool KoToolBoxColorSwatch::hasHeightForWidth() const
+{
+    return true;
+}
+
 void KoToolBoxColorSwatch::metrics(QRect &foregroundRect, QRect &backgroundRect)
 {
-    // KoDualColorButton's mouse handling treats the area right of the
-    // foreground square as "swap" and the area left of the background
-    // square as "reset", so the two corners work with any proportions.
-    const int w = qRound(width() * SWATCH_SIZE);
-    const int h = qRound(height() * SWATCH_SIZE);
-    foregroundRect = QRect(0, 0, w, h);
-    backgroundRect = QRect(width() - w, height() - h, w, h);
+    QRect resetZone, swapZone;
+    if (stackedLayout()) {
+        stackedGeometry(foregroundRect, backgroundRect, resetZone, swapZone);
+    } else {
+        cornerGeometry(foregroundRect, backgroundRect, resetZone, swapZone);
+    }
+}
+
+void KoToolBoxColorSwatch::mousePressEvent(QMouseEvent *event)
+{
+    m_ignoreClick = false;
+    {
+        QRect fg, bg, resetZone, swapZone;
+        metrics(fg, bg);
+        iconZones(resetZone, swapZone);
+        const QPoint pos = event->pos();
+        if (!fg.contains(pos) && !bg.contains(pos)) {
+            // KoDualColorButton decides swap/reset by x alone; route the
+            // two icons explicitly and ignore the empty corners.
+            event->accept();
+            m_ignoreClick = true;
+            if (swapZone.contains(pos)) {
+                const KoColor oldFg = foregroundColor();
+                const KoColor oldBg = backgroundColor();
+                setForegroundColor(oldBg);
+                setBackgroundColor(oldFg);
+                Q_EMIT backgroundColorChanged(oldFg);
+                Q_EMIT foregroundColorChanged(oldBg);
+            } else if (resetZone.contains(pos)) {
+                const KoColor black = KoColor(Qt::black, foregroundColor().colorSpace());
+                const KoColor white = KoColor(Qt::white, backgroundColor().colorSpace());
+                setForegroundColor(black);
+                setBackgroundColor(white);
+                Q_EMIT backgroundColorChanged(white);
+                Q_EMIT foregroundColorChanged(black);
+            }
+            update();
+            return;
+        }
+    }
+    KoDualColorButton::mousePressEvent(event);
+}
+
+void KoToolBoxColorSwatch::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_ignoreClick) {
+        event->accept();
+        return;
+    }
+    KoDualColorButton::mouseMoveEvent(event);
+}
+
+void KoToolBoxColorSwatch::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (m_ignoreClick) {
+        m_ignoreClick = false;
+        event->accept();
+        return;
+    }
+    KoDualColorButton::mouseReleaseEvent(event);
 }
 
 void KoToolBoxColorSwatch::paintEvent(QPaintEvent *)
@@ -86,62 +227,24 @@ void KoToolBoxColorSwatch::paintEvent(QPaintEvent *)
     drawSwatch(p, fgRect, fg, pal, isEnabled());
 
     p.setRenderHint(QPainter::Antialiasing, true);
-    const QColor ink = pal.color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::WindowText);
-
     const QIcon swapIcon = kisIcon("toolbox_swap_colors");
     const QIcon defaultIcon = kisIcon("toolbox_default_colors");
-    if (!swapIcon.isNull() && !defaultIcon.isNull()) {
-        const QRect swapZone(fgRect.right() + 1, 0, width() - fgRect.right() - 1, bgRect.top());
-        const QRect resetZone(0, fgRect.bottom() + 1, bgRect.left(), height() - fgRect.bottom() - 1);
-        const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
-        swapIcon.paint(&p, swapZone, Qt::AlignCenter, mode);
-        defaultIcon.paint(&p, resetZone, Qt::AlignCenter, mode);
+    const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
+
+    QRect resetZone, swapZone;
+    iconZones(resetZone, swapZone);
+    if (stackedLayout()) {
+        // small icons in a row above the squares: default colors over the
+        // left edge of the foreground square, swap over the right edge of
+        // the background square
+        const int icon = qMax(8, qRound(resetZone.height() * 0.9));
+        const int y = (resetZone.height() - icon) / 2;
+        defaultIcon.paint(&p, QRect(fgRect.left() - 1, y, icon, icon), Qt::AlignCenter, mode);
+        swapIcon.paint(&p, QRect(bgRect.right() - icon + 2, y, icon, icon), Qt::AlignCenter, mode);
         return;
     }
-
-    // swap arrow: a quarter circle with a head on each end, top-right corner
-    {
-        const QRectF zone(fgRect.right() + 1, 0, width() - fgRect.right() - 1, bgRect.top());
-        const qreal s = qMin(zone.width(), zone.height()) * 0.8;
-        const QRectF box(zone.center().x() - s / 2, zone.center().y() - s / 2, s, s);
-        const qreal head = qMax<qreal>(2.0, s * 0.32);
-        QPen pen(ink, qMax<qreal>(1.0, s / 9.0));
-        pen.setCapStyle(Qt::FlatCap);
-        p.setPen(pen);
-        p.setBrush(Qt::NoBrush);
-        // arc from the left edge to the bottom edge, bulging to the top-right
-        const QRectF arcRect(box.left() - box.width() + head, box.top() + head * 0.5,
-                             (box.width() - head) * 2, (box.height() - head) * 2);
-        p.drawArc(arcRect, 0 * 16, 90 * 16);
-        p.setPen(Qt::NoPen);
-        p.setBrush(ink);
-        const QPointF leftEnd(arcRect.center().x(), arcRect.top());
-        const QPointF bottomEnd(arcRect.right(), arcRect.center().y());
-        QPainterPath heads;
-        heads.moveTo(leftEnd.x() - head, leftEnd.y());
-        heads.lineTo(leftEnd.x(), leftEnd.y() - head * 0.6);
-        heads.lineTo(leftEnd.x(), leftEnd.y() + head * 0.6);
-        heads.closeSubpath();
-        heads.moveTo(bottomEnd.x(), bottomEnd.y() + head);
-        heads.lineTo(bottomEnd.x() - head * 0.6, bottomEnd.y());
-        heads.lineTo(bottomEnd.x() + head * 0.6, bottomEnd.y());
-        heads.closeSubpath();
-        p.drawPath(heads);
-    }
-
-    // default colors: small black square over a small white one, bottom-left
-    {
-        p.setRenderHint(QPainter::Antialiasing, false);
-        const QRectF zone(0, fgRect.bottom() + 1, bgRect.left(), height() - fgRect.bottom() - 1);
-        const qreal s = qMax<qreal>(3.0, qMin(zone.width(), zone.height()) * 0.55);
-        const QRectF black(zone.left() + 1, zone.top() + 1, s, s);
-        const QRectF white(black.translated(s * 0.5, s * 0.5));
-        p.setPen(QPen(pal.color(QPalette::Shadow), 1));
-        p.setBrush(Qt::white);
-        p.drawRect(white);
-        p.setBrush(Qt::black);
-        p.drawRect(black);
-    }
+    swapIcon.paint(&p, swapZone, Qt::AlignCenter, mode);
+    defaultIcon.paint(&p, resetZone, Qt::AlignCenter, mode);
 }
 
 bool KoToolBoxColorSwatch::event(QEvent *e)
@@ -156,7 +259,7 @@ bool KoToolBoxColorSwatch::event(QEvent *e)
             text = i18n("Set foreground color");
         } else if (bgRect.contains(pos)) {
             text = i18n("Set background color");
-        } else if (pos.x() > fgRect.right()) {
+        } else if (stackedLayout() ? pos.x() >= width() / 2 : pos.x() > fgRect.right()) {
             text = m_swapShortcut.isEmpty()
                 ? i18n("Switch Foreground and Background Colors")
                 : i18n("Switch Foreground and Background Colors (%1)", m_swapShortcut);

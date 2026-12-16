@@ -10,6 +10,10 @@
 #include <QFile>
 #include <QLabel>
 #include <QVBoxLayout>
+#include <QDialogButtonBox>
+#include <QHBoxLayout>
+#include <QPushButton>
+#include <QTabWidget>
 #include <QList>
 #include <QApplication>
 #include <QByteArray>
@@ -665,10 +669,14 @@ bool KisImportExportManager::askUserAboutExportConfiguration(
             browser->setHtml(warning);
         }
 
+        // ImageStudio: a format whose options are laid out like PS's (JPEG
+        // Options) gets its own dialog: no tab, its title, OK/Cancel on the right
+        const bool psDialog = wdg && !isAdvancedExporting && wdg->property("imagestudioPsDialog").toBool();
+
         QTabWidget *box = new QTabWidget;
         if (wdg) {
             wdg->setConfiguration(exportConfiguration);
-            box->addTab(wdg,i18n("Options"));
+            if (!psDialog) box->addTab(wdg,i18n("Options"));
         }
 
         WdgImageSize *wdgImageSize = nullptr;
@@ -678,7 +686,13 @@ bool KisImportExportManager::askUserAboutExportConfiguration(
 
             box->addTab(wdgImageSize,i18n("Resize"));
         }
-        layout->addWidget(box);
+        if (psDialog) {
+            delete box;
+            box = nullptr;
+            layout->addWidget(wdg);
+        } else {
+            layout->addWidget(box);
+        }
 
         QCheckBox *chkAlsoAsKra = 0;
         if (showWarnings && !warnings.isEmpty()) {
@@ -688,10 +702,29 @@ bool KisImportExportManager::askUserAboutExportConfiguration(
         }
 
         KoDialog dlg(qApp->activeWindow());
-        dlg.setMainWidget(page);
-        page->setParent(&dlg);
-        dlg.setButtons(KoDialog::Ok | KoDialog::Cancel);
-        dlg.setWindowTitle(mimeUserDescription);
+        if (psDialog) {
+            QWidget *frame = new QWidget(&dlg);
+            QHBoxLayout *row = new QHBoxLayout(frame);
+            row->setContentsMargins(0, 0, 0, 0);
+            row->setSpacing(18);
+            page->setParent(frame);
+            row->addWidget(page, 1);
+            QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Vertical, frame);
+            for (QAbstractButton *b : buttons->buttons()) b->setMinimumWidth(80);
+            buttons->button(QDialogButtonBox::Ok)->setDefault(true);
+            QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+            QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+            row->addWidget(buttons, 0, Qt::AlignTop);
+            dlg.setMainWidget(frame);
+            dlg.setButtons(KoDialog::None);
+            const QString title = wdg->property("imagestudioDialogTitle").toString();
+            dlg.setWindowTitle(title.isEmpty() ? mimeUserDescription : title);
+        } else {
+            dlg.setMainWidget(page);
+            page->setParent(&dlg);
+            dlg.setButtons(KoDialog::Ok | KoDialog::Cancel);
+            dlg.setWindowTitle(mimeUserDescription);
+        }
 
         if (showWarnings || wdg || isAdvancedExporting) {
             if (!dlg.exec()) {

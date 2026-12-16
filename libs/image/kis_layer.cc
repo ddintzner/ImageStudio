@@ -170,6 +170,9 @@ struct Q_DECL_HIDDEN KisLayer::Private
 
     KisPSDLayerStyleSP layerStyle;
     KisLayerStyleProjectionPlaneSP layerStyleProjectionPlane;
+    // ImageStudio: the effects rendered before every effect was turned off,
+    // so turning them on again doesn't draw them from scratch
+    KisLayerStyleProjectionPlaneSP setAsideStyleProjectionPlane;
 
     KisLayerProjectionPlaneSP projectionPlane;
     KisSafeNodeProjectionStoreSP safeProjection;
@@ -251,7 +254,19 @@ KisPSDLayerStyleSP KisLayer::layerStyle() const
     return m_d->layerStyle;
 }
 
+QSharedPointer<KisLayerStyleProjectionPlane> KisLayer::layerStyleRenders() const
+{
+    return m_d->layerStyleProjectionPlane ?
+        m_d->layerStyleProjectionPlane : m_d->setAsideStyleProjectionPlane;
+}
+
 void KisLayer::setLayerStyle(KisPSDLayerStyleSP layerStyle)
+{
+    setLayerStyleAdoptingFrom(layerStyle, layerStyleRenders());
+}
+
+void KisLayer::setLayerStyleAdoptingFrom(KisPSDLayerStyleSP layerStyle,
+                                         QSharedPointer<KisLayerStyleProjectionPlane> renders)
 {
     if (layerStyle) {
         KIS_SAFE_ASSERT_RECOVER_NOOP(layerStyle->hasLocalResourcesSnapshot());
@@ -262,11 +277,30 @@ void KisLayer::setLayerStyle(KisPSDLayerStyleSP layerStyle)
             KisLayerStyleProjectionPlaneSP(new KisLayerStyleProjectionPlane(this)) :
             KisLayerStyleProjectionPlaneSP(0);
 
+        // ImageStudio: effects that didn't change keep what they rendered
+        KisLayerStyleProjectionPlaneSP previous = renders;
+        if (plane && previous) {
+            plane->adoptUnchangedEffects(*previous);
+        }
+
+        if (plane) {
+            m_d->setAsideStyleProjectionPlane.clear();
+        } else if (renders) {
+            m_d->setAsideStyleProjectionPlane = renders;
+        }
+
         m_d->layerStyleProjectionPlane = plane;
     } else {
+        if (renders) {
+            m_d->setAsideStyleProjectionPlane = renders;
+        }
         m_d->layerStyleProjectionPlane.clear();
         m_d->layerStyle.clear();
     }
+
+    // ImageStudio: tell the Layers panel, so the fx badge and the effects
+    // rows update right away instead of on the next unrelated repaint
+    baseNodeChangedCallback();
 }
 
 KisBaseNode::PropertyList KisLayer::sectionModelProperties() const

@@ -30,6 +30,7 @@
 #include "kis_action.h"
 #include "kis_action_manager.h"
 #include "kis_layer_utils.h"
+#include "IsTrimRevealAll.h"
 #include "kis_canvas2.h"
 
 #include "kis_signal_compressor_with_param.h"
@@ -65,6 +66,12 @@ void KisImageManager::setup(KisActionManager *actionManager)
 
     action  = actionManager->createAction("import_layer_as_selection_mask");
     connect(action, SIGNAL(triggered()), this, SLOT(slotImportLayerAsSelectionMask()));
+
+    // ImageStudio: PS Image > Trim... and Reveal All
+    action = actionManager->createAction("is_trim");
+    connect(action, &QAction::triggered, this, [this]() { IsTrimRevealAll::trim(m_view); });
+    action = actionManager->createAction("is_reveal_all");
+    connect(action, &QAction::triggered, this, [this]() { IsTrimRevealAll::revealAll(m_view); });
 
     action = actionManager->createAction("image_color");
     connect(action, SIGNAL(triggered()), this, SLOT(slotImageColor()));

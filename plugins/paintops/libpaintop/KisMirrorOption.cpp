@@ -25,6 +25,9 @@ KisMirrorOption::KisMirrorOption(const KisMirrorOptionData &data)
     : KisCurveOption(data)
     , m_enableHorizontalMirror(data.enableHorizontalMirror)
     , m_enableVerticalMirror(data.enableVerticalMirror)
+    , m_independentAxes(data.independentAxes)
+    , m_fixedHorizontalMirror(data.fixedHorizontalMirror)
+    , m_fixedVerticalMirror(data.fixedVerticalMirror)
 {
 }
 
@@ -32,19 +35,29 @@ MirrorProperties KisMirrorOption::apply(const KisPaintInformation &info) const
 {
     int mirrorXIncrement = info.canvasMirroredH();
     int mirrorYIncrement = info.canvasMirroredV();
-    bool coordinateSystemFlipped = false;
+
+    bool flipX = m_fixedHorizontalMirror;
+    bool flipY = m_fixedVerticalMirror;
 
     if (isChecked() && (m_enableHorizontalMirror || m_enableVerticalMirror)) {
 
-        qreal sensorResult = computeSizeLikeValue(info);
+        const bool result = computeSizeLikeValue(info) >= 0.5;
 
-        bool result = (sensorResult >= 0.5);
-
-        mirrorXIncrement += result && m_enableHorizontalMirror;
-        mirrorYIncrement += result && m_enableVerticalMirror;
-        coordinateSystemFlipped = result &&
-                                  (m_enableHorizontalMirror != m_enableVerticalMirror);
+        if (m_independentAxes && m_enableHorizontalMirror && m_enableVerticalMirror) {
+            // a second evaluation draws new random values for the
+            // fuzzy sensors, so the two axes flip independently
+            const bool resultY = computeSizeLikeValue(info) >= 0.5;
+            flipX ^= result;
+            flipY ^= resultY;
+        } else {
+            flipX ^= result && m_enableHorizontalMirror;
+            flipY ^= result && m_enableVerticalMirror;
+        }
     }
+
+    mirrorXIncrement += flipX;
+    mirrorYIncrement += flipY;
+    const bool coordinateSystemFlipped = flipX != flipY;
 
     MirrorProperties mirrors;
 

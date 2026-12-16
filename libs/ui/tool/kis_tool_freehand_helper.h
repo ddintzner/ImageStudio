@@ -128,6 +128,11 @@ protected:
                                   const KisPaintInformation &pi2);
 
 private:
+    /// Photoshop-style paint symmetry: map @p pi for copy @p copy (tip turned and flipped too)
+    bool symmetryPoint(int copy, const KisPaintInformation &pi, KisPaintInformation *out) const;
+    /// Paint the symmetry copies of the line @p pi1 - @p pi2
+    void paintSymmetryCopies(const KisPaintInformation &pi1, const KisPaintInformation &pi2);
+
     void paint(KisPaintInformation &info );
     void paintBezierSegment(KisPaintInformation pi1, KisPaintInformation pi2,
                                                    QPointF tangent1, QPointF tangent2 

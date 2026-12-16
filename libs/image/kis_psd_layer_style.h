@@ -89,6 +89,31 @@ public:
     psd_layer_effects_stroke* stroke();
     psd_layer_effects_bevel_emboss* bevelAndEmboss();
 
+    /**
+     * ImageStudio: Stroke, Inner Shadow, Color Overlay, Gradient Overlay and
+     * Drop Shadow can be added more than once, like in the classic desktop
+     * editor. Instance 0 is the one the single accessors above return. In the
+     * Layer Style dialog list, instance 0 is the top row of its kind, and it
+     * is drawn above the other instances.
+     */
+#define KIS_PSD_MULTI_EFFECT_DECL(T, name, Name) \
+    int name##Count() const; \
+    const T* name(int index) const; \
+    T* name(int index); \
+    void insert##Name(int index, const T &value); \
+    void remove##Name(int index); \
+    void move##Name(int from, int to);
+
+    KIS_PSD_MULTI_EFFECT_DECL(psd_layer_effects_drop_shadow, dropShadow, DropShadow)
+    KIS_PSD_MULTI_EFFECT_DECL(psd_layer_effects_inner_shadow, innerShadow, InnerShadow)
+    KIS_PSD_MULTI_EFFECT_DECL(psd_layer_effects_color_overlay, colorOverlay, ColorOverlay)
+    KIS_PSD_MULTI_EFFECT_DECL(psd_layer_effects_gradient_overlay, gradientOverlay, GradientOverlay)
+    KIS_PSD_MULTI_EFFECT_DECL(psd_layer_effects_stroke, stroke, Stroke)
+#undef KIS_PSD_MULTI_EFFECT_DECL
+
+    /// true if any effect type holds more than one instance
+    bool hasMultipleInstances() const;
+
 
     /**
      * @return resource interface that is used by KisPSDLayerStyle object for

@@ -102,6 +102,15 @@ public:
                                        KisStrokeJobData::Sequentiality sequentiality = KisStrokeJobData::SEQUENTIAL,
                                        KisStrokeJobData::Exclusivity exclusivity = KisStrokeJobData::NORMAL);
 
+    /**
+     * ImageStudio: like runSingleCommandStroke(), but the canvas keeps
+     * showing the old image until every update of \p cmd is rendered and
+     * then shows the result in one redraw (no tile-by-tile refresh). Undo
+     * and redo of the stroke redraw in one go too.
+     */
+    static void runSingleCommandStrokeInOneRedraw(KisImageSP image,
+                                                  KUndo2Command *cmd);
+
 private:
     void visitRecursively(KisNodeSP node,
                           KisProcessingVisitorSP visitor,

@@ -9,7 +9,12 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <KisPositionLock.h>
+#include <QTimer>
+#include <KoToolManager.h>
 #include "kis_tool_transform.h"
+
+#include <KisLayerMaskLink.h>
 
 
 #include <math.h>
@@ -26,6 +31,7 @@
 #include <klocalizedstring.h>
 
 #include <KoPointerEvent.h>
+#include <QMouseEvent>
 #include <KoID.h>
 #include <KoCanvasBase.h>
 #include <KoViewConverter.h>
@@ -294,6 +300,13 @@ void KisToolTransform::paint(QPainter& gc, const KoViewConverter &converter)
     currentStrategy()->setDecorationThickness(decorationThickness());
     currentStrategy()->paint(gc);
 
+    // ImageStudio: angle / size / distance tag next to the pointer while
+    // dragging, like the classic editor's ("17.2\u00B0", "W : 602 px")
+    const QList<QPair<QString, QString>> tagRows = currentStrategy()->measureTagRows();
+    if (!tagRows.isEmpty() && mode() == KisTool::PAINT_MODE) {
+        paintMeasureTag(&gc, currentStrategy()->measureTagAnchor(), tagRows);
+    }
+
 
     if (!m_cursorOutline.isEmpty()) {
         QPainterPath mappedOutline =
@@ -305,7 +318,7 @@ void KisToolTransform::paint(QPainter& gc, const KoViewConverter &converter)
 
 void KisToolTransform::setFunctionalCursor()
 {
-    if (overrideCursorIfNotEditable()) {
+    if (overrideCursorIfNotEditable(false)) { // ImageStudio: hidden layers transform too
         return;
     }
 
@@ -346,15 +359,33 @@ void KisToolTransform::cursorOutlineUpdateRequested(const QPointF &imagePos)
 
 void KisToolTransform::beginActionImpl(KoPointerEvent *event, bool usePrimaryAction, KisTool::AlternateAction action)
 {
-    if (!nodeEditable()) {
+    if (!nodeEditable(false)) {
         event->ignore();
         return;
     }
 
     if (!m_strokeId) {
-        startStroke(m_currentArgs.mode(), action == KisTool::ChangeSize);
+        ToolTransformArgs::TransformMode newMode = m_currentArgs.mode();
+        // a box that became four-point during the last transform starts
+        // over as a plain Free Transform box
+        if (newMode == ToolTransformArgs::PERSPECTIVE_4POINT &&
+            (m_classicKind == ClassicFree || m_classicKind == ClassicScale || m_classicKind == ClassicRotate)) {
+            newMode = ToolTransformArgs::FREE_TRANSFORM;
+        }
+        startStroke(newMode, action == KisTool::ChangeSize);
     } else if (!m_transaction.rootNodes().isEmpty()) {
         bool result = false;
+
+        // ImageStudio: Ctrl-dragging a corner in Free Transform distorts
+        // (Ctrl+Alt+Shift: perspective). Hand the box, as it is now, to the
+        // four-point strategy and let it pick the corner under the pointer.
+        if (m_currentArgs.mode() == ToolTransformArgs::FREE_TRANSFORM &&
+            m_freeStrategy->wantsFourPointHandoff()) {
+
+            convertFreeToFourPoint();
+            m_perspectiveStrategy->setKind(KisPerspectiveTransformStrategy::FreeKind);
+            m_perspectiveStrategy->hoverActionCommon(event);
+        }
 
         if (usePrimaryAction) {
             result = currentStrategy()->beginPrimaryAction(event);
@@ -454,17 +485,63 @@ QMenu* KisToolTransform::popupActionsMenu()
 
 void KisToolTransform::beginPrimaryAction(KoPointerEvent *event)
 {
+    m_pendingGrab = false;
     beginActionImpl(event, true, KisTool::NONE);
 }
 
 void KisToolTransform::continuePrimaryAction(KoPointerEvent *event)
 {
+    if (m_pendingGrab) {
+        // the drag started on the Move tool's box: keep the latest point
+        // until the box is ready, then replay the press and this point
+        m_pendingGrabHasMove = true;
+        m_pendingGrabMovePoint = event->point;
+        m_pendingGrabMoveModifiers = event->modifiers();
+        if (!m_transaction.rootNodes().isEmpty()) replayPendingGrab();
+        return;
+    }
     continueActionImpl(event, true, KisTool::NONE);
 }
 
 void KisToolTransform::endPrimaryAction(KoPointerEvent *event)
 {
+    if (m_pendingGrab) {
+        // released before the box was ready: it was a click, which just
+        // leaves Free Transform on, as before
+        m_pendingGrab = false;
+        return;
+    }
     endActionImpl(event, true, KisTool::NONE);
+}
+
+void KisToolTransform::replayPendingGrab()
+{
+    if (!m_pendingGrab) return;
+    m_pendingGrab = false;
+    if (m_transaction.rootNodes().isEmpty()) return;
+
+    KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
+    if (!kisCanvas) return;
+    const KisCoordinatesConverter *converter = kisCanvas->coordinatesConverter();
+
+    auto makeEvent = [converter](QEvent::Type type, const QPointF &docPoint, Qt::KeyboardModifiers mods) {
+        return QMouseEvent(type, converter->documentToWidget(docPoint),
+                           Qt::LeftButton, Qt::LeftButton, mods);
+    };
+
+    QMouseEvent press = makeEvent(QEvent::MouseButtonPress, m_pendingGrabPoint, m_pendingGrabModifiers);
+    KoPointerEvent pressEvent(&press, m_pendingGrabPoint);
+    // pick the handle, edge or rotate zone under the press, then press
+    currentStrategy()->hoverActionCommon(&pressEvent);
+    setFunctionalCursor();
+    beginActionImpl(&pressEvent, true, KisTool::NONE);
+
+    if (m_pendingGrabHasMove && mode() == KisTool::PAINT_MODE) {
+        QMouseEvent move = makeEvent(QEvent::MouseMove, m_pendingGrabMovePoint, m_pendingGrabMoveModifiers);
+        KoPointerEvent moveEvent(&move, m_pendingGrabMovePoint);
+        continueActionImpl(&moveEvent, true, KisTool::NONE);
+    }
+    m_pendingGrabHasMove = false;
 }
 
 void KisToolTransform::activatePrimaryAction()
@@ -544,6 +621,86 @@ void KisToolTransform::applyTransform()
 void KisToolTransform::setNextActivationTransformMode(KisToolTransform::TransformToolMode mode)
 {
     nextActivationTransformMode = mode;
+}
+
+void KisToolTransform::setNextActivationClassicKind(KisToolTransform::ClassicKind kind)
+{
+    nextActivationClassicKind = kind;
+}
+
+void KisToolTransform::applyClassicKindToStrategies()
+{
+    switch (m_classicKind) {
+    case ClassicFree:
+        m_freeStrategy->setRestriction(KisFreeTransformStrategy::NoRestriction);
+        m_perspectiveStrategy->setKind(KisPerspectiveTransformStrategy::FreeKind);
+        break;
+    case ClassicScale:
+        m_freeStrategy->setRestriction(KisFreeTransformStrategy::ScaleOnly);
+        m_perspectiveStrategy->setKind(KisPerspectiveTransformStrategy::ScaleKind);
+        break;
+    case ClassicRotate:
+        m_freeStrategy->setRestriction(KisFreeTransformStrategy::RotateOnly);
+        m_perspectiveStrategy->setKind(KisPerspectiveTransformStrategy::RotateKind);
+        break;
+    case ClassicSkew:
+        m_freeStrategy->setRestriction(KisFreeTransformStrategy::NoRestriction);
+        m_perspectiveStrategy->setKind(KisPerspectiveTransformStrategy::SkewKind);
+        break;
+    case ClassicDistort:
+        m_freeStrategy->setRestriction(KisFreeTransformStrategy::NoRestriction);
+        m_perspectiveStrategy->setKind(KisPerspectiveTransformStrategy::DistortKind);
+        break;
+    case ClassicPerspective:
+        m_freeStrategy->setRestriction(KisFreeTransformStrategy::NoRestriction);
+        m_perspectiveStrategy->setKind(KisPerspectiveTransformStrategy::PerspectiveKind);
+        break;
+    }
+}
+
+void KisToolTransform::convertFreeToFourPoint()
+{
+    if (m_currentArgs.mode() != ToolTransformArgs::FREE_TRANSFORM) return;
+
+    // the same picture, rewritten as one projective matrix
+    KisTransformUtils::MatricesPack m(m_currentArgs);
+    const QTransform full = m.finalTransform();
+
+    m_currentArgs.setMode(ToolTransformArgs::PERSPECTIVE_4POINT);
+    m_currentArgs.setAX(0.0);
+    m_currentArgs.setAY(0.0);
+    m_perspectiveStrategy->setFullTransform(full);
+
+    initGuiAfterTransformMode();
+}
+
+void KisToolTransform::setClassicKind(KisToolTransform::ClassicKind kind)
+{
+    m_classicKind = kind;
+    applyClassicKindToStrategies();
+
+    const bool fourPoint =
+        kind == ClassicSkew || kind == ClassicDistort || kind == ClassicPerspective;
+    const ToolTransformArgs::TransformMode mode = m_currentArgs.mode();
+
+    if (mode == ToolTransformArgs::FREE_TRANSFORM || mode == ToolTransformArgs::PERSPECTIVE_4POINT) {
+        // Like the classic editor, changing the command keeps the box as it
+        // is. Skew/Distort/Perspective need the four-point model; Free,
+        // Scale and Rotate work on either.
+        if (fourPoint && mode == ToolTransformArgs::FREE_TRANSFORM) {
+            if (m_strokeId && !m_transaction.rootNodes().isEmpty()) {
+                convertFreeToFourPoint();
+            } else {
+                setTransformMode(PerspectiveTransformMode);
+            }
+        }
+        currentStrategy()->externalConfigChanged();
+        outlineChanged();
+        setFunctionalCursor();
+    } else {
+        // coming from Warp, Cage, Mesh or Liquify
+        setTransformMode(fourPoint ? PerspectiveTransformMode : FreeTransformMode);
+    }
 }
 
 KisToolTransform::TransformToolMode KisToolTransform::transformMode() const
@@ -851,12 +1008,22 @@ void KisToolTransform::activate(const QSet<KoShape*> &shapes)
         m_transaction = TransformTransactionProperties(QRectF(), &m_currentArgs, KisNodeList(), {});
     }
 
+    m_classicKind = nextActivationClassicKind;
+    nextActivationClassicKind = ClassicFree;
+    applyClassicKindToStrategies();
+
+    // a press on the Move tool's box that switched to this tool: it is
+    // replayed when the box is ready (slotTransactionGenerated)
+    m_pendingGrabHasMove = false;
+    m_pendingGrab = takePendingTransformGrab(&m_pendingGrabPoint, &m_pendingGrabModifiers);
+
     startStroke(toArgsMode(nextActivationTransformMode), false);
     nextActivationTransformMode = KisToolTransform::FreeTransformMode;
 }
 
 void KisToolTransform::deactivate()
 {
+    m_pendingGrab = false;
     endStroke();
     m_canvas->updateCanvas();
     m_actionConnections.clear();
@@ -888,6 +1055,33 @@ void KisToolTransform::requestStrokeEnd()
     endStroke();
 }
 
+void KisToolTransform::explicitUserStrokeEndRequest()
+{
+    endStroke();
+    returnToPreviousTool();
+}
+
+void KisToolTransform::explicitUserStrokeCancelRequest()
+{
+    // Krita's first Esc only resets the box; in the classic editor Esc
+    // drops the whole transform.
+    cancelStroke();
+    returnToPreviousTool();
+}
+
+void KisToolTransform::returnToPreviousTool()
+{
+    if (!isActive()) return;
+
+    // Switch after the current input event is done, so the previous tool
+    // does not receive the rest of the Enter/Esc handling.
+    QTimer::singleShot(0, this, [this]() {
+        if (isActive()) {
+            KoToolManager::instance()->switchBackRequested();
+        }
+    });
+}
+
 void KisToolTransform::requestStrokeCancellation()
 {
     if (m_transaction.rootNodes().isEmpty() || m_currentArgs.isIdentity()) {
@@ -917,7 +1111,10 @@ void KisToolTransform::startStroke(ToolTransformArgs::TransformMode mode, bool f
 
     // set up and null checks before we do anything
     KisResourcesSnapshotSP resources =
-            new KisResourcesSnapshot(image(), currentNode(), this->canvas()->resourceManager(), 0, selectedNodes(), 0);
+            new KisResourcesSnapshot(image(), currentNode(), this->canvas()->resourceManager(), 0,
+                                     // ImageStudio: a targeted layer mask is transformed
+                                     // itself (with its layer while linked)
+                                     KisLayerMaskLink::resolveTargets(selectedNodes(), currentNode()), 0);
     KisNodeList rootNodes = resources->selectedNodes();
     //Filter out any nodes that might be children of other selected nodes so they aren't used twice
     KisLayerUtils::filterMergeableNodes(rootNodes, true);
@@ -930,7 +1127,7 @@ void KisToolTransform::startStroke(ToolTransformArgs::TransformMode mode, bool f
         KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
         KIS_ASSERT(kisCanvas);
 
-        if (!currentNode || !currentNode->isEditable()) {
+        if (!currentNode || !currentNode->isEditable(false)) {
             if (currentNode && currentNode->userLocked()) {
                 kisCanvas->viewManager()->
                     showFloatingMessage(
@@ -954,9 +1151,16 @@ void KisToolTransform::startStroke(ToolTransformArgs::TransformMode mode, bool f
             return;
         }
 
+        // ImageStudio: Lock position, like the classic editor
+        if (KisPositionLock::isLocked(currentNode)) {
+            KisPositionLock::warnLocked(i18n("Free Transform command"));
+            return;
+        }
+
         // some layer types cannot be transformed. Give a message and return if a user tries it
         if (currentNode->inherits("KisColorizeMask") ||
-            currentNode->inherits("KisFileLayer") ||
+            // ImageStudio: Embedded Objects keep a non-destructive transform
+            (currentNode->inherits("KisFileLayer") && !currentNode->inherits("KisEmbeddedObjectLayer")) ||
             currentNode->inherits("KisCloneLayer")) {
 
             if(currentNode->inherits("KisColorizeMask")){
@@ -1090,6 +1294,7 @@ void KisToolTransform::slotTransactionGenerated(TransformTransactionProperties t
                       "Cannot transform empty layer "),
                 QIcon(), 1000, KisFloatingMessage::Medium);
 
+        m_pendingGrab = false;
         cancelStroke();
         return;
     }
@@ -1106,6 +1311,11 @@ void KisToolTransform::slotTransactionGenerated(TransformTransactionProperties t
     commitChanges();
 
     initGuiAfterTransformMode();
+
+    // the same drag that started on the Move tool's box goes on here
+    if (m_pendingGrab) {
+        replayPendingGrab();
+    }
 
     if (m_transaction.hasInvisibleNodes()) {
         KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas());
@@ -1281,6 +1491,34 @@ void KisToolTransform::slotResetTransform(ToolTransformArgs::TransformMode mode)
 {
     ToolTransformArgs *config = m_transaction.currentConfig();
     const ToolTransformArgs::TransformMode previousMode = config->mode();
+
+    // ImageStudio: switching between Free Transform and Perspective (tool
+    // options buttons, right-click menu) keeps what was done so far, as in
+    // the classic editor. Krita reset the box to the untransformed layer.
+    // Free -> Perspective rewrites the box in four-point form; Perspective
+    // -> Free keeps the four-point box (a distorted box cannot go back to
+    // the scale/rotate model) and makes its handles act like Free Transform.
+    auto isBoxMode = [](ToolTransformArgs::TransformMode m) {
+        return m == ToolTransformArgs::FREE_TRANSFORM || m == ToolTransformArgs::PERSPECTIVE_4POINT;
+    };
+    if (mode != previousMode && isBoxMode(mode) && isBoxMode(previousMode) &&
+        m_strokeId && !m_transaction.rootNodes().isEmpty() && !m_currentArgs.isIdentity()) {
+
+        if (mode == ToolTransformArgs::PERSPECTIVE_4POINT) {
+            if (m_classicKind == ClassicFree || m_classicKind == ClassicScale || m_classicKind == ClassicRotate) {
+                m_classicKind = ClassicPerspective;
+            }
+            applyClassicKindToStrategies();
+            convertFreeToFourPoint();
+        } else {
+            m_classicKind = ClassicFree;
+            applyClassicKindToStrategies();
+            initGuiAfterTransformMode();
+        }
+        commitChanges();
+        return;
+    }
+
     config->setMode(mode);
 
     if (mode == ToolTransformArgs::WARP) {
@@ -1510,7 +1748,12 @@ QList<QAction *> KisToolTransformFactory::createActionsImpl()
         actions << action;
     };
     makeSubtoolAction("KisToolTransformFree", SLOT(activateSubtoolFree()));
-    makeSubtoolAction("KisToolTransformPerspective", SLOT(activateSubtoolPerspective()));
+    // ImageStudio: Edit > Transform commands of the classic editor
+    makeSubtoolAction("KisToolTransformScale", SLOT(activateClassicScale()));
+    makeSubtoolAction("KisToolTransformRotate", SLOT(activateClassicRotate()));
+    makeSubtoolAction("KisToolTransformSkew", SLOT(activateClassicSkew()));
+    makeSubtoolAction("KisToolTransformDistort", SLOT(activateClassicDistort()));
+    makeSubtoolAction("KisToolTransformPerspective", SLOT(activateClassicPerspective()));
     makeSubtoolAction("KisToolTransformWarp", SLOT(activateSubtoolWarp()));
     makeSubtoolAction("KisToolTransformCage", SLOT(activateSubtoolCage()));
     makeSubtoolAction("KisToolTransformLiquify", SLOT(activateSubtoolLiquify()));
@@ -1542,9 +1785,62 @@ void KisToolTransformFactory::activateSubtool(KisToolTransform::TransformToolMod
         toolManager->switchToolRequested(id());
     }
 }
+void KisToolTransformFactory::activateClassic(KisToolTransform::ClassicKind kind)
+{
+    KoToolManager *toolManager = KoToolManager::instance();
+
+    KoCanvasController *canvasController = toolManager->activeCanvasController();
+    if (!canvasController) return;
+    KoCanvasBase *canvas = canvasController->canvas();
+    if (!canvas) return;
+
+    KoToolBase *tool = toolManager->toolById(canvas, id());
+    KIS_SAFE_ASSERT_RECOVER_RETURN(tool);
+    KisToolTransform *transformTool = dynamic_cast<KisToolTransform*>(tool);
+    KIS_SAFE_ASSERT_RECOVER_RETURN(transformTool);
+
+    const bool fourPoint = kind == KisToolTransform::ClassicSkew ||
+                           kind == KisToolTransform::ClassicDistort ||
+                           kind == KisToolTransform::ClassicPerspective;
+
+    if (toolManager->activeToolId() == id()) {
+        transformTool->setClassicKind(kind);
+    } else {
+        transformTool->setNextActivationClassicKind(kind);
+        transformTool->setNextActivationTransformMode(fourPoint ? KisToolTransform::PerspectiveTransformMode
+                                                                : KisToolTransform::FreeTransformMode);
+        toolManager->switchToolRequested(id());
+    }
+}
+
+void KisToolTransformFactory::activateClassicScale()
+{
+    activateClassic(KisToolTransform::ClassicScale);
+}
+
+void KisToolTransformFactory::activateClassicRotate()
+{
+    activateClassic(KisToolTransform::ClassicRotate);
+}
+
+void KisToolTransformFactory::activateClassicSkew()
+{
+    activateClassic(KisToolTransform::ClassicSkew);
+}
+
+void KisToolTransformFactory::activateClassicDistort()
+{
+    activateClassic(KisToolTransform::ClassicDistort);
+}
+
+void KisToolTransformFactory::activateClassicPerspective()
+{
+    activateClassic(KisToolTransform::ClassicPerspective);
+}
+
 void KisToolTransformFactory::activateSubtoolFree()
 {
-    activateSubtool(KisToolTransform::FreeTransformMode);
+    activateClassic(KisToolTransform::ClassicFree);
 }
 void KisToolTransformFactory::activateSubtoolPerspective()
 {

@@ -596,6 +596,14 @@ KisImportExportErrorCode KisPNGConverter::buildImage(QIODevice* iod)
         dbgFile << "no embedded profile, will use the default sRGB profile";
     }
 
+    // ImageStudio: a PNG with neither an ICC profile nor an sRGB chunk is
+    // untagged ("#" in the document tab), like Photoshop.
+    if (m_doc) {
+        const bool hasIcc = png_get_valid(png_ptr, info_ptr, PNG_INFO_iCCP);
+        const bool hasSrgb = png_get_valid(png_ptr, info_ptr, PNG_INFO_sRGB);
+        m_doc->setColorProfileUntagged(!hasIcc && !hasSrgb);
+    }
+
     const QString colorSpaceId =
         KoColorSpaceRegistry::instance()->colorSpaceId(csName.first, csName.second);
 

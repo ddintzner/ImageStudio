@@ -7,6 +7,7 @@
  */
 
 #include "kis_input_manager.h"
+#include "tool/KisImageStudioCursors.h"
 
 #include <kis_debug.h>
 #include <QQueue>
@@ -445,6 +446,11 @@ bool KisInputManager::eventFilterImpl(QEvent * event)
 
             d->fixShortcutMatcherModifiersState(guessedKeys, modifiers);
             d->shouldSynchronizeOnNextKeyPress = false;
+        }
+
+        if (key == Qt::Key_CapsLock && !keyEvent->isAutoRepeat()) {
+            // ImageStudio: Caps Lock switches to the precise cursor
+            KisImageStudioCursors::capsLockPressed();
         }
 
         if (!keyEvent->isAutoRepeat()) {

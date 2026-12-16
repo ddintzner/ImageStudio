@@ -52,6 +52,8 @@ public:
     void setUseCustomBlendingOptions(bool useCustomBlendingOptions);
     void setCustomOpacity(qreal customOpacity);
     void setCustomCompositeOp(const QString &customCompositeOp);
+    /// ImageStudio: Edit > Fill's Preserve Transparency (paint colour channels only)
+    void setPreserveTransparency(bool preserveTransparency);
     void setOutDirtyRect(QSharedPointer<QRect> outDirtyRect);
     void setProgressHelper(QSharedPointer<ProgressHelper> progressHelper);
 
@@ -96,6 +98,7 @@ private:
     bool m_useCustomBlendingOptions;
     qreal m_customOpacity;
     QString m_customCompositeOp;
+    bool m_preserveTransparency {false};
 
     QSharedPointer<QRect> m_outDirtyRect;
 

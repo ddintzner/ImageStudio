@@ -88,6 +88,11 @@ public:
 
     QWidget* createOptionWidget() override;
 
+    /// ImageStudio options bar: source (0 foreground, 1 pattern), tolerance
+    /// (0-255), antiAlias, contiguous, allLayers
+    Q_INVOKABLE QVariant barOption(const QString &key) const;
+    Q_INVOKABLE void setBarOption(const QString &key, const QVariant &value);
+
 public Q_SLOTS:
     void activate(const QSet<KoShape*> &shapes) override;
     void deactivate() override;

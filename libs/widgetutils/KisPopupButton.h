@@ -59,6 +59,10 @@ public Q_SLOTS:
 
     void showPopupWidget();
 
+    /// ImageStudio: shows the popup with its top-left corner at @p globalPos
+    /// (the brush picker on a right-click in the canvas)
+    void showPopupWidgetAt(const QPoint &globalPos);
+
     void hidePopupWidget();
 
     void setPopupWidgetVisible(bool visible);

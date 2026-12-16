@@ -92,6 +92,13 @@ KisFilterConfigurationSP  KisDlgAdjustmentLayer::filterConfiguration() const
     return config;
 }
 
+void KisDlgAdjustmentLayer::selectFilter(KisFilterSP filter)
+{
+    if (!filter) return;
+    wdgFilterNodeCreation.filterSelector->setFilter(filter, KisFilterConfigurationSP());
+    slotConfigChanged();
+}
+
 QString KisDlgAdjustmentLayer::layerName() const
 {
     return wdgFilterNodeCreation.layerName->text();

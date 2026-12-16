@@ -131,6 +131,10 @@ void KoToolBase::explicitUserStrokeEndRequest()
 {
 }
 
+void KoToolBase::explicitUserStrokeCancelRequest()
+{
+}
+
 QVariant KoToolBase::inputMethodQuery(Qt::InputMethodQuery query) const
 {
     Q_D(const KoToolBase);

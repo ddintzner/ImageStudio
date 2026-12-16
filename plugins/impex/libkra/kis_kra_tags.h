@@ -77,6 +77,8 @@ const QString MASKS = "masks";
 const QString MIME = "mime";
 const QString NAME = "name";
 const QString OPACITY = "opacity";
+// ImageStudio: Fill (interior) opacity, written only when not 255
+const QString FILL_OPACITY = "fillopacity";
 const QString COLLAPSED = "collapsed";
 const QString COLOR_LABEL = "colorlabel";
 const QString PAINT_LAYER = "paintlayer";
@@ -86,6 +88,9 @@ const QString SELECTION_MASK = "selectionmask";
 const QString SHAPE_LAYER = "shapelayer";
 const QString REFERENCE_IMAGES_LAYER = "referenceimages";
 const QString FILE_LAYER = "filelayer";
+// ImageStudio: Embedded Object (contents stored in the .kra, see KisEmbeddedObjectLayer)
+const QString EMBEDDED_OBJECT_LAYER = "embeddedobjectlayer";
+const QString EMBEDDED_CONTENTS_PREFIX = "embedded-";
 const QString TRANSPARENCY_MASK = "transparencymask";
 const QString COLORIZE_MASK = "colorizemask";
 const QString COLORIZE_SHOW_COLORING = "show-coloring";
@@ -117,6 +122,14 @@ const QString Y_TRANSLATION = "y_translation";
 const QString ACTIVE = "active";
 const QString LAYER_STYLE_UUID = "layerstyle";
 const QString PASS_THROUGH_MODE = "passthrough";
+// ImageStudio artboards: a group layer with these attributes is an artboard.
+const QString ARTBOARD_RECT = "artboardrect";
+const QString ARTBOARD_BACKGROUND = "artboardbackground";
+const QString ARTBOARD_COLOR = "artboardcolor";
+const QString ARTBOARD_PRESET = "artboardpreset";
+// ImageStudio frames: a group layer with these attributes is a frame.
+const QString FRAME_RECT = "framerect";
+const QString FRAME_SHAPE = "frameshape";
 const QString KEYFRAME_FILE = "keyframes";
 const QString PROOFINGPROFILENAME = "proofing-profile-name";
 const QString PROOFINGMODEL = "proofing-model";

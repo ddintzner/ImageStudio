@@ -180,9 +180,28 @@ void PsdAdditionalLayerInfoBlock::readImpl(QIODevice &io)
             quint32 id;
             psdread<byteOrder>(io, id);
             dbgFile << "\t" << "layer ID:" << id;
+        } else if (key == "iOpa") {
+            // ImageStudio: Fill (interior) opacity, one byte plus padding
+            quint8 fill = 255;
+            psdread<byteOrder>(io, fill);
+            fillOpacity = fill;
+            dbgFile << "\t" << "fill opacity:" << fill;
         } else if (key == "lfx2" || key == "lfxs") {
             // lfxs is a special variant of layer styles for group layers
-            layerStyleXml = KisAslReader::readLfx2PsdSection(io, byteOrder);
+            QDomDocument doc = KisAslReader::readLfx2PsdSection(io, byteOrder);
+            // ImageStudio: 'lmfx' holds every copy of repeated effects, so it
+            // wins over 'lfx2', which only holds the first copy of each
+            if (!layerStyleXmlIsMulti) {
+                layerStyleXml = doc;
+            }
+        } else if (key == "lmfx") {
+            // ImageStudio: layer effects with several copies of one effect
+            // ("dropShadowMulti" etc.), same layout as 'lfx2'
+            QDomDocument doc = KisAslReader::readLfx2PsdSection(io, byteOrder);
+            if (!doc.isNull()) {
+                layerStyleXml = doc;
+                layerStyleXmlIsMulti = true;
+            }
         } else if (key == "Patt" || key == "Pat2" || key == "Pat3") {
             QDomDocument pattern = KisAslReader::readPsdSectionPattern(io, blockSize, byteOrder);
             embeddedPatterns << pattern;
@@ -203,6 +222,10 @@ void PsdAdditionalLayerInfoBlock::readImpl(QIODevice &io)
             psdread<byteOrder>(io, col4);
             dbgFile << "\t" << "layer color:" << col1 << col2 << col3 << col4;
             labelColor = col1;
+        } else if (key == "artb" || key == "artd" || key == "abdd") {
+            // ImageStudio: artboard rect, preset name and background.
+            // Same layout as the fill layer blocks: version 16 + descriptor.
+            artboardData = KisAslReader::readFillLayer(io, byteOrder);
         } else if (key == "fxrp") {
         } else if (key == "grdm") {
         } else if (key == "lsct") {
@@ -394,6 +417,27 @@ void PsdAdditionalLayerInfoBlock::writeLuniBlockExImpl(QIODevice &io, const QStr
     KisAslWriterUtils::writeUnicodeString<byteOrder>(layerName, io);
 }
 
+void PsdAdditionalLayerInfoBlock::writeIOpaBlockEx(QIODevice &io, quint8 fillOpacity)
+{
+    switch (m_header.byteOrder) {
+    case psd_byte_order::psdLittleEndian:
+        writeIOpaBlockExImpl<psd_byte_order::psdLittleEndian>(io, fillOpacity);
+        break;
+    default:
+        writeIOpaBlockExImpl(io, fillOpacity);
+        break;
+    }
+}
+
+template<psd_byte_order byteOrder>
+void PsdAdditionalLayerInfoBlock::writeIOpaBlockExImpl(QIODevice &io, quint8 fillOpacity)
+{
+    KisAslWriterUtils::writeFixedString<byteOrder>("8BIM", io);
+    KisAslWriterUtils::writeFixedString<byteOrder>("iOpa", io);
+    KisAslWriterUtils::OffsetStreamPusher<quint32, byteOrder> fillSizeTag(io, 4);
+    SAFE_WRITE_EX(byteOrder, io, fillOpacity);
+}
+
 void PsdAdditionalLayerInfoBlock::writeLsctBlockEx(QIODevice &io, psd_section_type sectionType, bool isPassThrough, const QString &blendModeKey)
 {
     switch (m_header.byteOrder) {
@@ -418,6 +462,35 @@ void PsdAdditionalLayerInfoBlock::writeLsctBlockExImpl(QIODevice &io, psd_sectio
 
     KisAslWriterUtils::writeFixedString<byteOrder>("8BIM", io);
     KisAslWriterUtils::writeFixedString<byteOrder>(realBlendModeKey, io);
+}
+
+void PsdAdditionalLayerInfoBlock::writeLmfxBlockEx(QIODevice &io, const QDomDocument &stylesXmlDoc)
+{
+    switch (m_header.byteOrder) {
+    case psd_byte_order::psdLittleEndian:
+        writeLmfxBlockExImpl<psd_byte_order::psdLittleEndian>(io, stylesXmlDoc);
+        break;
+    default:
+        writeLmfxBlockExImpl(io, stylesXmlDoc);
+        break;
+    }
+}
+
+template<psd_byte_order byteOrder>
+void PsdAdditionalLayerInfoBlock::writeLmfxBlockExImpl(QIODevice &io, const QDomDocument &stylesXmlDoc)
+{
+    KisAslWriterUtils::writeFixedString<byteOrder>("8BIM", io);
+    KisAslWriterUtils::writeFixedString<byteOrder>("lmfx", io);
+    KisAslWriterUtils::OffsetStreamPusher<quint32, byteOrder> lmfxSizeTag(io, 2);
+
+    try {
+        KisAslWriter writer(byteOrder);
+        writer.writePsdLfx2SectionEx(io, stylesXmlDoc);
+
+    } catch (KisAslWriterUtils::ASLWriteException &e) {
+        warnKrita << "WARNING: Couldn't save layer style lmfx block:" << PREPEND_METHOD(e.what());
+        throw e;
+    }
 }
 
 void PsdAdditionalLayerInfoBlock::writeLfx2BlockEx(QIODevice &io, const QDomDocument &stylesXmlDoc, bool useLfxsLayerStyleFormat)
@@ -571,6 +644,34 @@ void PsdAdditionalLayerInfoBlock::writeLclrBlockExImpl(QIODevice &io, const quin
     SAFE_WRITE_EX(byteOrder, io, zero);
 
 
+}
+
+void PsdAdditionalLayerInfoBlock::writeArtbBlockEx(QIODevice &io, const QDomDocument &artboardXml)
+{
+    switch (m_header.byteOrder) {
+    case psd_byte_order::psdLittleEndian:
+        writeArtbBlockExImpl<psd_byte_order::psdLittleEndian>(io, artboardXml);
+        break;
+    default:
+        writeArtbBlockExImpl(io, artboardXml);
+        break;
+    }
+}
+
+template<psd_byte_order byteOrder>
+void PsdAdditionalLayerInfoBlock::writeArtbBlockExImpl(QIODevice &io, const QDomDocument &artboardXml)
+{
+    KisAslWriterUtils::writeFixedString<byteOrder>("8BIM", io);
+    KisAslWriterUtils::writeFixedString<byteOrder>("artb", io);
+    KisAslWriterUtils::OffsetStreamPusher<quint32, byteOrder> artbSizeTag(io, 2);
+
+    try {
+        KisAslWriter writer(byteOrder);
+        writer.writeFillLayerSectionEx(io, artboardXml);
+    } catch (KisAslWriterUtils::ASLWriteException &e) {
+        warnKrita << "WARNING: Couldn't save artboard block:" << PREPEND_METHOD(e.what());
+        throw e;
+    }
 }
 
 template<psd_byte_order byteOrder>

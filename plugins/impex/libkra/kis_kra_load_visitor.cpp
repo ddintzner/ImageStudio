@@ -41,6 +41,7 @@
 #include <kis_clone_layer.h>
 #include <kis_datamanager.h>
 #include <kis_filter_mask.h>
+#include <KisEmbeddedObjectLayer.h>
 #include <kis_group_layer.h>
 #include <kis_image.h>
 #include <kis_layer.h>
@@ -127,6 +128,32 @@ void KisKraLoadVisitor::setExternalUri(const QString &uri)
 bool KisKraLoadVisitor::visit(KisExternalLayer * layer)
 {
     bool result = false;
+
+    if (KisEmbeddedObjectLayer *object = dynamic_cast<KisEmbeddedObjectLayer*>(layer)) {
+        // ImageStudio: every load gets fresh contents ids, so the same file
+        // opened twice never shares (and overwrites) one contents folder
+        const QString storedId = object->contentsId();
+        if (!m_embeddedContents.contains(storedId)) {
+            QString path;
+            const QString newId = KisEmbeddedObjectLayer::newContentsId();
+            const QString location = getLocation(EMBEDDED_CONTENTS_PREFIX + storedId, QString());
+            if (m_store->open(location)) {
+                const QByteArray bytes = m_store->read(m_store->size());
+                m_store->close();
+                path = KisEmbeddedObjectLayer::storeContents(newId, object->storedContentsName(), bytes);
+            }
+            if (path.isEmpty()) {
+                m_errorMessages << i18n("Could not load the contents of Embedded Object %1.", layer->name());
+            }
+            m_embeddedContents.insert(storedId, qMakePair(newId, path));
+        }
+        const QPair<QString, QString> contents = m_embeddedContents.value(storedId);
+        if (!contents.second.isEmpty()) {
+            object->setContents(contents.first, contents.second);
+        }
+        loadNodeKeyframes(layer);
+        return visitAll(layer);
+    }
 
     if (auto *referencesLayer = dynamic_cast<KisReferenceImagesLayer*>(layer)) {
         Q_FOREACH(KoShape *shape, referencesLayer->shapes()) {

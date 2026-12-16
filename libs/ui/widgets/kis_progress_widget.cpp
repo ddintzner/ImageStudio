@@ -32,8 +32,12 @@ KisProgressWidget::KisProgressWidget(QWidget* parent)
     connect(m_cancelButton, SIGNAL(clicked()), this, SLOT(cancel()));
 
     m_progressBar = new KoProgressBar(this);
-    // fixme:connect to the visibility changed signal if exists
-    connect(m_progressBar, SIGNAL(valueChanged(int)), SLOT(correctVisibility(int)));
+    // ImageStudio: like the classic editor, no progress bar (and no cancel
+    // button) for quick edits: layer style changes, filter previews and
+    // most strokes finish well within a second. Only operations still
+    // running after a second show it.
+    m_progressBar->setShowDelay(1000);
+    connect(m_progressBar, SIGNAL(sigVisibilityChanged(bool)), m_cancelButton, SLOT(setVisible(bool)));
     layout->addWidget(m_progressBar);
     layout->addWidget(m_cancelButton);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -66,13 +70,9 @@ void KisProgressWidget::correctVisibility(int progressValue)
 {
     // TODO: this check duplicates code in KoProgressBar::setValue()
 
-    const bool visibility =
-        m_progressBar->minimum() == m_progressBar->maximum() ||
-        (progressValue >= m_progressBar->minimum() &&
-         progressValue < m_progressBar->maximum());
-
-    m_progressBar->setVisible(visibility);
-    m_cancelButton->setVisible(visibility);
+    // ImageStudio: KoProgressBar shows and hides itself (after its show
+    // delay); the cancel button follows sigVisibilityChanged
+    Q_UNUSED(progressValue);
 }
 
 void KisProgressWidget::detachUpdater(KoProgressUpdater* updater)

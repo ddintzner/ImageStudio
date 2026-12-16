@@ -57,6 +57,7 @@ private Q_SLOTS:
 private:
 
     WdgRotateImage * m_page;
+    class QDoubleSpinBox *m_psAngle = nullptr;
     double m_oldAngle {0.0};
     bool m_lock;
 

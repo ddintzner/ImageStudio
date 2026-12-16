@@ -165,6 +165,18 @@ void KisMimeDatabase::fillMimeData()
 
         KisMimeType mimeType;
 
+        // ImageStudio: our own document format keeps the .kra extension so
+        // older files still open, but is named after ImageStudio.
+        mimeType.mimeType = "application/x-krita";
+        mimeType.description = i18nc("description of a file type", "ImageStudio Document");
+        mimeType.suffixes = QStringList() << "kra";
+        s_mimeDatabase << mimeType;
+
+        mimeType.mimeType = "application/x-krita-archive";
+        mimeType.description = i18nc("description of a file type", "ImageStudio Archival Document");
+        mimeType.suffixes = QStringList() << "krz";
+        s_mimeDatabase << mimeType;
+
         mimeType.mimeType = "image/x-gimp-brush";
         mimeType.description = i18nc("description of a file type", "Gimp Brush");
         mimeType.suffixes = QStringList() << "gbr" << "vbr";

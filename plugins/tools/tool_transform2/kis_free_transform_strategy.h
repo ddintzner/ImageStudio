@@ -29,6 +29,25 @@ public:
                              TransformTransactionProperties &transaction);
     ~KisFreeTransformStrategy() override;
 
+    /// ImageStudio: Edit > Transform > Scale / Rotate limit what the box does
+    enum Restriction {
+        NoRestriction = 0,
+        ScaleOnly,
+        RotateOnly
+    };
+    void setRestriction(Restriction restriction);
+
+    /**
+     * ImageStudio: true while the pointer is on a corner handle with Ctrl
+     * held. A corner Ctrl-drag distorts (Ctrl+Alt+Shift: perspective), which
+     * Free Transform's scale/rotate/shear model cannot hold, so the tool
+     * hands the box over to the four-point strategy for it.
+     */
+    bool wantsFourPointHandoff() const;
+
+    QList<QPair<QString, QString>> measureTagRows() const override;
+    QPointF measureTagAnchor() const override;
+
     void setTransformFunction(const QPointF &mousePos, bool perspectiveModifierActive, bool shiftModifierActive, bool altModifierActive) override;
     bool shiftModifierIsUsed() const override;
 

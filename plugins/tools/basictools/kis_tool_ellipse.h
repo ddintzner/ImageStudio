@@ -30,6 +30,7 @@ public:
     ~KisToolEllipse() override;
 
     bool supportsPaintingAssistants() const override;
+    bool usesDrawModes() const override { return true; }
 
 protected Q_SLOTS:
     void resetCursorStyle() override;

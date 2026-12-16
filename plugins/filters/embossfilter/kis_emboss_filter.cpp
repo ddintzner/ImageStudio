@@ -34,6 +34,7 @@
 #include <filter/kis_filter_category_ids.h>
 #include <filter/kis_filter_configuration.h>
 #include <kis_paint_device.h>
+#include <kis_default_bounds_base.h>
 #include <kis_processing_information.h>
 
 #include "widgets/kis_multi_integer_filter_widget.h"
@@ -44,7 +45,7 @@ KisEmbossFilter::KisEmbossFilter() : KisFilter(id(), FiltersCategoryEmbossId, i1
 {
     setSupportsPainting(false);
     setColorSpaceIndependence(TO_RGBA8);
-    setSupportsThreading(false);
+    setSupportsThreading(true); // ImageStudio: reads oldRawData only, safe per patch
     setSupportsAdjustmentLayers(false);
 }
 
@@ -74,7 +75,6 @@ void KisEmbossFilter::processImpl(KisPaintDeviceSP device,
                                   KoUpdater* progressUpdater
                                   ) const
 {
-    QPoint srcTopLeft = applyRect.topLeft();
     Q_ASSERT(device);
 
     //read the filter configuration values from the KisFilterConfiguration object
@@ -86,8 +86,7 @@ void KisEmbossFilter::processImpl(KisPaintDeviceSP device,
     float Depth = embossdepth / 10.0;
     int R = 0, G = 0, B = 0;
     uchar Gray = 0;
-    int Width = applyRect.width();
-    int Height = applyRect.height();
+    const QRect imageBounds = device->defaultBounds()->bounds() | applyRect;
 
     KisSequentialIteratorProgress it(device, applyRect, progressUpdater);
     QColor color1;
@@ -97,7 +96,11 @@ void KisEmbossFilter::processImpl(KisPaintDeviceSP device,
 
         // XXX: COLORSPACE_INDEPENDENCE or at least work IN RGB16A
         device->colorSpace()->toQColor(it.oldRawData(), &color1);
-        acc->moveTo(srcTopLeft.x() + it.x() + Lim_Max(it.x(), 1, Width), srcTopLeft.y() + it.y() + Lim_Max(it.y(), 1, Height));
+        // ImageStudio: it.x()/it.y() are already image coordinates, so take
+        // the +1,+1 neighbour directly (clamped to the image edge). The old
+        // code added applyRect's origin again, which only worked when the
+        // whole image started at 0,0 and broke threaded/partial rects.
+        acc->moveTo(qMin(it.x() + 1, imageBounds.right()), qMin(it.y() + 1, imageBounds.bottom()));
 
         device->colorSpace()->toQColor(acc->oldRawData(), &color2);
 

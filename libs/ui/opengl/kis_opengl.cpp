@@ -35,6 +35,7 @@
 
 #include <KisRepaintDebugger.h>
 #include <KisUsageLogger.h>
+#include <KritaVersionWrapper.h>
 #include <kis_assert.h>
 #include <kis_config.h>
 #include <kis_debug.h>
@@ -96,6 +97,24 @@ namespace
     PFNGLINVALIDATEBUFFERDATAPROC g_glInvalidateBufferData = nullptr;
 
     bool g_forceDisableTextureBuffers = false;
+
+    /**
+     * ImageStudio: automatic native OpenGL on capable GPUs (Windows).
+     *
+     * Krita always picks Direct3D 11 via ANGLE on Windows when the renderer
+     * is "Auto". ANGLE translates every OpenGL call into Direct3D and has to
+     * run with texture buffers disabled, which makes canvas uploads slower.
+     * On NVIDIA cards the native OpenGL driver is fast and stable, so "Auto"
+     * picks it there. If a launch that picked native OpenGL never got a
+     * working canvas (crash, hang, black screen killed by the user), the next
+     * launch remembers that GPU + driver and goes back to ANGLE until the
+     * driver changes.
+     */
+    bool g_nativeAutoTrialActive = false;     // this launch picked native GL automatically
+    bool g_nativeAutoFallbackNow = false;     // this launch fell back to ANGLE after a failed trial
+    QString g_nativeAutoFailedDevice;         // "renderer|driver" that failed before
+    QString g_nativeAutoCandidateDevice;      // "renderer|driver" of the native GL device found now
+    KLocalizedString g_autoRendererNote;      // shown in Help > GPU Compatibility
 
     void overrideSupportedRenderers(KisOpenGL::OpenGLRenderers supportedRenderers, KisOpenGL::OpenGLRenderer preferredByQt) {
         g_supportedRenderers = supportedRenderers;
@@ -351,6 +370,27 @@ QString KisOpenGL::currentDriver()
         return openGLCheckResult->driverVersionString();
     }
     return QString();
+}
+
+QString KisOpenGL::currentRenderer()
+{
+    initialize();
+    return openGLCheckResult ? openGLCheckResult->rendererString() : QString();
+}
+
+QString KisOpenGL::currentVendor()
+{
+    initialize();
+    return openGLCheckResult ? openGLCheckResult->vendorString() : QString();
+}
+
+QString KisOpenGL::currentGLVersion()
+{
+    initialize();
+    if (!openGLCheckResult) return QString();
+    return QString("%1.%2%3").arg(openGLCheckResult->glMajorVersion())
+                             .arg(openGLCheckResult->glMinorVersion())
+                             .arg(openGLCheckResult->isOpenGLES() ? QStringLiteral(" ES") : QString());
 }
 
 // Check whether we can allow LoD on OpenGL3 without triggering
@@ -907,6 +947,302 @@ struct DetectionDebug : public QDebug
 
 #define dbgDetection() DetectionDebug(&g_surfaceFormatDetectionLog)
 
+namespace {
+
+/**
+ * ImageStudio: the surface formats each renderer is tried with, in the order
+ * selectSurfaceConfig() tries them.
+ */
+std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> surfaceFormatSymbolPairs()
+{
+#if defined HAVE_HDR
+    return std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>>(
+        {
+            // TODO: check if we can use real sRGB space here
+            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
+            {KisSurfaceColorSpaceWrapper::scRGBColorSpace, 16},
+            {KisSurfaceColorSpaceWrapper::bt2020PQColorSpace, 10}
+        });
+#elif KRITA_USE_SURFACE_COLOR_MANAGEMENT_API
+    return std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>>(
+        {
+            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
+            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 10},
+        });
+#else
+    return std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>>(
+        {
+            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
+        });
+#endif
+}
+
+const char *nativeTrialKey = "ImageStudioNativeGLTrial";          // "started" while unconfirmed
+const char *nativeTrialDeviceKey = "ImageStudioNativeGLTrialDevice";
+const char *nativeFailedKey = "ImageStudioNativeGLFailedDevice";
+const char *rendererMigrationKey = "ImageStudioRendererDefaultMigrated";
+
+QString displayConfigPath();
+
+QString nativeDeviceId(const KisOpenGLModeProber::Result &info)
+{
+    return info.rendererString() + QLatin1Char('|') + info.driverVersionString();
+}
+
+/**
+ * GPUs whose native OpenGL driver we trust enough to prefer over ANGLE.
+ * Only NVIDIA for now; AMD can be added once tested on real hardware.
+ */
+bool isNativeGLPreferredVendor(const KisOpenGLModeProber::Result &info)
+{
+    const QString vendor = info.vendorString();
+    const QString renderer = info.rendererString();
+    return vendor.contains(QLatin1String("NVIDIA"), Qt::CaseInsensitive) ||
+           renderer.startsWith(QLatin1String("NVIDIA"), Qt::CaseInsensitive);
+}
+
+/**
+ * Runs once per launch, before any probing. Detects a failed native OpenGL
+ * trial from the previous launch and loads the remembered failed device.
+ */
+void prepareNativeAutoTrial(KisOpenGL::OpenGLRenderer preferredRenderer)
+{
+#ifdef Q_OS_WIN
+    if (preferredRenderer != KisOpenGL::RendererAuto) return;
+
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    if (kritarc.value(nativeTrialKey).toString() == QLatin1String("started")) {
+        // The last launch picked native OpenGL on its own and never reached
+        // a working canvas or a clean exit. Don't try it again on this driver.
+        const QString device = kritarc.value(nativeTrialDeviceKey).toString();
+        if (!device.isEmpty()) {
+            kritarc.setValue(nativeFailedKey, device);
+        }
+        kritarc.remove(nativeTrialKey);
+        g_nativeAutoFallbackNow = true;
+        qWarning() << "ImageStudio: native OpenGL did not start correctly last time, using ANGLE";
+    }
+    g_nativeAutoFailedDevice = kritarc.value(nativeFailedKey).toString();
+#else
+    Q_UNUSED(preferredRenderer);
+#endif
+}
+
+/**
+ * Runs once per launch, after the renderer is chosen.
+ */
+void finishNativeAutoTrial(KisOpenGL::OpenGLRenderer preferredRenderer,
+                           const KisOpenGL::RendererConfig &config,
+                           const QString &chosenDevice)
+{
+#ifdef Q_OS_WIN
+    if (preferredRenderer != KisOpenGL::RendererAuto) return;
+
+    if (config.rendererId() == KisOpenGL::RendererDesktopGL && !chosenDevice.isEmpty()) {
+        QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+        kritarc.setValue(nativeTrialKey, QStringLiteral("started"));
+        kritarc.setValue(nativeTrialDeviceKey, chosenDevice);
+        kritarc.sync();
+        g_nativeAutoTrialActive = true;
+        g_autoRendererNote = ki18n("Automatic: native OpenGL is used on this graphics processor for speed.");
+    } else if (!g_nativeAutoFailedDevice.isEmpty() &&
+               g_nativeAutoFailedDevice == g_nativeAutoCandidateDevice) {
+        g_autoRendererNote = ki18n("Native OpenGL did not start correctly with this driver, so Direct3D 11 "
+                                   "via ANGLE is used. Update the graphics driver to try native OpenGL "
+                                   "again, or choose OpenGL in Preferences > Performance.");
+    }
+#else
+    Q_UNUSED(preferredRenderer);
+    Q_UNUSED(config);
+    Q_UNUSED(chosenDevice);
+#endif
+}
+
+/**
+ * ImageStudio: startup probe cache.
+ *
+ * Probing every renderer (desktop OpenGL, ANGLE, WARP) and every surface
+ * format costs about two seconds at each launch on Windows. Once a
+ * configuration has been chosen, we remember which renderer and format it
+ * was, together with what the full probe found. On the next launch we probe
+ * only that one configuration; when it still works on the same GPU and
+ * driver, we use it and skip the rest.
+ *
+ * The cache is ignored, and a full probe runs, when the build, the user's
+ * renderer or surface settings, the GPU or the driver changes, or when the
+ * last session did not end with a working canvas.
+ */
+const char *probeCacheGroup = "ImageStudioOpenGLProbeCache";
+
+QString probeCacheKey(KisOpenGL::OpenGLRenderer preferredRenderer,
+                      KisConfig::RootSurfaceFormat preferredRootSurfaceFormat,
+                      KisConfig::CanvasSurfaceBitDepthMode preferredCanvasSurfaceBitMode,
+                      bool enableDebug)
+{
+    // "nativegl1" + the failed device: cached results from before the
+    // native-OpenGL rule (or from before a failed trial) are not reused.
+    return QStringLiteral("%1|%2|%3|%4|%5|nativegl1|%6")
+        .arg(KritaVersionWrapper::versionString(true))
+        .arg(int(preferredRenderer))
+        .arg(int(preferredRootSurfaceFormat))
+        .arg(int(preferredCanvasSurfaceBitMode))
+        .arg(enableDebug ? 1 : 0)
+        .arg(g_nativeAutoFailedDevice);
+}
+
+QString displayConfigPath()
+{
+    const QString configPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    return configPath + QStringLiteral("/imagestudiodisplayrc");
+}
+
+void clearProbeCache()
+{
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    kritarc.remove(probeCacheGroup);
+}
+
+boost::optional<KisOpenGL::RendererConfig>
+tryCachedSurfaceConfig(KisOpenGL::OpenGLRenderer preferredRenderer,
+                       KisConfig::RootSurfaceFormat preferredRootSurfaceFormat,
+                       KisConfig::CanvasSurfaceBitDepthMode preferredCanvasSurfaceBitMode,
+                       bool enableDebug,
+                       const std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> &formatSymbolPairs)
+{
+    if (preferredRenderer == KisOpenGL::RendererNone) return boost::none;
+    if (qEnvironmentVariableIsSet("IMAGESTUDIO_NO_OPENGL_PROBE_CACHE")) return boost::none;
+
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+
+    // A crash while painting leaves OPENGL_PAINT_STARTED behind, and a failed
+    // canvas leaves OPENGL_FAILED: probe everything again in those cases.
+    if (kritarc.value("canvasState").toString() != QLatin1String("OPENGL_SUCCESS")) {
+        return boost::none;
+    }
+
+    kritarc.beginGroup(probeCacheGroup);
+
+    if (kritarc.value("key").toString() !=
+        probeCacheKey(preferredRenderer, preferredRootSurfaceFormat, preferredCanvasSurfaceBitMode, enableDebug)) {
+        return boost::none;
+    }
+
+    bool ok = false;
+    const int renderer = kritarc.value("renderer").toInt(&ok);
+    if (!ok) return boost::none;
+    const int formatIndex = kritarc.value("formatIndex").toInt(&ok);
+    if (!ok || formatIndex < 0 || formatIndex >= int(formatSymbolPairs.size())) return boost::none;
+    const bool inhibitCompatibilityProfile = kritarc.value("inhibitCompatibilityProfile").toBool();
+    const int supportedRenderers = kritarc.value("supportedRenderers").toInt(&ok);
+    if (!ok) return boost::none;
+    const int preferredByQt = kritarc.value("preferredByQt").toInt(&ok);
+    if (!ok) return boost::none;
+    const QString rendererString = kritarc.value("rendererString").toString();
+    const QString driverVersionString = kritarc.value("driverVersionString").toString();
+
+    const QStringList detectedRendererStrings = kritarc.value("detectedRendererStrings").toStringList();
+    const QStringList detectedDriverStrings = kritarc.value("detectedDriverStrings").toStringList();
+    const QStringList detectedSupported = kritarc.value("detectedSupported").toStringList();
+    if (detectedRendererStrings.size() != detectedDriverStrings.size() ||
+        detectedRendererStrings.size() != detectedSupported.size()) {
+        return boost::none;
+    }
+
+    kritarc.endGroup();
+
+    const KisOpenGL::RendererConfig config =
+        generateSurfaceConfig(KisOpenGL::OpenGLRenderer(renderer),
+                              formatSymbolPairs[formatIndex],
+                              enableDebug,
+                              inhibitCompatibilityProfile);
+
+    const boost::optional<KisOpenGLModeProber::Result> info =
+        KisOpenGLModeProber::instance()->probeFormat(config);
+
+    if (!info || !info->isSupportedVersion() ||
+        info->rendererString() != rendererString ||
+        info->driverVersionString() != driverVersionString) {
+
+        dbgOpenGL << "Cached OpenGL configuration no longer matches, probing all renderers";
+        clearProbeCache();
+        return boost::none;
+    }
+
+    g_detectedRenderers.clear();
+    for (int i = 0; i < detectedRendererStrings.size(); i++) {
+        g_detectedRenderers << std::make_tuple(detectedRendererStrings[i],
+                                               detectedDriverStrings[i],
+                                               detectedSupported[i] == QLatin1String("1"));
+    }
+
+    overrideSupportedRenderers(KisOpenGL::OpenGLRenderers(supportedRenderers),
+                               KisOpenGL::OpenGLRenderer(preferredByQt));
+    overrideOpenGLWarningString({});
+
+    dbgOpenGL << "Using cached OpenGL configuration:" << config.format << config.rendererId();
+    g_nativeAutoCandidateDevice = config.rendererId() == KisOpenGL::RendererDesktopGL
+        ? nativeDeviceId(*info) : QString();
+    return config;
+}
+
+void saveProbeCache(KisOpenGL::OpenGLRenderer preferredRenderer,
+                    KisConfig::RootSurfaceFormat preferredRootSurfaceFormat,
+                    KisConfig::CanvasSurfaceBitDepthMode preferredCanvasSurfaceBitMode,
+                    bool enableDebug,
+                    const std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> &formatSymbolPairs,
+                    const KisOpenGL::RendererConfig &resultConfig,
+                    bool inhibitCompatibilityProfile,
+                    const KisOpenGLModeProber::Result &resultInfo,
+                    KisOpenGL::OpenGLRenderers supportedRenderers,
+                    KisOpenGL::OpenGLRenderer preferredByQt)
+{
+    // Find which renderer and format produced the chosen configuration
+    const KisOpenGL::OpenGLRenderer renderer = resultConfig.rendererId();
+    int formatIndex = -1;
+    for (int i = 0; i < int(formatSymbolPairs.size()); i++) {
+        const KisOpenGL::RendererConfig candidate =
+            generateSurfaceConfig(renderer, formatSymbolPairs[i], enableDebug, inhibitCompatibilityProfile);
+        if (candidate.format == resultConfig.format &&
+            candidate.angleRenderer == resultConfig.angleRenderer) {
+            formatIndex = i;
+            break;
+        }
+    }
+
+    if (formatIndex < 0) {
+        clearProbeCache();
+        return;
+    }
+
+    QStringList detectedRendererStrings;
+    QStringList detectedDriverStrings;
+    QStringList detectedSupported;
+    Q_FOREACH (const DetectedRenderer &x, g_detectedRenderers) {
+        detectedRendererStrings << std::get<0>(x);
+        detectedDriverStrings << std::get<1>(x);
+        detectedSupported << (std::get<2>(x) ? QStringLiteral("1") : QStringLiteral("0"));
+    }
+
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    kritarc.remove(probeCacheGroup);
+    kritarc.beginGroup(probeCacheGroup);
+    kritarc.setValue("key", probeCacheKey(preferredRenderer, preferredRootSurfaceFormat,
+                                          preferredCanvasSurfaceBitMode, enableDebug));
+    kritarc.setValue("renderer", int(renderer));
+    kritarc.setValue("formatIndex", formatIndex);
+    kritarc.setValue("inhibitCompatibilityProfile", inhibitCompatibilityProfile);
+    kritarc.setValue("supportedRenderers", int(supportedRenderers));
+    kritarc.setValue("preferredByQt", int(preferredByQt));
+    kritarc.setValue("rendererString", resultInfo.rendererString());
+    kritarc.setValue("driverVersionString", resultInfo.driverVersionString());
+    kritarc.setValue("detectedRendererStrings", detectedRendererStrings);
+    kritarc.setValue("detectedDriverStrings", detectedDriverStrings);
+    kritarc.setValue("detectedSupported", detectedSupported);
+    kritarc.endGroup();
+}
+
+} // namespace
+
 KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRenderer preferredRenderer,
                                                          KisConfig::RootSurfaceFormat preferredRootSurfaceFormat,
                                                          KisConfig::CanvasSurfaceBitDepthMode preferredCanvasSurfaceBitMode,
@@ -930,26 +1266,21 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
         return {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8};
     };
 
-#if defined HAVE_HDR
-    std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> formatSymbolPairs(
-        {
-            // TODO: check if we can use real sRGB space here
-            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
-            {KisSurfaceColorSpaceWrapper::scRGBColorSpace, 16},
-            {KisSurfaceColorSpaceWrapper::bt2020PQColorSpace, 10}
-        });
-#elif KRITA_USE_SURFACE_COLOR_MANAGEMENT_API
-    std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> formatSymbolPairs(
-        {
-            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
-            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 10},
-        });
-#else
-    std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> formatSymbolPairs(
-        {
-            {KisSurfaceColorSpaceWrapper::DefaultColorSpace, 8},
-        });
-#endif
+    const std::vector<std::pair<KisSurfaceColorSpaceWrapper, int>> formatSymbolPairs = surfaceFormatSymbolPairs();
+
+    // ImageStudio: native OpenGL on capable GPUs, with a fallback to ANGLE
+    prepareNativeAutoTrial(preferredRenderer);
+
+    // ImageStudio: reuse the mode that worked last time, if it still works
+    {
+        boost::optional<KisOpenGL::RendererConfig> cached =
+            tryCachedSurfaceConfig(preferredRenderer, preferredRootSurfaceFormat,
+                                   preferredCanvasSurfaceBitMode, enableDebug, formatSymbolPairs);
+        if (cached) {
+            finishNativeAutoTrial(preferredRenderer, *cached, g_nativeAutoCandidateDevice);
+            return *cached;
+        }
+    }
 
     bool shouldInhibitCompatibilityProfile = false;
     KisOpenGL::RendererConfig defaultConfig = generateSurfaceConfig(KisOpenGL::RendererAuto,
@@ -1025,7 +1356,7 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
      * On Windows we always prefer Angle, not what Qt suggests us
      */
 #ifdef Q_OS_WIN
-    const OpenGLRenderer preferredAutoRenderer = RendererOpenGLES;
+    OpenGLRenderer preferredAutoRenderer = RendererOpenGLES;
 #else
     const OpenGLRenderer preferredAutoRenderer = defaultRenderer;
 #endif
@@ -1095,6 +1426,34 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
         }
     }
 
+#ifdef Q_OS_WIN
+    // ImageStudio: on NVIDIA, "Auto" means native OpenGL instead of ANGLE,
+    // unless that GPU + driver failed a native trial before.
+    if (preferredRenderer == RendererAuto &&
+        !qEnvironmentVariableIsSet("IMAGESTUDIO_PREFER_ANGLE")) {
+
+        const Info glInfo = renderersToTest.value(RendererDesktopGL);
+        QVector<KLocalizedString> ignoredWarnings;
+
+        if (glInfo && glInfo->isSupportedVersion() &&
+            !isOpenGLRendererBlacklisted(glInfo->rendererString(),
+                                         glInfo->driverVersionString(),
+                                         &ignoredWarnings) &&
+            isNativeGLPreferredVendor(*glInfo)) {
+
+            g_nativeAutoCandidateDevice = nativeDeviceId(*glInfo);
+
+            if (g_nativeAutoCandidateDevice == g_nativeAutoFailedDevice) {
+                dbgOpenGL << "Native OpenGL failed before on" << g_nativeAutoFailedDevice << "- keeping ANGLE";
+            } else {
+                dbgOpenGL << "Preferring native OpenGL on" << glInfo->rendererString();
+                preferredAutoRenderer = RendererDesktopGL;
+                compareOp.setPreferredRendererByQt(preferredAutoRenderer);
+            }
+        }
+    }
+#endif
+
     OpenGLRenderer preferredByQt = preferredAutoRenderer;
 
     if (preferredByQt == RendererDesktopGL &&
@@ -1131,6 +1490,7 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
     }
 
     KisOpenGL::RendererConfig resultConfig = defaultConfig;
+    Info resultInfo;
 
     if (preferredRenderer != RendererNone) {
         Q_FOREACH (const KisOpenGL::RendererConfig &config, preferredConfigs) {
@@ -1157,6 +1517,7 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
                 dbgDetection() << "   " << config.rendererId();
 
                 resultConfig = config;
+                resultInfo = info;
                 break;
             }
         }
@@ -1185,7 +1546,60 @@ KisOpenGL::RendererConfig KisOpenGL::selectSurfaceConfig(KisOpenGL::OpenGLRender
     overrideSupportedRenderers(supportedRenderers, preferredByQt);
     overrideOpenGLWarningString(warningMessages);
 
+    // ImageStudio: remember a clean result, so the next launch can skip the
+    // full probe. Results that came with warnings are probed again each time,
+    // so the warnings keep showing.
+    if (resultInfo && warningMessages.isEmpty() && preferredRenderer != RendererNone) {
+        saveProbeCache(preferredRenderer, preferredRootSurfaceFormat, preferredCanvasSurfaceBitMode,
+                       enableDebug, formatSymbolPairs, resultConfig, shouldInhibitCompatibilityProfile,
+                       *resultInfo, supportedRenderers, preferredByQt);
+    } else {
+        clearProbeCache();
+    }
+
+    finishNativeAutoTrial(preferredRenderer, resultConfig,
+                          resultInfo && resultConfig.rendererId() == RendererDesktopGL
+                              ? nativeDeviceId(*resultInfo) : QString());
+
     return resultConfig;
+}
+
+void KisOpenGL::migrateRendererDefault()
+{
+#ifdef Q_OS_WIN
+    // ImageStudio: earlier builds stored or assumed "angle" on Windows. Once,
+    // move those users to "Auto" so they get native OpenGL on NVIDIA cards.
+    // A later explicit choice in Preferences is kept.
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    if (kritarc.value(rendererMigrationKey, false).toBool()) return;
+
+    const QString current = kritarc.value("OpenGLRenderer").toString();
+    if (current.isEmpty() || current == QLatin1String("angle")) {
+        kritarc.setValue("OpenGLRenderer", QStringLiteral("auto"));
+    }
+    kritarc.setValue(rendererMigrationKey, true);
+    kritarc.sync();
+#endif
+}
+
+void KisOpenGL::markRendererWorking()
+{
+    if (!g_nativeAutoTrialActive) return;
+    g_nativeAutoTrialActive = false;
+
+    QSettings kritarc(displayConfigPath(), QSettings::IniFormat);
+    kritarc.remove(nativeTrialKey);
+    kritarc.remove(nativeFailedKey);
+}
+
+bool KisOpenGL::nativeAutoFallbackHappened()
+{
+    return g_nativeAutoFallbackNow;
+}
+
+QString KisOpenGL::autoRendererNote()
+{
+    return g_autoRendererNote.isEmpty() ? QString() : g_autoRendererNote.toString();
 }
 
 void KisOpenGL::setDefaultSurfaceConfig(const KisOpenGL::RendererConfig &config)

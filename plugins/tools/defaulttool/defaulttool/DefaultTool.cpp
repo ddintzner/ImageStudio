@@ -9,6 +9,7 @@
 */
 
 #include "DefaultTool.h"
+#include "KoDocumentPathHook.h"
 #include "DefaultToolGeometryWidget.h"
 #include "DefaultToolTabbedWidget.h"
 #include "SelectionDecorator.h"
@@ -1161,6 +1162,13 @@ KoShapeManager *DefaultTool::shapeManager() const {
 
 void DefaultTool::mousePressEvent(KoPointerEvent *event)
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->mousePress(canvas(), KoDocumentPathHook::ComponentMode, event);
+            return;
+        }
+    }
     // this tool only works on a vector layer right now, so give a warning if another layer type is trying to use it
     if (!isValidForCurrentLayer()) {
         KisCanvas2 *kiscanvas = static_cast<KisCanvas2 *>(canvas());
@@ -1183,6 +1191,13 @@ void DefaultTool::mousePressEvent(KoPointerEvent *event)
 
 void DefaultTool::mouseMoveEvent(KoPointerEvent *event)
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->mouseMove(canvas(), KoDocumentPathHook::ComponentMode, event);
+            return;
+        }
+    }
     KoInteractionTool::mouseMoveEvent(event);
     if (currentStrategy() == 0 && koSelection() && koSelection()->count() > 0) {
         QRectF bound = handlesSize();
@@ -1230,12 +1245,26 @@ QRectF DefaultTool::handlesSize()
 
 void DefaultTool::mouseReleaseEvent(KoPointerEvent *event)
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->mouseRelease(canvas(), KoDocumentPathHook::ComponentMode, event);
+            return;
+        }
+    }
     KoInteractionTool::mouseReleaseEvent(event);
     updateCursor();
 }
 
 void DefaultTool::mouseDoubleClickEvent(KoPointerEvent *event)
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            event->accept();
+            return;
+        }
+    }
     KoSelection *selection = koSelection();
 
     KoShape *shape = shapeManager()->shapeAt(event->point, KoFlake::ShapeOnTop);
@@ -1289,6 +1318,12 @@ bool DefaultTool::moveSelection(int direction, Qt::KeyboardModifiers modifiers)
 
 void DefaultTool::keyPressEvent(QKeyEvent *event)
 {
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas()) && hook->keyPress(canvas(), KoDocumentPathHook::ComponentMode, event)) {
+            event->accept();
+            return;
+        }
+    }
     KoInteractionTool::keyPressEvent(event);
     if (currentStrategy() == 0) {
         switch (event->key()) {
@@ -1339,6 +1374,13 @@ void DefaultTool::copy() const
 
 void DefaultTool::deleteSelection()
 {
+    // ImageStudio: with a path selected in the Paths panel, edit that path
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) {
+        if (hook->isActive(canvas())) {
+            hook->deleteSelection(canvas(), KoDocumentPathHook::ComponentMode);
+            return;
+        }
+    }
     QList<KoShape *> shapes;
     foreach (KoShape *s, koSelection()->selectedShapes()) {
         if (s->isGeometryProtected()) {
@@ -1539,6 +1581,7 @@ void DefaultTool::activate(const QSet<KoShape *> &shapes)
 
 void DefaultTool::deactivate()
 {
+    if (KoDocumentPathHook *hook = KoDocumentPathHook::instance()) hook->deactivate(canvas());
     KoToolBase::deactivate();
 
     QAction *actionBringToFront = action("object_order_front");

@@ -5,6 +5,7 @@
 */
 
 #include "kis_color_balance_filter.h"
+#include "IsColorBalanceWidget.h"
 #include <filter/kis_filter_category_ids.h>
 #include "filter/kis_color_transformation_configuration.h"
 #include "kis_selection.h"
@@ -22,7 +23,8 @@ KisColorBalanceFilter::KisColorBalanceFilter()
 KisConfigWidget * KisColorBalanceFilter::createConfigurationWidget(QWidget* parent, const KisPaintDeviceSP dev, bool) const
 {
     Q_UNUSED(dev);
-    return new KisColorBalanceConfigWidget(parent);
+    // ImageStudio: PS layout (one slider set + Tone Balance radios)
+    return new IsColorBalanceWidget(parent);
 }
 
 KoColorTransformation * KisColorBalanceFilter::createTransformation(const KoColorSpace* cs, const KisFilterConfigurationSP config) const
